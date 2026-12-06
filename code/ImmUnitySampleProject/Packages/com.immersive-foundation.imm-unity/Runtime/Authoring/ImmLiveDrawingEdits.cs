@@ -210,7 +210,43 @@ namespace ImmPlayer.Authoring
 
         /// <summary>Replace the entire drawing. Native code copies all stroke data before returning.</summary>
         public static int SetDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
-            float biggestStroke, bool gamma = false, bool flipped = false)
+            float biggestStroke, bool gamma = false, bool flipped = false) =>
+            QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped, null);
+
+        internal static bool TryAppendStroke(int document, int layer, ulong drawing, ulong revision, Stroke stroke,
+            float biggestStroke, bool gamma)
+        {
+            if (s_TailEditsUnavailable) return false;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, new[] { stroke }, biggestStroke,
+                    gamma, false, revision) == 0;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_TailEditsUnavailable = true;
+                return false;
+            }
+        }
+
+        internal static bool TryRemoveAppendedStroke(int document, int layer, ulong drawing, ulong revision, int index)
+        {
+            if (s_TailEditsUnavailable) return false;
+            try
+            {
+                return ImmAuthoring_DrawingRemoveAppendedStroke(document, layer, drawing, revision, (uint)index) == 0;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_TailEditsUnavailable = true;
+                return false;
+            }
+        }
+
+        private static bool s_TailEditsUnavailable;
+
+        private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
+            float biggestStroke, bool gamma, bool flipped, ulong? appendRevision)
         {
             if (strokes == null || strokes.Length == 0 || strokes.Length > MaxStrokes)
                 return InvalidArgument;
@@ -248,7 +284,9 @@ namespace ImmPlayer.Authoring
                     Count = (uint)elements.Length, Elements = elementPin.AddrOfPinnedObject(),
                     BiggestStroke = biggestStroke, ColorSpace = gamma ? 1 : 0, Flipped = flipped ? 1 : 0
                 };
-                return ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref geometry);
+                return appendRevision.HasValue
+                    ? ImmAuthoring_DrawingAppendStroke(document, layer, drawing, appendRevision.Value, ref geometry)
+                    : ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref geometry);
             }
             finally
             {
@@ -266,5 +304,11 @@ namespace ImmPlayer.Authoring
         private static extern int ImmAuthoring_FrameSequenceSetHandles(int document, int layer, [In] ulong[] drawings, uint count);
         [DllImport(Library)]
         private static extern int ImmAuthoring_DrawingSetGeometry(int document, int layer, ulong drawing, ref Geometry geometry);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingAppendStroke(int document, int layer, ulong drawing,
+            ulong revision, ref Geometry geometry);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingRemoveAppendedStroke(int document, int layer, ulong drawing,
+            ulong revision, uint index);
     }
 }
