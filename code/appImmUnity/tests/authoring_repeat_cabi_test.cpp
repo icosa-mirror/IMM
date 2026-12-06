@@ -103,6 +103,23 @@ static void checkPreparedStrokeAppend()
                     "match full rebuild chunk boundaries");
             }
         }
+        DrawingStatic undone;
+        requireRepeat(undone.Init(count) && !undone.PrepareAppendedStrokeRemoval(appended, count - 1) &&
+            undone.PrepareAppendedStrokeRemoval(appended, count), "undo only the appended tail");
+        for (uint32_t brush = 0; brush < 5; ++brush)
+        {
+            const auto &actual = undone.GetGeometry()->mBuffers[brush];
+            const auto &expected = source.GetGeometry()->mBuffers[brush];
+            requireRepeat(actual.mPoints.GetLength() == expected.mPoints.GetLength() &&
+                actual.mIndices.GetLength() == expected.mIndices.GetLength() &&
+                actual.mChunks.GetLength() == expected.mChunks.GetLength(), "restore previous brush buffer lengths");
+            if (actual.mPoints.GetLength() == 0) continue;
+            requireRepeat(std::memcmp(actual.mPoints.GetAddress(0), expected.mPoints.GetAddress(0),
+                actual.mPoints.GetLength() * sizeof(DrawingStatic::MyVertexFormat)) == 0 &&
+                std::memcmp(actual.mIndices.GetAddress(0), expected.mIndices.GetAddress(0),
+                actual.mIndices.GetLength() * sizeof(uint16_t)) == 0, "restore vertices and strip boundary on undo");
+        }
+
         const auto *range = appended.GetStrokeRange(count);
         requireRepeat(range != nullptr && range->count == 16 &&
             range->brush == static_cast<uint32_t>(Element::BrushSectionType::Circle), "append preserves stroke ordinals");
@@ -112,6 +129,7 @@ static void checkPreparedStrokeAppend()
         source.Deinit();
         appended.Deinit();
         rebuilt.Deinit();
+        undone.Deinit();
     }
 }
 
@@ -239,7 +257,15 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(evaluatedDrawing() == edited, "append preserves the drawing at the paused playhead");
     checkFrames(split);
-    std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before undo append");
+    requireRepeat(ImmAuthoring_DrawingRemoveAppendedStroke(doc, layer, edited, colorRevision.presented - 1, 2) ==
+        IMM_AUTHORING_INVALID_STATE, "reject stale undo append revision");
+    requireRepeat(ImmAuthoring_DrawingRemoveAppendedStroke(doc, layer, edited, colorRevision.presented, 2) ==
+        IMM_AUTHORING_OK, "queue removal of the appended stroke");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "undo append preserves the paused drawing");
+    checkFrames(split);
+    std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1 undo=1");
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
     present();

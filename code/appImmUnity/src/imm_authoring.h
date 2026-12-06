@@ -434,6 +434,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetGeometry(
 // match the old drawing's packing scale. Full geometry replacement supports a scale change.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAppendStroke(int32_t docId, int32_t layerId,
     uint64_t drawingId, uint64_t expectedRevision, const ImmAuthoringDrawingGeometry * geometry);
+// Restore the geometry before the most recent incremental append to this drawing.
+// A full replacement invalidates the checkpoint.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingRemoveAppendedStroke(int32_t docId,
+    int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex);
 
 // Legacy index-based creation is retained as an unsupported export. New callers reserve a
 // stable handle with ImmAuthoring_DrawingCreate and supply geometry in the same open batch.

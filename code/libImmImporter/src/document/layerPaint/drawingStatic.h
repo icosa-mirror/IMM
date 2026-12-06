@@ -44,6 +44,7 @@ namespace ImmImporter
         // geometry from source and tessellate the appended stroke only.
         bool PrepareStrokeAppend(const DrawingStatic &source, const Element &stroke,
             ColorSpace colorSpace, bool flipped, float biggestStroke);
+        bool PrepareAppendedStrokeRemoval(const DrawingStatic &source, uint32_t strokeIndex);
 
 		void     SetGpuId(int id) override;
 		int      GetGpuId(void) const override;
@@ -134,6 +135,14 @@ namespace ImmImporter
 		int      mGpuId;
 		Geometry mGeometry;
         std::vector<StrokeRange> mStrokeRanges;
+        struct AppendCheckpoint
+        {
+            int brush = -1;
+            uint64_t points = 0, indices = 0, chunks = 0;
+            uint16_t lastIndex = 0;
+            Geometry::Chunk lastChunk{};
+            bound3 bounds = bound3(1e20f);
+        } mLastAppend;
 
 	private:
 		struct Builder
