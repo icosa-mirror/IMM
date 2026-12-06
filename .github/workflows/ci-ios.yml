@@ -429,6 +429,15 @@ jobs:
       - name: Install inactive Unity performance probe in Simulator CI checkout
         run: python3 tests/tools/prepare_unity_ci_project.py --output code/ImmUnitySampleProject --install-performance-probe-only
 
+      - name: Cache macOS Unity Editor and iOS Build Support
+        uses: actions/cache@v4
+        with:
+          path: /Applications/Unity/Hub/Editor/${{ env.UNITY_VERSION }}
+          key: unity-cli-ios-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.UNITY_VERSION }}
+
+      - name: Install Unity Editor and iOS Build Support
+        run: bash tests/tools/install_unity_ios_ci.sh "$UNITY_VERSION"
+
       - name: Export Unity iOS Metal Simulator Xcode project
         id: unity_ios_simulator_export
         continue-on-error: true
