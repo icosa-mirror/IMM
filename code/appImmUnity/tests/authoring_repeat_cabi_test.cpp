@@ -250,6 +250,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before append");
     ImmAuthoringDrawingGeometry append = geometry;
     append.elementCount = 1;
+    append.biggestStroke = .05f; // A host can supply its stroke width, not the stored packing scale.
     requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, edited, colorRevision.presented - 1, &append) ==
         IMM_AUTHORING_INVALID_STATE, "reject stale append revision");
     requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, edited, colorRevision.presented, &append) ==

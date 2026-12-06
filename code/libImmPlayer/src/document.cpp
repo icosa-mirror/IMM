@@ -4003,10 +4003,17 @@ namespace ImmPlayer
             iRejectCommit(batch.mRevision, -4, 0, edit.mDrawingId);
             return;
         }
-        if (edit.mMode == GeometryEditMode::Append && edit.mBiggestStroke != activeStatic->GetGeometry()->mBiggestStroke)
+        float packingScale = edit.mBiggestStroke;
+        if (edit.mMode == GeometryEditMode::Append)
         {
-            iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
-            return;
+            // Imported IMM drawings use a scale derived from stroke bounds. Reuse the
+            // existing scale so the cached vertices and the new stroke decode together.
+            packingScale = activeStatic->GetGeometry()->mBiggestStroke;
+            if (!(edit.mBiggestStroke <= packingScale))
+            {
+                iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
+                return;
+            }
         }
 
         std::unique_ptr<DrawingStatic> replacement(new (std::nothrow) DrawingStatic());
@@ -4025,10 +4032,10 @@ namespace ImmPlayer
         {
             geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
                 static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
-                edit.mBiggestStroke);
+                packingScale);
             geometryBuilt = geometryBuilt && (edit.mMode == GeometryEditMode::Append
                 ? replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace, edit.mFlipped,
-                    edit.mBiggestStroke)
+                    packingScale)
                 : replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped));
             if (!geometryBuilt)
                 break;
