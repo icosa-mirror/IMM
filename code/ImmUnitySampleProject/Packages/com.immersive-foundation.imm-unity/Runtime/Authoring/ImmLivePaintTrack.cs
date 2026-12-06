@@ -147,7 +147,9 @@ namespace ImmPlayer.Authoring
         private ulong _commit, _seek, _nativePresented;
         private bool _committingColors, _disableStrokeColors;
         private bool _committingTailEdit, _disableTailEdits;
-        private long? _drawingWithAppendedTail, _nextDrawingWithAppendedTail;
+        // Match DrawingStatic's bounded history of incremental appends.
+        private const int MaxAppendUndoDepth = 16;
+        private (long Drawing, int Count) _tailUndo, _pendingTailUndo;
         private int _seekFrame = -1, _evaluatedFrame = -1;
         private Matrix4x4 _matrix;
         private bool _visible, _disposed;
@@ -210,7 +212,7 @@ namespace ImmPlayer.Authoring
                         if (status.State != ImmLiveDrawingEdits.CommitState.Presented) return;
                         _presented = _committing;
                         _nativePresented = _commit;
-                        _drawingWithAppendedTail = _nextDrawingWithAppendedTail;
+                        _tailUndo = _pendingTailUndo;
                     }
                     _committing = null;
                     _commit = 0;
@@ -399,7 +401,7 @@ namespace ImmPlayer.Authoring
             }
 
             int doc = _document.DocumentId;
-            _nextDrawingWithAppendedTail = _drawingWithAppendedTail;
+            _pendingTailUndo = _tailUndo;
             if (changed.Length != 0)
             {
                 var drawing = changed[0];
@@ -426,9 +428,14 @@ namespace ImmPlayer.Authoring
                             drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
 
                     if (_committingTailEdit && drawing.TailChange == TailEdit.Append)
-                        _nextDrawingWithAppendedTail = drawing.Id;
-                    else if (_nextDrawingWithAppendedTail == drawing.Id)
-                        _nextDrawingWithAppendedTail = null;
+                    {
+                        int previousCount = _tailUndo.Drawing == drawing.Id ? _tailUndo.Count : 0;
+                        _pendingTailUndo = (drawing.Id, Math.Min(previousCount + 1, MaxAppendUndoDepth));
+                    }
+                    else if (_tailUndo.Drawing == drawing.Id)
+                    {
+                        _pendingTailUndo = _committingTailEdit ? (drawing.Id, _tailUndo.Count - 1) : default;
+                    }
                 }
             }
             if (remap)
@@ -437,7 +444,7 @@ namespace ImmPlayer.Authoring
             {
                 Check(ImmLiveDrawingEdits.DestroyDrawing(doc, _layer, _handles[removed[0]]));
                 _handles.Remove(removed[0]);
-                if (_nextDrawingWithAppendedTail == removed[0]) _nextDrawingWithAppendedTail = null;
+                if (_pendingTailUndo.Drawing == removed[0]) _pendingTailUndo = default;
             }
             Check(ImmLiveDrawingEdits.Commit(doc, out _commit));
             _committing = _target;
@@ -457,7 +464,7 @@ namespace ImmPlayer.Authoring
                 case TailEdit.Append:
                     return ImmLiveDrawingEdits.TryAppendStroke(document, _layer, handle, _nativePresented,
                         next.Strokes[next.Strokes.Length - 1], next.BiggestStroke, _manager.UsesGammaPaint);
-                case TailEdit.Remove when _drawingWithAppendedTail == next.Id:
+                case TailEdit.Remove when _tailUndo.Drawing == next.Id && _tailUndo.Count > 0:
                     return ImmLiveDrawingEdits.TryRemoveAppendedStroke(document, _layer, handle, _nativePresented,
                         next.Strokes.Length);
                 default:
@@ -489,7 +496,7 @@ namespace ImmPlayer.Authoring
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
             _committingTailEdit = _disableTailEdits = false;
-            _drawingWithAppendedTail = _nextDrawingWithAppendedTail = null;
+            _tailUndo = _pendingTailUndo = default;
         }
 
         public void Dispose()

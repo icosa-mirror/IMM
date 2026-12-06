@@ -142,7 +142,10 @@ namespace ImmImporter
             uint16_t lastIndex = 0;
             Geometry::Chunk lastChunk{};
             bound3 bounds = bound3(1e20f);
-        } mLastAppend;
+        };
+        // Recent append checkpoints contain only bounds and the affected strip metadata.
+        static constexpr size_t kMaxAppendUndoDepth = 16;
+        std::vector<AppendCheckpoint> mAppendHistory;
 
 	private:
 		struct Builder

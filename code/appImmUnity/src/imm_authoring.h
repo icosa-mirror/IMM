@@ -434,8 +434,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetGeometry(
 // that exceeds the current packing scale requires the full geometry replacement path.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAppendStroke(int32_t docId, int32_t layerId,
     uint64_t drawingId, uint64_t expectedRevision, const ImmAuthoringDrawingGeometry * geometry);
-// Restore the geometry before the most recent incremental append to this drawing.
-// A full replacement invalidates the checkpoint.
+// Undo the most recent incremental append to this drawing. Older checkpoints
+// remain available within the bounded append history. A full replacement clears them.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingRemoveAppendedStroke(int32_t docId,
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex);
 

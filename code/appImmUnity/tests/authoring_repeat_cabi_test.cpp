@@ -258,6 +258,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(evaluatedDrawing() == edited, "append preserves the drawing at the paused playhead");
     checkFrames(split);
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK &&
+        ImmAuthoring_DrawingAppendStroke(doc, layer, edited, colorRevision.presented, &append) == IMM_AUTHORING_OK,
+        "queue a second append on the same held drawing");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK &&
+        ImmAuthoring_DrawingRemoveAppendedStroke(doc, layer, edited, colorRevision.presented, 3) == IMM_AUTHORING_OK,
+        "undo the second append");
+    present();
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before undo append");
     requireRepeat(ImmAuthoring_DrawingRemoveAppendedStroke(doc, layer, edited, colorRevision.presented - 1, 2) ==
         IMM_AUTHORING_INVALID_STATE, "reject stale undo append revision");
@@ -266,7 +274,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(evaluatedDrawing() == edited, "undo append preserves the paused drawing");
     checkFrames(split);
-    std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1 undo=1");
+    std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1 consecutiveUndo=1");
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
     present();

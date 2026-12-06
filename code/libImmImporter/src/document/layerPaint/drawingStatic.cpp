@@ -248,7 +248,7 @@ namespace ImmImporter
     bool DrawingStatic::StartAdding(float biggestStroke)
     {
         mStrokeRanges.clear();
-        mLastAppend = AppendCheckpoint{};
+        mAppendHistory.clear();
         mGeometry.mBiggestStroke = biggestStroke;
         for (int i = 0; i < kNumBrushTypes; i++)
         {
@@ -423,19 +423,24 @@ namespace ImmImporter
         {
             mStrokeRanges = source.mStrokeRanges;
             mStrokeRanges.reserve(mStrokeRanges.size() + 1);
+            auto first = source.mAppendHistory.begin();
+            if (source.mAppendHistory.size() == kMaxAppendUndoDepth) ++first;
+            mAppendHistory.assign(first, source.mAppendHistory.end());
+            mAppendHistory.emplace_back();
         }
         catch (const std::bad_alloc &) { return false; }
 
         const auto &oldBrush = source.mGeometry.mBuffers[brush];
-        mLastAppend.brush = brush;
-        mLastAppend.points = oldBrush.mPoints.GetLength();
-        mLastAppend.indices = oldBrush.mIndices.GetLength();
-        mLastAppend.chunks = oldBrush.mChunks.GetLength();
-        mLastAppend.bounds = source.mBBox;
-        if (mLastAppend.indices != 0)
-            mLastAppend.lastIndex = *oldBrush.mIndices.GetAddress(mLastAppend.indices - 1);
-        if (mLastAppend.chunks != 0)
-            mLastAppend.lastChunk = *oldBrush.mChunks.GetAddress(mLastAppend.chunks - 1);
+        auto &checkpoint = mAppendHistory.back();
+        checkpoint.brush = brush;
+        checkpoint.points = oldBrush.mPoints.GetLength();
+        checkpoint.indices = oldBrush.mIndices.GetLength();
+        checkpoint.chunks = oldBrush.mChunks.GetLength();
+        checkpoint.bounds = source.mBBox;
+        if (checkpoint.indices != 0)
+            checkpoint.lastIndex = *oldBrush.mIndices.GetAddress(checkpoint.indices - 1);
+        if (checkpoint.chunks != 0)
+            checkpoint.lastChunk = *oldBrush.mChunks.GetAddress(checkpoint.chunks - 1);
 
         for (int i = 0; i < kNumBrushTypes; ++i)
         {
@@ -478,15 +483,16 @@ namespace ImmImporter
 
     bool DrawingStatic::PrepareAppendedStrokeRemoval(const DrawingStatic &source, uint32_t strokeIndex)
     {
-        const auto &checkpoint = source.mLastAppend;
         if (this == &source || mGeometry.mNumStrokes != 0 || source.mGeometry.mNumStrokes < 2 ||
-            checkpoint.brush < 0 || strokeIndex != source.mGeometry.mNumStrokes - 1)
+            source.mAppendHistory.empty() || strokeIndex != source.mGeometry.mNumStrokes - 1)
             return false;
 
+        const auto &checkpoint = source.mAppendHistory.back();
         StartAdding(source.mGeometry.mBiggestStroke);
         try
         {
             mStrokeRanges.assign(source.mStrokeRanges.begin(), source.mStrokeRanges.end() - 1);
+            mAppendHistory.assign(source.mAppendHistory.begin(), source.mAppendHistory.end() - 1);
         }
         catch (const std::bad_alloc &) { return false; }
         for (int brush = 0; brush < kNumBrushTypes; ++brush)
@@ -516,7 +522,7 @@ namespace ImmImporter
         // piTArray owns raw allocations and has an intentionally empty destructor. Swapping
         // the aggregate transfers those allocations without copying or freeing either side.
         mStrokeRanges.swap(replacementStatic->mStrokeRanges);
-        std::swap(mLastAppend, replacementStatic->mLastAppend);
+        mAppendHistory.swap(replacementStatic->mAppendHistory);
         std::swap(mGeometry, replacementStatic->mGeometry);
         std::swap(mBBox, replacementStatic->mBBox);
         return true;
