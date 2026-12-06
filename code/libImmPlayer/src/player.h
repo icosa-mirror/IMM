@@ -162,7 +162,8 @@ namespace ImmPlayer {
             uint64_t expectedRevision, std::vector<StrokeColorEdit> edits);
         int32_t QueueDrawingGeometry(int docId, uint32_t layerId, uint64_t drawingId,
             std::vector<Document::AuthoringElementGeometry> elements,
-            ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke);
+            ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke,
+            bool append = false, uint64_t expectedRevision = 0);
         int32_t QueueFrameMapping(int docId, uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         int32_t QueueFrameSequence(int docId, uint32_t layerId, std::vector<uint64_t> drawingIds);
         int32_t QueueLayerProperties(int docId, uint32_t layerId,

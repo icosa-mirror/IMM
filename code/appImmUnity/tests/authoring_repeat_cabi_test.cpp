@@ -19,6 +19,102 @@ static void requireRepeat(bool condition, const char * message)
     }
 }
 
+static void checkPreparedStrokeAppend()
+{
+    using ImmImporter::Drawing;
+    using ImmImporter::DrawingStatic;
+    using ImmImporter::Element;
+    using ImmCore::vec3;
+    constexpr float widthScale = 2;
+    constexpr uint32_t strokeCount = 1024;
+    Element::PointSource points[16]{};
+    for (uint32_t i = 0; i < 16; ++i)
+    {
+        points[i].mPos = vec3(static_cast<float>(i), 0, 0);
+        points[i].mNor = vec3(0, 1, 0);
+        points[i].mDir = vec3(1, 0, 0);
+        points[i].mCol = vec3(1, 0, 0);
+        points[i].mAlpha = 1;
+        points[i].mWidth = .05f;
+        points[i].mLength = static_cast<float>(i);
+    }
+    auto circle = std::make_unique<Element>();
+    auto square = std::make_unique<Element>();
+    auto tail = std::make_unique<Element>();
+    requireRepeat(circle->Set(points, 16, Element::BrushSectionType::Circle, Element::VisibilityType::Always,
+        widthScale) && square->Set(points, 16, Element::BrushSectionType::Square,
+        Element::VisibilityType::Always, widthScale), "create mixed brush baseline geometry");
+    for (auto &point : points)
+    {
+        point.mPos.y = 1;
+        point.mCol = vec3(0, 0, 1);
+    }
+    requireRepeat(tail->Set(points, 16, Element::BrushSectionType::Circle, Element::VisibilityType::Always,
+        widthScale), "create tail geometry");
+
+    using Clock = std::chrono::steady_clock;
+    for (uint32_t count : { 2u, 586u, strokeCount })
+    {
+        DrawingStatic source, appended, rebuilt;
+        requireRepeat(source.Init(count) && appended.Init(count + 1) && rebuilt.Init(count + 1) &&
+            source.StartAdding(widthScale) && rebuilt.StartAdding(widthScale), "initialize packed drawing fixture");
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto *stroke = i == 0 ? square.get() : circle.get();
+            requireRepeat(source.Add(stroke, Drawing::ColorSpace::Linear, false), "prepare source drawing");
+        }
+        source.StopAdding();
+        requireRepeat(!appended.PrepareStrokeAppend(source, *tail, Drawing::ColorSpace::Linear, false,
+            widthScale + 1), "reject a changed width packing scale");
+        const auto appendStart = Clock::now();
+        requireRepeat(appended.PrepareStrokeAppend(source, *tail, Drawing::ColorSpace::Linear, false,
+            widthScale), "prepare appended packed drawing");
+        const auto appendEnd = Clock::now();
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto *stroke = i == 0 ? square.get() : circle.get();
+            requireRepeat(rebuilt.Add(stroke, Drawing::ColorSpace::Linear, false), "prepare rebuilt drawing");
+        }
+        requireRepeat(rebuilt.Add(tail.get(), Drawing::ColorSpace::Linear, false), "rebuild including appended stroke");
+        rebuilt.StopAdding();
+        const auto rebuildEnd = Clock::now();
+
+        requireRepeat(appended.GetNumStrokes() == count + 1 && source.GetNumStrokes() == count,
+            "staging leaves source stroke membership unchanged");
+        for (uint32_t brush = 0; brush < 5; ++brush)
+        {
+            const auto &actual = appended.GetGeometry()->mBuffers[brush];
+            const auto &expected = rebuilt.GetGeometry()->mBuffers[brush];
+            requireRepeat(actual.mPoints.GetLength() == expected.mPoints.GetLength() &&
+                actual.mIndices.GetLength() == expected.mIndices.GetLength() &&
+                actual.mChunks.GetLength() == expected.mChunks.GetLength(), "match full rebuild buffer lengths");
+            if (actual.mPoints.GetLength() == 0) continue;
+            requireRepeat(std::memcmp(actual.mPoints.GetAddress(0), expected.mPoints.GetAddress(0),
+                actual.mPoints.GetLength() * sizeof(DrawingStatic::MyVertexFormat)) == 0 &&
+                std::memcmp(actual.mIndices.GetAddress(0), expected.mIndices.GetAddress(0),
+                actual.mIndices.GetLength() * sizeof(uint16_t)) == 0, "match full rebuild packed vertices and indices");
+            for (uint64_t chunk = 0; chunk < actual.mChunks.GetLength(); ++chunk)
+            {
+                const auto &a = *actual.mChunks.GetAddress(chunk);
+                const auto &b = *expected.mChunks.GetAddress(chunk);
+                requireRepeat(a.mNumVertices == b.mNumVertices && a.mNumIndices == b.mNumIndices &&
+                    a.mNumPolygons == b.mNumPolygons && a.mVertexOffset == b.mVertexOffset &&
+                    a.mIndexOffset == b.mIndexOffset && a.mPointsOffset == b.mPointsOffset,
+                    "match full rebuild chunk boundaries");
+            }
+        }
+        const auto *range = appended.GetStrokeRange(count);
+        requireRepeat(range != nullptr && range->count == 16 &&
+            range->brush == static_cast<uint32_t>(Element::BrushSectionType::Circle), "append preserves stroke ordinals");
+        std::printf("[IMM_STROKE_APPEND_CPU_TEST] strokes=%u append_ms=%.3f rebuild_ms=%.3f\n", count,
+            std::chrono::duration<double, std::milli>(appendEnd - appendStart).count(),
+            std::chrono::duration<double, std::milli>(rebuildEnd - appendEnd).count());
+        source.Deinit();
+        appended.Deinit();
+        rebuilt.Deinit();
+    }
+}
+
 // Exercise the frame the paused player actually evaluates, in addition to the stored table.
 template <typename Wait>
 static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
@@ -133,6 +229,17 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(evaluatedDrawing() == edited, "recolor preserves the drawing at the paused playhead");
     std::puts("[IMM_COLOR_BATCH_CABI_TEST] pass=1 mixedBrushes=1 staleRejected=1 invalidRangeRejected=1 stableDrawing=1");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before append");
+    ImmAuthoringDrawingGeometry append = geometry;
+    append.elementCount = 1;
+    requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, edited, colorRevision.presented - 1, &append) ==
+        IMM_AUTHORING_INVALID_STATE, "reject stale append revision");
+    requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, edited, colorRevision.presented, &append) ==
+        IMM_AUTHORING_OK, "queue one appended stroke");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "append preserves the drawing at the paused playhead");
+    checkFrames(split);
+    std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1");
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
     present();
@@ -1323,6 +1430,7 @@ int wmain(int argc, wchar_t ** argv)
         "target deletion restores surviving effect and keeps active viewpoint");
     std::puts("[IMM_DEFAULT_ACTION_CABI_TEST] executionOrder=1 undo=1 explicitChoice=1 previewIsolation=1 exitReconcile=1 deletionFallback=1 activeSelectionStable=1");
     player.UnloadAllSync();
+    checkPreparedStrokeAppend();
     checkSplitHold(argv[1], wait);
     player.UnloadAllSync();
     gImmUnityPlugin.mBridge.Shutdown();

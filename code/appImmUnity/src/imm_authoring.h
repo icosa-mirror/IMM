@@ -430,6 +430,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetStrokeCol
     const ImmAuthoringStrokeColorEdit *edits, uint32_t rgbaCount, const float *rgba);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetGeometry(int32_t docId, int32_t layerId,
     uint64_t drawingId, const ImmAuthoringDrawingGeometry * geometry);
+// Queue exactly one new tail stroke for an existing static drawing. biggestStroke must
+// match the old drawing's packing scale. Full geometry replacement supports a scale change.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAppendStroke(int32_t docId, int32_t layerId,
+    uint64_t drawingId, uint64_t expectedRevision, const ImmAuthoringDrawingGeometry * geometry);
 
 // Legacy index-based creation is retained as an unsupported export. New callers reserve a
 // stable handle with ImmAuthoring_DrawingCreate and supply geometry in the same open batch.

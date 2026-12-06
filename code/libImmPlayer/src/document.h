@@ -269,7 +269,8 @@ namespace ImmPlayer {
             uint64_t expectedRevision, std::vector<StrokeColorEdit> edits);
         int32_t QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
             std::vector<AuthoringElementGeometry> elements,
-            ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke);
+            ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke,
+            bool append = false, uint64_t expectedRevision = 0);
         int32_t QueueFrameMapping(uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
@@ -345,6 +346,7 @@ namespace ImmPlayer {
             std::vector<AuthoringElementGeometry> mElements;
             std::vector<StrokeColorEdit> mStrokeColors;
             uint64_t mExpectedRevision = 0;
+            bool mAppend = false;
             ImmImporter::Drawing::ColorSpace mColorSpace = ImmImporter::Drawing::ColorSpace::Linear;
             bool mFlipped = false;
             float mBiggestStroke = 0.0f;

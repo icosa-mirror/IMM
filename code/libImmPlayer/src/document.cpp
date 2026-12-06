@@ -2325,12 +2325,16 @@ namespace ImmPlayer
 
     int32_t Document::QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
         std::vector<AuthoringElementGeometry> elements,
-        Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke)
+        Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke, bool append, uint64_t expectedRevision)
     {
         if (!mEditing)
             return -4;
-        if (elements.empty() || biggestStroke <= 0.0f)
+        if (elements.empty() || biggestStroke <= 0.0f || (append && elements.size() != 1))
             return -2;
+        if (append && (mTimelinePreview || expectedRevision != mPresentedRevision))
+            return -4;
+        if (append && (HasPendingEdits() || !mOpenDrawingCreations.empty()))
+            return -7;
         // Background ReadDrawing may still be building this drawing's buffers.
         if (IsLoadingAsync(&mSequence))
             return -7;
@@ -2353,6 +2357,8 @@ namespace ImmPlayer
         edit.mLayerId = layerId;
         edit.mDrawingId = drawingId;
         edit.mElements = std::move(elements);
+        edit.mAppend = append;
+        edit.mExpectedRevision = expectedRevision;
         edit.mColorSpace = colorSpace;
         edit.mFlipped = flipped;
         edit.mBiggestStroke = biggestStroke;
@@ -3985,9 +3991,22 @@ namespace ImmPlayer
             }
         }
 
+        if (edit.mAppend && (activeStatic == nullptr || edit.mExpectedRevision != mPresentedRevision ||
+            hasCreationFrameSequence || hasCreationFrameMapping ||
+            std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU")))
+        {
+            iRejectCommit(batch.mRevision, -4, 0, edit.mDrawingId);
+            return;
+        }
+        if (edit.mAppend && edit.mBiggestStroke != activeStatic->GetGeometry()->mBiggestStroke)
+        {
+            iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
+            return;
+        }
+
         std::unique_ptr<DrawingStatic> replacement(new (std::nothrow) DrawingStatic());
         if (!replacement || !replacement->Init(static_cast<uint32_t>(edit.mElements.size())) ||
-            !replacement->StartAdding(edit.mBiggestStroke))
+            (!edit.mAppend && !replacement->StartAdding(edit.mBiggestStroke)))
         {
             iRejectCommit(batch.mRevision, -5, 0, edit.mDrawingId);
             return;
@@ -4000,8 +4019,10 @@ namespace ImmPlayer
             geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
                 static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
                 edit.mBiggestStroke);
-            geometryBuilt = geometryBuilt && replacement->Add(
-                element.get(), edit.mColorSpace, edit.mFlipped);
+            geometryBuilt = geometryBuilt && (edit.mAppend
+                ? replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace, edit.mFlipped,
+                    edit.mBiggestStroke)
+                : replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped));
             if (!geometryBuilt)
                 break;
         }
@@ -4011,7 +4032,7 @@ namespace ImmPlayer
             iRejectCommit(batch.mRevision, -5, 0, edit.mDrawingId);
             return;
         }
-        replacement->StopAdding();
+        if (!edit.mAppend) replacement->StopAdding();
         replacement->SetLoaded(activeStatic != nullptr ? activeStatic->GetLoaded() : true);
 
         if (creation != nullptr)

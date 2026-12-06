@@ -388,6 +388,80 @@ namespace ImmImporter
         return true;
     }
 
+    bool DrawingStatic::PrepareStrokeAppend(const DrawingStatic &source, const Element &stroke,
+        ColorSpace colorSpace, bool flipped, float biggestStroke)
+    {
+        if (this == &source || mGeometry.mNumStrokes != 0 || source.mGeometry.mNumStrokes == 0 ||
+            source.mGeometry.mNumStrokes >= 65536 || biggestStroke != source.mGeometry.mBiggestStroke)
+            return false;
+
+        const int brush = static_cast<int>(stroke.GetBrush());
+        if (brush <= static_cast<int>(Element::BrushSectionType::Point) ||
+            brush >= kNumBrushTypes || stroke.GetNumPoints() < 2 ||
+            uint64_t(stroke.GetNumPoints()) * sectionsLUT[brush] > kMaxVertsPerBatch)
+            return false;
+
+        uint64_t pointCount = stroke.GetNumPoints();
+        for (const auto &buffer : source.mGeometry.mBuffers)
+            pointCount += buffer.mPoints.GetLength();
+        if (pointCount > 1048576)
+            return false;
+
+        StartAdding(biggestStroke);
+        try
+        {
+            mStrokeRanges = source.mStrokeRanges;
+            mStrokeRanges.reserve(mStrokeRanges.size() + 1);
+        }
+        catch (const std::bad_alloc &) { return false; }
+
+        const auto copy = [](auto &destination, const auto &input, uint64_t extra) {
+            const uint64_t count = input.GetLength();
+            if (!destination.SetMaxLengthNoShrink(count + extra))
+                return false;
+            destination.SetLength(count);
+            if (count != 0)
+                destination.CopyToNumNoGrowNoShrink(input.GetAddress(0), count);
+            return true;
+        };
+        for (int i = 0; i < kNumBrushTypes; ++i)
+        {
+            const auto &input = source.mGeometry.mBuffers[i];
+            auto &destination = mGeometry.mBuffers[i];
+            const bool affected = i == brush;
+            if (!copy(destination.mPoints, input.mPoints, affected ? stroke.GetNumPoints() : 0) ||
+                !copy(destination.mIndices, input.mIndices,
+                    affected ? buildGeometry_GetIndices(stroke.GetNumPoints(), stroke.GetBrush()) : 0) ||
+                !copy(destination.mChunks, input.mChunks, affected ? 1 : 0))
+                return false;
+
+            auto &builder = mBuilders[i];
+            builder.mPointsBase = static_cast<uint32_t>(input.mPoints.GetLength());
+            if (affected && input.mChunks.GetLength() != 0)
+            {
+                // Reopen the last chunk. Add fixes its strip boundary or closes it again
+                // and opens another chunk when the new stroke would exceed the index range.
+                const auto &tail = *input.mChunks.GetAddress(input.mChunks.GetLength() - 1);
+                destination.mChunks.SetLength(input.mChunks.GetLength() - 1);
+                builder.mPointsBase = tail.mPointsOffset;
+                builder.mIndexBase = tail.mIndexOffset;
+                builder.mVerticesBase = tail.mVertexOffset;
+                builder.mNumPoints = tail.mNumVertices;
+                builder.mNumVertices = tail.mNumVertices * sectionsLUT[i];
+                builder.mNumIndices = tail.mNumIndices;
+                builder.mNumPolygons = tail.mNumPolygons;
+                builder.lbox = tail.mBBox;
+            }
+        }
+
+        mBBox = source.mBBox;
+        mGeometry.mNumStrokes = source.mGeometry.mNumStrokes;
+        if (!Add(&stroke, colorSpace, flipped))
+            return false;
+        StopAdding();
+        return true;
+    }
+
     bool DrawingStatic::SwapGeometry(Drawing * replacement)
     {
         DrawingStatic * replacementStatic = dynamic_cast<DrawingStatic *>(replacement);

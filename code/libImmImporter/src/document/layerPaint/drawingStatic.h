@@ -40,6 +40,11 @@ namespace ImmImporter
 		bool  ReplaceGeometry(const Element * elements, int numElements, ColorSpace colorSpace, bool flipped, float biggestStroke) override;
 		bool  SwapGeometry(Drawing * replacement) override;
 
+        // Build a replacement in a freshly initialized staging drawing. Reuse packed
+        // geometry from source and tessellate the appended stroke only.
+        bool PrepareStrokeAppend(const DrawingStatic &source, const Element &stroke,
+            ColorSpace colorSpace, bool flipped, float biggestStroke);
+
 		void     SetGpuId(int id) override;
 		int      GetGpuId(void) const override;
 
