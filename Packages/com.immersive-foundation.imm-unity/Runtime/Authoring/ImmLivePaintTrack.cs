@@ -12,6 +12,8 @@ namespace ImmPlayer.Authoring
     /// Call all instance methods on the Unity main thread. The host owns camera registration.</summary>
     public sealed class ImmLivePaintTrack : IDisposable
     {
+        internal enum TailEdit { None, Append, Remove }
+
         public sealed class Drawing
         {
             public long Id { get; }
@@ -20,6 +22,35 @@ namespace ImmPlayer.Authoring
             public float BiggestStroke { get; }
             internal int[] RecoloredStrokes { get; }
             internal long RevisionBeforeRecolor { get; }
+            internal TailEdit TailChange { get; private set; }
+            internal long RevisionBeforeTailChange { get; private set; }
+
+            /// <summary>Append a stroke to this drawing's existing ordered stroke list.</summary>
+            public static Drawing WithAppendedStroke(Drawing previous, long revision,
+                ImmLiveDrawingEdits.Stroke stroke, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                var strokes = new ImmLiveDrawingEdits.Stroke[previous.Strokes.Length + 1];
+                Array.Copy(previous.Strokes, strokes, previous.Strokes.Length);
+                strokes[strokes.Length - 1] = stroke;
+                return new Drawing(previous.Id, revision, strokes, biggestStroke)
+                {
+                    TailChange = TailEdit.Append, RevisionBeforeTailChange = previous.Revision,
+                };
+            }
+
+            /// <summary>Remove the last stroke, retaining all preceding strokes in order.</summary>
+            public static Drawing WithoutLastStroke(Drawing previous, long revision, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                if (previous.Strokes.Length == 0) throw new ArgumentException("Drawing has no strokes.", nameof(previous));
+                var strokes = new ImmLiveDrawingEdits.Stroke[previous.Strokes.Length - 1];
+                Array.Copy(previous.Strokes, strokes, strokes.Length);
+                return new Drawing(previous.Id, revision, strokes, biggestStroke)
+                {
+                    TailChange = TailEdit.Remove, RevisionBeforeTailChange = previous.Revision,
+                };
+            }
 
             private Drawing(Drawing previous, long revision, int[] indices, ImmLiveDrawingEdits.Stroke[] strokes)
                 : this(previous.Id, revision, strokes, previous.BiggestStroke)
@@ -115,6 +146,10 @@ namespace ImmPlayer.Authoring
         private int _layer = -1;
         private ulong _commit, _seek, _nativePresented;
         private bool _committingColors, _disableStrokeColors;
+        private bool _committingTailEdit, _disableTailEdits;
+        // Match DrawingStatic's bounded history of incremental appends.
+        private const int MaxAppendUndoDepth = 16;
+        private (long Drawing, int Count) _tailUndo, _pendingTailUndo;
         private int _seekFrame = -1, _evaluatedFrame = -1;
         private Matrix4x4 _matrix;
         private bool _visible, _disposed;
@@ -167,19 +202,21 @@ namespace ImmPlayer.Authoring
                     Check(ImmLiveDrawingEdits.GetCommitStatus(_document.DocumentId, _commit, out var status));
                     if (status.State == ImmLiveDrawingEdits.CommitState.Rejected)
                     {
-                        if (!_committingColors)
+                        if (!_committingColors && !_committingTailEdit)
                             throw new InvalidOperationException($"IMM rejected paint edit {_commit} ({status.Result}).");
-                        _disableStrokeColors = true;
+                        _disableStrokeColors |= _committingColors;
+                        _disableTailEdits |= _committingTailEdit;
                     }
                     else
                     {
                         if (status.State != ImmLiveDrawingEdits.CommitState.Presented) return;
                         _presented = _committing;
                         _nativePresented = _commit;
+                        _tailUndo = _pendingTailUndo;
                     }
                     _committing = null;
                     _commit = 0;
-                    _committingColors = false;
+                    _committingColors = _committingTailEdit = false;
                 }
                 if (_presented != _target) UpdateTrack();
             }
@@ -364,6 +401,7 @@ namespace ImmPlayer.Authoring
             }
 
             int doc = _document.DocumentId;
+            _pendingTailUndo = _tailUndo;
             if (changed.Length != 0)
             {
                 var drawing = changed[0];
@@ -382,8 +420,23 @@ namespace ImmPlayer.Authoring
                         : ImmLiveDrawingEdits.TrySetStrokeColorBatch(doc, _layer, handleToEdit, _nativePresented,
                             strokes, drawing.Strokes));
                 if (!_committingColors)
-                    Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, _layer, handleToEdit,
-                        drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
+                {
+                    _committingTailEdit = !create && !remap &&
+                        TryQueueTailEdit(doc, handleToEdit, _presented.Drawings[drawing.Id], drawing);
+                    if (!_committingTailEdit)
+                        Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, _layer, handleToEdit,
+                            drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
+
+                    if (_committingTailEdit && drawing.TailChange == TailEdit.Append)
+                    {
+                        int previousCount = _tailUndo.Drawing == drawing.Id ? _tailUndo.Count : 0;
+                        _pendingTailUndo = (drawing.Id, Math.Min(previousCount + 1, MaxAppendUndoDepth));
+                    }
+                    else if (_tailUndo.Drawing == drawing.Id)
+                    {
+                        _pendingTailUndo = _committingTailEdit ? (drawing.Id, _tailUndo.Count - 1) : default;
+                    }
+                }
             }
             if (remap)
                 Check(ImmLiveDrawingEdits.SetFrameSequence(doc, _layer, _target.Frames.Select(id => _handles[id]).ToArray()));
@@ -391,12 +444,32 @@ namespace ImmPlayer.Authoring
             {
                 Check(ImmLiveDrawingEdits.DestroyDrawing(doc, _layer, _handles[removed[0]]));
                 _handles.Remove(removed[0]);
+                if (_pendingTailUndo.Drawing == removed[0]) _pendingTailUndo = default;
             }
             Check(ImmLiveDrawingEdits.Commit(doc, out _commit));
             _committing = _target;
             // Replacing geometry preserves the selected drawing handle. Structural edits
             // can change what the last seek selected and must be evaluated again.
             if (remap || create || removed.Length != 0) _evaluatedFrame = -1;
+        }
+
+        private bool TryQueueTailEdit(int document, ulong handle, Drawing previous, Drawing next)
+        {
+            if (_disableTailEdits || next.RevisionBeforeTailChange != previous.Revision ||
+                next.BiggestStroke != previous.BiggestStroke)
+                return false;
+
+            switch (next.TailChange)
+            {
+                case TailEdit.Append:
+                    return ImmLiveDrawingEdits.TryAppendStroke(document, _layer, handle, _nativePresented,
+                        next.Strokes[next.Strokes.Length - 1], next.BiggestStroke, _manager.UsesGammaPaint);
+                case TailEdit.Remove when _tailUndo.Drawing == next.Id && _tailUndo.Count > 0:
+                    return ImmLiveDrawingEdits.TryRemoveAppendedStroke(document, _layer, handle, _nativePresented,
+                        next.Strokes.Length);
+                default:
+                    return false;
+            }
         }
 
         private static void Check(int result)
@@ -422,6 +495,8 @@ namespace ImmPlayer.Authoring
             _layer = _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
+            _committingTailEdit = _disableTailEdits = false;
+            _tailUndo = _pendingTailUndo = default;
         }
 
         public void Dispose()
