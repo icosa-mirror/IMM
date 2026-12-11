@@ -38,7 +38,12 @@ built the Windows OpenXR player and installed Meta XR Simulator 207.1. Meta VR C
 reported no manifest path. The [focused retry](https://github.com/icosa-mirror/IMM/actions/runs/48735618260)
 found the manifest and ran that player. `windows-latest` selected Microsoft Basic
 Render Driver, and Unity reported `XR_ERROR_RUNTIME_UNAVAILABLE` during
-instance creation. No OpenXR session or per-eye evidence was produced.
+instance creation. The [runtime-registration pilot](https://github.com/icosa-mirror/IMM/actions/runs/48736568848)
+then created the Meta XR Simulator OpenXR instance. The Vulkan compositor could
+not initialize on Microsoft Basic Render Driver, and `xrCreateSession` returned
+`XR_ERROR_RUNTIME_FAILURE`. The standard hosted runner produced no per-eye
+evidence. Continue on a GPU-backed Windows runner with working D3D12/Vulkan
+interop and an interactive desktop.
 
 Collect successful runs from fresh runners and confirm that a failing per-eye
 check fails the job before setting `CI_REQUIRE_WINDOWS_XR_SIMULATOR=true`. Use
