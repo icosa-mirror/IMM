@@ -56,6 +56,7 @@ jobs:
           --player artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe
           --installation artifacts/unity-windows-openxr-simulator/installation.json
           --evidence artifacts/unity-windows-openxr-simulator
+          --register-runtime
 
       - name: Collect Meta XR runtime logs
         if: always()

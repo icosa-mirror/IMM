@@ -130,7 +130,8 @@ def main() -> int:
     for token in [
         "needs: unity-windows-directx-player-build",
         "name: UnityWindowsDirectXPlayer",
-        "runs-on: windows-latest",
+        "runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER }}",
+        "vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != ''",
         "CI_REQUIRE_WINDOWS_XR_SIMULATOR",
         "run_windows_openxr_simulator.py",
         "--mode xr-simulator",
