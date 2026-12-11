@@ -2464,9 +2464,11 @@ jobs:
 
   unity-windows-openxr-simulator:
     name: Unity Windows Meta XR Simulator
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: >-
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) &&
+      vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true' && vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != ''
     needs: unity-windows-directx-player-build
-    runs-on: windows-latest
+    runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER }}
     timeout-minutes: 20
     # Promote after the compositor and pose driver pass on repeated fresh runners.
     continue-on-error: ${{ vars.CI_REQUIRE_WINDOWS_XR_SIMULATOR != 'true' }}
@@ -2510,6 +2512,7 @@ jobs:
           --player artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe
           --installation artifacts/unity-windows-openxr-simulator/installation.json
           --evidence artifacts/unity-windows-openxr-simulator
+          --register-runtime
 
       - name: Collect Meta XR runtime logs
         if: always()

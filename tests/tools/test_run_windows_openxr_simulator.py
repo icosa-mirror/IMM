@@ -1,14 +1,39 @@
 """Exercise the Windows XR simulator result contract without a GPU."""
 
 import json
+import sys
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from run_windows_openxr_simulator import MARKER, PASS_MARKERS, simulator_paths, verify_evidence
+from run_windows_openxr_simulator import MARKER, PASS_MARKERS, registered_runtime, simulator_paths, verify_evidence
 
 
 class SimulatorEvidenceTests(unittest.TestCase):
+    def test_restores_registry_value_on_failure(self):
+        def query_value(key, name):
+            if name not in key:
+                raise FileNotFoundError(name)
+            return key[name]
+
+        api = SimpleNamespace(
+            HKEY_LOCAL_MACHINE=object(), KEY_QUERY_VALUE=1, KEY_SET_VALUE=2, KEY_WOW64_64KEY=256,
+            REG_SZ=1, CreateKeyEx=lambda *_: nullcontext(values), QueryValueEx=query_value,
+            SetValueEx=lambda key, name, _, kind, value: key.__setitem__(name, (value, kind)),
+            DeleteValue=lambda key, name: key.pop(name),
+        )
+        for previous in ({}, {"ActiveRuntime": ("old.json", 1)}):
+            with self.subTest(previous=previous), patch.dict(sys.modules, {"winreg": api}):
+                values = previous.copy()
+                with self.assertRaisesRegex(RuntimeError, "player failed"):
+                    with registered_runtime(Path("simulator.json")):
+                        self.assertEqual(("simulator.json", 1), values["ActiveRuntime"])
+                        raise RuntimeError("player failed")
+                self.assertEqual(previous, values)
+
     def test_resolves_windows_manifest_when_metavr_only_reports_install_path(self):
         with tempfile.TemporaryDirectory() as temp:
             install = Path(temp).resolve()

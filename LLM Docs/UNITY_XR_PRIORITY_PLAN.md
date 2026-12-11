@@ -22,13 +22,23 @@
 
 ## Windows Meta XR Simulator CI pilot
 
-The Engine workflow runs the D3D12 OpenXR player on a hosted Windows runner when
-Unity checks are enabled. The pilot checks that Meta XR Simulator starts an
+The Engine workflow runs the D3D12 OpenXR player when Unity checks are enabled and
+`CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER` names a GPU-backed GitHub-hosted Windows
+runner with an interactive desktop. The pilot checks that Meta XR Simulator starts an
 OpenXR session, that a simulated head turn moves brush pixels in both eyes,
 and that opaque and transparent depth tests pass per eye. It uploads the Unity
 log, simulator logs, the runner's graphics adapter details, and eye captures.
-The runtime manifest applies to the player process. The runner must provide a
-compositor-capable GPU stack and an interactive desktop for the simulator input.
+On the disposable runner, the harness temporarily registers the runtime for
+elevated Windows processes and restores the previous setting on exit. The
+runner must provide a graphics stack the compositor can use and an interactive
+desktop for simulator input.
+
+The [first hosted pilot](https://github.com/icosa-mirror/IMM/actions/runs/48733251172)
+built the Windows OpenXR player and installed Meta XR Simulator 207.1. Meta VR CLI
+reported no manifest path. The [focused retry](https://github.com/icosa-mirror/IMM/actions/runs/48735618260)
+found the manifest and ran that player. `windows-latest` selected Microsoft Basic
+Render Driver, and Unity reported `XR_ERROR_RUNTIME_UNAVAILABLE` during
+instance creation. No OpenXR session or per-eye evidence was produced.
 
 Collect successful runs from fresh runners and confirm that a failing per-eye
 check fails the job before setting `CI_REQUIRE_WINDOWS_XR_SIMULATOR=true`. Use

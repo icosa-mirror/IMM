@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager, nullcontext
 from ctypes import wintypes
 from pathlib import Path
 
@@ -148,7 +149,32 @@ def simulator_paths(info: dict) -> tuple[Path, Path]:
     raise RuntimeError(f"No usable Meta XR Simulator runtime DLL and manifest under {install_root}; checked {candidates}.")
 
 
-def run(player: Path, installation: Path, evidence: Path) -> None:
+@contextmanager
+def registered_runtime(manifest: Path):
+    # Windows' OpenXR loader ignores XR_RUNTIME_JSON in elevated processes.
+    # Use the machine setting on a disposable CI runner and restore it on exit.
+    import winreg
+
+    with winreg.CreateKeyEx(
+        winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Khronos\OpenXR\1", 0,
+        winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY,
+    ) as key:
+        try:
+            previous = winreg.QueryValueEx(key, "ActiveRuntime")
+        except FileNotFoundError:
+            previous = None
+        winreg.SetValueEx(key, "ActiveRuntime", 0, winreg.REG_SZ, str(manifest))
+        try:
+            yield
+        finally:
+            if previous is None:
+                winreg.DeleteValue(key, "ActiveRuntime")
+            else:
+                value, kind = previous
+                winreg.SetValueEx(key, "ActiveRuntime", 0, kind, value)
+
+
+def run(player: Path, installation: Path, evidence: Path, register_runtime: bool) -> None:
     if sys.platform != "win32":
         raise RuntimeError("This driver requires an interactive Windows desktop.")
     if not player.is_file():
@@ -159,16 +185,22 @@ def run(player: Path, installation: Path, evidence: Path) -> None:
     evidence.mkdir(parents=True, exist_ok=True)
     log_path = evidence / "unity-player.log"
     run_id = uuid.uuid4().hex
-    env = dict(os.environ, XR_RUNTIME_JSON=str(manifest))
+    env = dict(os.environ, XR_RUNTIME_JSON=str(manifest), XR_LOADER_DEBUG="all")
     arguments = [str(player), "-force-d3d12", "-immUrpXrSmoke", "-immUrpXrSimulatorSmoke",
                  "-immUrpXrRunId", run_id, "-immUrpXrCapturePath", str(evidence / "mirror.png"),
                  "-logFile", str(log_path)]
     deadline = time.monotonic() + 180
-    with (evidence / "simulator-frontend.log").open("wb") as frontend_log:
+    registration = registered_runtime(manifest) if register_runtime else nullcontext()
+    with (
+        registration,
+        (evidence / "simulator-frontend.log").open("wb") as frontend_log,
+        (evidence / "openxr-loader.log").open("wb") as loader_log,
+    ):
         simulator = subprocess.Popen([str(frontend)], cwd=frontend.parent, env=env,
                                      stdout=frontend_log, stderr=subprocess.STDOUT)
         try:
-            unity = subprocess.Popen(arguments, cwd=player.parent, env=env)
+            unity = subprocess.Popen(arguments, cwd=player.parent, env=env,
+                                     stdout=loader_log, stderr=subprocess.STDOUT)
             try:
                 pulses = 0
                 while unity.poll() is None:
@@ -202,9 +234,11 @@ def main() -> int:
     parser.add_argument("--player", type=Path, required=True)
     parser.add_argument("--installation", type=Path, required=True, help="JSON from metavr tools info xrsim.")
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--register-runtime", action="store_true",
+                        help="Temporarily set the system OpenXR runtime on a disposable CI runner.")
     args = parser.parse_args()
     try:
-        run(args.player.resolve(), args.installation.resolve(), args.evidence.resolve())
+        run(args.player.resolve(), args.installation.resolve(), args.evidence.resolve(), args.register_runtime)
     except (RuntimeError, OSError, KeyError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1
