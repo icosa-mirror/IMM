@@ -1147,10 +1147,11 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
                 // attach vertex and index data
                 renderer->AttachShaderBuffer(me->mBuffers[chunkType].mVertexData, 8);
-                if (renderer->GetAPI() == piRenderer::API::GL || renderer->GetAPI() == piRenderer::API::GLES || renderer->GetAPI() == piRenderer::API::Vulkan)
-                    renderer->AttachVertexArray(me->mBuffers[chunkType].mVertexArray[0]);
-                else
+                // Only Direct3D uploads a vertex array for each stereo mode.
+                if (renderer->GetAPI() == piRenderer::API::DX || renderer->GetAPI() == piRenderer::API::DX12)
                     renderer->AttachVertexArray2(me->mBuffers[chunkType].mVertexArray[stereoModeInt]);
+                else
+                    renderer->AttachVertexArray(me->mBuffers[chunkType].mVertexArray[0]);
 
                 mDrawCallInfo.numDrawCalls += static_cast<int>(numChunks);
 

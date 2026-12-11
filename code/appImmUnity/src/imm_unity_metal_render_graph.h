@@ -90,6 +90,7 @@ inline int32_t ProcessImmMetalRenderGraph(ImmMetalRenderGraphState& state,
     if (!state.ready) return failed;
     if (packet.operation == 3) { bridge.GetPlayer()->MaintainGPU(); return 0; }
     if (packet.camera < 0 || packet.camera >= ImmShared::ImmEngineBridge::kMaxCameras ||
+        packet.xrPassIndex < -1 || packet.xrPassIndex > 1 ||
         packet.width <= 0 || packet.height <= 0 || packet.x != 0 || packet.y != 0 ||
         !packet.colorBuffer || !packet.depthBuffer) return invalid;
     for (int i = 0; i < 16; ++i)
@@ -129,7 +130,12 @@ inline int32_t ProcessImmMetalRenderGraph(ImmMetalRenderGraphState& state,
 
         auto* renderer = static_cast<ImmCore::piRendererMetal*>(bridge.GetRenderer());
         const ImmCore::mat4x4 view(packet.worldToView), projection(packet.projection);
-        bridge.SetCameraMatrices(packet.camera, 0, &view, &projection, nullptr, nullptr, nullptr, nullptr);
+        const bool multipass = packet.xrPassIndex >= 0;
+        // URP supplies the current eye's matrices. Cull from that eye and keep
+        // its index for layers with separate left and right imagery.
+        bridge.SetCameraMatrices(packet.camera, multipass ? 1 : 0, &view, &projection,
+            multipass ? &view : nullptr, multipass ? &projection : nullptr,
+            multipass ? &view : nullptr, multipass ? &projection : nullptr);
         if (!bridge.PrepareCamera(packet.camera)) return failed;
         // A fresh descriptor avoids replaying Unity's original clear/discard actions.
         MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -180,7 +186,8 @@ inline int32_t ProcessImmMetalRenderGraph(ImmMetalRenderGraphState& state,
         ImmShared::ImmEngineBridge::ViewportInfo viewport = {};
         viewport.width = static_cast<float>(packet.width); viewport.height = static_cast<float>(packet.height);
         viewport.forceViewport = true;
-        const bool rendered = bridge.RenderPreparedCamera(packet.camera, viewport, 0, true);
+        const int eye = multipass ? packet.xrPassIndex : 0;
+        const bool rendered = bridge.RenderPreparedCamera(packet.camera, viewport, eye, eye == 0);
         renderer->EndNativeFrame();
         return rendered ? 0 : failed;
     }

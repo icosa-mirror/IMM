@@ -28,7 +28,8 @@ struct alignas(8) ImmRenderGraphPacket
     uint64_t gpuCompletion = 0;
     int32_t result = 0;
     std::atomic<int32_t> completed{0};
-    int32_t frameIndex = -1, xrPassIndex = -1;
+    int32_t frameIndex = -1;
+    int32_t xrPassIndex = -1; // Mono: -1. Metal multipass: eye pass 0 or 1. Single-pass stereo: 0.
     // Render-thread output, published by completed's release store.
     uint32_t nativeSceneEvents = 0;
     // Initialization-only request; 0 static, 1 pretessellated. Occupies v3 padding.

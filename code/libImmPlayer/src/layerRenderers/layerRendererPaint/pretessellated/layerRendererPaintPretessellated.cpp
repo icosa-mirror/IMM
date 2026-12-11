@@ -689,14 +689,13 @@ namespace ImmPlayer
                 if (stateID != lastStateID) { lastStateID = stateID; renderer->SetRasterState(mRasterState[stateID]); }
 
                 // attach vertex and index data
-                if (renderer->GetAPI() == piRenderer::API::GL || renderer->GetAPI() == piRenderer::API::GLES || renderer->GetAPI() == piRenderer::API::Vulkan)
-                    renderer->AttachVertexArray(info->mVertexArray[0]);
-                else
-                    {
+                if (renderer->GetAPI() == piRenderer::API::DX || renderer->GetAPI() == piRenderer::API::DX12)
+                {
                     renderer->AttachVertexArray2(info->mVertexArray[stereoModeInt]);
-                    if (renderer->GetAPI() == piRenderer::API::DX || renderer->GetAPI() == piRenderer::API::DX12)
-                        renderer->AttachShaderBuffer(info->mVBO, 8);
+                    renderer->AttachShaderBuffer(info->mVBO, 8);
                 }
+                else
+                    renderer->AttachVertexArray(info->mVertexArray[0]);
 
                 mDrawCallInfo.numDrawCalls += static_cast<int>(numChunks);
 

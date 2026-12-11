@@ -14,9 +14,10 @@ namespace ImmPlayer
         private sealed class PassData
         {
             internal TextureHandle Color, Depth;
-            internal bool Stereo;
+            internal bool SinglePassStereo;
             internal bool DynamicResolution;
             internal Rect XrViewport;
+            internal int XrPassIndex;
             internal ImmRenderGraphTransport Transport;
             internal ImmRenderPass Owner;
             internal int CameraId;
@@ -48,13 +49,19 @@ namespace ImmPlayer
             if (!transport.IsReady) return;
             var camera = frameData.Get<UniversalCameraData>();
             if (!ImmCamera.TryAcquire(camera.camera, out int cameraId)) return;
-            bool stereo = camera.xr.enabled;
-            if (stereo && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Metal)
+            bool xr = camera.xr.enabled;
+            bool singlePassStereo = xr && camera.xr.singlePassEnabled;
+            var api = SystemInfo.graphicsDeviceType;
+            if (xr && api == GraphicsDeviceType.Metal)
             {
-                Report($"IMM {SystemInfo.graphicsDeviceType} RenderGraph currently supports mono cameras only.");
-                return;
+                if (camera.xr.xrLayoutType != XRLayoutType.TwoPassStereo ||
+                    camera.xr.viewCount != 1 || (uint)camera.xr.multipassId >= 2)
+                {
+                    Report("IMM Metal XR requires OpenXR Multi Pass with one view per eye pass.");
+                    return;
+                }
             }
-            if (stereo && (!camera.xr.singlePassEnabled || camera.xr.viewCount != 2 ||
+            else if (xr && (!singlePassStereo || camera.xr.viewCount != 2 ||
                 !camera.xr.isFirstCameraPass || !camera.xr.isLastCameraPass ||
                 camera.xr.GetTextureArraySlice(0) != 0 || camera.xr.GetTextureArraySlice(1) != 1 ||
                 camera.xr.GetViewport(0) != camera.xr.GetViewport(1)))
@@ -73,13 +80,13 @@ namespace ImmPlayer
                 Report("The IMM pass requires active colour and depth attachments.");
                 return;
             }
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan)
+            if (api == GraphicsDeviceType.Vulkan)
             {
                 // A raster pass establishes the host native render pass. An unsafe
                 // pass declares resource access but supplies no attachment binding.
                 using (var builder = graph.AddRasterRenderPass<PassData>("IMM Vulkan rendering", out var data))
                 {
-                    PopulateData(data, camera, resources, cameraId, stereo);
+                    PopulateData(data, camera, resources, cameraId, singlePassStereo);
                     builder.SetRenderAttachment(data.Color, 0, AccessFlags.ReadWrite);
                     builder.SetRenderAttachmentDepth(data.Depth, AccessFlags.ReadWrite);
                     builder.AllowGlobalStateModification(true);
@@ -91,7 +98,7 @@ namespace ImmPlayer
             }
             using (var builder = graph.AddUnsafePass<PassData>("IMM native rendering", out var data))
             {
-                PopulateData(data, camera, resources, cameraId, stereo);
+                PopulateData(data, camera, resources, cameraId, singlePassStereo);
                 builder.UseTexture(data.Color, AccessFlags.ReadWrite);
                 builder.UseTexture(data.Depth, AccessFlags.ReadWrite);
                 builder.AllowPassCulling(false);
@@ -101,7 +108,7 @@ namespace ImmPlayer
         }
 
         private void PopulateData(PassData data, UniversalCameraData camera,
-            UniversalResourceData resources, int cameraId, bool stereo)
+            UniversalResourceData resources, int cameraId, bool singlePassStereo)
         {
             data.Color = resources.activeColorTexture;
             data.Depth = resources.activeDepthTexture;
@@ -112,9 +119,10 @@ namespace ImmPlayer
             data.Owner = this;
             data.View = camera.GetViewMatrix();
             data.Projection = camera.GetProjectionMatrix();
-            data.Stereo = stereo;
+            data.SinglePassStereo = singlePassStereo;
+            data.XrPassIndex = camera.xr.enabled ? camera.xr.multipassId : -1;
             data.DynamicResolution = camera.camera.allowDynamicResolution;
-            if (stereo)
+            if (singlePassStereo)
             {
                 data.XrViewport = camera.xr.GetViewport(0);
                 data.View = camera.xr.cullingParams.stereoViewMatrix;
@@ -140,12 +148,12 @@ namespace ImmPlayer
             }
             var c = color.rt;
             var d = depth.rt;
-            var dimension = data.Stereo ? TextureDimension.Tex2DArray : TextureDimension.Tex2D;
-            int slices = data.Stereo ? 2 : 1;
+            var dimension = data.SinglePassStereo ? TextureDimension.Tex2DArray : TextureDimension.Tex2D;
+            int slices = data.SinglePassStereo ? 2 : 1;
             // Vulkan borrows Unity's current raster pass and already accepts a
             // viewport smaller than its attachments. XR supplies the active eye
             // region; allowDynamicResolution alone is not an invalid attachment.
-            bool scaledXr = data.Stereo && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan;
+            bool scaledXr = data.SinglePassStereo && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan;
             bool activeScaling = data.DynamicResolution ||
                 ((c.useDynamicScale || d.useDynamicScale) &&
                     (ScalableBufferManager.widthScaleFactor != 1f || ScalableBufferManager.heightScaleFactor != 1f));
@@ -155,7 +163,7 @@ namespace ImmPlayer
                 (c.antiAliasing != 1 && c.antiAliasing != 2 && c.antiAliasing != 4 && c.antiAliasing != 8) ||
                 (!scaledXr && activeScaling))
             {
-                data.Owner.Report($"IMM attachment validation failed: stereo={data.Stereo} color={c.width}x{c.height}/{c.volumeDepth}/{c.dimension}/{c.antiAliasing} depth={d.width}x{d.height}/{d.volumeDepth}/{d.dimension}/{d.antiAliasing} dynamicResolution={data.DynamicResolution} scale={ScalableBufferManager.widthScaleFactor},{ScalableBufferManager.heightScaleFactor}. Dynamic resolution is supported only for Vulkan XR.");
+                data.Owner.Report($"IMM attachment validation failed: xrPass={data.XrPassIndex} singlePassStereo={data.SinglePassStereo} color={c.width}x{c.height}/{c.volumeDepth}/{c.dimension}/{c.antiAliasing} depth={d.width}x{d.height}/{d.volumeDepth}/{d.dimension}/{d.antiAliasing} dynamicResolution={data.DynamicResolution} scale={ScalableBufferManager.widthScaleFactor},{ScalableBufferManager.heightScaleFactor}. Dynamic resolution is supported only for Vulkan XR.");
                 return;
             }
             uint colorFormat = AttachmentFormat(c.graphicsFormat);
@@ -187,14 +195,14 @@ namespace ImmPlayer
                 depthSize = GetPhysicalViewportSize(depthSize, new Vector2Int(d.width, d.height), depthPhysical);
             }
             if (size.x > c.width || size.y > c.height || depthSize.x > d.width || depthSize.y > d.height ||
-                !TryResolveViewport(data.Stereo, scaledXr, data.XrViewport, size, depthSize, out var viewport))
+                !TryResolveViewport(data.SinglePassStereo, scaledXr, data.XrViewport, size, depthSize, out var viewport))
             {
                 data.Owner.Report($"IMM intermediate viewport validation failed: display=({data.XrViewport.x:R},{data.XrViewport.y:R},{data.XrViewport.width:R},{data.XrViewport.height:R}) logical={unityViewport} colorViewport={size} depthViewport={depthSize} colorPhysical={colorPhysical} depthPhysical={depthPhysical} scale={ScalableBufferManager.widthScaleFactor:R},{ScalableBufferManager.heightScaleFactor:R} scaledXr={scaledXr}.");
                 return;
             }
             if (!scaledXr) unityViewport = new Rect(viewport.x, viewport.y, viewport.width, viewport.height);
-            var colorTarget = new RenderTargetIdentifier(color.nameID, 0, CubemapFace.Unknown, data.Stereo ? -1 : 0);
-            var depthTarget = new RenderTargetIdentifier(depth.nameID, 0, CubemapFace.Unknown, data.Stereo ? -1 : 0);
+            var colorTarget = new RenderTargetIdentifier(color.nameID, 0, CubemapFace.Unknown, data.SinglePassStereo ? -1 : 0);
+            var depthTarget = new RenderTargetIdentifier(depth.nameID, 0, CubemapFace.Unknown, data.SinglePassStereo ? -1 : 0);
             if (commands != null)
             {
                 commands.SetRenderTarget(colorTarget, RenderBufferLoadAction.Load, RenderBufferStoreAction.Store,
@@ -228,12 +236,12 @@ namespace ImmPlayer
             data.Transport.QueueRender(commands, data.CameraId,
                 colorBuffer, depthBuffer,
                 colorFormat, depthFormat, viewport, data.View, projection,
-                data.Stereo ? data.LeftView : null,
-                data.Stereo ? GL.GetGPUProjectionMatrix(data.LeftProjection, flipped) : null,
-                data.Stereo ? data.RightView : null,
-                data.Stereo ? GL.GetGPUProjectionMatrix(data.RightProjection, flipped) : null,
+                data.SinglePassStereo ? data.LeftView : null,
+                data.SinglePassStereo ? GL.GetGPUProjectionMatrix(data.LeftProjection, flipped) : null,
+                data.SinglePassStereo ? data.RightView : null,
+                data.SinglePassStereo ? GL.GetGPUProjectionMatrix(data.RightProjection, flipped) : null,
                 depthIsMetalTexture: depthIsMetalTexture, rasterCommands: rasterCommands,
-                sourceCamera: data.SourceCamera, frameIndex: data.FrameIndex);
+                sourceCamera: data.SourceCamera, frameIndex: data.FrameIndex, xrPassIndex: data.XrPassIndex);
             // The native event uses its own command list and restores resource states.
             // Rebind Unity attachments/viewport after the event for subsequent graph work.
             if (commands != null)

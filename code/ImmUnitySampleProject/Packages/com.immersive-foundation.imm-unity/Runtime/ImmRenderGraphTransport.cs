@@ -120,7 +120,8 @@ namespace ImmPlayer
             uint colorFormat, uint depthFormat, RectInt viewport, Matrix4x4 worldToView, Matrix4x4 projection,
             Matrix4x4? leftView = null, Matrix4x4? leftProjection = null,
             Matrix4x4? rightView = null, Matrix4x4? rightProjection = null, bool depthIsMetalTexture = false,
-            RasterCommandBuffer rasterCommands = null, Camera sourceCamera = null, int frameIndex = -1)
+            RasterCommandBuffer rasterCommands = null, Camera sourceCamera = null, int frameIndex = -1,
+            int xrPassIndex = -1)
         {
             Poll();
             if (!IsReady) throw new InvalidOperationException("IMM RenderGraph session is not ready.");
@@ -136,7 +137,7 @@ namespace ImmPlayer
             slot.SceneCamera = sourceCamera;
             Marshal.WriteInt32(slot.Memory, 12, stereo ? 2 : 1);
             Marshal.WriteInt32(slot.Memory, 480, frameIndex >= 0 ? frameIndex : Time.frameCount);
-            Marshal.WriteInt32(slot.Memory, 484, stereo ? 0 : -1);
+            Marshal.WriteInt32(slot.Memory, 484, stereo ? 0 : xrPassIndex);
             Marshal.WriteInt32(slot.Memory, 24, camera);
             Marshal.WriteInt64(slot.Memory, 40, color.ToInt64());
             Marshal.WriteInt64(slot.Memory, 48, depth.ToInt64());

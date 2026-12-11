@@ -2334,6 +2334,7 @@ namespace ImmPlayer
         mDisplayRenderState.mEye[0].mViewerToEye_Prj = iConvertProjectionMatrix(projection) * d2f(head_to_eye);
         mDisplayRenderState.mEye[1].mViewerToEye_Prj = mDisplayRenderState.mEye[0].mViewerToEye_Prj;
         mDisplayRenderState.mResolution = vec2(float(pixelResolutionIncludingSupersampling.x), float(pixelResolutionIncludingSupersampling.y));
+        mDisplayRenderState.mEyeIndex = eyeID;
 
         mRenderer->UpdateBuffer(mDisplayStateShaderConstans, &mDisplayRenderState, 0, sizeof(mDisplayRenderState));
 

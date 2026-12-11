@@ -39,8 +39,10 @@ The mono CI content gate loads the fixture corpus independently under both techn
 
 The implementation accepts perspective or orthographic base cameras, a full
 viewport, matching colour/depth attachments with 1, 2, 4 or 8 samples and no
-dynamic resolution. D3D12 has mono and two-slice single-pass packet paths;
-Metal currently accepts mono cameras. Vulkan also has an experimental two-view
+dynamic resolution. D3D12 has mono and two-slice single-pass packet paths.
+Metal supports mono cameras and XR Multi Pass with one 2D attachment pair per eye.
+For Meta XR Simulator on macOS, set OpenXR's **Render Mode** to **Multi Pass**.
+Vulkan also has an experimental two-view
 single-pass path requiring matching two-layer attachments and observed logical-device
 multiview enablement. Actual Unity/OpenXR headset acceptance remains outstanding.
 Unsupported MSAA levels must
