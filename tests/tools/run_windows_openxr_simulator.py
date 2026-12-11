@@ -125,18 +125,36 @@ def stop_process(process: subprocess.Popen) -> None:
             process.wait(timeout=5)
 
 
+def simulator_paths(info: dict) -> tuple[Path, Path]:
+    install_root = Path(info["install_path"]).resolve()
+    if not install_root.is_dir():
+        raise RuntimeError(f"Meta XR Simulator installation is missing: {install_root}")
+    frontend = install_root / "MetaXRSimulator.exe"
+    if not frontend.is_file():
+        frontends = sorted(install_root.rglob("MetaXRSimulator.exe"))
+        if len(frontends) != 1:
+            raise RuntimeError(f"Expected one Meta XR Simulator frontend under {install_root}, found {frontends}.")
+        frontend = frontends[0]
+    # Meta VR CLI 1.11 reports a null runtime_manifest on a fresh Windows
+    # install. The loader accepts the manifest from the installed directory.
+    candidates = [Path(info["runtime_manifest"])] if info.get("runtime_manifest") else []
+    for name in ("meta_openxr_simulator.json", "meta_openxr_simulator_64.json"):
+        candidates.extend(sorted(install_root.rglob(name)))
+    for manifest in candidates:
+        if manifest.is_file():
+            runtime = json.loads(manifest.read_text(encoding="utf-8-sig"))["runtime"]
+            if (manifest.parent / runtime["library_path"]).is_file():
+                return frontend, manifest
+    raise RuntimeError(f"No usable Meta XR Simulator runtime DLL and manifest under {install_root}; checked {candidates}.")
+
+
 def run(player: Path, installation: Path, evidence: Path) -> None:
     if sys.platform != "win32":
         raise RuntimeError("This driver requires an interactive Windows desktop.")
-    info = json.loads(installation.read_text(encoding="utf-8-sig"))
-    manifest = Path(info["runtime_manifest"]).resolve()
-    frontend = Path(info["install_path"]).resolve() / "MetaXRSimulator.exe"
-    for path in (player, frontend, manifest):
-        if not path.is_file():
-            raise RuntimeError(f"Missing Windows XR pilot dependency: {path}")
-    runtime = json.loads(manifest.read_text(encoding="utf-8-sig"))["runtime"]
-    if not (manifest.parent / runtime["library_path"]).is_file():
-        raise RuntimeError("Meta XR Simulator runtime DLL does not exist.")
+    if not player.is_file():
+        raise RuntimeError(f"The Unity Windows OpenXR player is missing: {player}")
+    frontend, manifest = simulator_paths(json.loads(installation.read_text(encoding="utf-8-sig")))
+    print(f"Meta XR Simulator frontend: {frontend}; OpenXR manifest: {manifest}", flush=True)
 
     evidence.mkdir(parents=True, exist_ok=True)
     log_path = evidence / "unity-player.log"

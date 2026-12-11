@@ -2498,8 +2498,8 @@ jobs:
             $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
           }
           $installation | ConvertTo-Json -Depth 5 | Set-Content "$directory/installation.json"
-          if (-not $installation.installed -or -not $installation.runtime_manifest) {
-            throw "Meta VR CLI did not discover an installed OpenXR runtime manifest."
+          if (-not $installation.installed -or -not $installation.install_path) {
+            throw "Meta VR CLI did not discover an installed XR Simulator."
           }
 
       - name: Run Unity simulator and verify both eyes
