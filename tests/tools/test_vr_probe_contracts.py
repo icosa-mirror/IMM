@@ -130,10 +130,8 @@ def main() -> int:
     for token in [
         "needs: unity-windows-directx-player-build",
         "name: UnityWindowsDirectXPlayer",
-        'runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER || fromJSON(\'["self-hosted", "windows", "gpu", "meta-xr-simulator"]\') }}',
+        "runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER }}",
         "vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != ''",
-        "inputs.hardware && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'",
-        "vars.CI_ENABLE_WINDOWS_XR_SIMULATOR_SELF_HOSTED == 'true'",
         "CI_REQUIRE_WINDOWS_XR_SIMULATOR",
         "run_windows_openxr_simulator.py",
         "--mode xr-simulator",
@@ -141,7 +139,9 @@ def main() -> int:
     ]:
         if token not in simulator:
             errors.append(f"Windows simulator job missing token: {token}")
-    if "CI_ENABLE_VR_CHECKS" in simulator:
+    if "self-hosted" in simulator:
+        errors.append("Windows simulator job must use a GitHub-hosted runner.")
+    if "inputs.hardware" in simulator or "CI_ENABLE_VR_CHECKS" in simulator:
         errors.append("Windows simulator job must run independently of the physical headset gate.")
 
     if errors:

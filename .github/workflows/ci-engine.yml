@@ -2465,15 +2465,10 @@ jobs:
   unity-windows-openxr-simulator:
     name: Unity Windows Meta XR Simulator
     if: >-
-      vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true' &&
-      ((vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != '' &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci'))) ||
-      (inputs.hardware && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      vars.CI_ENABLE_WINDOWS_XR_SIMULATOR_SELF_HOSTED == 'true'))
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) &&
+      vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true' && vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != ''
     needs: unity-windows-directx-player-build
-    runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER || fromJSON('["self-hosted", "windows", "gpu", "meta-xr-simulator"]') }}
-    env:
-      IMM_XR_HOSTED_RUNNER: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER != '' && 'true' || 'false' }}
+    runs-on: ${{ vars.CI_WINDOWS_XR_SIMULATOR_HOSTED_RUNNER }}
     timeout-minutes: 20
     # Promote after the compositor and pose driver pass on repeated fresh runners.
     continue-on-error: ${{ vars.CI_REQUIRE_WINDOWS_XR_SIMULATOR != 'true' }}
@@ -2486,7 +2481,7 @@ jobs:
           name: UnityWindowsDirectXPlayer
           path: artifacts/unity-windows-openxr-simulator-player
 
-      - name: Prepare Meta XR Simulator
+      - name: Install Meta XR Simulator
         id: provision
         timeout-minutes: 12
         shell: pwsh
@@ -2501,9 +2496,6 @@ jobs:
           }
           $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
           if (-not $installation.installed) {
-            if ($env:IMM_XR_HOSTED_RUNNER -ne 'true') {
-              throw "Install Meta XR Simulator for the interactive Windows runner account before starting CI."
-            }
             Invoke-MetaVr --format json tools install xrsim | Set-Content "$directory/install.json"
             $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
           }
@@ -2515,15 +2507,12 @@ jobs:
       - name: Run Unity simulator and verify both eyes
         timeout-minutes: 5
         shell: pwsh
-        run: |
-          $arguments = @(
-            'tests/tools/run_windows_openxr_simulator.py',
-            '--player', 'artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe',
-            '--installation', 'artifacts/unity-windows-openxr-simulator/installation.json',
-            '--evidence', 'artifacts/unity-windows-openxr-simulator'
-          )
-          if ($env:IMM_XR_HOSTED_RUNNER -eq 'true') { $arguments += '--register-runtime' }
-          & python @arguments
+        run: >
+          python tests/tools/run_windows_openxr_simulator.py
+          --player artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe
+          --installation artifacts/unity-windows-openxr-simulator/installation.json
+          --evidence artifacts/unity-windows-openxr-simulator
+          --register-runtime
 
       - name: Write CI manifest
         if: always()

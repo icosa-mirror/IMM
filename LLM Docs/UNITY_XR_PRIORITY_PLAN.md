@@ -33,16 +33,9 @@ elevated Windows processes and restores the previous setting on exit. The
 runner must provide a graphics stack the compositor can use and an interactive
 desktop for simulator input.
 
-A dedicated Windows workstation can run the pilot without a headset. Set up an
-interactive GitHub runner with labels `self-hosted`, `windows`, `gpu`, and
-`meta-xr-simulator`. Install Meta XR Simulator, Node.js and Python for the runner
-account. Keep the unlocked desktop available for the head turn and run the
-runner without elevation so OpenXR honors the player process's runtime manifest.
-Set `CI_ENABLE_WINDOWS_XR_SIMULATOR_SELF_HOSTED=true` and dispatch hardware
-validation on `main`. The workstation pilot uses the existing manual
-self-hosted policy and uploads runtime logs for the test player only. GitHub
-reported that larger runners are unavailable to the current organization and
-listed no repository self-hosted runners.
+GitHub reported that larger runners are unavailable to the current
+organization. The simulator job is skipped until the repository can access a
+GPU-backed GitHub-hosted Windows runner.
 
 The [first hosted pilot](https://github.com/icosa-mirror/IMM/actions/runs/48733251172)
 built the Windows OpenXR player and installed Meta XR Simulator 207.1. Meta VR CLI
@@ -53,8 +46,8 @@ instance creation. The [runtime-registration pilot](https://github.com/icosa-mir
 then created the Meta XR Simulator OpenXR instance. The Vulkan compositor could
 not initialize on Microsoft Basic Render Driver, and `xrCreateSession` returned
 `XR_ERROR_RUNTIME_FAILURE`. The standard hosted runner produced no per-eye
-evidence. Continue on a GPU-backed Windows runner with working D3D12/Vulkan
-interop and an interactive desktop.
+evidence. Resume on a GPU-backed GitHub-hosted Windows runner with working
+D3D12/Vulkan interop and an interactive desktop.
 
 Collect successful runs from fresh runners and confirm that a failing per-eye
 check fails the job before setting `CI_REQUIRE_WINDOWS_XR_SIMULATOR=true`. Use

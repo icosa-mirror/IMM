@@ -188,8 +188,6 @@ def registered_runtime(manifest: Path):
 def run(player: Path, installation: Path, evidence: Path, register_runtime: bool) -> None:
     if sys.platform != "win32":
         raise RuntimeError("This driver requires an interactive Windows desktop.")
-    if not register_runtime and ctypes.windll.shell32.IsUserAnAdmin():
-        raise RuntimeError("Run the dedicated CI agent without elevation so OpenXR honors the process runtime manifest.")
     if not player.is_file():
         raise RuntimeError(f"The Unity Windows OpenXR player is missing: {player}")
     frontend, manifest = simulator_paths(json.loads(installation.read_text(encoding="utf-8-sig")))
