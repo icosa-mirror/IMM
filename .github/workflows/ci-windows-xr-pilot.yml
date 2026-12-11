@@ -1,0 +1,288 @@
+name: Windows Meta XR Simulator pilot
+
+on:
+  push:
+    branches: [experiment/windows-openxr-simulator-pilot]
+
+permissions:
+  contents: read
+
+env:
+  UNITY_VERSION: "6000.6.0f1"
+  UNITY_ANDROID_VULKAN_VERSION: "6000.6.0f1"
+  FTL_UNITY_DEVICE: ${{ vars.FIREBASE_TEST_LAB_ANDROID_UNITY_ADRENO_DEVICE || 'model=dm3q,version=34,locale=en,orientation=landscape' }}
+  FTL_PROJECT_ID: ${{ vars.FIREBASE_TEST_LAB_PROJECT_ID }}
+  FTL_RESULTS_BUCKET: ${{ vars.FIREBASE_TEST_LAB_RESULTS_BUCKET }}
+  IMM_UNITY_FALLBACK_LICENSE: |
+    <?xml version="1.0" encoding="UTF-8"?><root><TimeStamp Value="chxldhvc0zh5Vw=="/>
+        <License id="Terms">
+            <MachineBindings>
+                <Binding Key="1" Value="C372866C-B44C-5E48-806F-7583B55F04FB"/>
+                <Binding Key="2" Value="C02F32Y5ML85"/>
+            </MachineBindings>
+            <MachineID Value="LcL/yxIaeUG12OSX31mKDtxcVx8="/>
+            <SerialHash Value="e25c63636985259e763d40cc9253cdfe6a862ceb"/>
+            <Features>
+                <Feature Value="33"/>
+                <Feature Value="1"/>
+                <Feature Value="12"/>
+                <Feature Value="2"/>
+                <Feature Value="24"/>
+                <Feature Value="3"/>
+                <Feature Value="36"/>
+                <Feature Value="17"/>
+                <Feature Value="19"/>
+                <Feature Value="62"/>
+            </Features>
+            <DeveloperData Value="AQAAAEY0LUtFWUItMzYyOC0zWEI3LVBZVVEtTUI5VQ=="/>
+            <SerialMasked Value="F4-KEYB-3628-3XB7-PYUQ-XXXX"/>
+            <StartDate Value="2023-11-21T00:00:00"/>
+            <UpdateDate Value="2023-11-22T06:03:23"/>
+            <InitialActivationDate Value="2023-11-21T06:03:21"/>
+            <LicenseVersion Value="6.x"/>
+            <ClientProvidedVersion Value="2017.2.0"/>
+            <AlwaysOnline Value="false"/>
+            <Entitlements>
+                <Entitlement Ns="unity_editor" Tag="UnityPersonal" Type="EDITOR" ValidTo="9999-12-31T00:00:00"/>
+                <Entitlement Ns="unity_editor" Tag="DarkSkin" Type="EDITOR_FEATURE" ValidTo="9999-12-31T00:00:00"/>
+            </Entitlements>
+        </License><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments"/><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/><Reference URI="#Terms"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/><DigestValue>9DZF11miRAzx7TIuCxih78B6CXU=</DigestValue></Reference></SignedInfo><SignatureValue>weRQubqMNN61lSZtm/e7S+UDzTPNQjM5aQl/c4aKLH/b2khefpgLfdWneoxdnNopA6+rW6kBqxWt
+    hMLdHY+oAOfDsfmMQRTnmQG0Y3G3xh6gjGP1RAIHoLDfFHf+0LQ3FakA2WehcFWPSYeVDrdxm3HW
+    qMmdKWooD9i+J4s4rQFTDx9+/G6yjc5KGTyGxIz3c5kxTEkV2qsFPXsauomY9Z8YPKy+cZK7g+Ol
+    pO+LhtzetgTIlIN/qG8eByjlp6nOuVGdDOIrhNJW+vllNyx0qNWPREadVrhFViI4UXegMFRl5gJc
+    rgcrlr/fD+NorDVLfcu7D863QXkkuriILUIq2Q==</SignatureValue></Signature></root>
+
+jobs:
+  unity-windows-directx-player-build:
+    concurrency:
+      group: imm-shared-unity-license
+      queue: max
+      cancel-in-progress: false
+    name: Unity Windows DirectX Player Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Restore Unity Library cache
+        id: cache_library
+        uses: actions/cache/restore@v4
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
+        with:
+          path: |
+            code/ImmUnitySampleProject/Library/PackageCache/
+            code/ImmUnitySampleProject/Library/DataStore/
+            code/ImmUnitySampleProject/Library/ArtifactDB
+            code/ImmUnitySampleProject/Library/SourceAssetDB
+            code/ImmUnitySampleProject/Library/ShaderCache/
+            code/ImmUnitySampleProject/Library/ShaderCache.db
+          key: UnityLibrary-allowlist-v1-windows-directx-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+          restore-keys: |
+            UnityLibrary-allowlist-v1-windows-directx-${{ env.UNITY_VERSION }}-
+
+      - name: Restore Unity PackageCache cache
+        id: cache_packagecache
+        uses: actions/cache/restore@v4
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
+        with:
+          path: code/ImmUnitySampleProject/Library/PackageCache
+          key: UnityPackageCache-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+          restore-keys: |
+            UnityPackageCache-${{ env.UNITY_VERSION }}-
+
+      - name: Preflight Unity DirectX runner
+        run: python tests/tools/preflight_runner.py --profile unity --output artifacts/unity-windows-directx-player/preflight.json
+
+      - name: Prepare Unity DirectX artifact directory
+        run: mkdir -p artifacts/unity-windows-directx-player/player
+
+      - name: Start live Unity directx memory diagnostics
+        run: |
+          mkdir -p artifacts/unity-windows-directx-player
+          nohup python3 tests/tools/monitor_unity_build_memory.py --output artifacts/unity-windows-directx-player/memory-directx.jsonl --workspace "$GITHUB_WORKSPACE" > artifacts/unity-windows-directx-player/memory-directx-monitor.log 2>&1 &
+          echo $! > artifacts/unity-windows-directx-player/memory-directx.pid
+
+      - name: Install inactive Unity performance probe in CI checkout
+        run: python3 tests/tools/prepare_unity_ci_project.py --output code/ImmUnitySampleProject --install-performance-probe-only
+
+      - name: Build Unity DirectX smoke player
+        id: unity_directx_player_build
+        timeout-minutes: 25
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
+          UNITY_LICENSE: ${{ env.IMM_UNITY_FALLBACK_LICENSE }}
+        with:
+          projectPath: code/ImmUnitySampleProject
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: StandaloneWindows64
+          versioning: None
+          buildMethod: ImmPlayer.Editor.ImmUrpXrBuild.BuildWindowsDirectXAndOpenXRPlayers
+          customParameters: -nographics -job-worker-count 2 -desiredWorkerCount 1 -standbyWorkerCount 1 -logFile /github/workspace/artifacts/unity-windows-directx-player/unity-editor.log -immSmokePlayerPath /github/workspace/artifacts/unity-windows-directx-player/player/ImmUnitySmoke.exe -immUrpXrPlayerPath /github/workspace/artifacts/unity-windows-directx-player/player/openxr/ImmUnityOpenXR.exe
+
+      - name: Stop live Unity directx memory diagnostics
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 tests/tools/monitor_unity_build_memory.py --stop artifacts/unity-windows-directx-player/memory-directx.pid --output artifacts/unity-windows-directx-player/memory-directx.jsonl
+
+      - name: Collect Unity DirectX runner memory diagnostics
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          mkdir -p artifacts/unity-windows-directx-player
+          {
+            date -u
+            free -m
+            cat /proc/pressure/memory
+            sudo -n journalctl -k --since '-30 minutes' --no-pager | \
+              grep -Ei 'out of memory|oom|killed process|memory cgroup' || true
+            sudo -n dmesg --ctime | \
+              grep -Ei 'out of memory|oom|killed process|memory cgroup' || true
+            # Containers are removed by the action; Docker retains OOM events.
+            docker events --since 30m --until "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --filter type=container --filter event=oom \
+              --format '{{.Time}} {{.Actor.ID}} {{.Actor.Attributes.image}}' || true
+          } > artifacts/unity-windows-directx-player/runner-memory-directx.log 2>&1
+
+      - name: Write CI manifest
+        if: always()
+        run: python tests/tools/write_ci_manifest.py --status "${{ steps.unity_directx_player_build.outcome }}" --failure-class build --output artifacts/unity-windows-directx-player/manifest.json --product unity --platform-name windows --mode non-vr --renderer directx --include artifacts/unity-windows-directx-player
+
+      - name: Collect artifact summary
+        if: always()
+        run: python tests/tools/collect_ci_artifacts.py --artifact-dir artifacts/unity-windows-directx-player --require-manifest --output artifacts/unity-windows-directx-player/artifact-summary.json
+
+      - name: Save Unity PackageCache cache
+        if: always() && steps.cache_packagecache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
+        with:
+          path: code/ImmUnitySampleProject/Library/PackageCache
+          key: UnityPackageCache-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+
+      - name: Save Unity Library cache
+        if: always() && steps.cache_library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
+        with:
+          path: |
+            code/ImmUnitySampleProject/Library/PackageCache/
+            code/ImmUnitySampleProject/Library/DataStore/
+            code/ImmUnitySampleProject/Library/ArtifactDB
+            code/ImmUnitySampleProject/Library/SourceAssetDB
+            code/ImmUnitySampleProject/Library/ShaderCache/
+            code/ImmUnitySampleProject/Library/ShaderCache.db
+          key: UnityLibrary-allowlist-v1-windows-directx-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+
+      - name: Upload Unity DirectX smoke player
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityWindowsDirectXPlayer
+          path: artifacts/unity-windows-directx-player/player
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload Unity DirectX build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityWindowsDirectXPlayerBuildEvidence
+          path: artifacts/unity-windows-directx-player
+          if-no-files-found: ignore
+          retention-days: 14
+
+  unity-windows-openxr-simulator:
+    name: Unity Windows Meta XR Simulator
+    needs: unity-windows-directx-player-build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Promote after the compositor and pose driver pass on repeated fresh runners.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download same-commit URP OpenXR player
+        uses: actions/download-artifact@v4
+        with:
+          name: UnityWindowsDirectXPlayer
+          path: artifacts/unity-windows-openxr-simulator-player
+
+      - name: Install Meta XR Simulator
+        id: provision
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $directory = 'artifacts/unity-windows-openxr-simulator'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion |
+            ConvertTo-Json -Depth 3 | Set-Content "$directory/adapters.json"
+          function Invoke-MetaVr {
+            & npm.cmd exec --yes --package=metavr@1.11.0 -- metavr @args
+            if ($LASTEXITCODE -ne 0) { throw "Meta VR CLI exited with code $LASTEXITCODE." }
+          }
+          $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
+          if (-not $installation.installed) {
+            Invoke-MetaVr --format json tools install xrsim | Set-Content "$directory/install.json"
+            $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
+          }
+          $installation | ConvertTo-Json -Depth 5 | Set-Content "$directory/installation.json"
+          if (-not $installation.installed -or -not $installation.runtime_manifest) {
+            throw "Meta VR CLI did not discover an installed OpenXR runtime manifest."
+          }
+
+      - name: Run Unity simulator and verify both eyes
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          python tests/tools/run_windows_openxr_simulator.py
+          --player artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe
+          --installation artifacts/unity-windows-openxr-simulator/installation.json
+          --evidence artifacts/unity-windows-openxr-simulator
+
+      - name: Collect Meta XR runtime logs
+        if: always()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:APPDATA 'MetaXR/MetaXrSimulator/logs'
+          if (Test-Path -LiteralPath $logs) {
+            Copy-Item -LiteralPath $logs -Destination artifacts/unity-windows-openxr-simulator/meta-runtime-logs -Recurse
+          }
+
+      - name: Write CI manifest
+        if: always()
+        shell: pwsh
+        run: >
+          python tests/tools/write_ci_manifest.py --status "${{ job.status }}"
+          --failure-class "${{ steps.provision.outcome == 'success' && 'runtime' || 'infrastructure' }}"
+          --output artifacts/unity-windows-openxr-simulator/manifest.json
+          --product unity --platform-name windows --mode xr-simulator --renderer openxr
+          --include artifacts/unity-windows-openxr-simulator
+
+      - name: Collect artifact summary
+        if: always()
+        shell: pwsh
+        run: >
+          python tests/tools/collect_ci_artifacts.py
+          --artifact-dir artifacts/unity-windows-openxr-simulator --require-manifest
+          --output artifacts/unity-windows-openxr-simulator/artifact-summary.json
+
+      - name: Upload Unity Windows simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityWindowsOpenXRSimulator
+          path: artifacts/unity-windows-openxr-simulator
+          if-no-files-found: error
+          retention-days: 14
+
