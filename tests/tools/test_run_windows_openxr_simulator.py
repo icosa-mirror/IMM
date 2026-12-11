@@ -9,10 +9,32 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from run_windows_openxr_simulator import MARKER, PASS_MARKERS, registered_runtime, simulator_paths, verify_evidence
+from run_windows_openxr_simulator import (
+    MARKER,
+    PASS_MARKERS,
+    collect_runtime_logs,
+    registered_runtime,
+    simulator_paths,
+    verify_evidence,
+)
 
 
 class SimulatorEvidenceTests(unittest.TestCase):
+    def test_copies_only_the_test_players_runtime_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            appdata = root / "appdata"
+            evidence = root / "evidence"
+            evidence.mkdir()
+            logs = appdata / "MetaXR" / "MetaXrSimulator" / "logs"
+            logs.mkdir(parents=True)
+            (logs / "meta_xrsim_2026-12-11_451.log").write_text("test player")
+            (logs / "meta_xrsim_2026-12-11_452.log").write_text("another application")
+            collect_runtime_logs(appdata, evidence, 451)
+            copies = list((evidence / "meta-runtime-logs").iterdir())
+            self.assertEqual(["meta_xrsim_2026-12-11_451.log"], [copy.name for copy in copies])
+            self.assertEqual("test player", copies[0].read_text())
+
     def test_restores_registry_value_on_failure(self):
         def query_value(key, name):
             if name not in key:

@@ -33,6 +33,17 @@ elevated Windows processes and restores the previous setting on exit. The
 runner must provide a graphics stack the compositor can use and an interactive
 desktop for simulator input.
 
+A dedicated Windows workstation can run the pilot without a headset. Set up an
+interactive GitHub runner with labels `self-hosted`, `windows`, `gpu`, and
+`meta-xr-simulator`. Install Meta XR Simulator, Node.js and Python for the runner
+account. Keep the unlocked desktop available for the head turn and run the
+runner without elevation so OpenXR honors the player process's runtime manifest.
+Set `CI_ENABLE_WINDOWS_XR_SIMULATOR_SELF_HOSTED=true` and dispatch hardware
+validation on `main`. The workstation pilot uses the existing manual
+self-hosted policy and uploads runtime logs for the test player only. GitHub
+reported that larger runners are unavailable to the current organization and
+listed no repository self-hosted runners.
+
 The [first hosted pilot](https://github.com/icosa-mirror/IMM/actions/runs/48733251172)
 built the Windows OpenXR player and installed Meta XR Simulator 207.1. Meta VR CLI
 reported no manifest path. The [focused retry](https://github.com/icosa-mirror/IMM/actions/runs/48735618260)

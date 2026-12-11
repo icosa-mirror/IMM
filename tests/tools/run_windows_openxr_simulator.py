@@ -8,6 +8,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -126,6 +127,16 @@ def stop_process(process: subprocess.Popen) -> None:
             process.wait(timeout=5)
 
 
+def collect_runtime_logs(appdata: Path, evidence: Path, unity_pid: int) -> None:
+    # Meta includes the player PID in the runtime log name. Keep logs from
+    # other applications or previous jobs off the uploaded artifact.
+    logs = appdata / "MetaXR" / "MetaXrSimulator" / "logs"
+    for log in logs.glob(f"meta_xrsim_*_{unity_pid}.log"):
+        destination = evidence / "meta-runtime-logs"
+        destination.mkdir(exist_ok=True)
+        shutil.copy2(log, destination / log.name)
+
+
 def simulator_paths(info: dict) -> tuple[Path, Path]:
     install_root = Path(info["install_path"]).resolve()
     if not install_root.is_dir():
@@ -177,6 +188,8 @@ def registered_runtime(manifest: Path):
 def run(player: Path, installation: Path, evidence: Path, register_runtime: bool) -> None:
     if sys.platform != "win32":
         raise RuntimeError("This driver requires an interactive Windows desktop.")
+    if not register_runtime and ctypes.windll.shell32.IsUserAnAdmin():
+        raise RuntimeError("Run the dedicated CI agent without elevation so OpenXR honors the process runtime manifest.")
     if not player.is_file():
         raise RuntimeError(f"The Unity Windows OpenXR player is missing: {player}")
     frontend, manifest = simulator_paths(json.loads(installation.read_text(encoding="utf-8-sig")))
@@ -224,6 +237,8 @@ def run(player: Path, installation: Path, evidence: Path, register_runtime: bool
                 verify_evidence(read_log(log_path), evidence, run_id)
             finally:
                 stop_process(unity)
+                if os.environ.get("APPDATA"):
+                    collect_runtime_logs(Path(os.environ["APPDATA"]), evidence, unity.pid)
         finally:
             stop_process(simulator)
     print(f"Windows D3D12 Meta XR Simulator smoke passed. Evidence: {evidence}")
