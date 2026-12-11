@@ -1,13 +1,29 @@
 """Exercise the Windows XR simulator result contract without a GPU."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from run_windows_openxr_simulator import MARKER, PASS_MARKERS, verify_evidence
+from run_windows_openxr_simulator import MARKER, PASS_MARKERS, simulator_paths, verify_evidence
 
 
 class SimulatorEvidenceTests(unittest.TestCase):
+    def test_resolves_windows_manifest_when_metavr_only_reports_install_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            install = Path(temp).resolve()
+            version = install / "v207.1"
+            version.mkdir()
+            frontend = version / "MetaXRSimulator.exe"
+            frontend.touch()
+            manifest = version / "meta_openxr_simulator_64.json"
+            manifest.write_text(json.dumps({"runtime": {"library_path": "libopenxr.dll"}}))
+            info = {"install_path": str(install), "runtime_manifest": None}
+            with self.assertRaisesRegex(RuntimeError, "No usable Meta XR Simulator runtime DLL"):
+                simulator_paths(info)
+            (version / "libopenxr.dll").touch()
+            self.assertEqual((frontend, manifest), simulator_paths(info))
+
     def test_requires_the_runtime_rendering_markers_and_both_eye_captures(self):
         run_id = "example-run"
         log = "[XR] [Info] Runtime Name: Meta XR Simulator\n" + "\n".join(
