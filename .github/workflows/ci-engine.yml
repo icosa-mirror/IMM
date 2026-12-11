@@ -2462,6 +2462,91 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  unity-windows-openxr-simulator:
+    name: Unity Windows Meta XR Simulator
+    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    needs: unity-windows-directx-player-build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Promote after the compositor and pose driver pass on repeated fresh runners.
+    continue-on-error: ${{ vars.CI_REQUIRE_WINDOWS_XR_SIMULATOR != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download same-commit URP OpenXR player
+        uses: actions/download-artifact@v4
+        with:
+          name: UnityWindowsDirectXPlayer
+          path: artifacts/unity-windows-openxr-simulator-player
+
+      - name: Install Meta XR Simulator
+        id: provision
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          $directory = 'artifacts/unity-windows-openxr-simulator'
+          New-Item -ItemType Directory -Path $directory -Force | Out-Null
+          Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion |
+            ConvertTo-Json -Depth 3 | Set-Content "$directory/adapters.json"
+          function Invoke-MetaVr {
+            & npm.cmd exec --yes --package=metavr@1.11.0 -- metavr @args
+            if ($LASTEXITCODE -ne 0) { throw "Meta VR CLI exited with code $LASTEXITCODE." }
+          }
+          $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
+          if (-not $installation.installed) {
+            Invoke-MetaVr --format json tools install xrsim | Set-Content "$directory/install.json"
+            $installation = Invoke-MetaVr --format json tools info xrsim | ConvertFrom-Json
+          }
+          $installation | ConvertTo-Json -Depth 5 | Set-Content "$directory/installation.json"
+          if (-not $installation.installed -or -not $installation.runtime_manifest) {
+            throw "Meta VR CLI did not discover an installed OpenXR runtime manifest."
+          }
+
+      - name: Run Unity simulator and verify both eyes
+        timeout-minutes: 5
+        shell: pwsh
+        run: >
+          python tests/tools/run_windows_openxr_simulator.py
+          --player artifacts/unity-windows-openxr-simulator-player/openxr/ImmUnityOpenXR.exe
+          --installation artifacts/unity-windows-openxr-simulator/installation.json
+          --evidence artifacts/unity-windows-openxr-simulator
+
+      - name: Collect Meta XR runtime logs
+        if: always()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:APPDATA 'MetaXR/MetaXrSimulator/logs'
+          if (Test-Path -LiteralPath $logs) {
+            Copy-Item -LiteralPath $logs -Destination artifacts/unity-windows-openxr-simulator/meta-runtime-logs -Recurse
+          }
+
+      - name: Write CI manifest
+        if: always()
+        shell: pwsh
+        run: >
+          python tests/tools/write_ci_manifest.py --status "${{ job.status }}"
+          --failure-class "${{ steps.provision.outcome == 'success' && 'runtime' || 'infrastructure' }}"
+          --output artifacts/unity-windows-openxr-simulator/manifest.json
+          --product unity --platform-name windows --mode xr-simulator --renderer openxr
+          --include artifacts/unity-windows-openxr-simulator
+
+      - name: Collect artifact summary
+        if: always()
+        shell: pwsh
+        run: >
+          python tests/tools/collect_ci_artifacts.py
+          --artifact-dir artifacts/unity-windows-openxr-simulator --require-manifest
+          --output artifacts/unity-windows-openxr-simulator/artifact-summary.json
+
+      - name: Upload Unity Windows simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityWindowsOpenXRSimulator
+          path: artifacts/unity-windows-openxr-simulator
+          if-no-files-found: error
+          retention-days: 14
+
   unity-windows-openxr-vr:
     name: Unity Windows OpenXR VR
     # Keep lane code in place; run only when headset-capable CI is explicitly enabled.
@@ -2618,6 +2703,7 @@ jobs:
       - unity-windows-vulkan-ordered-overlay
       - unity-windows-vulkan-full-depth
       - unity-android-openxr-quest-vr
+      - unity-windows-openxr-simulator
       - unity-windows-openxr-vr
       - godot-package-import
     steps:

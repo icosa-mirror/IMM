@@ -34,6 +34,12 @@ def main() -> int:
             "display.GetRenderTextureForRenderPass(0)",
             "readback.GetData<Color32>(eye)",
             "PASS stereo Unity opaque and transparent depth composition.",
+            "-immUrpXrSimulatorSmoke",
+            "READY simulator head motion.",
+            "CommonUsages.deviceRotation",
+            "EyeForward(camera, Camera.StereoscopicEye.Left)",
+            "EyeForward(camera, Camera.StereoscopicEye.Right)",
+            "PASS simulator head turn moved paint in both eyes.",
         ],
         ROOT / "code/projects/android/run-unity-quest-urp-smoke.ps1": [
             "com.ImmersiveFoundation.IMMUnityTest",
@@ -93,6 +99,15 @@ def main() -> int:
             "android.hardware.vr.headtracking",
             "Engine Evidence Report",
         ],
+        ROOT / "tests/tools/run_windows_openxr_simulator.py": [
+            "XR_RUNTIME_JSON=str(manifest)",
+            "Runtime Name:",
+            "-immUrpXrSimulatorSmoke",
+            "READY simulator head motion.",
+            "OBSERVED simulator head motion.",
+            "motion-before",
+            "motion-after",
+        ],
         ROOT / "tests/matrix_status.json": [
             '"product": "unity"',
             '"platform": "windows"',
@@ -109,6 +124,22 @@ def main() -> int:
         missing = require_tokens(path, tokens)
         for token in missing:
             errors.append(f"{path.relative_to(ROOT)} missing token: {token}")
+
+    engine = (ROOT / ".github/workflows/ci-engine.yml").read_text(encoding="utf-8")
+    simulator = engine.partition("\n  unity-windows-openxr-simulator:\n")[2].partition("\n  unity-windows-openxr-vr:\n")[0]
+    for token in [
+        "needs: unity-windows-directx-player-build",
+        "name: UnityWindowsDirectXPlayer",
+        "runs-on: windows-latest",
+        "CI_REQUIRE_WINDOWS_XR_SIMULATOR",
+        "run_windows_openxr_simulator.py",
+        "--mode xr-simulator",
+        "name: UnityWindowsOpenXRSimulator",
+    ]:
+        if token not in simulator:
+            errors.append(f"Windows simulator job missing token: {token}")
+    if "inputs.hardware" in simulator:
+        errors.append("Windows simulator job must run independently of the physical headset gate.")
 
     if errors:
         for error in errors:

@@ -20,6 +20,22 @@
    baselines. Use the linked URP plan for current Unity delivery status; retain this
    document's separate native/Godot/OpenXR workstreams and their outstanding checks.
 
+## Windows Meta XR Simulator CI pilot
+
+The Engine workflow runs the D3D12 OpenXR player on a hosted Windows runner when
+Unity checks are enabled. The pilot checks that Meta XR Simulator starts an
+OpenXR session, that a simulated head turn moves brush pixels in both eyes,
+and that opaque and transparent depth tests pass per eye. It uploads the Unity
+log, simulator logs, the runner's graphics adapter details, and eye captures.
+The runtime manifest applies to the player process. The runner must provide a
+compositor-capable GPU stack and an interactive desktop for the simulator input.
+
+Collect successful runs from fresh runners and confirm that a failing per-eye
+check fails the job before setting `CI_REQUIRE_WINDOWS_XR_SIMULATOR=true`. Use
+the simulator for routine Windows OpenXR regression checks once it passes that
+trial. Run the existing physical Windows VR workflow via hardware validation
+for release candidates and changes that need headset-specific checks.
+
 ## Purpose
 
 Unity XR is the higher-priority path for this codebase because Unity already owns the OpenXR runtime integration: session lifecycle, swapchains, frame timing, eye poses, input profiles, and headset presentation. The native IMM Unity plugin should focus on rendering correctly inside Unity's render targets and command-buffer/plugin-event flow.

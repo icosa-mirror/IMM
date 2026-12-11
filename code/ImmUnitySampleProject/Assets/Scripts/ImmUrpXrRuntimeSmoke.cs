@@ -8,7 +8,7 @@ using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.XR;
 
-/// <summary>Opt-in hardware probe for the built URP/OpenXR sample, not the Editor.</summary>
+/// <summary>Opt-in runtime probe for the built URP/OpenXR sample.</summary>
 public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
 {
     private readonly List<XRDisplaySubsystem> displays = new List<XRDisplaySubsystem>();
@@ -19,6 +19,7 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
     private ImmUrpSample sample;
     private int firstFrame;
     private bool observing;
+    private bool useSimulator;
     private string failure;
     private string runId;
 
@@ -26,6 +27,7 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
     {
         var arguments = Environment.GetCommandLineArgs();
         if (Array.IndexOf(arguments, "-immUrpXrSmoke") < 0) yield break;
+        useSimulator = Array.IndexOf(arguments, "-immUrpXrSimulatorSmoke") >= 0;
         int runIndex = Array.IndexOf(arguments, "-immUrpXrRunId");
         var correlation = Guid.NewGuid();
         if (runIndex >= 0 && (runIndex + 1 >= arguments.Length ||
@@ -59,6 +61,11 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
             Fail($"Expected {expectedApi}, got {SystemInfo.graphicsDeviceType}.");
             yield break;
         }
+        if (useSimulator && Application.platform != RuntimePlatform.WindowsPlayer)
+        {
+            Fail("The simulator smoke requires the Windows OpenXR player.");
+            yield break;
+        }
         float deadline = Time.realtimeSinceStartup + 120;
         XRDisplaySubsystem display = null;
         while (Time.realtimeSinceStartup < deadline)
@@ -78,6 +85,7 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
             Fail("Timed out waiting for a running XR display, stereo camera and loaded document.");
             yield break;
         }
+        Debug.Log($"[IMM_URP_XR_SMOKE] PASS OpenXR display started with a stereo camera and loaded document. run={runId}");
         firstFrame = Time.frameCount + 1;
         observing = true;
         bool measuring = false;
@@ -201,7 +209,8 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
         try
         {
             foreach (var layer in sample.Document.GetLayersManaged())
-                if (layer.Type == ImmDocument.LayerType.Picture && layer.IsVisible)
+                if ((layer.Type == ImmDocument.LayerType.Picture ||
+                    (useSimulator && layer.Type == ImmDocument.LayerType.Model)) && layer.IsVisible)
                 {
                     Require(sample.Document.SetLayerVisible(layer.Id, false), "Could not hide stereo sample backdrop for depth comparison.");
                     hiddenPictures.Add(layer.Id);
@@ -225,7 +234,7 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
                 Require(playback == ImmDocument.PlaybackState.Paused || playback == ImmDocument.PlaybackState.Finished,
                     "Stereo depth fixture resumed during comparison.");
                 var brightness = new long[2];
-                var capture = CaptureStereoEyes(display, captureDirectory, phase, visible, brightness);
+                var capture = CaptureStereoEyes(display, captureDirectory, $"depth-{phase}", visible, brightness);
                 try { while (capture.MoveNext()) yield return capture.Current; }
                 finally { (capture as IDisposable)?.Dispose(); }
                 for (int eye = 0; eye < 2; ++eye)
@@ -246,6 +255,13 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
                 Debug.Log($"[IMM_URP_XR_SMOKE] depth phase={phase} transparent={transparent} near={near} visible={visible[0]},{visible[1]} run={runId}");
             }
             Debug.Log($"[IMM_URP_XR_SMOKE] PASS stereo Unity opaque and transparent depth composition. run={runId}");
+            if (useSimulator)
+            {
+                quad.SetActive(false);
+                var motionProbe = VerifySimulatorHeadMotion(display, captureDirectory);
+                try { while (motionProbe.MoveNext()) yield return motionProbe.Current; }
+                finally { (motionProbe as IDisposable)?.Dispose(); }
+            }
         }
         finally
         {
@@ -256,7 +272,58 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
         }
     }
 
-    private IEnumerator CaptureStereoEyes(XRDisplaySubsystem display, string directory, int phase, int[] visible, long[] brightness)
+    private IEnumerator VerifySimulatorHeadMotion(XRDisplaySubsystem display, string directory)
+    {
+        // Only paint is visible in the fixture. Use a horizontal silhouette
+        // displacement so a change in brush coverage alone cannot pass.
+        var before = new float[2];
+        var after = new float[2];
+        var visible = new int[2];
+        var brightness = new long[2];
+        var capture = CaptureStereoEyes(display, directory, "motion-before", visible, brightness, before);
+        try { while (capture.MoveNext()) yield return capture.Current; }
+        finally { (capture as IDisposable)?.Dispose(); }
+        Require(visible[0] > 100 && visible[1] > 100, "Missing paint in a baseline eye.");
+
+        var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        Require(head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion initialRotation),
+            "OpenXR head rotation is unavailable.");
+        var camera = sample.DocumentCamera;
+        var left = EyeForward(camera, Camera.StereoscopicEye.Left);
+        var right = EyeForward(camera, Camera.StereoscopicEye.Right);
+        Debug.Log($"[IMM_URP_XR_SMOKE] READY simulator head motion. run={runId}");
+        float deadline = Time.realtimeSinceStartup + 30;
+        while (true)
+        {
+            Require(display.running, "OpenXR display stopped during the head turn.");
+            if (head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation) &&
+                Quaternion.Angle(initialRotation, rotation) >= 3 &&
+                Vector3.Angle(left, EyeForward(camera, Camera.StereoscopicEye.Left)) >= 3 &&
+                Vector3.Angle(right, EyeForward(camera, Camera.StereoscopicEye.Right)) >= 3)
+                break;
+            Require(Time.realtimeSinceStartup < deadline, "Tracked head motion did not reach both stereo views.");
+            yield return null;
+        }
+        Debug.Log($"[IMM_URP_XR_SMOKE] OBSERVED simulator head motion. run={runId}");
+        yield return new WaitForSecondsRealtime(0.5f); // Let the simulator driver release the turn key.
+        Array.Clear(visible, 0, visible.Length);
+        capture = CaptureStereoEyes(display, directory, "motion-after", visible, brightness, after);
+        try { while (capture.MoveNext()) yield return capture.Current; }
+        finally { (capture as IDisposable)?.Dispose(); }
+        Require(visible[0] > 100 && visible[1] > 100, "Missing paint in an eye after the head turn.");
+        float leftShift = after[0] - before[0];
+        float rightShift = after[1] - before[1];
+        Require(Mathf.Abs(leftShift) >= 0.005f && Mathf.Abs(rightShift) >= 0.005f &&
+            Mathf.Sign(leftShift) == Mathf.Sign(rightShift),
+            $"Paint did not move with the tracked head in both eyes. shifts={leftShift:F4},{rightShift:F4}");
+        Debug.Log($"[IMM_URP_XR_SMOKE] PASS simulator head turn moved paint in both eyes. visible={visible[0]},{visible[1]} shifts={leftShift:F4},{rightShift:F4} run={runId}");
+    }
+
+    private static Vector3 EyeForward(Camera camera, Camera.StereoscopicEye eye) =>
+        camera.GetStereoViewMatrix(eye).inverse.MultiplyVector(Vector3.back);
+
+    private IEnumerator CaptureStereoEyes(XRDisplaySubsystem display, string directory, string name,
+        int[] visible, long[] brightness, float[] horizontalCenters = null)
     {
         yield return new WaitForEndOfFrame();
         Require(display.running && display.GetRenderPassCount() == 1, "XR display changed during stereo capture.");
@@ -287,12 +354,21 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
             {
                 var pixels = readback.GetData<Color32>(eye);
                 Require(pixels.Length == snapshot.width * snapshot.height, "Unexpected XR eye readback dimensions.");
+                long horizontalSum = 0;
+                int width = snapshot.width;
                 for (int pixel = 0; pixel < pixels.Length; ++pixel)
                 {
                     int sum = pixels[pixel].r + pixels[pixel].g + pixels[pixel].b;
-                    if (sum > 12) ++visible[eye];
+                    if (sum > 12)
+                    {
+                        ++visible[eye];
+                        if (horizontalCenters != null)
+                            horizontalSum += pixel % width;
+                    }
                     brightness[eye] += sum;
                 }
+                if (horizontalCenters != null && visible[eye] > 0)
+                    horizontalCenters[eye] = (float)horizontalSum / visible[eye] / width;
                 var image = new Texture2D(snapshot.width, snapshot.height, TextureFormat.RGBA32, false, true);
                 try
                 {
@@ -300,7 +376,7 @@ public sealed class ImmUrpXrRuntimeSmoke : MonoBehaviour
                     image.Apply(false, false);
                     byte[] encoded = image.EncodeToPNG();
                     Require(encoded != null && encoded.Length > 0, "Could not encode XR eye evidence.");
-                    File.WriteAllBytes(Path.Combine(directory, $"depth-{phase}-eye-{eye}.png"), encoded);
+                    File.WriteAllBytes(Path.Combine(directory, $"{name}-eye-{eye}.png"), encoded);
                 }
                 finally { Destroy(image); }
             }
