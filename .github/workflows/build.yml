@@ -1159,11 +1159,16 @@ jobs:
       with:
         submodules: recursive
 
-    - name: Install CMake
-      run: brew install cmake
-
-    - name: Install LLVM for private iOS codec symbols
-      run: brew install llvm
+    # Homebrew no longer ships Intel macOS bottles for current CMake and LLVM.
+    # Use the runner image's tools and fail before compiling if any are missing.
+    - name: Select preinstalled iOS build tools
+      run: |
+        set -euo pipefail
+        cmake --version
+        llvm_bin="$(brew --prefix llvm@18)/bin"
+        "$llvm_bin/llvm-nm" --version
+        "$llvm_bin/llvm-objcopy" --version
+        echo "$llvm_bin" >> "$GITHUB_PATH"
 
     - name: Configure iOS build
       run: |
