@@ -903,9 +903,6 @@ jobs:
     - name: Configure macOS build
       run: cmake -S code/projects/macos -B build/macos -DIMM_BUILD_VIEWER=ON
 
-    - name: Build macOS Unity plugin
-      run: cmake --build build/macos --target ImmUnity --config Release
-
     - name: Build macOS Godot native plugin
       run: cmake --build build/macos --target ImmGodotPlugin --config Release
 
@@ -1116,41 +1113,11 @@ jobs:
           artifacts/ImmViewer-macOS
         if-no-files-found: error
 
-    - name: Build macOS Stroke Reader plugin
-      run: cmake --build build/macos --target ImmStrokeReader --config Release
-
-    - name: Sign macOS Unity plugin and Stroke Reader dylib (if unsigned)
-      run: |
-        for f in \
-          build/macos/unity/ImmUnityPlugin.bundle \
-          code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/macOS/libImmStrokeReader.dylib; do
-          if ! codesign -v "$f" 2>/dev/null; then
-            codesign --sign - --deep "$f"
-          fi
-        done
-
-    - name: Upload Unity Plugin Bundle
-      uses: actions/upload-artifact@v4
-      with:
-        name: Internal-ImmViewerPlugin-macOS
-        path: |
-          build/macos/unity/ImmUnityPlugin.bundle
-        if-no-files-found: error
-        retention-days: 1
-
-    - name: Upload Stroke Reader dylib
-      uses: actions/upload-artifact@v4
-      with:
-        name: Internal-ImmStrokeReaderPlugin-macOS
-        path: |
-          code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/macOS/libImmStrokeReader.dylib
-        if-no-files-found: error
-        retention-days: 1
-
   build-ios:
-    name: iOS
+    name: Apple Unity plugins (iOS and macOS)
     if: inputs.mode == 'build'
-    # This job only cross-compiles and link-checks iphoneos arm64 archives.
+    # Both targets cross-compile on Intel. The build-macos job still runs Metal on
+    # Apple Silicon and remains a required dependency of package-unity-plugins.
     runs-on: macos-15-intel
 
     steps:
@@ -1161,7 +1128,7 @@ jobs:
 
     # Homebrew no longer ships Intel macOS bottles for current CMake and LLVM.
     # Use the runner image's tools and fail before compiling if any are missing.
-    - name: Select preinstalled iOS build tools
+    - name: Select preinstalled Apple build tools
       run: |
         set -euo pipefail
         cmake --version
@@ -1204,6 +1171,57 @@ jobs:
         name: Internal-ImmViewerPlugin-iOS
         path: |
           build/ios/unity/libImmUnityPlugin.a
+        if-no-files-found: error
+        retention-days: 1
+
+    - name: Configure macOS Unity plugins for Apple Silicon
+      run: |
+        cmake -S code/projects/macos -B build/macos \
+          -DCMAKE_OSX_SYSROOT=macosx \
+          -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          -DIMM_BUILD_VIEWER=OFF
+
+    - name: Build macOS Unity plugin
+      run: cmake --build build/macos --target ImmUnity --config Release
+
+    - name: Build macOS Stroke Reader plugin
+      run: cmake --build build/macos --target ImmStrokeReader --config Release
+
+    - name: Sign macOS Unity plugin and Stroke Reader dylib (if unsigned)
+      run: |
+        for f in \
+          build/macos/unity/ImmUnityPlugin.bundle \
+          code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/macOS/libImmStrokeReader.dylib; do
+          if ! codesign -v "$f" 2>/dev/null; then
+            codesign --sign - --deep "$f"
+          fi
+        done
+
+    - name: Check macOS Unity plugin architecture and signatures
+      run: |
+        set -euo pipefail
+        bundle=build/macos/unity/ImmUnityPlugin.bundle
+        reader=code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/macOS/libImmStrokeReader.dylib
+        lipo "$bundle/Contents/MacOS/ImmUnityPlugin" -verify_arch arm64
+        lipo "$reader" -verify_arch arm64
+        codesign --verify --strict "$bundle"
+        codesign --verify --strict "$reader"
+
+    - name: Upload Unity Plugin Bundle
+      uses: actions/upload-artifact@v4
+      with:
+        name: Internal-ImmViewerPlugin-macOS
+        path: |
+          build/macos/unity/ImmUnityPlugin.bundle
+        if-no-files-found: error
+        retention-days: 1
+
+    - name: Upload Stroke Reader dylib
+      uses: actions/upload-artifact@v4
+      with:
+        name: Internal-ImmStrokeReaderPlugin-macOS
+        path: |
+          code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/macOS/libImmStrokeReader.dylib
         if-no-files-found: error
         retention-days: 1
 
