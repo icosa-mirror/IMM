@@ -439,6 +439,15 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAppendStroke
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingRemoveAppendedStroke(int32_t docId,
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex);
 
+// Edit one stroke in the current drawing order, against the presented revision.
+// Both operations require the drawing's existing packing scale. Use full geometry
+// replacement if that scale changes, or the edit empties the drawing.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingEraseStroke(int32_t docId,
+    int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex, float widthScale);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingInsertStroke(int32_t docId,
+    int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
+    const ImmAuthoringDrawingGeometry *geometry);
+
 // Legacy index-based creation is retained as an unsupported export. New callers reserve a
 // stable handle with ImmAuthoring_DrawingCreate and supply geometry in the same open batch.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAdd(int32_t docId, int32_t layerId,

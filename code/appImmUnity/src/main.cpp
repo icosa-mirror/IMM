@@ -3291,7 +3291,8 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
 }
 
 static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t drawingId,
-    const ImmAuthoringDrawingGeometry *geometry, bool append, uint64_t expectedRevision)
+    const ImmAuthoringDrawingGeometry *geometry, ImmPlayer::Document::GeometryEditMode mode,
+    uint64_t expectedRevision, uint32_t strokeIndex = 0)
 {
     if (layerId < 0 || drawingId == 0 || geometry == nullptr)
         return IMM_AUTHORING_INVALID_ARGUMENT;
@@ -3300,7 +3301,7 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
     if (geometry->structSize < sizeof(ImmAuthoringDrawingGeometry) ||
         geometry->elementCount == 0 || geometry->elementCount > IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING ||
         geometry->elements == nullptr || geometry->reserved0 != 0 || geometry->reserved1 != 0 ||
-        (append && geometry->elementCount != 1))
+        (mode != ImmPlayer::Document::GeometryEditMode::Replace && geometry->elementCount != 1))
         return IMM_AUTHORING_INVALID_ARGUMENT;
     if (geometry->colorSpace < static_cast<int32_t>(ImmImporter::Drawing::ColorSpace::Linear) ||
         geometry->colorSpace > static_cast<int32_t>(ImmImporter::Drawing::ColorSpace::Gamma) ||
@@ -3376,8 +3377,7 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
         return iPlayer().QueueDrawingGeometry(
             docId, static_cast<uint32_t>(layerId), drawingId, std::move(elements),
             static_cast<ImmImporter::Drawing::ColorSpace>(geometry->colorSpace),
-            geometry->flipped != 0, biggestStroke, append ? ImmPlayer::Document::GeometryEditMode::Append
-                : ImmPlayer::Document::GeometryEditMode::Replace, expectedRevision);
+            geometry->flipped != 0, biggestStroke, mode, expectedRevision, strokeIndex);
     }
     catch (const std::bad_alloc &)
     {
@@ -3388,14 +3388,15 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingSetGeometry(
     int32_t docId, int32_t layerId, uint64_t drawingId, const ImmAuthoringDrawingGeometry *geometry)
 {
-    return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, false, 0);
+    return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, ImmPlayer::Document::GeometryEditMode::Replace, 0);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingAppendStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     const ImmAuthoringDrawingGeometry *geometry)
 {
-    return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, true, expectedRevision);
+    return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, ImmPlayer::Document::GeometryEditMode::Append,
+        expectedRevision);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingRemoveAppendedStroke(
@@ -3413,6 +3414,32 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
     {
         return IMM_AUTHORING_OUT_OF_MEMORY;
     }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingEraseStroke(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
+    float widthScale)
+{
+    if (layerId < 0 || drawingId == 0 || !std::isfinite(widthScale) || widthScale <= 0.0f)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        return iPlayer().QueueDrawingGeometry(docId, layerId, drawingId, {},
+            ImmImporter::Drawing::ColorSpace::Linear, false, widthScale,
+            ImmPlayer::Document::GeometryEditMode::Erase, expectedRevision, strokeIndex);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return IMM_AUTHORING_OUT_OF_MEMORY;
+    }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingInsertStroke(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
+    const ImmAuthoringDrawingGeometry *geometry)
+{
+    return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, ImmPlayer::Document::GeometryEditMode::Insert,
+        expectedRevision, strokeIndex);
 }
 
 extern "C" void UNITY_INTERFACE_EXPORT Pause(int id)

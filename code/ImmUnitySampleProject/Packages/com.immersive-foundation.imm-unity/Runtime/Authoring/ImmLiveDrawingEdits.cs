@@ -243,10 +243,45 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        /// <summary>Queue erasure at an index in the presented drawing using its unchanged packing scale.</summary>
+        public static bool TryEraseStroke(int document, int layer, ulong drawing, ulong revision, int index,
+            float biggestStroke)
+        {
+            if (s_SectionEditsUnavailable || index < 0) return false;
+            try
+            {
+                return ImmAuthoring_DrawingEraseStroke(document, layer, drawing, revision, (uint)index,
+                    biggestStroke) == 0;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_SectionEditsUnavailable = true;
+                return false;
+            }
+        }
+
+        /// <summary>Queue insertion at an index in the presented drawing using its unchanged packing scale.</summary>
+        public static bool TryInsertStroke(int document, int layer, ulong drawing, ulong revision, int index,
+            Stroke stroke, float biggestStroke, bool gamma = false, bool flipped = false)
+        {
+            if (s_SectionEditsUnavailable || index < 0) return false;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, new[] { stroke }, biggestStroke,
+                    gamma, flipped, revision, index) == 0;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_SectionEditsUnavailable = true;
+                return false;
+            }
+        }
+
         private static bool s_TailEditsUnavailable;
+        private static bool s_SectionEditsUnavailable;
 
         private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
-            float biggestStroke, bool gamma, bool flipped, ulong? appendRevision)
+            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null)
         {
             if (strokes == null || strokes.Length == 0 || strokes.Length > MaxStrokes)
                 return InvalidArgument;
@@ -284,9 +319,12 @@ namespace ImmPlayer.Authoring
                     Count = (uint)elements.Length, Elements = elementPin.AddrOfPinnedObject(),
                     BiggestStroke = biggestStroke, ColorSpace = gamma ? 1 : 0, Flipped = flipped ? 1 : 0
                 };
-                return appendRevision.HasValue
-                    ? ImmAuthoring_DrawingAppendStroke(document, layer, drawing, appendRevision.Value, ref geometry)
-                    : ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref geometry);
+                if (insertionIndex.HasValue)
+                    return ImmAuthoring_DrawingInsertStroke(document, layer, drawing, expectedRevision.Value,
+                        (uint)insertionIndex.Value, ref geometry);
+                if (expectedRevision.HasValue)
+                    return ImmAuthoring_DrawingAppendStroke(document, layer, drawing, expectedRevision.Value, ref geometry);
+                return ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref geometry);
             }
             finally
             {
@@ -310,5 +348,11 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern int ImmAuthoring_DrawingRemoveAppendedStroke(int document, int layer, ulong drawing,
             ulong revision, uint index);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingEraseStroke(int document, int layer, ulong drawing,
+            ulong revision, uint index, float biggestStroke);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingInsertStroke(int document, int layer, ulong drawing,
+            ulong revision, uint index, ref Geometry geometry);
     }
 }

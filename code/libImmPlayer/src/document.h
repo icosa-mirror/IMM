@@ -267,7 +267,7 @@ namespace ImmPlayer {
         int32_t QueueDrawingDeletion(uint32_t layerId, uint64_t drawingId);
         int32_t QueueStrokeColors(uint32_t layerId, uint64_t drawingId,
             uint64_t expectedRevision, std::vector<StrokeColorEdit> edits);
-        enum class GeometryEditMode { Replace, Append, RemoveAppended };
+        enum class GeometryEditMode { Replace, Append, RemoveAppended, Erase, Insert };
         int32_t QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
             std::vector<AuthoringElementGeometry> elements,
             ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke,

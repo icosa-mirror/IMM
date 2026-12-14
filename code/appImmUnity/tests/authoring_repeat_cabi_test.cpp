@@ -340,6 +340,28 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == edited, "undo append preserves the paused drawing");
     checkFrames(split);
     std::puts("[IMM_STROKE_APPEND_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1 consecutiveUndo=1");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK,
+        "read revision before indexed erase");
+    requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, edited, colorRevision.presented - 1, 0,
+        geometry.biggestStroke) == IMM_AUTHORING_INVALID_STATE, "reject stale indexed erase");
+    requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, edited, colorRevision.presented, 0,
+        geometry.biggestStroke) == IMM_AUTHORING_OK, "queue indexed erase");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "indexed erase preserves the paused drawing");
+    checkFrames(split);
+
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK,
+        "read revision before indexed restore");
+    ImmAuthoringDrawingGeometry insert = geometry;
+    insert.elementCount = 1;
+    requireRepeat(ImmAuthoring_DrawingInsertStroke(doc, layer, edited, colorRevision.presented - 1, 0, &insert)
+        == IMM_AUTHORING_INVALID_STATE, "reject stale indexed insertion");
+    requireRepeat(ImmAuthoring_DrawingInsertStroke(doc, layer, edited, colorRevision.presented, 0, &insert)
+        == IMM_AUTHORING_OK, "restore the erased stroke at its original index");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "indexed insertion preserves the paused drawing");
+    checkFrames(split);
+    std::puts("[IMM_STROKE_SECTION_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1");
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
     present();
