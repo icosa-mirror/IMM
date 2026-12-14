@@ -875,6 +875,12 @@ jobs:
     secrets: inherit
 
   build-macos:
+    # Queue before runner allocation. Concurrent arm64 requests can expire
+    # unassigned. Unity jobs already queue on the shared Editor license.
+    concurrency:
+      group: imm-hosted-apple-arm64
+      queue: max
+      cancel-in-progress: false
     name: macOS
     if: inputs.mode == 'build'
     runs-on: macos-15
@@ -1144,7 +1150,8 @@ jobs:
   build-ios:
     name: iOS
     if: inputs.mode == 'build'
-    runs-on: macos-15
+    # This job only cross-compiles and link-checks iphoneos arm64 archives.
+    runs-on: macos-15-intel
 
     steps:
     - name: Checkout repository

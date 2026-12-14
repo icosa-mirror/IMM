@@ -727,6 +727,10 @@ jobs:
           retention-days: 14
 
   ios-device-smoke:
+    concurrency:
+      group: imm-hosted-apple-arm64
+      queue: max
+      cancel-in-progress: false
     name: iOS Device Smoke
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci')
     runs-on: macos-15

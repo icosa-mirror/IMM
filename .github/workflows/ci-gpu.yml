@@ -1315,6 +1315,10 @@ jobs:
           retention-days: 14
 
   macos-godot-metal:
+    concurrency:
+      group: imm-hosted-apple-arm64
+      queue: max
+      cancel-in-progress: false
     name: macOS Godot Metal
     # Releases require the basic render/audio smoke in the existing macOS build.
     # Full/nightly validation retains these additional composition/metrics checks.

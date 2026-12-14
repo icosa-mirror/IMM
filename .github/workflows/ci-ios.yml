@@ -48,6 +48,10 @@ env:
 
 jobs:
   standalone-ios-metal:
+    concurrency:
+      group: imm-hosted-apple-arm64
+      queue: max
+      cancel-in-progress: false
     name: Standalone iOS Metal Validation
     if: inputs.run_validation == true || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[CI IOS STANDALONE]')
     runs-on: macos-15
@@ -844,6 +848,10 @@ jobs:
           retention-days: 14
 
   godot-ios-package:
+    concurrency:
+      group: imm-hosted-apple-arm64
+      queue: max
+      cancel-in-progress: false
     name: Godot iOS Package and Metal Validation
     if: inputs.run_validation == true || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[CI IOS GODOT]') || contains(github.event.head_commit.message, '[CI IOS GODOT SIMULATOR]') || contains(github.event.head_commit.message, '[CI IOS GODOT DEVICE]')
     runs-on: macos-26
