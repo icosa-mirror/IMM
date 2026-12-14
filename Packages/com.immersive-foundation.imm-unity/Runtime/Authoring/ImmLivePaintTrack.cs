@@ -24,6 +24,9 @@ namespace ImmPlayer.Authoring
             internal long RevisionBeforeRecolor { get; }
             internal TailEdit TailChange { get; private set; }
             internal long RevisionBeforeTailChange { get; private set; }
+            internal int? SectionEditIndex { get; private set; }
+            internal long RevisionBeforeSectionEdit { get; private set; }
+            internal bool SectionInsertion { get; private set; }
 
             /// <summary>Append a stroke to this drawing's existing ordered stroke list.</summary>
             public static Drawing WithAppendedStroke(Drawing previous, long revision,
@@ -49,6 +52,36 @@ namespace ImmPlayer.Authoring
                 return new Drawing(previous.Id, revision, strokes, biggestStroke)
                 {
                     TailChange = TailEdit.Remove, RevisionBeforeTailChange = previous.Revision,
+                };
+            }
+
+            /// <summary>Insert one stroke at its position in the drawing's existing order.</summary>
+            public static Drawing WithInsertedStroke(Drawing previous, long revision, int index,
+                ImmLiveDrawingEdits.Stroke stroke, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                if (index < 0 || index > previous.Strokes.Length) throw new ArgumentOutOfRangeException(nameof(index));
+                var strokes = new ImmLiveDrawingEdits.Stroke[previous.Strokes.Length + 1];
+                Array.Copy(previous.Strokes, strokes, index);
+                Array.Copy(previous.Strokes, index, strokes, index + 1, previous.Strokes.Length - index);
+                strokes[index] = stroke;
+                return new Drawing(previous.Id, revision, strokes, biggestStroke)
+                {
+                    SectionEditIndex = index, RevisionBeforeSectionEdit = previous.Revision, SectionInsertion = true,
+                };
+            }
+
+            /// <summary>Erase one stroke by index, retaining the order of the other strokes.</summary>
+            public static Drawing WithoutStroke(Drawing previous, long revision, int index, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                if (index < 0 || index >= previous.Strokes.Length) throw new ArgumentOutOfRangeException(nameof(index));
+                var strokes = new ImmLiveDrawingEdits.Stroke[previous.Strokes.Length - 1];
+                Array.Copy(previous.Strokes, strokes, index);
+                Array.Copy(previous.Strokes, index + 1, strokes, index, strokes.Length - index);
+                return new Drawing(previous.Id, revision, strokes, biggestStroke)
+                {
+                    SectionEditIndex = index, RevisionBeforeSectionEdit = previous.Revision,
                 };
             }
 
@@ -147,6 +180,7 @@ namespace ImmPlayer.Authoring
         private ulong _commit, _seek, _nativePresented;
         private bool _committingColors, _disableStrokeColors;
         private bool _committingTailEdit, _disableTailEdits;
+        private bool _committingSectionEdit, _disableSectionEdits;
         // Match DrawingStatic's bounded history of incremental appends.
         private const int MaxAppendUndoDepth = 16;
         private (long Drawing, int Count) _tailUndo, _pendingTailUndo;
@@ -202,10 +236,11 @@ namespace ImmPlayer.Authoring
                     Check(ImmLiveDrawingEdits.GetCommitStatus(_document.DocumentId, _commit, out var status));
                     if (status.State == ImmLiveDrawingEdits.CommitState.Rejected)
                     {
-                        if (!_committingColors && !_committingTailEdit)
+                        if (!_committingColors && !_committingTailEdit && !_committingSectionEdit)
                             throw new InvalidOperationException($"IMM rejected paint edit {_commit} ({status.Result}).");
                         _disableStrokeColors |= _committingColors;
                         _disableTailEdits |= _committingTailEdit;
+                        _disableSectionEdits |= _committingSectionEdit;
                     }
                     else
                     {
@@ -216,7 +251,7 @@ namespace ImmPlayer.Authoring
                     }
                     _committing = null;
                     _commit = 0;
-                    _committingColors = _committingTailEdit = false;
+                    _committingColors = _committingTailEdit = _committingSectionEdit = false;
                 }
                 if (_presented != _target) UpdateTrack();
             }
@@ -423,7 +458,9 @@ namespace ImmPlayer.Authoring
                 {
                     _committingTailEdit = !create && !remap &&
                         TryQueueTailEdit(doc, handleToEdit, _presented.Drawings[drawing.Id], drawing);
-                    if (!_committingTailEdit)
+                    _committingSectionEdit = !create && !remap && !_committingTailEdit &&
+                        TryQueueSectionEdit(doc, handleToEdit, _presented.Drawings[drawing.Id], drawing);
+                    if (!_committingTailEdit && !_committingSectionEdit)
                         Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, _layer, handleToEdit,
                             drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
 
@@ -451,6 +488,19 @@ namespace ImmPlayer.Authoring
             // Replacing geometry preserves the selected drawing handle. Structural edits
             // can change what the last seek selected and must be evaluated again.
             if (remap || create || removed.Length != 0) _evaluatedFrame = -1;
+        }
+
+        private bool TryQueueSectionEdit(int document, ulong handle, Drawing previous, Drawing next)
+        {
+            if (_disableSectionEdits || next.SectionEditIndex is not int index ||
+                next.RevisionBeforeSectionEdit != previous.Revision || next.BiggestStroke != previous.BiggestStroke)
+                return false;
+
+            return next.SectionInsertion
+                ? ImmLiveDrawingEdits.TryInsertStroke(document, _layer, handle, _nativePresented, index,
+                    next.Strokes[index], next.BiggestStroke, _manager.UsesGammaPaint)
+                : ImmLiveDrawingEdits.TryEraseStroke(document, _layer, handle, _nativePresented, index,
+                    next.BiggestStroke);
         }
 
         private bool TryQueueTailEdit(int document, ulong handle, Drawing previous, Drawing next)
@@ -496,6 +546,7 @@ namespace ImmPlayer.Authoring
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
             _committingTailEdit = _disableTailEdits = false;
+            _committingSectionEdit = _disableSectionEdits = false;
             _tailUndo = _pendingTailUndo = default;
         }
 
