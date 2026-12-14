@@ -4007,7 +4007,7 @@ namespace ImmPlayer
             return;
         }
         float packingScale = edit.mBiggestStroke;
-        if (edit.mMode == GeometryEditMode::Append)
+        if (incremental && edit.mMode != GeometryEditMode::RemoveAppended)
         {
             // Imported IMM drawings use a scale derived from stroke bounds. Reuse the
             // existing scale so the cached vertices and the new stroke decode together.
@@ -4017,13 +4017,6 @@ namespace ImmPlayer
                 iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
                 return;
             }
-        }
-
-        if ((edit.mMode == GeometryEditMode::Erase || edit.mMode == GeometryEditMode::Insert) &&
-            packingScale != activeStatic->GetGeometry()->mBiggestStroke)
-        {
-            iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
-            return;
         }
 
         std::unique_ptr<DrawingStatic> replacement(new (std::nothrow) DrawingStatic());

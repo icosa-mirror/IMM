@@ -345,15 +345,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, edited, colorRevision.presented - 1, 0,
         geometry.biggestStroke) == IMM_AUTHORING_INVALID_STATE, "reject stale indexed erase");
     requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, edited, colorRevision.presented, 0,
-        geometry.biggestStroke) == IMM_AUTHORING_OK, "queue indexed erase");
+        append.biggestStroke) == IMM_AUTHORING_OK, "queue indexed erase below the stored packing scale");
     present();
     requireRepeat(evaluatedDrawing() == edited, "indexed erase preserves the paused drawing");
     checkFrames(split);
 
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK,
         "read revision before indexed restore");
-    ImmAuthoringDrawingGeometry insert = geometry;
-    insert.elementCount = 1;
+    ImmAuthoringDrawingGeometry insert = append;
     requireRepeat(ImmAuthoring_DrawingInsertStroke(doc, layer, edited, colorRevision.presented - 1, 0, &insert)
         == IMM_AUTHORING_INVALID_STATE, "reject stale indexed insertion");
     requireRepeat(ImmAuthoring_DrawingInsertStroke(doc, layer, edited, colorRevision.presented, 0, &insert)

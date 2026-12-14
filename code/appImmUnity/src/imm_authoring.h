@@ -440,8 +440,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingRemoveAppend
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex);
 
 // Edit one stroke in the current drawing order, against the presented revision.
-// Both operations require the drawing's existing packing scale. Use full geometry
-// replacement if that scale changes, or the edit empties the drawing.
+// Both operations keep the existing packing scale. The supplied width bound
+// must fit that scale. Use full geometry replacement to change the scale or
+// empty the drawing.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingEraseStroke(int32_t docId,
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex, float widthScale);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingInsertStroke(int32_t docId,

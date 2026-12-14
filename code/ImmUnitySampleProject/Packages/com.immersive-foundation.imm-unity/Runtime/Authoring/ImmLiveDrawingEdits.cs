@@ -243,7 +243,7 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        /// <summary>Queue erasure at an index in the presented drawing using its unchanged packing scale.</summary>
+        /// <summary>Queue indexed erasure using the existing packing scale, given a width bound that fits it.</summary>
         public static bool TryEraseStroke(int document, int layer, ulong drawing, ulong revision, int index,
             float biggestStroke)
         {
@@ -260,7 +260,7 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        /// <summary>Queue insertion at an index in the presented drawing using its unchanged packing scale.</summary>
+        /// <summary>Queue indexed insertion using the existing packing scale, given a width bound that fits it.</summary>
         public static bool TryInsertStroke(int document, int layer, ulong drawing, ulong revision, int index,
             Stroke stroke, float biggestStroke, bool gamma = false, bool flipped = false)
         {
