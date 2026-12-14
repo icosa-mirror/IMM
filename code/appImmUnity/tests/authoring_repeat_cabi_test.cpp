@@ -120,6 +120,71 @@ static void checkPreparedStrokeAppend()
                 actual.mIndices.GetLength() * sizeof(uint16_t)) == 0, "restore vertices and strip boundary on undo");
         }
 
+        auto requireSamePackedDrawing = [](const DrawingStatic &actual, const DrawingStatic &expected)
+        {
+            requireRepeat(actual.GetNumStrokes() == expected.GetNumStrokes(), "same stroke count after section edit");
+            for (uint32_t brush = 0; brush < 5; ++brush)
+            {
+                const auto &a = actual.GetGeometry()->mBuffers[brush];
+                const auto &b = expected.GetGeometry()->mBuffers[brush];
+                requireRepeat(a.mPoints.GetLength() == b.mPoints.GetLength() &&
+                    a.mIndices.GetLength() == b.mIndices.GetLength() &&
+                    a.mChunks.GetLength() == b.mChunks.GetLength(), "same packed brush lengths after section edit");
+                if (a.mPoints.GetLength() == 0) continue;
+                requireRepeat(std::memcmp(a.mPoints.GetAddress(0), b.mPoints.GetAddress(0),
+                    a.mPoints.GetLength() * sizeof(DrawingStatic::MyVertexFormat)) == 0 &&
+                    std::memcmp(a.mIndices.GetAddress(0), b.mIndices.GetAddress(0),
+                    a.mIndices.GetLength() * sizeof(uint16_t)) == 0, "same packed vertices and indices after section edit");
+                for (uint64_t i = 0; i < a.mChunks.GetLength(); ++i)
+                {
+                    const auto &ac = *a.mChunks.GetAddress(i);
+                    const auto &bc = *b.mChunks.GetAddress(i);
+                    requireRepeat(ac.mNumVertices == bc.mNumVertices && ac.mNumIndices == bc.mNumIndices &&
+                        ac.mNumPolygons == bc.mNumPolygons && ac.mVertexOffset == bc.mVertexOffset &&
+                        ac.mIndexOffset == bc.mIndexOffset && ac.mPointsOffset == bc.mPointsOffset,
+                        "same chunk layout after section edit");
+                }
+            }
+            for (uint32_t i = 0; i < actual.GetNumStrokes(); ++i)
+            {
+                const auto &a = *actual.GetStrokeRange(i);
+                const auto &b = *expected.GetStrokeRange(i);
+                requireRepeat(a.brush == b.brush && a.start == b.start && a.count == b.count &&
+                    a.colorSpace == b.colorSpace, "same ordered stroke ranges after section edit");
+            }
+        };
+        for (uint32_t index : { 0u, count / 2 })
+        {
+            DrawingStatic erased, erasedBaseline, restored;
+            requireRepeat(erased.Init(count) && erasedBaseline.Init(count) && restored.Init(count) &&
+                erasedBaseline.StartAdding(widthScale), "initialize section edit fixtures");
+            for (uint32_t i = 0; i <= count; ++i)
+            {
+                if (i == index) continue;
+                const auto *element = i == 0 ? square.get() : i == count ? tail.get() : circle.get();
+                requireRepeat(erasedBaseline.Add(element, Drawing::ColorSpace::Linear, false),
+                    "build erased reference drawing");
+            }
+            erasedBaseline.StopAdding();
+            requireRepeat(!erased.PrepareStrokeSectionEdit(appended, index, nullptr,
+                Drawing::ColorSpace::Linear, false, widthScale + 1), "reject section edit when packing scale changes");
+            const auto eraseStart = Clock::now();
+            requireRepeat(erased.PrepareStrokeSectionEdit(appended, index, nullptr,
+                Drawing::ColorSpace::Linear, false, widthScale), "erase an indexed stroke");
+            const auto restoreStart = Clock::now();
+            requireRepeat(restored.PrepareStrokeSectionEdit(erased, index, index == 0 ? square.get() : circle.get(),
+                Drawing::ColorSpace::Linear, false, widthScale), "restore an indexed stroke");
+            const auto restoreEnd = Clock::now();
+            requireSamePackedDrawing(erased, erasedBaseline);
+            requireSamePackedDrawing(restored, appended);
+            std::printf("[IMM_STROKE_SECTION_CPU_TEST] strokes=%u index=%u erase_ms=%.3f restore_ms=%.3f\n",
+                count + 1, index, std::chrono::duration<double, std::milli>(restoreStart - eraseStart).count(),
+                std::chrono::duration<double, std::milli>(restoreEnd - restoreStart).count());
+            erased.Deinit();
+            erasedBaseline.Deinit();
+            restored.Deinit();
+        }
+
         const auto *range = appended.GetStrokeRange(count);
         requireRepeat(range != nullptr && range->count == 16 &&
             range->brush == static_cast<uint32_t>(Element::BrushSectionType::Circle), "append preserves stroke ordinals");

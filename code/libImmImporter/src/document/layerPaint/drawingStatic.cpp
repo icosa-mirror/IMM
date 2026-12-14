@@ -75,18 +75,13 @@ namespace ImmImporter
         std::copy_n(vertices, range.count, first);
     }
 
-    static void iBuildGeometry(int vertexBase, DrawingStatic::MyVertexFormat *verts, uint16_t *index, const Element *ele, int numIndices, const int strokeID, Drawing::ColorSpace colorSpace, bool flipped)
+    static void iPackStrokeVertices(DrawingStatic::MyVertexFormat *verts, const Element *ele,
+        uint32_t strokeID, Drawing::ColorSpace colorSpace)
     {
         piAssert( verts != nullptr );
-        piAssert( index != nullptr );
-
         const int numPoints = ele->GetNumPoints();
         const Point *points = ((Element*)ele)->GetPoints();
-        const Element::BrushSectionType brushID = ele->GetBrush();
-        const int brushIDint = static_cast<int>(brushID);
         const Element::VisibilityType visibleMode = ele->GetVisibleMode();
-
-        const int sectionNumPoints = sectionsLUT[brushIDint];
 
         // Generate vertices
         for (int j = 0; j < numPoints; j++)
@@ -125,8 +120,13 @@ namespace ImmImporter
 #endif
         }
 
+    }
 
-        // Generate indices   
+    static void iBuildStrokeIndices(int vertexBase, uint16_t *index, int numPoints,
+        Element::BrushSectionType brushID, int numIndices, bool flipped)
+    {
+        piAssert(index != nullptr);
+        const int sectionNumPoints = sectionsLUT[static_cast<int>(brushID)];
         if (brushID == Element::BrushSectionType::Segment || brushID == Element::BrushSectionType::Point)
         {
             if(numIndices>0) index[-1] = vertexBase + ((flipped) ? 1 : 0);
@@ -269,26 +269,49 @@ namespace ImmImporter
     }
 
     
-    bool DrawingStatic::Add(const Element * ele, ColorSpace colorSpace, bool flipped)
+    static void iSetStrokeOrdinal(DrawingStatic::MyVertexFormat *vertices, uint32_t count, uint32_t ordinal)
     {
-        const Element::BrushSectionType brushID = ele->GetBrush();
-        const int brushIDint = static_cast<int>(brushID);
-        const uint32_t numPoints = ele->GetNumPoints();
+        for (uint32_t i = 0; i < count; ++i)
+        {
+#if ST_VERTEX_FORMAT == 1
+            vertices[i].mWidInfo = (vertices[i].mWidInfo & ~127u) | (ordinal & 127u);
+#else
+            vertices[i].mInfo = (vertices[i].mInfo & ~127u) | (ordinal & 127u);
+#endif
+        }
+    }
+
+    bool DrawingStatic::iRecordStroke(const StrokeRange &stroke)
+    {
+        try
+        {
+            mStrokeRanges.push_back(stroke);
+        }
+        catch (const std::bad_alloc &) { return false; }
+        mBBox = mGeometry.mNumStrokes == 0 ? stroke.bounds : include(mBBox, stroke.bounds);
+        ++mGeometry.mNumStrokes;
+        return true;
+    }
+
+    bool DrawingStatic::Add(const Element *ele, ColorSpace colorSpace, bool flipped)
+    {
+        const StrokeRange stroke{static_cast<uint32_t>(ele->GetBrush()), 0,
+            static_cast<uint32_t>(ele->GetNumPoints()), colorSpace, ele->GetBBox(),
+            static_cast<uint32_t>(ele->GetNumPolygons()), flipped};
+        return iAddStroke(stroke, ele, nullptr);
+    }
+
+    bool DrawingStatic::iAddStroke(StrokeRange stroke, const Element *element, const MyVertexFormat *packed)
+    {
+        const auto brushID = static_cast<Element::BrushSectionType>(stroke.brush);
+        const auto brushIDint = stroke.brush;
+        const uint32_t numPoints = stroke.count;
         const int sectionNumPoints = sectionsLUT[brushIDint];
         const uint32_t numIndices = buildGeometry_GetIndices(numPoints, brushID);
         const uint32_t numVertices = numPoints * sectionNumPoints;
 
         Builder *builder = mBuilders + brushIDint;
         Geometry::Data *buf = mGeometry.mBuffers + brushIDint;
-
-        if (mGeometry.mNumStrokes == 0)
-        {
-            mBBox = ele->GetBBox();
-        }
-        else
-        {
-            mBBox = include(mBBox, ele->GetBBox());
-        }
 
         // check if next stroke still fits in the current chunk. If not, create a new one, copy the data, and flush builder
         if (builder->mNumVertices + numVertices > kMaxVertsPerBatch)
@@ -306,22 +329,27 @@ namespace ImmImporter
             builder->lbox = bound3(1e20f);
         }
 
-        try
-        {
-            mStrokeRanges.push_back(StrokeRange{static_cast<uint32_t>(brushIDint),
-                static_cast<uint32_t>(buf->mPoints.GetLength()), numPoints, colorSpace});
-        }
-        catch (const std::bad_alloc &)
-        {
+        stroke.start = static_cast<uint32_t>(buf->mPoints.GetLength());
+        auto *vertices = buf->mPoints.Alloc(numPoints, true);
+        auto *indices = buf->mIndices.Alloc(numIndices, true);
+        if (!vertices || !indices)
             return false;
+        const uint32_t ordinal = mGeometry.mNumStrokes;
+        if (!iRecordStroke(stroke))
+            return false;
+        if (element)
+            iPackStrokeVertices(vertices, element, ordinal, stroke.colorSpace);
+        else
+        {
+            std::memcpy(vertices, packed, numPoints * sizeof(MyVertexFormat));
+            iSetStrokeOrdinal(vertices, numPoints, ordinal);
         }
-        iBuildGeometry(builder->mNumVertices, buf->mPoints.Alloc(numPoints, true), buf->mIndices.Alloc(numIndices, true), ele, builder->mNumIndices, mGeometry.mNumStrokes, colorSpace, flipped);
+        iBuildStrokeIndices(builder->mNumVertices, indices, numPoints, brushID, builder->mNumIndices, stroke.flipped);
         builder->mNumPoints += numPoints;
         builder->mNumVertices += numVertices;
         builder->mNumIndices += numIndices;
-        builder->mNumPolygons += ele->GetNumPolygons();
-        builder->lbox = include(builder->lbox, ele->GetBBox());
-        mGeometry.mNumStrokes++;
+        builder->mNumPolygons += stroke.polygons;
+        builder->lbox = include(builder->lbox, stroke.bounds);
 
         return true;
     }
@@ -477,6 +505,80 @@ namespace ImmImporter
         mGeometry.mNumStrokes = source.mGeometry.mNumStrokes;
         if (!Add(&stroke, colorSpace, flipped))
             return false;
+        StopAdding();
+        return true;
+    }
+
+    bool DrawingStatic::PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
+        const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke)
+    {
+        const uint32_t oldCount = source.GetNumStrokes();
+        if (this == &source || mGeometry.mNumStrokes != 0 || oldCount == 0 ||
+            biggestStroke != source.mGeometry.mBiggestStroke ||
+            (inserted ? index > oldCount || oldCount >= 65536 : index >= oldCount || oldCount == 1))
+            return false;
+
+        const uint32_t brush = inserted ? static_cast<uint32_t>(inserted->GetBrush()) : source.mStrokeRanges[index].brush;
+        if (brush <= static_cast<uint32_t>(Element::BrushSectionType::Point) || brush >= kNumBrushTypes)
+            return false;
+        if (inserted)
+        {
+            uint64_t points = inserted->GetNumPoints();
+            if (points < 2 || points * sectionsLUT[brush] > kMaxVertsPerBatch)
+                return false;
+            for (const auto &buffer : source.mGeometry.mBuffers)
+                points += buffer.mPoints.GetLength();
+            if (points > 1048576)
+                return false;
+        }
+
+        StartAdding(biggestStroke);
+        const uint32_t newCount = inserted ? oldCount + 1 : oldCount - 1;
+        try { mStrokeRanges.reserve(newCount); }
+        catch (const std::bad_alloc &) { return false; }
+
+        for (uint32_t type = 0; type < kNumBrushTypes; ++type)
+        {
+            if (type == brush)
+                continue;
+            const auto &old = source.mGeometry.mBuffers[type];
+            auto &next = mGeometry.mBuffers[type];
+            if (!iCopyPackedArray(next.mPoints, old.mPoints, old.mPoints.GetLength()) ||
+                !iCopyPackedArray(next.mIndices, old.mIndices, old.mIndices.GetLength()) ||
+                !iCopyPackedArray(next.mChunks, old.mChunks, old.mChunks.GetLength()))
+                return false;
+            mBuilders[type].mPointsBase = static_cast<uint32_t>(old.mPoints.GetLength());
+        }
+
+        for (uint32_t ordinal = 0; ordinal < newCount; ++ordinal)
+        {
+            if (inserted && ordinal == index)
+            {
+                if (!Add(inserted, colorSpace, flipped))
+                    return false;
+                continue;
+            }
+
+            const uint32_t oldOrdinal = ordinal < index ? ordinal : inserted ? ordinal - 1 : ordinal + 1;
+            const auto &stroke = source.mStrokeRanges[oldOrdinal];
+            if (stroke.brush == brush)
+            {
+                const auto *vertices = source.mGeometry.mBuffers[brush].mPoints.GetAddress(stroke.start);
+                if (!iAddStroke(stroke, nullptr, vertices))
+                    return false;
+            }
+            else
+            {
+                if (!iRecordStroke(stroke))
+                    return false;
+                if (ordinal != oldOrdinal)
+                {
+                    // Packed vertices encode the global stroke ordinal, even in other brush buffers.
+                    auto *vertices = mGeometry.mBuffers[stroke.brush].mPoints.GetAddress(stroke.start);
+                    iSetStrokeOrdinal(vertices, stroke.count, ordinal);
+                }
+            }
+        }
         StopAdding();
         return true;
     }

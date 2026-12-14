@@ -44,6 +44,10 @@ namespace ImmImporter
         // geometry from source and tessellate the appended stroke only.
         bool PrepareStrokeAppend(const DrawingStatic &source, const Element &stroke,
             ColorSpace colorSpace, bool flipped, float biggestStroke);
+        // Stage one indexed erase or insertion at the existing width packing scale.
+        // Erase passes a null element. Insertion supplies a stroke packed for that scale.
+        bool PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
+            const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke);
         bool PrepareAppendedStrokeRemoval(const DrawingStatic &source, uint32_t strokeIndex);
 
 		void     SetGpuId(int id) override;
@@ -122,12 +126,17 @@ namespace ImmImporter
         {
             uint32_t brush, start, count;
             ColorSpace colorSpace;
+            bound3 bounds;
+            uint32_t polygons;
+            bool flipped;
         };
         const StrokeRange *GetStrokeRange(uint32_t index) const;
         static void SetVertexColor(MyVertexFormat &vertex, const vec3 &rgb, uint8_t alpha, ColorSpace colorSpace);
         void PublishStrokeColors(const StrokeRange &range, const MyVertexFormat *vertices);
 
-	private:
+    private:
+        bool iRecordStroke(const StrokeRange &stroke);
+        bool iAddStroke(StrokeRange stroke, const Element *element, const MyVertexFormat *packed);
 		void iAppendChunk(const uint32_t vbase, const uint32_t ibase, const uint32_t pbase, const uint32_t numPoints, uint32_t numIndices, uint32_t numPolygons, const ImmCore::bound3 & bbox, const uint32_t type, const float biggestStroke) override;
 
 	private:
