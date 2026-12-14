@@ -141,7 +141,8 @@ static void checkPreparedStrokeAppend()
                     const auto &bc = *b.mChunks.GetAddress(i);
                     requireRepeat(ac.mNumVertices == bc.mNumVertices && ac.mNumIndices == bc.mNumIndices &&
                         ac.mNumPolygons == bc.mNumPolygons && ac.mVertexOffset == bc.mVertexOffset &&
-                        ac.mIndexOffset == bc.mIndexOffset && ac.mPointsOffset == bc.mPointsOffset,
+                        ac.mIndexOffset == bc.mIndexOffset && ac.mPointsOffset == bc.mPointsOffset &&
+                        std::memcmp(&ac.mBBox, &bc.mBBox, sizeof(ac.mBBox)) == 0,
                         "same chunk layout after section edit");
                 }
             }
@@ -153,6 +154,30 @@ static void checkPreparedStrokeAppend()
                     a.colorSpace == b.colorSpace, "same ordered stroke ranges after section edit");
             }
         };
+        DrawingStatic transformed, reference;
+        requireRepeat(transformed.Init(count) && reference.Init(count) && reference.StartAdding(widthScale),
+            "initialize selected stroke replacements");
+        auto movedSquare = std::make_unique<Element>();
+        auto scratch = std::make_unique<Element>();
+        requireRepeat(movedSquare->Set(points, 16, Element::BrushSectionType::Square,
+            Element::VisibilityType::Always, widthScale), "move square");
+        std::vector<DrawingStatic::StrokeGeometry> edits(2);
+        for (auto &edit : edits) edit.mPoints.assign(points, points + 16);
+        edits[0].mBrush = Element::BrushSectionType::Square;
+        edits[1].mBrush = Element::BrushSectionType::Circle;
+        edits[1].mStrokeIndex = count - 1;
+        requireRepeat(transformed.PrepareStrokeReplacements(source, edits, *scratch,
+            Drawing::ColorSpace::Linear, false), "transform sparse mixed-brush selection");
+        for (uint32_t i = 0; i < count; ++i)
+            requireRepeat(reference.Add(i == 0 ? movedSquare.get() : i == count - 1 ? tail.get() : circle.get(),
+                Drawing::ColorSpace::Linear, false), "build transform reference");
+        reference.StopAdding();
+        requireSamePackedDrawing(transformed, reference);
+        requireRepeat(std::memcmp(&transformed.GetBBox(), &reference.GetBBox(), sizeof(ImmCore::bound3)) == 0,
+            "transformed drawing bounds match a full rebuild");
+        transformed.Deinit();
+        reference.Deinit();
+
         for (uint32_t index : { 0u, count / 2 })
         {
             DrawingStatic erased, erasedBaseline, restored;
@@ -361,6 +386,21 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == edited, "indexed insertion preserves the paused drawing");
     checkFrames(split);
     std::puts("[IMM_STROKE_SECTION_CABI_TEST] pass=1 stableDrawing=1 hold=1 staleRejected=1");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before transform");
+    const uint32_t indices[] = { 0, 1 }, duplicate[] = { 0, 0 };
+    points[0].py = points[1].py = 3.0f;
+    points[1].px = points[1].length = 2.0f;
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, edited, colorRevision.presented - 1,
+        indices, &geometry) == IMM_AUTHORING_INVALID_STATE, "reject stale transform");
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, edited, colorRevision.presented,
+        duplicate, &geometry) == IMM_AUTHORING_INVALID_ARGUMENT, "reject duplicate transform targets");
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, edited, colorRevision.presented,
+        indices, &geometry) == IMM_AUTHORING_OK, "transform two strokes in one commit");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "transformed drawing keeps the same handle");
+    checkFrames(split);
+    std::puts("[IMM_TRANSFORM_CABI_TEST] pass=1 mixedBrushes=1 hold=1 staleRejected=1");
+
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
     present();

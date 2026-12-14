@@ -509,6 +509,67 @@ namespace ImmImporter
         return true;
     }
 
+    bool DrawingStatic::PrepareStrokeReplacements(const DrawingStatic &source,
+        const std::vector<StrokeGeometry> &edits, Element &scratch, ColorSpace colorSpace, bool flipped)
+    {
+        const uint32_t count = source.GetNumStrokes();
+        if (this == &source || mGeometry.mNumStrokes != 0 || edits.empty() || edits.size() > count ||
+            source.mStrokeRanges.size() != count)
+            return false;
+        // A selection can span brush types and chunks. Validate the entire batch before staging it.
+        for (size_t i = 0; i < edits.size(); ++i)
+        {
+            const auto &edit = edits[i];
+            const auto *range = source.GetStrokeRange(edit.mStrokeIndex);
+            if (!range || (i && edits[i - 1].mStrokeIndex >= edit.mStrokeIndex) ||
+                range->brush != static_cast<uint32_t>(edit.mBrush) || range->count != edit.mPoints.size() ||
+                range->flipped != flipped || range->colorSpace != colorSpace)
+                return false;
+        }
+
+        StartAdding(source.mGeometry.mBiggestStroke);
+        try { mStrokeRanges.reserve(count); }
+        catch (const std::bad_alloc &) { return false; }
+        for (int type = 0; type < kNumBrushTypes; ++type)
+        {
+            const auto &old = source.mGeometry.mBuffers[type];
+            auto &next = mGeometry.mBuffers[type];
+            if (!iCopyPackedArray(next.mPoints, old.mPoints, old.mPoints.GetLength()) ||
+                !iCopyPackedArray(next.mIndices, old.mIndices, old.mIndices.GetLength()) ||
+                !iCopyPackedArray(next.mChunks, old.mChunks, old.mChunks.GetLength()))
+                return false;
+        }
+
+        // Recompute bounds from the stored per-stroke bounds so moving a boundary stroke
+        // inwards can shrink its chunk. No other stroke's control points are evaluated.
+        uint32_t chunks[kNumBrushTypes] = {};
+        auto edit = edits.begin();
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            auto range = source.mStrokeRanges[i];
+            auto &buffer = mGeometry.mBuffers[range.brush];
+            if (edit != edits.end() && edit->mStrokeIndex == i)
+            {
+                if (!scratch.Set(edit->mPoints.data(), static_cast<int>(range.count), edit->mBrush,
+                        edit->mVisibility, mGeometry.mBiggestStroke) ||
+                    static_cast<uint32_t>(scratch.GetNumPoints()) != range.count)
+                    return false;
+                iPackStrokeVertices(buffer.mPoints.GetAddress(range.start), &scratch, i, colorSpace);
+                range.bounds = scratch.GetBBox();
+                ++edit;
+            }
+            if (!iRecordStroke(range) || !buffer.mChunks.GetLength())
+                return false;
+            uint32_t &chunk = chunks[range.brush];
+            if (chunk + 1 < buffer.mChunks.GetLength() &&
+                buffer.mChunks.GetAddress(chunk + 1)->mPointsOffset == range.start)
+                ++chunk;
+            auto &part = *buffer.mChunks.GetAddress(chunk);
+            part.mBBox = range.start == part.mPointsOffset ? range.bounds : include(part.mBBox, range.bounds);
+        }
+        return true;
+    }
+
     bool DrawingStatic::PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
         const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke)
     {

@@ -48,6 +48,17 @@ namespace ImmImporter
         // Erase passes a null element. Insertion supplies a stroke packed for that scale.
         bool PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
             const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke);
+        struct StrokeGeometry
+        {
+            ImmImporter::Element::BrushSectionType mBrush = ImmImporter::Element::BrushSectionType::Point;
+            ImmImporter::Element::VisibilityType mVisibility = ImmImporter::Element::VisibilityType::Always;
+            std::vector<ImmImporter::Element::PointSource> mPoints;
+            uint32_t mStrokeIndex = 0;
+        };
+
+        // Same topology only. Repack edited strokes, preserving the existing indices and chunk layout.
+        bool PrepareStrokeReplacements(const DrawingStatic &source, const std::vector<StrokeGeometry> &edits,
+            Element &scratch, ColorSpace colorSpace, bool flipped);
         bool PrepareAppendedStrokeRemoval(const DrawingStatic &source, uint32_t strokeIndex);
 
 		void     SetGpuId(int id) override;

@@ -449,6 +449,13 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingInsertStroke
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
     const ImmAuthoringDrawingGeometry *geometry);
 
+// Replace selected strokes atomically. Supply one strictly increasing drawing index per
+// geometry element. Brush, point count, winding and width packing must remain compatible.
+// A topology change requires DrawingSetGeometry instead.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReplaceStrokes(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    const uint32_t *strokeIndices, const ImmAuthoringDrawingGeometry *geometry);
+
 // Legacy index-based creation is retained as an unsupported export. New callers reserve a
 // stable handle with ImmAuthoring_DrawingCreate and supply geometry in the same open batch.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingAdd(int32_t docId, int32_t layerId,

@@ -254,12 +254,7 @@ namespace ImmPlayer {
             uint64_t mRejectedNs = 0;
         };
 
-        struct AuthoringElementGeometry
-        {
-            ImmImporter::Element::BrushSectionType mBrush = ImmImporter::Element::BrushSectionType::Point;
-            ImmImporter::Element::VisibilityType mVisibility = ImmImporter::Element::VisibilityType::Always;
-            std::vector<ImmImporter::Element::PointSource> mPoints;
-        };
+        using AuthoringElementGeometry = ImmImporter::DrawingStatic::StrokeGeometry;
 
         bool GetDrawingHandle(uint32_t layerId, uint32_t drawingIndex, uint64_t * drawingIdOut) const;
         bool GetFrameDrawingHandle(uint32_t layerId, uint32_t frameIndex, uint64_t * drawingIdOut) const;
@@ -267,7 +262,7 @@ namespace ImmPlayer {
         int32_t QueueDrawingDeletion(uint32_t layerId, uint64_t drawingId);
         int32_t QueueStrokeColors(uint32_t layerId, uint64_t drawingId,
             uint64_t expectedRevision, std::vector<StrokeColorEdit> edits);
-        enum class GeometryEditMode { Replace, Append, RemoveAppended, Erase, Insert };
+        enum class GeometryEditMode { Replace, Append, RemoveAppended, Erase, Insert, ReplaceStrokes };
         int32_t QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
             std::vector<AuthoringElementGeometry> elements,
             ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke,

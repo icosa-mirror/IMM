@@ -4034,21 +4034,29 @@ namespace ImmPlayer
         if (edit.mMode == GeometryEditMode::Erase)
             geometryBuilt = replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mStrokeIndex, nullptr,
                 edit.mColorSpace, edit.mFlipped, packingScale);
-        for (const AuthoringElementGeometry & source : edit.mElements)
+        if (edit.mMode == GeometryEditMode::ReplaceStrokes)
         {
-            geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
-                static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
-                packingScale);
-            if (geometryBuilt && edit.mMode == GeometryEditMode::Append)
-                geometryBuilt = replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace,
-                    edit.mFlipped, packingScale);
-            else if (geometryBuilt && edit.mMode == GeometryEditMode::Insert)
-                geometryBuilt = replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mStrokeIndex, element.get(),
-                    edit.mColorSpace, edit.mFlipped, packingScale);
-            else if (geometryBuilt)
-                geometryBuilt = replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped);
-            if (!geometryBuilt)
-                break;
+            geometryBuilt = geometryBuilt && replacement->PrepareStrokeReplacements(*activeStatic,
+                edit.mElements, *element, edit.mColorSpace, edit.mFlipped);
+        }
+        else
+        {
+            for (const AuthoringElementGeometry & source : edit.mElements)
+            {
+                geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
+                    static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
+                    packingScale);
+                if (geometryBuilt && edit.mMode == GeometryEditMode::Append)
+                    geometryBuilt = replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace,
+                        edit.mFlipped, packingScale);
+                else if (geometryBuilt && edit.mMode == GeometryEditMode::Insert)
+                    geometryBuilt = replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mStrokeIndex, element.get(),
+                        edit.mColorSpace, edit.mFlipped, packingScale);
+                else if (geometryBuilt)
+                    geometryBuilt = replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped);
+                if (!geometryBuilt)
+                    break;
+            }
         }
         if (!geometryBuilt)
         {
