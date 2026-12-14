@@ -51,7 +51,7 @@ jobs:
     name: Standalone iOS Metal Validation
     if: inputs.run_validation == true || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[CI IOS STANDALONE]')
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,7 +128,7 @@ jobs:
       - name: Run standalone iOS Metal visual and lifecycle validation
         id: standalone_ios_runtime
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           : "${STANDALONE_IOS_APP:?missing standalone iOS app}"
@@ -143,11 +143,10 @@ jobs:
             --imm-ios-validation --imm-ios-lifecycle-smoke \
             > "$artifact_dir/runtime-launch.log" 2>&1 &
           launch_pid=$!
-          # A freshly booted hosted simulator can delay process startup beyond two
-          # minutes even after bootstatus succeeds. Keep the render gates strict,
-          # but allow bounded startup time for each independently launched case.
+          # On cold runners the first app launch has taken nearly nine minutes
+          # after bootstatus. Keep the warm launch and all render checks unchanged.
           result_file=''
-          for _second in $(seq 1 300); do
+          for _second in $(seq 1 600); do
             result_file="$(find "$container" -type f -name standalone-ios-result.log -print -quit 2>/dev/null || true)"
             if [ -n "$result_file" ] && [ -s "$result_file" ]; then
               break
