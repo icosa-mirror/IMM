@@ -543,6 +543,14 @@ namespace ImmPlayer
                     if (owner.snapKeys) seconds = FrameAt(seconds) / (double)owner.timelineFrameRate;
                     Seek(seconds);
                 }, commit => FinishLayerKeyDrag(target, commit));
+                if (target == ruler) return;
+                ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
+                {
+                    if (!editingKeys || target.parent?.userData is not LayerNode node ||
+                        !DragLayerKey(target, node, fraction, true)) return false;
+                    Select(node);
+                    return true;
+                };
             }
 
             private static void BindDrag(VisualElement target, Action<float> scrub) =>

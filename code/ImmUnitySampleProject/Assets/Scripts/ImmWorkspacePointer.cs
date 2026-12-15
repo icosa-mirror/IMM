@@ -148,6 +148,24 @@ namespace ImmPlayer
         }
 
         private VisualElement cursor, hovered, drag;
+        private Vector3 hoverPoint;
+        internal bool GrippingKey { get; private set; }
+
+        internal bool RouteKeyGrip(bool held)
+        {
+            if (GrippingKey)
+            {
+                if (!held) EndDrag(true);
+                return true;
+            }
+            if (!held || pressed || drawing || drag != null ||
+                hovered?.userData is not Slider slider || slider.Grab == null) return false;
+            float fraction = Local(hovered, hoverPoint).x / hovered.layout.width;
+            if (!slider.Grab(fraction)) return false;
+            GrippingKey = true;
+            drag = hovered;
+            return true;
+        }
         private bool pressed;
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
@@ -176,10 +194,17 @@ namespace ImmPlayer
             bool overPanel = hit && Inside(panel, point);
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
-            bool available = !overPanel && !trigger && !pressed && !drawing;
+            bool available = !GrippingKey && !overPanel && !trigger && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
             RouteButtons(aim, primary, secondary, available);
             ToolStick?.Invoke(stick, available && !primary && !secondary);
+            if (GrippingKey)
+            {
+                if (!hit) { PointerExit(); return; }
+                controllers.Point(ray, distance);
+                PointAt(point, false, stick);
+                return;
+            }
             bool start = trigger && !pressed && !overPanel;
             if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
@@ -208,12 +233,14 @@ namespace ImmPlayer
 
         internal sealed class Slider
         {
+            internal Func<float, bool> Grab;
             internal Action<float, bool> Sample;
             internal Action<bool> Finish;
         }
 
         private void EndDrag(bool commit)
         {
+            GrippingKey = false;
             var slider = drag?.userData as Slider;
             drag = null;
             slider?.Finish?.Invoke(commit);
@@ -277,7 +304,8 @@ namespace ImmPlayer
         {
             bool down = trigger && !pressed;
             pressed = trigger;
-            if (!trigger && drag != null) EndDrag(true);
+            hoverPoint = point;
+            if (!trigger && drag != null && !GrippingKey) EndDrag(true);
             Vector2 local = Local(panel, point);
             if (!new Rect(Vector2.zero, panel.layout.size).Contains(local) && drag == null) { PointerExit(); return; }
             if (cursor == null)

@@ -41,7 +41,7 @@ namespace ImmPlayer
                 Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / redo or repeat copy");
-                Row(tool, "Point at panel", "Trigger to press or drag");
+                Row(tool, "Timeline key", "Trigger selects / grip moves");
                 Row(tool, "Stick over UI", "Fine-tune colour / scroll");
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
@@ -55,7 +55,7 @@ namespace ImmPlayer
                 if (posing) Row(support, "Both grips", "Scale and rotate layer");
                 else if (modifier == null) Row(support, "Grip", "Move and rotate the view");
                 else Row(support, "Hold trigger", modifier);
-                Row(support, "Trigger + key drag", "Duplicate a timeline key");
+                Row(support, "Trigger + grip", "Duplicate a timeline key");
 
                 var nav = new Label(posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
                     "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");

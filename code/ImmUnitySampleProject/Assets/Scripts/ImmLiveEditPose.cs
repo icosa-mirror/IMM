@@ -95,6 +95,8 @@ namespace ImmPlayer
 
             internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
+                if (layerGrip == null && selectionGrip == null && pointer != null &&
+                    pointer.RouteKeyGrip(owner.leftHanded ? left : right)) return true;
                 if (!Posing && layerGrip == null) return RouteSelectionGrip(left, a, right, b, stick);
                 if (layerGrip == null && !left && !right) return false;
                 try

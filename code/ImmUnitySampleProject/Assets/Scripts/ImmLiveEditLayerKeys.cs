@@ -212,6 +212,8 @@ namespace ImmPlayer
                     track.MarkDirtyRepaint();
                 }
                 if (draggedTrack != track) return false;
+                // The trigger selects. Only a grip can retime a key in the headset.
+                if (IsSpatial && pointer?.GrippingKey != true) return true;
                 if (Locked(node) || !owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
                 double delta = fraction - grabbedFraction;
                 double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :
