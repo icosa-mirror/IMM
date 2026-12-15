@@ -150,6 +150,8 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
+            if (recorded.Property == PaintStrokeProperty && !recorded.Erased)
+                RememberInk(recorded.Stroke.Points[0].Color.gamma);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)
             { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }

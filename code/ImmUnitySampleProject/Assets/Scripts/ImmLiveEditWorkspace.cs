@@ -452,6 +452,7 @@ namespace ImmPlayer
 
             private void ToggleMode()
             {
+                if (pickerOpen) SetPickerVisible(false);
                 layersOnly = !layersOnly;
                 LayoutTimeline();
             }
@@ -460,7 +461,7 @@ namespace ImmPlayer
             {
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
-                panel.style.width = layersOnly ? 610 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                panel.style.width = layersOnly && (brushBar == null || brushBar.style.display.value == DisplayStyle.None) ? 610 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
             }
 
@@ -484,7 +485,7 @@ namespace ImmPlayer
                 }
                 pointer?.Update(owner.navigation.Grabbing);
                 if (pointer != null) ShowTip(files == null ? pointer.BrushPose : null);
-                if (files != null) return;
+                if (files != null || pickerOpen) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";
@@ -506,6 +507,7 @@ namespace ImmPlayer
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
+                DisposePicker();
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
                 {

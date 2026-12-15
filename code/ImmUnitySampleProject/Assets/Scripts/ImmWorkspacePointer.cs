@@ -6,7 +6,7 @@ using UnityEngine.XR;
 namespace ImmPlayer
 {
     // A tracked ray targets the same controls as the mouse. Actions in userData
-    // are either presses (Action) or a horizontal drag fraction (Action<float>).
+    // accept button presses, slider fractions or two-dimensional pad input.
     internal sealed class ImmWorkspacePointer
     {
         private readonly Transform rig, surface;
@@ -152,7 +152,7 @@ namespace ImmPlayer
             if (!hit) { PointerExit(); pressed = trigger; return; }
             if (overPanel) controllers.Point(ray, distance);
             else controllers.HideRay();
-            PointAt(point, trigger, stick.y);
+            PointAt(point, trigger, stick);
         }
 
         private void RouteButtons(Pose aim, bool primary, bool secondary, bool available)
@@ -184,7 +184,7 @@ namespace ImmPlayer
         {
             if (!element.visible || element.resolvedStyle.display == DisplayStyle.None ||
                 !element.enabledInHierarchy || !Inside(element, point)) return null;
-            if (element.userData is Action || element.userData is Action<float>) return element;
+            if (element.userData is Action || element.userData is Action<float> || element is Pad) return element;
             for (int i = 0; i < element.hierarchy.childCount; i++)
             {
                 var hit = Hit(element.hierarchy[i], point);
@@ -193,7 +193,33 @@ namespace ImmPlayer
             return null;
         }
 
-        private void PointAt(Vector3 point, bool trigger, float scroll)
+        internal sealed class Pad : VisualElement
+        {
+            private readonly Action<Vector2> change;
+            internal readonly Action<Vector2> Nudge;
+
+            internal Pad(Action<Vector2> change, Action<Vector2> nudge)
+            {
+                this.change = change;
+                Nudge = nudge;
+                RegisterCallback<PointerDownEvent>(e =>
+                {
+                    if (e.button != 0) return;
+                    this.CapturePointer(e.pointerId);
+                    Sample(e.localPosition);
+                });
+                RegisterCallback<PointerMoveEvent>(e =>
+                {
+                    if (this.HasPointerCapture(e.pointerId)) Sample(e.localPosition);
+                });
+                RegisterCallback<PointerUpEvent>(e => this.ReleasePointer(e.pointerId));
+            }
+
+            internal void Sample(Vector2 position) => change(new Vector2(
+                Mathf.Clamp01(position.x / layout.width), Mathf.Clamp01(1 - position.y / layout.height)));
+        }
+
+        private void PointAt(Vector3 point, bool trigger, Vector2 stick)
         {
             bool down = trigger && !pressed;
             pressed = trigger;
@@ -218,7 +244,15 @@ namespace ImmPlayer
                 hovered?.AddToClassList("aim");
             }
             if (down && target?.userData is Action activate) { activate(); return; }
-            if (down && target?.userData is Action<float>) drag = target;
+            if (down && (target?.userData is Action<float> || target is Pad)) drag = target;
+            if (target is Pad pad)
+            {
+                if (drag == pad) pad.Sample(Local(pad, point));
+                else if (!trigger && stick.magnitude > 0.2f)
+                    pad.Nudge(stick * (0.35f * Time.unscaledDeltaTime));
+                return;
+            }
+            float scroll = stick.y;
             if (drag?.userData is Action<float> scrub) scrub(Local(drag, point).x / drag.layout.width);
             if (drag == null && Mathf.Abs(scroll) > 0.2f)
                 ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);

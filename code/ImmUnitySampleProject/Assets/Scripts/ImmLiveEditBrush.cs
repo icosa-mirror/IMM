@@ -55,7 +55,17 @@ namespace ImmPlayer
 
             private void SetInk(Color color)
             {
+                Color.RGBToHSV(color, out float hue, out float saturation, out float value);
+                if (saturation > 0) owner.inkHue = hue;
+                owner.inkSaturation = saturation;
+                owner.inkValue = value;
+                ApplyInk(color);
+            }
+
+            private void ApplyInk(Color color)
+            {
                 owner.brushColor = color;
+                if (pickerOpen) RefreshPicker();
                 brush.style.backgroundColor = color;
                 brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
                 if (inkMaterial != null) inkMaterial.color = color;
@@ -85,8 +95,12 @@ namespace ImmPlayer
                 panel.Add(brushBar);
                 brushBar.style.flexShrink = 0;
                 brushBar.style.display = DisplayStyle.None;
-                brush = Control(header, "Brush", () => brushBar.style.display =
-                    brushBar.style.display.value == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
+                brush = Control(header, "Brush", () =>
+                {
+                    brushBar.style.display = brushBar.style.display.value == DisplayStyle.None
+                        ? DisplayStyle.Flex : DisplayStyle.None;
+                    SetPickerVisible(false);
+                });
 
                 var tools = Element(brushBar, "bar");
                 void Choose(BrushSectionType shape)
@@ -115,8 +129,9 @@ namespace ImmPlayer
                 {
                     var swatch = Control(colors, "", () => SetInk(color));
                     swatch.style.backgroundColor = color;
-                    swatch.style.width = 46;
+                    swatch.style.width = 42;
                 }
+                colorButton = Control(colors, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
                 var caption = new Label("Trigger pressure");
                 caption.style.flexGrow = 1;

@@ -39,3 +39,10 @@
 .tick { font-size: 14px; color: rgb(174, 194, 207); }
 .needle { position: absolute; width: 2px; background-color: rgb(255, 184, 107); }
 .cursor { position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: white; border-width: 2px; border-color: rgb(30, 100, 101); }
+.ink-picker { flex-direction: row; height: 276px; margin: 15px 10px; }
+.ink-details { width: 286px; }
+.ink-sample { height: 76px; margin: 0 3px; border-radius: 8px; font-size: 23px; -unity-font-style: bold; }
+.ink-caption { margin: 12px 3px 6px; color: var(--ink); }
+.ink-marker, .hue-marker { position: absolute; border-width: 3px; border-color: white; }
+.ink-marker { height: 20px; width: 20px; margin: -10px 0 0 -10px; border-radius: 10px; }
+.hue-marker { height: 10px; left: -4px; right: -4px; margin-top: -5px; border-radius: 4px; }
