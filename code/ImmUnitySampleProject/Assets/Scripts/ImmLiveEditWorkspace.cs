@@ -414,9 +414,9 @@ namespace ImmPlayer
                 if (!(width > 0)) return;
                 long start = SequenceTick(owner.timelineStart), end = SequenceTick(owner.timelineStart + owner.timelineRange);
                 float pixels = width / (end - start);
-                if (editingOpacity)
+                if (editingKeys)
                 {
-                    PaintOpacityKeys(context.painter2D, data, start, end, pixels);
+                    PaintLayerKeys(context.painter2D, data, start, end, pixels);
                     return;
                 }
                 if (data.Drawings.Length == 0) return;

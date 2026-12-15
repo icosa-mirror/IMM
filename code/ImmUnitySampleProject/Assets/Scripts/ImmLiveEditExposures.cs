@@ -105,6 +105,7 @@ namespace ImmPlayer
 
             private void StepDrawing(int direction)
             {
+                if (editingKeys) { SeekLayerKey(direction); return; }
                 int slot = CurrentSlot();
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;
@@ -157,7 +158,7 @@ namespace ImmPlayer
                     }
                     else
                     {
-                        if (editingOpacity) return;
+                        if (editingKeys) return;
                         if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
                         FrameAction action = axis.y > 0
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
@@ -177,7 +178,7 @@ namespace ImmPlayer
             private void BuildExposureBar()
             {
                 exposureBar = Element(panel, "bar");
-                BuildOpacityBar();
+                BuildKeyBar();
                 frameTools = Element(exposureBar, "bar");
                 frameTools.style.flexGrow = 1;
                 exposure = Control(frameTools, "", OpenTiming);
@@ -257,11 +258,11 @@ namespace ImmPlayer
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
-                previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
-                nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
-                if (editingOpacity) { UpdateOpacityBar(track); return; }
+                if (editingKeys) { UpdateKeyBar(track); return; }
+                previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
+                nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);
