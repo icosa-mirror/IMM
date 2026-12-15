@@ -54,7 +54,7 @@ namespace ImmPlayer
                 if (revealTimelinePlayhead)
                 {
                     if (followPlayhead && (value.flags & ClockActive) != 0 &&
-                        (timelinePlayTime < timelineStart || timelinePlayTime > timelineStart + timelineRange))
+                        (timelinePlayTime < timelineStart || timelinePlayTime >= timelineStart + timelineRange))
                         timelineStart = Math.Floor(timelinePlayTime / timelineRange) * timelineRange;
                     revealTimelinePlayhead = false;
                 }

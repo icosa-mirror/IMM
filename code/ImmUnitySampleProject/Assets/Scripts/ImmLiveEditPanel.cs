@@ -154,6 +154,8 @@ namespace ImmPlayer
             if (parkNewDocument && attached && timelineClockValid)
             {
                 parkNewDocument = false;
+                timelineStart = 0;
+                timelineRange = 12.0 / timelineFrameRate;
                 Run(() => PauseAndSeekTimeline(0));
             }
             if (attached && selected >= 0 && Time.unscaledTime >= nextDiagnostics)

@@ -274,7 +274,7 @@ namespace ImmPlayer
                 shownSlot = index;
                 exposure.tooltip = "";
                 exposure.text = index < 0 ? "Select an active paint frame" :
-                    $"Frame {index + 1} of {track.Drawings.Length}   /   {(links > 1 ? $"Linked ×{links}" : "Independent")}";
+                    $"Slot {index + 1} of {track.Drawings.Length}   /   {(links > 1 ? $"Linked ×{links}" : "Independent")}";
             }
         }
     }

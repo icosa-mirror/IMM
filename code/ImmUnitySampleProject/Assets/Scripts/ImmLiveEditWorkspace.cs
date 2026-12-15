@@ -81,7 +81,8 @@ namespace ImmPlayer
             private bool fitOnFirstClock;
             private readonly List<(LayerNode node, int depth)> rows = new();
             private readonly HashSet<int> folded = new();
-            private readonly Label[] ticks = new Label[5];
+            private readonly Label[] ticks = new Label[16];
+            private int rulerRate;
             private bool layersOnly;
             private int lastSelection = -1;
             private long lastFrame = -1;
@@ -439,7 +440,10 @@ namespace ImmPlayer
                 BindDrag(target, fraction =>
                 {
                     if (target != ruler) Select((LayerNode)target.parent.userData);
-                    Seek(owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange);
+                    double seconds = owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange;
+                    // A painted exposure owns its entire cell, including its right half.
+                    if (owner.snapKeys) seconds = FrameAt(seconds) / (double)owner.timelineFrameRate;
+                    Seek(seconds);
                 });
             }
 
@@ -459,6 +463,9 @@ namespace ImmPlayer
                 });
                 target.RegisterCallback<PointerUpEvent>(e => target.ReleasePointer(e.pointerId));
             }
+
+            private long FrameAt(double seconds) =>
+                (long)Math.Floor(seconds * owner.timelineFrameRate + 1e-7);
 
             private void Seek(double seconds)
             {
@@ -519,9 +526,30 @@ namespace ImmPlayer
                 earlier.SetEnabled(start > 0);
                 later.SetEnabled(start < fullRange - range);
                 zoomSlider.MarkDirtyRepaint();
-                for (int i = 0; i < ticks.Length; i++)
-                    ticks[i].text = $"{owner.timelineStart + range * i / (ticks.Length - 1):0.###}s";
+                UpdateRuler();
                 list.RefreshItems();
+            }
+
+            private void UpdateRuler()
+            {
+                rulerRate = owner.timelineFrameRate;
+                double span = shownRange * rulerRate;
+                long first = FrameAt(shownStart);
+                bool frames = span >= 1 && span <= ticks.Length && first + span <= 9999;
+                for (int i = 0; i < ticks.Length; i++)
+                {
+                    Label label = ticks[i];
+                    double left = (first + i - shownStart * rulerRate) / span;
+                    double center = left + 0.5 / span;
+                    bool show = frames ? center >= 0 && center < 1 : i < 5;
+                    label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (!show) continue;
+                    label.style.position = frames ? Position.Absolute : Position.Relative;
+                    label.style.left = frames ? Length.Percent((float)(left * 100)) : 0;
+                    label.style.width = frames ? new StyleLength(Length.Percent((float)(100 / span))) : StyleKeyword.Auto;
+                    label.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    label.text = frames ? $"{first + i}" : $"{shownStart + shownRange * i / 4:0.###}s";
+                }
             }
 
             private void PaintZoom(MeshGenerationContext context)
@@ -583,7 +611,8 @@ namespace ImmPlayer
                 UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
-                long frame = (long)Math.Round(owner.timelinePlayTime * owner.timelineFrameRate);
+                if (rulerRate != owner.timelineFrameRate) UpdateRuler();
+                long frame = FrameAt(owner.timelinePlayTime);
                 if (frame != lastFrame)
                 {
                     lastFrame = frame;

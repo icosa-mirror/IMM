@@ -35,8 +35,8 @@
 .track { flex-grow: 1; height: 100%; overflow: hidden; }
 .zoom { position: absolute; left: 10px; top: 98px; height: 36px; }
 .scale { height: 36px; flex-grow: 1; }
-.ruler { background-color: rgb(16, 23, 32); flex-direction: row; align-items: center; justify-content: space-between; }
-.tick { font-size: 14px; color: rgb(174, 194, 207); }
+.ruler { overflow: hidden; background-color: rgb(16, 23, 32); flex-direction: row; align-items: center; justify-content: space-between; }
+.tick { margin: 0; font-size: 14px; color: rgb(174, 194, 207); }
 .needle { position: absolute; width: 2px; background-color: rgb(255, 184, 107); }
 .cursor { position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: white; border-width: 2px; border-color: rgb(30, 100, 101); }
 .ink-picker { flex-direction: row; height: 276px; margin: 15px 10px; }
