@@ -154,7 +154,8 @@ namespace ImmPlayer
                 onion = Control(transport, "Onion skin", ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
 
-                zoomBar = Element(panel, "bar");
+                var scaleRow = Element(panel, "timeline-scale");
+                zoomBar = Element(scaleRow, "bar");
                 zoomBar.AddToClassList("zoom");
                 zoomBar.style.width = NameWidth;
                 zoomBar.Add(new Label("Zoom"));
@@ -164,8 +165,8 @@ namespace ImmPlayer
                 BindDrag(zoomSlider, value => Zoom(fullRange * Math.Pow(MinRange / fullRange, Mathf.Clamp01(value))));
                 Control(zoomBar, "+", () => Zoom(shownRange / 2));
 
-                ruler = Element(panel, "ruler");
-                ruler.style.marginLeft = NameWidth;
+                ruler = Element(scaleRow, "ruler");
+                ruler.style.flexGrow = 1;
                 ruler.style.height = 36;
                 for (int i = 0; i < ticks.Length; i++)
                 {
@@ -188,7 +189,7 @@ namespace ImmPlayer
                 BuildExposureBar();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
-                ruler.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
+                scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
                 needle.style.bottom = 54;
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
@@ -693,7 +694,7 @@ namespace ImmPlayer
                 }
                 double fraction = (owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange;
                 needle.style.display = fraction >= 0 && fraction <= 1 ? DisplayStyle.Flex : DisplayStyle.None;
-                if (ruler.layout.width > 0) needle.style.left = ruler.layout.x + (float)fraction * ruler.layout.width;
+                if (ruler.layout.width > 0) needle.style.left = ruler.parent.layout.x + ruler.layout.x + (float)fraction * ruler.layout.width;
             }
 
             public void Dispose()
