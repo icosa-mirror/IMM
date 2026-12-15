@@ -28,8 +28,11 @@ namespace ImmPlayer
             ScrollTarget = scrollView;
             this.toolHand = toolHand;
             panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
-            controllers = new ImmWorkspaceControllers(toolHand);
-            mount = new Pose(new Vector3(0, 0.025f, 0.055f), Quaternion.Euler(10, 0, 0));
+            controllers = new ImmWorkspaceControllers();
+            // Position the lower edge above the thumb, regardless of panel height.
+            Quaternion tilt = Quaternion.Euler(10, 0, 0);
+            float halfHeight = surface.GetComponent<UIDocument>().worldSpaceSize.y * surface.localScale.y / 200f;
+            mount = new Pose(new Vector3(0, 0.075f, 0.01f) + tilt * (Vector3.up * halfHeight), tilt);
             panel.style.visibility = Visibility.Hidden;
         }
 
@@ -38,7 +41,7 @@ namespace ImmPlayer
         internal void Update(bool navigating)
         {
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
-            bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out _);
+            bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out Pose panelAim);
             bool pointing = Track(toolHand, device, out _, out Pose aim);
             if (!mounted)
             {
@@ -48,7 +51,7 @@ namespace ImmPlayer
             }
 
             panel.style.visibility = Visibility.Visible;
-            Pose pose = mount.GetTransformedBy(hand);
+            Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
             surface.SetPositionAndRotation(pose.position, pose.rotation);
             if (navigating)
             {
@@ -64,14 +67,15 @@ namespace ImmPlayer
             grip = aim = Pose.identity;
             if (!device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked ||
                 !device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) ||
-                !device.TryGetFeatureValue(AimRotation, out Quaternion rotation))
+                !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
             {
                 controllers.Track(node, false, grip);
                 return false;
             }
             if (!device.TryGetFeatureValue(AimPosition, out Vector3 origin)) origin = position;
+            if (!device.TryGetFeatureValue(AimRotation, out Quaternion direction)) direction = rotation;
             grip = new Pose(position, rotation);
-            aim = new Pose(origin, rotation);
+            aim = new Pose(origin, direction);
             if (rig != null)
             {
                 grip = grip.GetTransformedBy(rig);
