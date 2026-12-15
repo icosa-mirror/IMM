@@ -18,12 +18,13 @@ namespace ImmPlayer
 
             private void ArmRecording(bool armed)
             {
+                if (armed && channel == KeyChannel.Transform) SetTransformTarget(owner.selected);
                 recordArmed = armed;
                 recordButton.EnableInClassList("primary", armed);
                 keyTick = -1;
                 if (armed) Notice(channel == KeyChannel.Opacity
                     ? "Drag the opacity slider to record a fade. Release to finish."
-                    : "Hold the drawing trigger to record motion. Release to finish.");
+                    : "Hold a grip to record motion. Release to finish.");
             }
 
             private void BeginPoseRecording(Matrix4x4 local)

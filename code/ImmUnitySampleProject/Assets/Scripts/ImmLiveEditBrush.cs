@@ -17,12 +17,6 @@ namespace ImmPlayer
 
             private void UpdateToolStick(Vector2 axis, bool available)
             {
-                if (poseLayer >= 0 && !posePending)
-                {
-                    toolGesture = StickGesture.Consumed;
-                    ScalePose(axis.y, Time.unscaledDeltaTime);
-                    return;
-                }
                 // Require a return to centre after scrolling, navigation or history.
                 if (!available || page != null) { toolGesture = StickGesture.Consumed; return; }
                 if (axis.sqrMagnitude < 0.2f * 0.2f) toolGesture = StickGesture.Idle;
@@ -237,7 +231,7 @@ namespace ImmPlayer
 
                 void SelectTool(PaintTool tool)
                 {
-                    if (Posing) ToggleKeys();
+                    if (transformLayer >= 0) SetTransformTarget(-1);
                     if (tool == PaintTool.Selection && owner.paintTool != tool) previousTool = owner.paintTool;
                     owner.paintTool = tool;
                     for (int i = 0; i < modes.childCount; i++)

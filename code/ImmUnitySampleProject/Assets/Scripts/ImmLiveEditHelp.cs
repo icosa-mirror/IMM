@@ -21,7 +21,7 @@ namespace ImmPlayer
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;
                 var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
-                bool posing = editingKeys && channel == KeyChannel.Transform && !layersOnly;
+                bool posing = transformLayer >= 0 && transformLayer == owner.selected;
                 var (action, modifier) = owner.paintTool switch
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
@@ -35,7 +35,7 @@ namespace ImmPlayer
                 };
                 string activeTool = owner.paintTool.ToString();
                 title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
-                Row(tool, "Trigger", posing ? "Pose the selected layer" : action);
+                Row(tool, posing ? "Grip" : "Trigger", posing ? "Move and rotate layer" : action);
                 Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
                 Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
@@ -52,11 +52,13 @@ namespace ImmPlayer
                 Row(support, "Stick ↑ ↓", "Blank / hold");
                 Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
                 Row(support, "Trigger + ← →", "Rewind / fast forward");
-                if (posing || modifier == null) Row(support, "Grip", "Move and rotate the view");
+                if (posing) Row(support, "Both grips", "Scale and rotate layer");
+                else if (modifier == null) Row(support, "Grip", "Move and rotate the view");
                 else Row(support, "Hold trigger", modifier);
                 Row(support, "Trigger + key drag", "Duplicate a timeline key");
 
-                var nav = new Label("Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
+                var nav = new Label(posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
+                    "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
                 nav.AddToClassList("guide-nav");
                 page.Add(nav);
 

@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UIElements;
 using N = ImmPlayer.ImmLiveEditNative;
 
 namespace ImmPlayer
@@ -9,18 +10,65 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private int poseLayer = -1;
-            private Matrix4x4 worldToParent, layerInHand, previewLocal;
-            private Pose startingHand;
-            private float poseFactor, originalScale;
+            private int transformLayer = -1;
+            private Matrix4x4 worldToParent, startWorld, previewLocal;
+            private ImmWorkspaceNavigation layerGrip;
 
-            private void ScalePose(float stick, float dt)
+            private static void PaintTransform(MeshGenerationContext context)
             {
-                if (Mathf.Abs(stick) <= 0.2f) return;
-                float factor = poseFactor * ImmWorkspaceNavigation.StickScaleFactor(stick, dt);
-                // Keep imported scales outside the normal editing range reachable.
-                poseFactor = Mathf.Clamp(factor, Mathf.Min(1, 0.001f / originalScale),
-                    Mathf.Max(1, 1000f / originalScale));
+                var button = context.visualElement;
+                var pen = context.painter2D;
+                pen.strokeColor = button.ClassListContains("primary") ? Color.black : new Color32(188, 207, 221, 255);
+                pen.lineWidth = 2;
+                var center = button.contentRect.center;
+                pen.BeginPath();
+                for (int i = 0; i < 4; ++i)
+                {
+                    Vector2 axis = i == 0 ? Vector2.left : i == 1 ? Vector2.right : i == 2 ? Vector2.up : Vector2.down;
+                    Vector2 side = Vector2.Perpendicular(axis) * 3;
+                    pen.MoveTo(center);
+                    pen.LineTo(center + axis * 10);
+                    pen.MoveTo(center + axis * 6 + side);
+                    pen.LineTo(center + axis * 10);
+                    pen.LineTo(center + axis * 6 - side);
+                }
+                pen.Stroke();
             }
+
+            private void SetTransformTarget(int id)
+            {
+                transformLayer = id;
+                if (id >= 0) ClearSelection();
+                else if (recordArmed && channel == KeyChannel.Transform) ArmRecording(false);
+                keyTick = -1;
+                list.RefreshItems();
+            }
+
+            private void ToggleTransform(LayerNode node)
+            {
+                if (!Ready || Locked(node) || node.Parent == null) return;
+                if (node.Info.Id == transformLayer)
+                {
+                    SetTransformTarget(-1);
+                    Notice("Grips navigate the scene");
+                    return;
+                }
+                Select(node);
+                if (Playing) owner.document.Pause();
+                if (HasPoseKeys())
+                {
+                    if (layersOnly) ToggleMode();
+                    if (rangeOpen) ToggleRange();
+                    if (!editingKeys) ToggleKeys();
+                    SelectKeyTrack(KeyChannel.Transform);
+                }
+                SetTransformTarget(owner.selected);
+                Notice($"Grip to transform {node.Info.Name}");
+            }
+
+            private bool HasPoseKeys() => owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                data.Keys.TryGetValue((int)KeyChannel.Transform, out var keys) && keys.Length > 0;
+
             private bool poseChanged, posePending;
 
             private Matrix4x4 ReadLocalPose(int layer, out Matrix4x4 parentFromWorld)
@@ -45,85 +93,102 @@ namespace ImmPlayer
                 key.flip = local.determinant < 0 ? 1 : 0;
             }
 
-            private void PoseInput(Pose hand, float pressure, bool start)
+            internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
-                if (start)
+                if (!Posing && layerGrip == null) return RouteSelectionGrip(left, a, right, b, stick);
+                if (layerGrip == null && !left && !right) return false;
+                try
                 {
-                    ClearPosePreview();
-                    if (SelectionLocked || !Ready || Playing ||
-                        (placeLayer == null && (keyTick < 0 || !owner.CanEditTimelineChannel(owner.selected, KeyProperty))))
-                        return;
-                    if (owner.document.GetLayerDiagnostics(owner.selected)?.IsWorldVisible != true)
+                    if (!Posing || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
+                        (!recordingPose && Playing) || ink.Count != 0 || grabbedStroke.Found)
                     {
-                        if (placeLayer != null) placementHint.text = "Show the layer before placing it.";
-                        else poseHint.text = "Layer hidden";
-                        return;
+                        if (!posePending) ClearPosePreview();
+                        return true;
                     }
-                    var local = ReadLocalPose(owner.selected, out worldToParent);
-                    poseFactor = 1;
-                    originalScale = local.GetColumn(0).magnitude;
-                    startingHand = hand;
-                    layerInHand = Matrix4x4.TRS(hand.position, hand.rotation, Vector3.one).inverse *
-                        worldToParent.inverse * local;
-                    poseLayer = owner.selected;
-                    if (recordArmed) BeginPoseRecording(local);
-                    return;
-                }
-                if (poseLayer < 0 || posePending) return;
-                if ((!Posing && placeLayer == null) || !Ready || owner.selected != poseLayer || SelectionLocked ||
-                    (!recordingPose && (Playing || (placeLayer == null && keyTick != SequenceTick(owner.timelinePlayTime)))))
-                {
-                    ClearPosePreview();
-                    return;
-                }
-                if (recordingPose && (pressure <= 0 || owner.timelineClock.local < lastRecordTick))
-                {
-                    FinishPoseRecording();
-                    return;
-                }
-                if (pressure <= 0)
-                {
-                    if (poseChanged)
+                    if (layerGrip == null)
                     {
-                        if (placeLayer != null) placeLayer(previewLocal);
-                        else EditLayerKey(false, previewLocal);
-                        // Keep the override until native playback presents the authored pose.
-                        posePending = owner.pending != 0 || owner.awaitingCommit;
+                        if (KeyingPose && (keyTick < 0 || !owner.CanEditTimelineChannel(transformLayer, KeyProperty))) return true;
+                        if (!KeyingPose && HasPoseKeys()) { Notice("Select Transform in Keys"); return true; }
+                        if (owner.document.GetLayerDiagnostics(transformLayer)?.IsWorldVisible != true)
+                        { Notice("Show the layer before moving it"); return true; }
+                        var local = ReadLocalPose(transformLayer, out worldToParent);
+                        startWorld = worldToParent.inverse * local;
+                        poseLayer = transformLayer;
+                        if (KeyingPose && recordArmed) BeginPoseRecording(local);
+                        if (poseLayer < 0) return true;
+                        layerGrip = new ImmWorkspaceNavigation();
                     }
-                    return;
-                }
-                if (!poseChanged && poseFactor == 1 && (hand.position - startingHand.position).sqrMagnitude < 0.002f * 0.002f &&
-                    Quaternion.Angle(hand.rotation, startingHand.rotation) < 0.5f)
-                {
+                    if (recordingPose && owner.timelineClock.local < lastRecordTick)
+                    {
+                        layerGrip = null;
+                        FinishPoseRecording();
+                        return true;
+                    }
+                    if (!left && !right)
+                    {
+                        layerGrip = null;
+                        if (recordingPose) FinishPoseRecording();
+                        else if (poseChanged)
+                        {
+                            if (KeyingPose) EditLayerKey(false, previewLocal);
+                            else CommitBasePose();
+                            posePending = owner.pending != 0 || owner.awaitingCommit;
+                        }
+                        if (!posePending) ClearPosePreview();
+                        return true;
+                    }
+                    layerGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    if (!poseChanged && layerGrip.View == Matrix4x4.identity)
+                    {
+                        if (recordingPose) SamplePose(previewLocal);
+                        return true;
+                    }
+                    if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
+                        !TryWorldToInk(parent.Info.Id, out worldToParent))
+                        throw new InvalidOperationException("Parent scale reached zero.");
+                    previewLocal = worldToParent * layerGrip.View * startWorld;
+                    // The native binding appends a Z reflection.
+                    if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
+                        throw new InvalidOperationException("Could not preview this layer.");
+                    poseChanged = true;
                     if (recordingPose) SamplePose(previewLocal);
-                    return;
                 }
-                if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
-                    !TryWorldToInk(parent.Info.Id, out worldToParent))
-                    throw new InvalidOperationException("Parent scale reached zero.");
-                previewLocal = worldToParent * Matrix4x4.TRS(hand.position, hand.rotation,
-                    Vector3.one * poseFactor) * layerInHand;
-                // The binding appends a Z reflection to the supplied layer matrix.
-                if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
-                    throw new InvalidOperationException("Could not preview this layer.");
-                poseChanged = true;
-                if (recordingPose) { SamplePose(previewLocal); return; }
-                if (placeLayer != null)
+                catch (Exception error) { ClearPosePreview(); Notice(error.Message); }
+                return true;
+            }
+
+            private void CommitBasePose()
+            {
+                int layer = poseLayer;
+                var pose = new N.Key();
+                SetPoseKey(ref pose, previewLocal);
+                owner.Submit("Transform layer", () =>
                 {
-                    placementHint.text = $"Release to apply    /    Scale {originalScale * poseFactor:0.###}×";
-                    return;
-                }
-                poseHint.text = poseFactor == 1 ? "Release to key" : $"Scale {originalScale * poseFactor:0.###}×";
+                    owner.RecordTimelineBefore(layer, BaseLayerProperty);
+                    var original = owner.historyRecording.Before.BaseProperties;
+                    var values = original;
+                    values.tx = pose.tx;
+                    values.ty = pose.ty;
+                    values.tz = pose.tz;
+                    values.qx = pose.qx;
+                    values.qy = pose.qy;
+                    values.qz = pose.qz;
+                    values.qw = pose.qw;
+                    values.scale = pose.scale;
+                    values.flip = pose.flip;
+                    return owner.QueueBaseProperties(layer, original, values);
+                });
             }
 
             private void ClearPosePreview()
             {
+                layerGrip = null;
                 if (poseLayer < 0) return;
                 if (recordingPose) StopRecording();
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
                 poseLayer = -1;
                 poseChanged = posePending = false;
-                poseHint.text = "Trigger to pose";
+                poseHint.text = Posing ? "Grip to pose" : "Current pose";
             }
         }
     }

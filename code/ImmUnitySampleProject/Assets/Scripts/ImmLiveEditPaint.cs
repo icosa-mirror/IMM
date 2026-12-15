@@ -312,11 +312,7 @@ namespace ImmPlayer
             {
                 try
                 {
-                    if (Posing || placeLayer != null || poseLayer >= 0)
-                    {
-                        PoseInput(aim, pressure, start);
-                        return;
-                    }
+                    if (Posing || poseLayer >= 0) return;
                     if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab ||
                         owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase)
                     {

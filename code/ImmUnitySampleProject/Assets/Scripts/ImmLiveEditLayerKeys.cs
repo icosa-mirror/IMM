@@ -12,8 +12,8 @@ namespace ImmPlayer
             private KeyChannel channel;
             private bool showLayer;
             private int KeyProperty => (int)channel;
-            private bool Posing => editingKeys && channel == KeyChannel.Transform && !layersOnly &&
-                page == null && !pickerOpen;
+            private bool Posing => transformLayer >= 0 && transformLayer == owner.selected && page == null && !pickerOpen;
+            private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
             private VisualElement frameTools, keyTools, fadeFill;
@@ -140,7 +140,7 @@ namespace ImmPlayer
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
                 curve.text = Curves[fadeCurve];
                 if (channel == KeyChannel.Transform)
-                    poseHint.text = recordArmed ? "Trigger to record" : IsSpatial ? "Trigger to pose" : "Current pose";
+                    poseHint.text = recordArmed ? "Grip to record" : Posing ? "Grip to pose" : "Current pose";
                 else SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
             }
 

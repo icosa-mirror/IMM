@@ -53,7 +53,7 @@ namespace ImmPlayer
                     bool right = ImmWorkspaceNavigation.ReadGrip(XRNode.RightHand, rig, out var b, out float rs);
                     float stick = left ? ls : rs;
                     if ((navigation.Grabbing || artistPanel == null ||
-                        !artistPanel.RouteSelectionGrip(left, a, right, b, stick)) &&
+                        !artistPanel.RouteGrip(left, a, right, b, stick)) &&
                         navigation.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, restrictRotationToYaw))
                         document.SetTransform(navigation.View);
                 }
@@ -252,8 +252,6 @@ namespace ImmPlayer
             private void ClosePage()
             {
                 folderRequest++;
-                placeLayer = null;
-                placementHint = null;
                 helpOpen = false;
                 page.RemoveFromHierarchy();
                 page = null;
@@ -350,6 +348,8 @@ namespace ImmPlayer
                 name.AddToClassList("name");
                 var padlock = Control(row, "", () => ToggleLock((LayerNode)row.userData));
                 padlock.generateVisualContent += PaintLock;
+                var transform = Control(row, "", () => ToggleTransform((LayerNode)row.userData));
+                transform.generateVisualContent += PaintTransform;
                 var track = Element(row, "track");
                 track.generateVisualContent += context => PaintTrack(context, (LayerNode)row.userData);
                 BindScrub(track);
@@ -370,11 +370,11 @@ namespace ImmPlayer
                 var fold = (Button)row[1];
                 fold.text = folded.Contains(node.Info.Id) ? "+" : "−";
                 fold.style.visibility = node.Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
-                int indent = Math.Min(96, depth * 14);
+                int indent = Math.Min(64, depth * 14);
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
-                name.style.width = NameWidth - 138 - indent;
+                name.style.width = NameWidth - 184 - indent;
                 bool inherited = Locked(node.Parent);
                 var padlock = row[3];
                 padlock.SetEnabled(!inherited);
@@ -384,9 +384,14 @@ namespace ImmPlayer
                 for (var ancestor = node.Parent; ancestor != null && !hidden; ancestor = ancestor.Parent)
                     hidden = owner.workspaceHidden.Contains(ancestor.Info.Id);
                 name.style.opacity = hidden ? 0.5f : 1;
-                row[4].style.opacity = hidden ? 0.4f : 1;
-                row[4].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
-                row[4].MarkDirtyRepaint();
+                var transform = row[4];
+                transform.SetEnabled(node.Parent != null && !Locked(node) && IsSpatial);
+                transform.EnableInClassList("primary", node.Info.Id == transformLayer);
+                transform.tooltip = node.Info.Id == transformLayer ? "Navigate scene" : "Transform layer with grips";
+                transform.MarkDirtyRepaint();
+                row[5].style.opacity = hidden ? 0.4f : 1;
+                row[5].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[5].MarkDirtyRepaint();
             }
 
             private bool Locked(LayerNode node)
@@ -402,6 +407,7 @@ namespace ImmPlayer
             {
                 if (Locked(node.Parent)) return;
                 if (!owner.workspaceLocked.Add(node.Info.Id)) owner.workspaceLocked.Remove(node.Info.Id);
+                if (transformLayer >= 0 && SelectionLocked) SetTransformTarget(-1);
                 keyTick = -1;
                 shownSlot = -1;
 
@@ -473,6 +479,7 @@ namespace ImmPlayer
             private void Select(LayerNode node)
             {
                 if (owner.selected == node.Info.Id) return;
+                if (transformLayer >= 0) SetTransformTarget(-1);
                 owner.selected = node.Info.Id;
                 owner.selectedTimelineKey = null;
                 owner.Run(owner.ReadSelected);
@@ -709,10 +716,11 @@ namespace ImmPlayer
                 if (owner.selected != lastSelection)
                 {
                     lastFrame = -1;
+                    if (transformLayer >= 0 && transformLayer != owner.selected) SetTransformTarget(-1);
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
-                pointer?.Update(owner.navigation.Grabbing || selectionGrip != null, page != null);
+                pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 DrawSelection();
