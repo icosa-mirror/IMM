@@ -3378,8 +3378,10 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
     if (geometry->structVersion != IMM_AUTHORING_STRUCT_VERSION_1)
         return IMM_AUTHORING_UNSUPPORTED;
     if (geometry->structSize < sizeof(ImmAuthoringDrawingGeometry) ||
-        geometry->elementCount == 0 || geometry->elementCount > IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING ||
-        geometry->elements == nullptr || geometry->reserved0 != 0 || geometry->reserved1 != 0 ||
+        geometry->elementCount > IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING ||
+        (geometry->elementCount == 0 ? mode != ImmPlayer::Document::GeometryEditMode::Replace :
+            geometry->elements == nullptr) ||
+        geometry->reserved0 != 0 || geometry->reserved1 != 0 ||
         ((mode == ImmPlayer::Document::GeometryEditMode::ReplaceStrokes ||
           mode == ImmPlayer::Document::GeometryEditMode::Section) && !strokeIndices) ||
         (mode == ImmPlayer::Document::GeometryEditMode::Append && geometry->elementCount != 1))

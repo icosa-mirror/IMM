@@ -339,6 +339,23 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK, "queue four-frame hold");
     present();
     checkFrames(held);
+    uint64_t blankDrawing = 0;
+    requireRepeat(ImmAuthoring_DrawingCreate(doc, layer, &blankDrawing) == 0, "reserve blank drawing");
+    ImmAuthoringDrawingGeometry blankGeometry{ sizeof(ImmAuthoringDrawingGeometry), 1, 0, 0, nullptr, 1, 0, 0, 0 };
+    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, blankDrawing, &blankGeometry) == 0,
+        "initialise blank drawing for new exposures");
+    const uint64_t withBlank[] = { original, blankDrawing, original, original };
+    requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, withBlank, 4) == 0, "map blank drawing");
+    present();
+    checkFrames(withBlank);
+    ImmAuthoringRevisions blankRevision{ sizeof(ImmAuthoringRevisions), 1 };
+    ImmAuthoringStrokeInfo blankInfo{ sizeof(ImmAuthoringStrokeInfo), 1 };
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &blankRevision) == 0 &&
+        ImmAuthoring_DrawingReadStroke(doc, layer, blankDrawing, blankRevision.presented,
+            UINT32_MAX, &blankInfo, 0, nullptr) == 0 && blankInfo.strokeCount == 0, "blank starts empty");
+    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, original, &blankGeometry) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "blank initialisation cannot clear a published drawing");
+
     uint64_t edited = 0;
     requireRepeat(ImmAuthoring_DrawingCreate(doc, layer, &edited) == IMM_AUTHORING_OK &&
         edited != 0 && edited != original, "reserve split drawing");

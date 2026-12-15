@@ -233,6 +233,13 @@ namespace ImmPlayer.Authoring
         [DllImport(Library, EntryPoint = "ImmAuthoring_DrawingGetHandle")]
         public static extern int GetDrawing(int document, int layer, int drawingIndex, out ulong drawing);
 
+        /// <summary>Initialise a freshly reserved handle before mapping it to blank frames in the same commit.</summary>
+        public static int SetBlankDrawingGeometry(int document, int layer, ulong drawing)
+        {
+            var blank = new Geometry { Size = (uint)Marshal.SizeOf<Geometry>(), Version = 1, BiggestStroke = 1 };
+            return ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref blank);
+        }
+
         [DllImport(Library, EntryPoint = "ImmAuthoring_DrawingCreate")]
         public static extern int CreateDrawing(int document, int layer, out ulong drawing);
 

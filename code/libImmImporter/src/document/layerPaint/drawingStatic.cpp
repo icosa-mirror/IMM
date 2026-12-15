@@ -251,6 +251,7 @@ namespace ImmImporter
         mSources.reset();
         mAppendHistory.clear();
         mGeometry.mBiggestStroke = biggestStroke;
+        mBBox = bound3(1e20f);
         for (int i = 0; i < kNumBrushTypes; i++)
         {
             Builder *builder = mBuilders + i;
@@ -400,8 +401,6 @@ namespace ImmImporter
 
         if (numElements == 0)
         {
-            // Nothing to add: Add() is what normally seeds the bbox, so clear it here.
-            mBBox = bound3(1e20f);
             return StartAdding(biggestStroke) ? (StopAdding(), true) : false;
         }
 
@@ -617,7 +616,6 @@ namespace ImmImporter
 
         // An erase can leave an exposed blank drawing. Keep its packing scale
         // and handle so restoring geometry does not break linked frames.
-        if (!newCount) mBBox = bound3(1e20f);
         if (!StartAdding(biggestStroke)) return false;
         try { mStrokeRanges.reserve(newCount); }
         catch (const std::bad_alloc &) { return false; }

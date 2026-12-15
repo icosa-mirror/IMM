@@ -2510,9 +2510,13 @@ namespace ImmPlayer
             return -4;
         const bool removeTail = mode == GeometryEditMode::RemoveAppended;
         const bool appendTail = mode == GeometryEditMode::Append;
+        // Only a newly reserved handle can be initialised without geometry.
+        // Clearing a published drawing must use the revision-checked erase path.
+        const bool blank = mode == GeometryEditMode::Replace && elements.empty() &&
+            iFindOpenDrawingCreation(layerId, drawingId) != nullptr;
         if ((removeTail && !elements.empty()) ||
             (!removed.empty() && mode != GeometryEditMode::Section) ||
-            (!removeTail && ((elements.empty() && removed.empty()) || biggestStroke <= 0.0f)) ||
+            (!removeTail && ((!blank && elements.empty() && removed.empty()) || biggestStroke <= 0.0f)) ||
             (appendTail && elements.size() != 1))
             return -2;
         const bool incremental = mode != GeometryEditMode::Replace;
