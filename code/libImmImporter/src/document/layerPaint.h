@@ -10,6 +10,8 @@ namespace ImmImporter
 	{
 	public:
 		LayerPaint() = default;
+        // Byte offset of the fixed-size paint descriptor in the source sequence.
+        uint64_t mSourceHeader = 0;
 		virtual ~LayerPaint() = default;
 
 		virtual bool Init(int numDrawings, int numFrames, int maxRepeatCount, uint32_t frameRate, unsigned int version) = 0;

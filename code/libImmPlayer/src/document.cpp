@@ -17,6 +17,7 @@
 #include "libImmImporter/src/document/layerPaint/drawingStatic.h"
 #include "libImmImporter/src/document/sequence.h"
 #include "libImmImporter/src/fromImmersive/fromImmersive.h"
+#include "libImmCore/src/libBasics/piFile.h"
 
 #include "document.h"
 using namespace ImmCore;
@@ -286,10 +287,7 @@ namespace ImmPlayer
             { mTimelinePreview->exitRequested = true; return -7; }
             iEndTimelinePreview(now); return 0;
         }
-        if (HasPendingEdits() || !mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
-            !mOpenFrameMappings.empty() || !mOpenFrameSequences.empty() || !mOpenDrawingDeletions.empty() ||
-            !mOpenLayerPropertyEdits.empty() || !mOpenAnimationKeyEdits.empty() || !mOpenInitialSpawnAreaEdits.empty() ||
-            !mOpenSpawnAreaEdits.empty() || !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() || !mOpenLayerReparents.empty()) return -7;
+        if (HasUnpublishedEdits()) return -7;
         if (mHidden) return -4;
         if (!boundary) return -1;
         if (boundary == mSequence.GetRoot() || boundary->GetType() != Layer::Type::Group || !boundary->GetIsTimeline()) return -3;
@@ -683,6 +681,7 @@ namespace ImmPlayer
         mHidden = options.initiallyHidden;
         mSuppress360Backdrops = options.suppress360Backdrops;
         mRetainStrokePoints = options.retainStrokePoints;
+        mHasUnsavableEdits = false;
         mWasPaused = false;
         mDocumentToWorld = trans3d::identity();
         mMasterVolume = 1.0f;
@@ -732,6 +731,7 @@ namespace ImmPlayer
         mPendingPresentation = PendingPresentation{};
         delete mMemoryView;
         mMemoryView = nullptr;
+        std::vector<uint8_t>().swap(mEditableFile);
         mFileName.End();
         mState.mMutex.End();
     }
@@ -1378,6 +1378,7 @@ namespace ImmPlayer
                     if (mRetainStrokePoints)
                     {
                         auto *drawing = static_cast<DrawingStatic *>(mPendingPresentation.mActive);
+                        drawing->mSourceBytes = 0;
                         for (const auto &edit : mPendingPresentation.mStrokeColors)
                         {
                             auto &points = (*drawing->mSources)[edit.strokeIndex]->mPoints;
@@ -1440,6 +1441,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu %lsLayer=%llu",
@@ -1509,6 +1511,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu deletedGroupLayer=%llu subtreeLayers=%u retiredDrawings=%u",
@@ -1572,6 +1575,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     if (spawnCreation)
                         log->Printf(LT_MESSAGE,
@@ -1608,6 +1612,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu spawnAreaLayer=%llu",
@@ -1631,6 +1636,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu initialSpawnAreaLayer=%llu",
@@ -1705,6 +1711,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
+                    mHasUnsavableEdits = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu layer=%llu animationProperty=%d",
@@ -1788,6 +1795,9 @@ namespace ImmPlayer
                         edited |= PreviewPaintPlayback;
                         ++mEvaluationRevision;
                     }
+                    if (rename || mPendingPresentation.mSetLayerVisibility || mPendingPresentation.mSetLayerOpacity ||
+                        mPendingPresentation.mSetLayerTransform || mPendingPresentation.mSetLayerPivot)
+                        mHasUnsavableEdits = true;
                     // Preserve the normal path's base-value semantics. Preview
                     // additionally resamples keyed values in its own clock and
                     // records exactly what main state must reconcile on exit.
@@ -2183,6 +2193,74 @@ namespace ImmPlayer
                 return &creation;
         }
         return nullptr;
+    }
+
+    bool Document::HasUnpublishedEdits() const
+    {
+        return HasPendingEdits() || !mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
+            !mOpenFrameMappings.empty() || !mOpenFrameSequences.empty() || !mOpenDrawingDeletions.empty() ||
+            !mOpenLayerPropertyEdits.empty() || !mOpenAnimationKeyEdits.empty() || !mOpenInitialSpawnAreaEdits.empty() ||
+            !mOpenSpawnAreaEdits.empty() || !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() || !mOpenLayerReparents.empty();
+    }
+
+    int Document::CapturePaintSave(uint64_t revision, PaintSave &out)
+    {
+        if (!mRetainStrokePoints || mHasUnsavableEdits) return -3;
+        if (!mEditing || mPresentedRevision != revision || HasUnpublishedEdits() ||
+            IsLoadingAsync(&mSequence) || !mMemoryData || !mMemorySize) return -4;
+
+        // Capture under the player lock. No player-owned pointers survive encoding.
+        out.source.assign(mMemoryData, mMemoryData + mMemorySize);
+        std::vector<Layer *> pending{mSequence.GetRoot()};
+        while (!pending.empty())
+        {
+            auto *layer = pending.back();
+            pending.pop_back();
+            if (!layer) return -4;
+            if (layer->GetType() == Layer::Type::Group)
+            {
+                for (uint32_t i = 0; i < layer->GetNumChildren(); ++i)
+                    pending.push_back(layer->GetChild(i));
+            }
+            if (layer->GetType() != Layer::Type::Paint) continue;
+            auto *paint = dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
+            if (!paint || !paint->mSourceHeader || layer->GetAssetID() == UINT32_MAX) return -3;
+            const auto *asset = mSequence.GetAsset(layer->GetAssetID());
+            if (!asset) return -4;
+            out.layers.emplace_back();
+            auto &copy = out.layers.back();
+            copy.header = paint->mSourceHeader;
+            copy.asset = layer->GetAssetID();
+            copy.offset = asset->mFileOffset;
+            copy.size = asset->mSize;
+            copy.repeat = paint->GetMaxRepeatCount();
+            if (paint->GetNumFrames())
+            {
+                auto *frames = paint->GetFrameBuffer();
+                if (!frames) return -4;
+                copy.frames.assign(frames, frames + paint->GetNumFrames());
+            }
+            copy.drawings.resize(paint->GetNumDrawings());
+            for (uint32_t i = 0; i < copy.drawings.size(); ++i)
+            {
+                auto *drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(i));
+                if (!drawing || !drawing->GetLoaded()) return -4;
+                auto &dest = copy.drawings[i];
+                if (drawing->mSourceBytes)
+                {
+                    dest.offset = drawing->GetFileOffset();
+                    dest.size = drawing->mSourceBytes;
+                    continue;
+                }
+                // The exporter writes version 1. Never mix codecs in a layer.
+                if (paint->GetVersion() != 1) return -3;
+                if (!drawing->GetNumStrokes()) continue;
+                if (!drawing->mSources || drawing->mSources->size() != drawing->GetNumStrokes()) return -4;
+                dest.strokes.reserve(drawing->mSources->size());
+                for (const auto &stroke : *drawing->mSources) dest.strokes.push_back(*stroke);
+            }
+        }
+        return 0;
     }
 
     int Document::ReadStroke(uint32_t layerId, uint64_t drawingId, uint64_t revision,
@@ -4486,6 +4564,22 @@ namespace ImmPlayer
         // sequence
         //----------------------
 
+        // Use the same bytes for import and save, even if the path changes later.
+        if (mRetainStrokePoints && mFileType == ImportType::IMM_disk)
+        {
+            piFile file;
+            if (!file.Open(mFileName.GetS(), L"rb")) return false;
+            const uint64_t size = file.GetLength();
+            if (!size || size > mEditableFile.max_size()) { file.Close(); return false; }
+            try { mEditableFile.resize(static_cast<size_t>(size)); }
+            catch (const std::bad_alloc &) { file.Close(); return false; }
+            const auto bytes = file.Read(mEditableFile.data(), size);
+            file.Close();
+            if (bytes != size) return false;
+            mMemoryData = mEditableFile.data();
+            mMemorySize = size;
+            mFileType = ImportType::IMM_memory;
+        }
         switch (mFileType)
         {
         case ImportType::IMM_disk:

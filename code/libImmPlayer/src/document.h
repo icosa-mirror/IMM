@@ -257,6 +257,24 @@ namespace ImmPlayer {
 
         using AuthoringElementGeometry = ImmImporter::DrawingStatic::StrokeGeometry;
 
+        struct PaintSave
+        {
+            struct Drawing
+            {
+                uint64_t offset = 0, size = 0;
+                std::vector<AuthoringElementGeometry> strokes;
+            };
+            struct Layer
+            {
+                uint64_t header, offset, size;
+                uint32_t asset, repeat;
+                std::vector<uint32_t> frames;
+                std::vector<Drawing> drawings;
+            };
+            std::vector<uint8_t> source;
+            std::vector<Layer> layers;
+        };
+        int CapturePaintSave(uint64_t revision, PaintSave &out);
         struct StrokeSnapshot
         {
             uint32_t strokeCount = 0, pointCount = 0;
@@ -311,6 +329,7 @@ namespace ImmPlayer {
         bool GetAuthoringCommitStatus(uint64_t revision, AuthoringCommitStatus * statusOut) const;
         bool HasQueuedAuthoringCommit(void) const { return !mSealedBatches.empty(); }
 
+        bool HasUnpublishedEdits() const;
         bool HasPendingEdits(void) const { return !mSealedBatches.empty() || mPendingPresentation.mRevision != 0; }
 
         // Publish queued edits. The revision advances once the queues have been applied.
@@ -606,6 +625,8 @@ namespace ImmPlayer {
         bool         mHidden;
         bool         mSuppress360Backdrops;
         bool         mRetainStrokePoints = false;
+        bool         mHasUnsavableEdits = false;
+        std::vector<uint8_t> mEditableFile;
         bool         mWasPaused;
         bool         mHasAudio = false;
         int          mID;

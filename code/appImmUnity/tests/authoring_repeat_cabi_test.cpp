@@ -320,6 +320,20 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         }
     };
 
+    ImmAuthoringRevisions initial{sizeof(ImmAuthoringRevisions), 1};
+    const uint8_t *unchanged = nullptr;
+    uint64_t unchangedSize = 0;
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &initial) == 0 &&
+        ImmAuthoring_SavePaintToMemory(doc, initial.presented, &unchanged, &unchangedSize) == 0,
+        "save unedited document");
+    FILE *input = nullptr;
+    requireRepeat(_wfopen_s(&input, fixture, L"rb") == 0, "open source fixture");
+    std::vector<uint8_t> bytes(unchangedSize);
+    requireRepeat(fread(bytes.data(), 1, bytes.size(), input) == bytes.size() && fgetc(input) == EOF &&
+        memcmp(bytes.data(), unchanged, bytes.size()) == 0, "unedited save preserves the original bytes");
+    fclose(input);
+    ImmAuthoring_ReleasePaintSave(unchanged);
+
     const uint64_t held[] = { original, original, original, original };
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK, "queue four-frame hold");
     present();
@@ -380,6 +394,32 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(readStroke(edited, beforeColor, 0, 2) == IMM_AUTHORING_INVALID_STATE &&
         readStroke(edited, colorRevision.presented, 0, 2) == 0 && readPoints[0].b == 1 &&
         readPoints[1].r == 0, "read only presented colours at the matching revision");
+    const uint8_t *saved = nullptr;
+    uint64_t savedSize = 0;
+    requireRepeat(ImmAuthoring_SavePaintToMemory(doc, beforeColor, &saved, &savedSize) ==
+        IMM_AUTHORING_INVALID_STATE && !saved && !savedSize, "reject stale paint save");
+    const auto saveResult = ImmAuthoring_SavePaintToMemory(doc, colorRevision.presented, &saved, &savedSize);
+    if (saveResult) std::fprintf(stderr, "paint save result %d\n", saveResult);
+    requireRepeat(saveResult == 0 && saved && savedSize, "serialize split hold with changed colours");
+    FILE *output = nullptr;
+    requireRepeat(_wfopen_s(&output, L"paint-save.imm", L"wb") == 0 &&
+        fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write paint save");
+    ImmAuthoring_ReleasePaintSave(saved);
+    const int reopened = player.Load(L"paint-save.imm", {false, false, true});
+    requireRepeat(reopened >= 0 && wait([&]() { return ImmAuthoring_Attach(reopened) == 0; }),
+        "reopen saved document");
+    uint64_t handles[4]{};
+    for (int frame = 0; frame < 4; ++frame)
+        requireRepeat(ImmAuthoring_FrameGetDrawingHandle(reopened, layer, frame, &handles[frame]) == 0,
+            "read reopened exposure");
+    requireRepeat(handles[0] == handles[1] && handles[2] == handles[3] && handles[0] != handles[2],
+        "preserve shared drawing identities on both sides of split");
+    ImmAuthoringRevisions loadedRevision{sizeof(ImmAuthoringRevisions), 1};
+    requireRepeat(ImmAuthoring_GetRevisions(reopened, &loadedRevision) == 0 &&
+        ImmAuthoring_DrawingReadStroke(reopened, layer, handles[2], loadedRevision.presented, 0,
+            &readInfo, 2, readPoints) == 0 && readInfo.strokeCount == 2 && readPoints[0].b > 0.99f &&
+            readPoints[1].r < 0.01f && readPoints[1].px > 0.99f, "reopen edited points and colour");
+    std::puts("[IMM_PAINT_SAVE_TEST] pass=1");
     ImmAuthoringDrawingGeometry append = geometry;
     append.elementCount = 1;
     append.biggestStroke = .05f; // A host can supply its stroke width, not the stored packing scale.
@@ -488,6 +528,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == original, "undo appears at the paused playhead without seeking");
     checkFrames(held);
     std::puts("[IMM_SPLIT_HOLD_CABI_TEST] pausedScrub=12 geometryAndTableAtomic=1 undo=1");
+    requireRepeat(ImmAuthoring_LayerSetName(doc, layer, "Changed", 7) == 0, "queue layer rename");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        ImmAuthoring_SavePaintToMemory(doc, colorRevision.presented, &saved, &savedSize) ==
+            IMM_AUTHORING_UNSUPPORTED && !saved && !savedSize, "never silently discard unsupported edits");
 }
 
 int wmain(int argc, wchar_t ** argv)

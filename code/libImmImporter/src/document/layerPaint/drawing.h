@@ -7,6 +7,8 @@ namespace ImmImporter
 	class Drawing
 	{
     public:
+        // Zero for live replacements. Nonzero permits byte-preserving save.
+        uint64_t mSourceBytes = 0;
         enum class ColorSpace : int
         {
             Linear = 0,

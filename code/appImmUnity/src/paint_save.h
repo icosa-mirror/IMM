@@ -1,0 +1,181 @@
+#pragma once
+
+#include <algorithm>
+#include <cstring>
+#include "libImmCore/src/libBasics/piStreamArrayO.h"
+#include "libImmExporter/src/toImmersive/toImmersiveLayerPaint.h"
+
+// Encode a snapshot without referring back to the live document. The existing
+// file is the authority for the hierarchy, timelines, media and untouched ink.
+namespace ImmPaintSave
+{
+    using Snapshot = ImmPlayer::Document::PaintSave;
+    using Bytes = std::vector<uint8_t>;
+
+    template<class T> T read(const Bytes &bytes, size_t pos)
+    {
+        T value;
+        std::memcpy(&value, bytes.data() + pos, sizeof(T));
+        return value;
+    }
+
+    template<class T> void put(Bytes &bytes, size_t pos, T value)
+    {
+        std::memcpy(bytes.data() + pos, &value, sizeof(T));
+    }
+
+    inline bool encodeDrawing(const Snapshot::Drawing &source, Bytes &out)
+    {
+        if (source.strokes.empty())
+        {
+            out.resize(out.size() + 4, 0);
+            return true;
+        }
+        struct Scratch
+        {
+            ImmExporter::LayerPaint paint;
+            ImmCore::piTArray<uint8_t> data;
+            Scratch() { paint.Init(); }
+            ~Scratch() { paint.Deinit(); if (data.IsInitialized()) data.End(); }
+        } scratch;
+        auto *drawing = scratch.paint.CreateDrawing();
+        if (!drawing || !drawing->Init(static_cast<uint32_t>(source.strokes.size()), false)) return false;
+        for (uint32_t i = 0; i < source.strokes.size(); ++i)
+        {
+            const auto &stroke = source.strokes[i];
+            auto *element = drawing->GetElement(i);
+            if (!element->Init(static_cast<uint32_t>(stroke.mPoints.size()),
+                static_cast<ImmExporter::Element::BrushSectionType>(stroke.mBrush),
+                static_cast<ImmExporter::Element::VisibilityType>(stroke.mVisibility))) return false;
+            for (uint32_t j = 0; j < stroke.mPoints.size(); ++j)
+            {
+                auto *dst = element->GetPoint(j);
+                const auto &p = stroke.mPoints[j];
+                dst->mPos = p.mPos;
+                dst->mNor = p.mNor;
+                dst->mDir = p.mDir;
+                dst->mCol = p.mCol;
+                dst->mTra = p.mAlpha;
+                dst->mWid = p.mWidth;
+                dst->mLen = p.mLength;
+                dst->mTim = p.mTime;
+            }
+            element->ComputeBoundingBox();
+        }
+        drawing->ComputeBoundingBox();
+        if (!(drawing->FindBiggestStroke() > 0) || !scratch.data.Init(1024, false)) return false;
+        // No frames in this scratch layer, so ExportAsset emits just one drawing.
+        ImmCore::piOStreamArray stream(&scratch.data);
+        if (!ImmExporter::tiLayerPaint::ExportAsset(&stream, &scratch.paint) || stream.Tell() < 4) return false;
+        auto *begin = scratch.data.GetAddress(0);
+        out.insert(out.end(), begin, begin + stream.Tell());
+        return true;
+    }
+
+    struct Resource
+    {
+        size_t entry;
+        uint64_t offset, size;
+        const Snapshot::Layer *paint = nullptr;
+    };
+
+    inline int encode(const Snapshot &snapshot, Bytes &out)
+    {
+        const auto &src = snapshot.source;
+        size_t sequence = 0, sequenceEnd = 0, table = 0, tableEnd = 0, resource = 0, end = 0;
+        for (size_t pos = 0; pos < src.size();)
+        {
+            if (src.size() - pos < 16) return IMM_AUTHORING_VALIDATION_FAILED;
+            const auto size = read<uint64_t>(src, pos + 8);
+            if (size > src.size() - pos - 16) return IMM_AUTHORING_VALIDATION_FAILED;
+            const size_t data = pos + 16;
+            if (!std::memcmp(&src[pos], "Sequence", 8))
+            {
+                if (sequence) return IMM_AUTHORING_UNSUPPORTED;
+                sequence = data;
+                sequenceEnd = data + size;
+            }
+            if (!std::memcmp(&src[pos], "Restable", 8))
+            {
+                if (table) return IMM_AUTHORING_UNSUPPORTED;
+                table = data;
+                tableEnd = data + size;
+            }
+            if (!std::memcmp(&src[pos], "Resource", 8))
+            {
+                if (resource) return IMM_AUTHORING_UNSUPPORTED;
+                resource = data;
+                end = data + size;
+            }
+            pos = data + size;
+        }
+        if (!sequence || sequenceEnd > table || tableEnd > resource || tableEnd - table < 4)
+            return IMM_AUTHORING_UNSUPPORTED;
+        const uint32_t count = read<uint32_t>(src, table);
+        if (4ull + 20ull * count != tableEnd - table) return IMM_AUTHORING_VALIDATION_FAILED;
+        std::vector<Resource> assets;
+        assets.reserve(count);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const size_t entry = table + 8 + 20ull * i;
+            const auto offset = read<uint64_t>(src, entry);
+            const auto size = read<uint64_t>(src, entry + 8);
+            if (offset < resource || offset > end || size > end - offset) return IMM_AUTHORING_VALIDATION_FAILED;
+            assets.push_back({entry, offset, size});
+        }
+        out.reserve(src.size());
+        out.insert(out.end(), src.begin(), src.begin() + resource);
+        for (const auto &layer : snapshot.layers)
+        {
+            if (layer.asset >= count || layer.header < sequence || layer.header > sequenceEnd ||
+                sequenceEnd - layer.header < 20) return IMM_AUTHORING_VALIDATION_FAILED;
+            auto &asset = assets[layer.asset];
+            if (asset.paint || asset.offset != layer.offset || asset.size != layer.size)
+                return IMM_AUTHORING_UNSUPPORTED;
+            asset.paint = &layer;
+            put(out, layer.header + 8, layer.repeat);
+            put(out, layer.header + 12, static_cast<uint32_t>(layer.drawings.size()));
+            put(out, layer.header + 16, static_cast<uint32_t>(layer.frames.size()));
+        }
+        // Table order need not match physical order. Keep padding and opaque resources.
+        std::sort(assets.begin(), assets.end(), [](const Resource &a, const Resource &b) {
+            return a.offset == b.offset ? a.size < b.size : a.offset < b.offset;
+        });
+        size_t cursor = resource;
+        for (const auto &asset : assets)
+        {
+            if (asset.offset < cursor) return IMM_AUTHORING_UNSUPPORTED;
+            out.insert(out.end(), src.begin() + cursor, src.begin() + asset.offset);
+            const uint64_t start = out.size();
+            cursor = static_cast<size_t>(asset.offset + asset.size);
+            if (!asset.paint)
+                out.insert(out.end(), src.begin() + asset.offset, src.begin() + cursor);
+            else
+            {
+                const auto &paint = *asset.paint;
+                for (auto frame : paint.frames)
+                {
+                    if (frame >= paint.drawings.size()) return IMM_AUTHORING_VALIDATION_FAILED;
+                    out.resize(out.size() + 4);
+                    put(out, out.size() - 4, frame);
+                }
+                for (const auto &drawing : paint.drawings)
+                {
+                    if (drawing.size)
+                    {
+                        if (drawing.offset < asset.offset || drawing.offset > cursor || drawing.size > cursor - drawing.offset)
+                            return IMM_AUTHORING_VALIDATION_FAILED;
+                        out.insert(out.end(), src.begin() + drawing.offset, src.begin() + drawing.offset + drawing.size);
+                    }
+                    else if (!encodeDrawing(drawing, out)) return IMM_AUTHORING_VALIDATION_FAILED;
+                }
+            }
+            put(out, asset.entry, start);
+            put(out, asset.entry + 8, out.size() - start);
+        }
+        out.insert(out.end(), src.begin() + cursor, src.begin() + end);
+        put(out, resource - 8, static_cast<uint64_t>(out.size() - resource));
+        out.insert(out.end(), src.begin() + end, src.end());
+        return IMM_AUTHORING_OK;
+    }
+}

@@ -3140,6 +3140,45 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Spawn
     return IMM_AUTHORING_OK;
 }
 
+#include "paint_save.h"
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintSaveVersion(void)
+{
+    return 1;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SavePaintToMemory(
+    int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size)
+{
+    if (!bytes || !size) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *bytes = nullptr;
+    *size = 0;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        ImmPlayer::Document::PaintSave snapshot;
+        int result = iPlayer().CapturePaintSave(docId, expectedRevision, snapshot);
+        if (result) return result;
+        ImmPaintSave::Bytes output;
+        result = ImmPaintSave::encode(snapshot, output);
+        if (result) return result;
+        snapshot = {};
+        auto *copy = new uint8_t[output.size()];
+        memcpy(copy, output.data(), output.size());
+        *bytes = copy;
+        *size = output.size();
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+    catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
+extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleasePaintSave(const uint8_t *bytes)
+{
+    delete[] bytes;
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points)

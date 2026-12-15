@@ -688,6 +688,13 @@ namespace ImmPlayer
         return doc != nullptr && doc->GetAuthoringCommitStatus(revision, &statusOut);
     }
 
+    int Player::CapturePaintSave(int docId, uint64_t revision, Document::PaintSave &out)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document *doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->CapturePaintSave(revision, out) : -1;
+    }
+
     int Player::ReadStroke(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
         uint32_t index, uint32_t capacity, Document::StrokeSnapshot &out)
     {

@@ -720,6 +720,7 @@ namespace ImmImporter
         // the aggregate transfers those allocations without copying or freeing either side.
         mStrokeRanges.swap(replacementStatic->mStrokeRanges);
         mSources.swap(replacementStatic->mSources);
+        std::swap(mSourceBytes, replacementStatic->mSourceBytes);
         mAppendHistory.swap(replacementStatic->mAppendHistory);
         std::swap(mGeometry, replacementStatic->mGeometry);
         std::swap(mBBox, replacementStatic->mBBox);

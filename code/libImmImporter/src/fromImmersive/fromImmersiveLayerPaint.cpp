@@ -122,6 +122,7 @@ namespace ImmImporter
 
             if (!me) return nullptr;
 
+            me->mSourceHeader = fp->Tell();
             const uint32_t version = fp->ReadUInt32(); // version
             if (version >1) return nullptr;
 
@@ -676,6 +677,7 @@ namespace ImmImporter
                     for (int j = 0; j < 16; ++j)
                         fp->Seek(fp->ReadUInt32(), piIStream::SeekMode::CURRENT);
                 }
+                dr->mSourceBytes = fp->Tell() - dr->GetFileOffset();
             }
 
             return true;

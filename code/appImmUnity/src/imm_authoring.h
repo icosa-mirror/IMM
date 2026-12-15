@@ -404,6 +404,15 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaSet(int32_
     int32_t layerId, const ImmAuthoringSpawnArea * spawnArea);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaGet(int32_t docId,
     int32_t layerId, ImmAuthoringSpawnArea * spawnAreaOut);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSaveVersion(void);
+
+// Capture an attached, idle static paint document at the presented revision.
+// Only paint, exposure and paint repeat edits are supported. Other presented
+// changes fail with UNSUPPORTED. The caller owns the buffer until ReleasePaintSave.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
+    int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size);
+IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleasePaintSave(const uint8_t *bytes);
+
 // Available on static paint loaded with source retention. UINT32_MAX queries drawing
 // metadata alone. For a stroke, query with zero capacity then supply pointCount points
 // at the same presented revision. No borrowed pointers escape the player.
