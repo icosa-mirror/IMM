@@ -608,6 +608,7 @@ namespace ImmPlayer
 
             internal void Update(bool visible)
             {
+                if (posePending && owner.pending == 0 && !owner.awaitingCommit) ClearPosePreview();
                 if (fitOnFirstClock && owner.timelineClockValid)
                 {
                     fitOnFirstClock = false;
@@ -647,6 +648,7 @@ namespace ImmPlayer
             public void Dispose()
             {
                 folderRequest++;
+                ClearPosePreview();
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();

@@ -152,6 +152,7 @@ namespace ImmPlayer
 
                 void SelectTool(PaintTool tool)
                 {
+                    if (Posing) ToggleKeys();
                     owner.paintTool = tool;
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);

@@ -81,7 +81,7 @@ namespace ImmPlayer
 
             private void ShowTip(Pose? aim)
             {
-                if (!aim.HasValue || ink.Count >= 2)
+                if (!aim.HasValue || ink.Count >= 2 || Posing)
                 {
                     if (tipObject != null) tipObject.SetActive(false);
                     return;
@@ -112,6 +112,7 @@ namespace ImmPlayer
 
             private void CancelPaint()
             {
+                ClearPosePreview();
                 ink.Clear();
                 preview?.Hide();
             }
@@ -193,6 +194,11 @@ namespace ImmPlayer
             {
                 try
                 {
+                    if (Posing || poseLayer >= 0)
+                    {
+                        PoseInput(aim, pressure, start);
+                        return;
+                    }
                     if (start)
                     {
                         CancelPaint();
@@ -242,7 +248,7 @@ namespace ImmPlayer
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }
-                finally { if (pressure == 0) CancelPaint(); }
+                finally { if (pressure == 0 && !posePending) CancelPaint(); }
             }
         }
     }

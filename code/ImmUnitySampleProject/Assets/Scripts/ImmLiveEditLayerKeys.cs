@@ -8,11 +8,16 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private bool visibilityKeys, showLayer;
-            private int KeyProperty => visibilityKeys ? 0 : 1;
+            private enum KeyChannel { Visibility = 0, Opacity = 1, Transform = 9 }
+            private KeyChannel channel;
+            private bool showLayer;
+            private int KeyProperty => (int)channel;
+            private bool Posing => editingKeys && channel == KeyChannel.Transform && !layersOnly &&
+                page == null && !pickerOpen;
+            private Label poseHint;
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
             private VisualElement frameTools, keyTools, fadeFill;
-            private Button keyMode, opacityMode, visibilityMode, visibleValue, curve, setKey, deleteKey;
+            private Button keyMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
             private Label fadeLabel;
             private bool editingKeys;
             private TimelineData keyTrack;
@@ -20,30 +25,37 @@ namespace ImmPlayer
             private float fadeAmount;
             private int fadeCurve;
 
+            private void ToggleKeys()
+            {
+                editingKeys = !editingKeys;
+                if (editingKeys && Playing) owner.document.Pause();
+                keyMode.text = editingKeys ? "Frames" : "Keys";
+                previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
+                nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
+                keyTools.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
+                frameTools.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
+                keyTick = -1;
+                list.RefreshItems();
+            }
+
             private void BuildKeyBar()
             {
-                keyMode = Control(exposureBar, "Keys", () =>
-                {
-                    editingKeys = !editingKeys;
-                    if (editingKeys && Playing) owner.document.Pause();
-                    keyMode.text = editingKeys ? "Frames" : "Keys";
-                    previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
-                    nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
-                    keyTools.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
-                    frameTools.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
-                    keyTick = -1;
-                    list.RefreshItems();
-                });
+                keyMode = Control(exposureBar, "Keys", ToggleKeys);
                 keyTools = Element(exposureBar, "bar");
                 keyTools.style.flexGrow = 1;
                 keyTools.style.display = DisplayStyle.None;
-                opacityMode = Control(keyTools, "Opacity", () => SelectKeyTrack(false));
-                visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(true));
+                opacityMode = Control(keyTools, "Opacity", () => SelectKeyTrack(KeyChannel.Opacity));
+                visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
+                poseMode = Control(keyTools, "Transform", () => SelectKeyTrack(KeyChannel.Transform));
+                poseHint = new Label();
+                poseHint.AddToClassList("file-path");
+                keyTools.Add(poseHint);
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
                 // Leave room for a controller ray to hit either endpoint inside the track.
                 BrushSlider(keyTools, value => SetFade(Mathf.Round(Mathf.InverseLerp(0.04f, 0.96f, value) * 100) / 100),
                     out fadeFill, out fadeLabel);
+                fadeFill.parent.style.flexBasis = 116;
                 curve = Control(keyTools, "Linear", () =>
                 {
                     fadeCurve = (fadeCurve + 1) % Curves.Length;
@@ -52,17 +64,20 @@ namespace ImmPlayer
                 setKey = Control(keyTools, "Add key", () => EditLayerKey(false));
                 setKey.AddToClassList("primary");
                 deleteKey = Control(keyTools, "Delete key", () => EditLayerKey(true));
-                SelectKeyTrack(false);
+                SelectKeyTrack(KeyChannel.Opacity);
             }
 
-            private void SelectKeyTrack(bool visibility)
+            private void SelectKeyTrack(KeyChannel next)
             {
-                visibilityKeys = visibility;
+                channel = next;
                 keyTick = -1;
-                opacityMode.EnableInClassList("primary", !visibility);
-                visibilityMode.EnableInClassList("primary", visibility);
-                visibleValue.style.display = visibility ? DisplayStyle.Flex : DisplayStyle.None;
-                curve.style.display = fadeFill.parent.style.display = visibility ? DisplayStyle.None : DisplayStyle.Flex;
+                opacityMode.EnableInClassList("primary", channel == KeyChannel.Opacity);
+                visibilityMode.EnableInClassList("primary", channel == KeyChannel.Visibility);
+                poseMode.EnableInClassList("primary", channel == KeyChannel.Transform);
+                visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
+                poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
+                curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
+                fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                 list.RefreshItems();
             }
 
@@ -89,7 +104,7 @@ namespace ImmPlayer
                     previousDrawing.SetEnabled(false);
                     nextDrawing.SetEnabled(false);
                     if (Playing || track == null)
-                        fadeLabel.text = visibleValue.text = Playing ? "Pause to edit keys" : "Select a layer";
+                        poseHint.text = fadeLabel.text = visibleValue.text = Playing ? "Pause to edit keys" : "Select a layer";
                     return;
                 }
                 long tick = SequenceTick(owner.timelinePlayTime);
@@ -104,7 +119,7 @@ namespace ImmPlayer
                 setKey.text = !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
                 deleteKey.SetEnabled(writable && exact);
-                if (visibilityKeys)
+                if (channel == KeyChannel.Visibility)
                 {
                     visibleValue.SetEnabled(writable);
                     bool keyed = track.Keys.TryGetValue(KeyProperty, out var keys) && keys.Length != 0;
@@ -115,7 +130,9 @@ namespace ImmPlayer
                 fadeFill.parent.SetEnabled(writable);
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
                 curve.text = Curves[fadeCurve];
-                SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
+                if (channel == KeyChannel.Transform)
+                    poseHint.text = IsSpatial ? "Trigger to pose" : "Current pose";
+                else SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
             }
 
             private void SeekLayerKey(int direction)
@@ -132,7 +149,7 @@ namespace ImmPlayer
                 if (next != long.MaxValue) owner.PauseAndSeekTimeline(next / (double)SequenceTicksPerSecond);
             }
 
-            private void EditLayerKey(bool remove)
+            private void EditLayerKey(bool remove, Matrix4x4? pose = null)
             {
                 int layer = owner.selected;
                 if (!Ready || !owner.CanEditTimelineChannel(layer, KeyProperty) ||
@@ -140,12 +157,15 @@ namespace ImmPlayer
                 if (Playing) owner.document.Pause();
                 var key = new N.Key
                 {
-                    size = 80, version = 1, property = KeyProperty, interpolation = visibilityKeys ? 0 : fadeCurve,
-                    seconds = keyTick / (double)SequenceTicksPerSecond, value = visibilityKeys ? 0 : fadeAmount,
-                    boolean = visibilityKeys && showLayer ? 1 : 0
+                    size = 80, version = 1, property = KeyProperty, seconds = keyTick / (double)SequenceTicksPerSecond,
+                    interpolation = channel == KeyChannel.Visibility ? 0 : fadeCurve,
+                    value = channel == KeyChannel.Opacity ? fadeAmount : 0,
+                    boolean = channel == KeyChannel.Visibility && showLayer ? 1 : 0
                 };
-                string channel = visibilityKeys ? "visibility" : "opacity";
-                owner.Submit(remove ? $"Delete {channel} key" : $"Set {channel} key", () =>
+                if (!remove && channel == KeyChannel.Transform)
+                    SetPoseKey(ref key, pose ?? ReadLocalPose(layer, out _));
+                string label = channel.ToString().ToLowerInvariant();
+                owner.Submit(remove ? $"Delete {label} key" : $"Set {label} key", () =>
                 {
                     owner.RecordTimelineBefore(layer, KeyProperty);
                     return remove ? N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, key.seconds)
@@ -230,7 +250,8 @@ namespace ImmPlayer
                     if (tick < start) continue;
                     if (tick > end) break;
                     bool moving = data == draggedData && tick == SequenceTick(grabbedKey.seconds);
-                    float level = visibilityKeys ? key.boolean : key.value;
+                    float level = channel == KeyChannel.Visibility ? key.boolean :
+                        channel == KeyChannel.Opacity ? key.value : 0.5f;
                     float y = 31 - 20 * Mathf.Clamp01(level);
                     if (!moving || duplicateKey)
                         Diamond(tick, y, new Color32(101, 225, 196, 255));
