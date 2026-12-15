@@ -25,6 +25,7 @@ namespace ImmPlayer
             internal int Layer, Property;
             internal ulong Drawing;
             internal int StrokeIndex;
+            internal int OriginalSlot = -1, ResultSlot = -1;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal bool Erased, Gamma, Flipped;
@@ -138,6 +139,7 @@ namespace ImmPlayer
                 if (entry.Property == StrokeColorsProperty && inspectedStroke.revision == historyPresented)
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
+                FocusEditedSlot(entry.Layer, replayIsUndo ? entry.OriginalSlot : entry.ResultSlot);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
                 return;
             }
@@ -152,6 +154,7 @@ namespace ImmPlayer
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (recorded.Property == PaintStrokeProperty && !recorded.Erased)
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
+            FocusEditedSlot(recorded.Layer, recorded.ResultSlot);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)
             { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }

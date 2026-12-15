@@ -114,6 +114,8 @@ namespace ImmPlayer
 #endif
         }
 
+        private bool parkNewDocument;
+
         private void NewDocument()
         {
             using var sequence = ExportSequence.Create(ExportSequenceType.Animated, 24, Color.black, default);
@@ -130,6 +132,7 @@ namespace ImmPlayer
                 throw new IOException("Could not write the blank document.");
             file = path;
             BeginLoad();
+            parkNewDocument = true;
         }
 
 
@@ -138,6 +141,11 @@ namespace ImmPlayer
             if (awaitingCommit) Run(TryPublishQueuedCommit);
             UpdateTimelinePlayback();
             UpdateTimelineClock();
+            if (parkNewDocument && attached && timelineClockValid)
+            {
+                parkNewDocument = false;
+                Run(() => PauseAndSeekTimeline(0));
+            }
             if (attached && selected >= 0 && Time.unscaledTime >= nextDiagnostics)
             {
                 nextDiagnostics = Time.unscaledTime + 0.2f;
@@ -652,6 +660,7 @@ namespace ImmPlayer
             timelinePlayTime = 0; queuedTimelineSeekTicks = null; pauseBeforeTimelineSeek = false; timelinePauseRequested = false;
             timelineSeekRequest = 0; revealTimelinePlayhead = false;
             if (load != null) { StopCoroutine(load); load = null; }
+            parkNewDocument = false;
             loading = false; attached = false; pending = 0; awaitingCommit = false;
             if (document != null)
             {

@@ -10,6 +10,29 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private void FocusEditedSlot(int layer, int slot)
+        {
+            if (slot < 0 || artistPanel == null || selected != layer ||
+                !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
+                slot >= data.Drawings.Length || data.FrameRate == 0 || SequenceTicksPerSecond % data.FrameRate != 0) return;
+            frame = slot.ToString(CultureInfo.InvariantCulture);
+            long now = SequenceTick(timelinePlayTime);
+            bool alreadyVisible = TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot;
+            if (SequenceKeyAt(data, 0, now, out var start, out _))
+            {
+                long offset = SequenceKeyAt(data, 8, now, out var key, out _) ? key.ticks : 0;
+                long step = SequenceTicksPerSecond / data.FrameRate;
+                long period = step * data.Drawings.Length;
+                long target = SequenceTick(start.seconds) + (slot * step + period - offset % period) % period;
+                if (TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
+                {
+                    if (now != target) PauseAndSeekTimeline(target / (double)SequenceTicksPerSecond);
+                    return;
+                }
+            }
+            if (!alreadyVisible) artistPanel.Notice("Frame outside the active clip.");
+        }
+
         private void MakeFrameUnique(int index)
         {
             Submit("Make unique", () =>
@@ -22,7 +45,7 @@ namespace ImmPlayer
 
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, source, before.Revision, out var info));
                 if (info.StrokeCount == 0)
-                    throw new InvalidOperationException("Add a stroke before splitting a blank drawing.");
+                    return ImmLiveDrawingEdits.SetFrameDrawing(Doc, selected, index, ReserveBlankDrawing());
                 var strokes = new ImmLiveDrawingEdits.Stroke[info.StrokeCount];
                 for (int i = 0; i < strokes.Length; i++)
                     N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, selected, source, before.Revision, i, out strokes[i], out _));
@@ -39,7 +62,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private VisualElement exposureBar;
-            private Button hold, unique, remove, undo, redo;
+            private Button blank, hold, unique, remove, undo, redo;
             private Label exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
@@ -53,9 +76,10 @@ namespace ImmPlayer
                 exposure.AddToClassList("title");
                 exposure.AddToClassList("file-path");
                 exposureBar.Add(exposure);
-                hold = Control(exposureBar, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(true)));
+                blank = Control(exposureBar, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
+                hold = Control(exposureBar, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
                 unique = Control(exposureBar, "Make unique", () => EditFrame(owner.MakeFrameUnique));
-                remove = Control(exposureBar, "Remove frame", () => EditFrame(index => owner.ChangeFrameTable(false)));
+                remove = Control(exposureBar, "Remove frame", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -119,6 +143,7 @@ namespace ImmPlayer
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
+                blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 remove.SetEnabled(editable && track.Drawings.Length > 1);

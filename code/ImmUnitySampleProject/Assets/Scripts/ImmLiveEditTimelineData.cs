@@ -86,8 +86,8 @@ namespace ImmPlayer
             bool previous = GUI.enabled;
             GUI.enabled &= timelineData.TryGetValue(selected, out TimelineData data) && data.Drawings.Length > 0;
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Insert hold after frame")) ChangeFrameTable(true);
-            if (GUILayout.Button("Remove frame")) ChangeFrameTable(false);
+            if (GUILayout.Button("Insert hold after frame")) ChangeFrameTable(FrameAction.Hold);
+            if (GUILayout.Button("Remove frame")) ChangeFrameTable(FrameAction.Remove);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             GUILayout.Label("Drawing index", GUILayout.Width(90));
@@ -102,16 +102,32 @@ namespace ImmPlayer
             GUI.enabled = previous;
         }
 
-        private void ChangeFrameTable(bool insertHold)
+        private enum FrameAction { Blank, Hold, Remove }
+
+        private ulong ReserveBlankDrawing()
         {
-            Submit(insertHold ? "Insert hold" : "Remove frame", () =>
+            N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong drawing));
+            N.Check(ImmLiveDrawingEdits.SetBlankDrawingGeometry(Doc, selected, drawing));
+            return drawing;
+        }
+
+        private void ChangeFrameTable(FrameAction action)
+        {
+            Submit(action == FrameAction.Blank ? "New frame" :
+                action == FrameAction.Hold ? "Insert hold" : "Remove frame", () =>
             {
                 RecordTimelineBefore(selected, -1);
                 if (!timelineData.TryGetValue(selected, out TimelineData data)) throw new InvalidOperationException("Refresh the selected track first.");
                 int index = Integer(frame);
                 if (index < 0 || index >= data.Drawings.Length) throw new ArgumentOutOfRangeException(nameof(frame));
                 var next = new List<ulong>(data.Drawings);
-                if (insertHold) next.Insert(index + 1, next[index]); else next.RemoveAt(index);
+                if (action == FrameAction.Remove) next.RemoveAt(index);
+                else next.Insert(index + 1, action == FrameAction.Hold ? next[index] : ReserveBlankDrawing());
+                if (artistPanel != null)
+                {
+                    historyRecording.OriginalSlot = index;
+                    historyRecording.ResultSlot = action == FrameAction.Remove ? Math.Min(index, next.Count - 1) : index + 1;
+                }
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, next.ToArray());
             });
         }
