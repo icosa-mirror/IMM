@@ -138,7 +138,7 @@ namespace ImmPlayer
                 Control(header, "Inspector", owner.CloseTimelinePanel);
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
-                Control(transport, "Start", () => Seek(0));
+                Control(transport, "Start", () => Seek(loopRange ? rangeIn / (double)SequenceTicksPerSecond : 0));
                 previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
@@ -148,8 +148,11 @@ namespace ImmPlayer
                 clock = new Label();
                 clock.AddToClassList("title");
                 transport.Add(clock);
-                earlier = Control(transport, "Earlier", () => SetWindow(owner.timelineStart - shownRange, shownRange));
-                later = Control(transport, "Later", () => SetWindow(owner.timelineStart + shownRange, shownRange));
+                rangeButton = Control(transport, "Range", ToggleRange);
+                earlier = Control(transport, "‹", () => SetWindow(owner.timelineStart - shownRange, shownRange));
+                later = Control(transport, "›", () => SetWindow(owner.timelineStart + shownRange, shownRange));
+                earlier.tooltip = "Earlier";
+                later.tooltip = "Later";
                 Control(transport, "Fit", () => SetWindow(0, fullRange));
                 onion = Control(transport, "Onion skin", ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
@@ -187,6 +190,7 @@ namespace ImmPlayer
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
                 BuildExposureBar();
+                BuildRange();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
@@ -566,7 +570,12 @@ namespace ImmPlayer
                 if (owner.TimelinePreviewActive) owner.ControlTimelinePreview(Playing ? 3 : 2);
                 else if (Playing) owner.document.Pause();
                 else if ((owner.timelineClock.flags & ClockActionHeld) != 0) owner.document.Continue();
-                else owner.document.Resume();
+                else
+                {
+                    if (loopRange && (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut))
+                        owner.SeekTimeline(rangeIn / (double)SequenceTicksPerSecond);
+                    owner.document.Resume();
+                }
             }
 
             private double MeasureTimeline()
@@ -612,6 +621,7 @@ namespace ImmPlayer
             private void UpdateRuler()
             {
                 rulerRate = owner.timelineFrameRate;
+                RefreshRange();
                 double span = shownRange * rulerRate;
                 long first = FrameAt(shownStart);
                 bool frames = span >= 1 && span <= ticks.Length && first + span <= 9999;
@@ -675,6 +685,7 @@ namespace ImmPlayer
                     SetWindow(owner.timelineStart, owner.timelineRange);
                 }
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
+                rangeButton.SetEnabled(owner.IsRootScope);
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!visible) { pointer?.CancelGesture(); ShowTip(null); return; }
                 if (owner.selected != lastSelection)
@@ -707,6 +718,7 @@ namespace ImmPlayer
             {
                 folderRequest++;
                 ClearPosePreview();
+                if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
