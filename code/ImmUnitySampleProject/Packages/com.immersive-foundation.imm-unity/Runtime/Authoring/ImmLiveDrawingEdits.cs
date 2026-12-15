@@ -19,6 +19,7 @@ namespace ImmPlayer.Authoring
         private const string Library = "ImmUnityPlugin";
 #endif
         private const int InvalidArgument = -2;
+        private const int Unsupported = -3;
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
@@ -145,23 +146,37 @@ namespace ImmPlayer.Authoring
 
         internal static bool TrySetStrokeColorBatch(int document, int layer, ulong drawing, ulong revision,
             int[] indices, Stroke[] strokes)
+            => QueueColors(document, layer, drawing, revision, indices, strokes, true) == 0;
+
+        /// <summary>Supply one stroke per target index, in order. Only point colours are used.</summary>
+        public static int SetStrokeColorBatch(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes)
+            => QueueColors(document, layer, drawing, revision, indices, strokes, false);
+
+        private static int QueueColors(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, bool fullDrawing)
         {
-            if (s_StrokeColorBatchUnavailable || indices.Length > MaxStrokes) return false;
+            if (s_StrokeColorBatchUnavailable) return Unsupported;
+            if (strokes == null || !ValidIndices(indices) || (!fullDrawing && indices.Length != strokes.Length))
+                return InvalidArgument;
             var edits = new StrokeColorEdit[indices.Length];
             int pointCount = 0;
             for (int i = 0; i < indices.Length; ++i)
             {
-                int count = strokes[indices[i]].Points.Length;
-                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - pointCount) return false;
+                int index = fullDrawing ? indices[i] : i;
+                if (index >= strokes.Length) return InvalidArgument;
+                int count = strokes[index].Points?.Length ?? 0;
+                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - pointCount)
+                    return InvalidArgument;
                 edits[i] = new StrokeColorEdit { StrokeIndex = (uint)indices[i], PointCount = (uint)count };
                 pointCount += count;
             }
 
             var rgba = new float[pointCount * 4];
             int offset = 0;
-            foreach (int index in indices)
+            for (int i = 0; i < indices.Length; ++i)
             {
-                var points = strokes[index].Points;
+                var points = strokes[fullDrawing ? indices[i] : i].Points;
                 WriteStrokeColors(points, rgba, offset);
                 offset += points.Length * 4;
             }
@@ -169,12 +184,12 @@ namespace ImmPlayer.Authoring
             try
             {
                 return ImmAuthoring_DrawingSetStrokeColorBatch(document, layer, drawing, revision,
-                    (uint)edits.Length, edits, (uint)rgba.Length, rgba) == 0;
+                    (uint)edits.Length, edits, (uint)rgba.Length, rgba);
             }
             catch (EntryPointNotFoundException)
             {
                 s_StrokeColorBatchUnavailable = true;
-                return false;
+                return Unsupported;
             }
         }
 
@@ -277,22 +292,58 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        private static bool ValidIndices(int[] indices)
+        {
+            if (indices == null || indices.Length == 0 || indices.Length > MaxStrokes) return false;
+            for (int i = 0; i < indices.Length; ++i)
+                if ((uint)indices[i] >= MaxStrokes || (i > 0 && indices[i] <= indices[i - 1])) return false;
+            return true;
+        }
+
+        /// <summary>Replace one compatible stroke per increasing index, keeping the drawing's packing scale.</summary>
+        public static int ReplaceStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
+        {
+            if (!ValidIndices(indices) || strokes?.Length != indices.Length) return InvalidArgument;
+            if (s_ReplacementsUnavailable) return Unsupported;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, replacementIndices: indices);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_ReplacementsUnavailable = true;
+                return Unsupported;
+            }
+        }
+
+        /// <summary>Remove original indices and insert one stroke per final index. Both lists must increase.</summary>
+        public static int SpliceStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] removed, int[] inserted, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
+        {
+            if (!ValidIndices(removed) || !ValidIndices(inserted) || strokes?.Length != inserted.Length)
+                return InvalidArgument;
+            if (s_SpliceUnavailable) return Unsupported;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, insertionIndices: inserted, removed: removed);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_SpliceUnavailable = true;
+                return Unsupported;
+            }
+        }
+
         internal static bool TryReplaceStrokes(int document, int layer, ulong drawing, ulong revision,
             int[] indices, Stroke[] strokes, float biggestStroke, bool gamma)
         {
             if (s_ReplacementsUnavailable) return false;
             var selected = new Stroke[indices.Length];
             for (int i = 0; i < indices.Length; ++i) selected[i] = strokes[indices[i]];
-            try
-            {
-                return QueueDrawingGeometry(document, layer, drawing, selected, biggestStroke, gamma, false,
-                    revision, replacementIndices: indices) == 0;
-            }
-            catch (EntryPointNotFoundException)
-            {
-                s_ReplacementsUnavailable = true;
-                return false;
-            }
+            return ReplaceStrokes(document, layer, drawing, revision, indices, selected, biggestStroke, gamma) == 0;
         }
 
         internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
@@ -307,8 +358,11 @@ namespace ImmPlayer.Authoring
 
                 var inserted = new Stroke[indices.Length];
                 for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
+                if (removed != null)
+                    return SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted,
+                        biggestStroke, gamma) == 0;
                 return QueueDrawingGeometry(document, layer, drawing, inserted, biggestStroke, gamma, false,
-                    revision, insertionIndices: indices, removed: removed) == 0;
+                    revision, insertionIndices: indices) == 0;
             }
             catch (EntryPointNotFoundException)
             {
