@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.IO;
 using ImmPlayer.Exporter;
 
 namespace ImmPlayer.Authoring
@@ -106,6 +107,64 @@ namespace ImmPlayer.Authoring
             }
             stroke = new Stroke(info.Brush, info.Visibility, points);
             return 0;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_PaintSaveVersion();
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SavePaintToMemory(int document, ulong revision,
+            out IntPtr bytes, out ulong size);
+
+        [DllImport(Library)]
+        private static extern void ImmAuthoring_ReleasePaintSave(IntPtr bytes);
+
+        public static bool SupportsPaintSave
+        {
+            get
+            {
+                try { return ImmAuthoring_PaintSaveVersion() >= 1; }
+                catch (EntryPointNotFoundException) { return false; }
+            }
+        }
+
+        /// <summary>Write an independent IMM file from a presented, idle document loaded with
+        /// RetainStrokePoints. Supports static drawing edits, exposures and paint repeat counts.
+        /// Returns native result codes. File errors throw. An existing destination is never overwritten.</summary>
+        public static int SavePaintCopy(int document, ulong revision, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return InvalidArgument;
+            if (!SupportsPaintSave) return Unsupported;
+            string destination = Path.GetFullPath(path);
+            string temp = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());
+            int result = ImmAuthoring_SavePaintToMemory(document, revision, out IntPtr bytes, out ulong size);
+            if (result != 0) return result;
+            bool created = false;
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    var buffer = new byte[65536];
+                    IntPtr cursor = bytes;
+                    while (size > 0)
+                    {
+                        int count = (int)Math.Min((ulong)buffer.Length, size);
+                        Marshal.Copy(cursor, buffer, 0, count);
+                        stream.Write(buffer, 0, count);
+                        cursor = IntPtr.Add(cursor, count);
+                        size -= (ulong)count;
+                    }
+                }
+                File.Move(temp, destination);
+                created = false;
+                return 0;
+            }
+            finally
+            {
+                ImmAuthoring_ReleasePaintSave(bytes);
+                if (created) File.Delete(temp);
+            }
         }
 
         public readonly struct Stroke

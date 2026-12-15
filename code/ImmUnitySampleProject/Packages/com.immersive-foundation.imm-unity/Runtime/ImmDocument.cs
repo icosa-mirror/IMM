@@ -14,7 +14,7 @@ namespace ImmPlayer
         /// <summary>Omit all 360-degree picture layers from rendering; preserve flat pictures.</summary>
         public bool Suppress360Backdrops;
 
-        /// <summary>Keep decoded static stroke points for live editing. Costs additional memory per point.</summary>
+        /// <summary>Keep decoded static stroke points and original IMM bytes for live editing and paint saves.</summary>
         public bool RetainStrokePoints;
     }
 
