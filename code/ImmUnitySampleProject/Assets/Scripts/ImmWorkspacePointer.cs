@@ -40,11 +40,13 @@ namespace ImmPlayer
 
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
+        internal System.Action<Vector2, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
 
         internal void CancelGesture()
         {
+            ToolStick?.Invoke(default, false);
             if (drawing) CancelPaint?.Invoke();
             drawing = false;
             PointerExit();
@@ -127,6 +129,8 @@ namespace ImmPlayer
             bool hit = plane.Raycast(ray, out float distance) && mounted;
             Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
             bool overPanel = hit && Inside(panel, point);
+            device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
+            ToolStick?.Invoke(stick, !overPanel && !trigger && !pressed && !drawing);
             bool start = trigger && !pressed && !overPanel;
             if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
@@ -137,7 +141,6 @@ namespace ImmPlayer
                 return;
             }
             if (!hit) { PointerExit(); pressed = trigger; return; }
-            device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             if (overPanel) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick.y);

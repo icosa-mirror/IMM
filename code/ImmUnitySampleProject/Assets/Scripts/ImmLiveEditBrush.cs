@@ -1,0 +1,135 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+using ImmPlayer.Exporter;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private sealed partial class TimelinePanel
+        {
+            private enum StickGesture { Idle, Size, Consumed }
+            private StickGesture toolGesture;
+            private Button brush;
+            private Label sizeLabel, opacityLabel;
+            private VisualElement sizeFill, opacityFill;
+            private const float MinBrush = 0.001f, MaxBrush = 0.1f;
+
+            private void UpdateToolStick(Vector2 axis, bool available)
+            {
+                // Require a return to centre after scrolling, navigation or history.
+                if (!available || files != null) { toolGesture = StickGesture.Consumed; return; }
+                if (axis.sqrMagnitude < 0.2f * 0.2f) toolGesture = StickGesture.Idle;
+                if (toolGesture == StickGesture.Consumed) return;
+                if (toolGesture == StickGesture.Idle)
+                {
+                    if (Mathf.Abs(axis.x) > Mathf.Abs(axis.y))
+                    {
+                        if (Mathf.Abs(axis.x) < 0.7f) return;
+                        toolGesture = StickGesture.Consumed;
+                        if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
+                        return;
+                    }
+                    if (Mathf.Abs(axis.y) < 0.35f) return;
+                    toolGesture = StickGesture.Size;
+                }
+                float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
+                SetWidth(owner.brushWidth * Mathf.Exp(rate * 2 * Mathf.Min(Time.unscaledDeltaTime, 0.1f)));
+            }
+
+            private void SetWidth(float width)
+            {
+                owner.brushWidth = Mathf.Clamp(width, MinBrush, MaxBrush);
+                sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
+                    Mathf.Log(MaxBrush / MinBrush));
+                sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
+                brush.text = $"Brush  {owner.brushWidth * 1000:0.#} mm";
+            }
+
+            private void SetOpacity(float value)
+            {
+                owner.brushOpacity = Mathf.Clamp(value, 0.01f, 1);
+                opacityFill.style.width = Length.Percent(owner.brushOpacity * 100);
+                opacityLabel.text = $"Opacity  {owner.brushOpacity:P0}";
+            }
+
+            private void SetInk(Color color)
+            {
+                owner.brushColor = color;
+                brush.style.backgroundColor = color;
+                brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
+                if (inkMaterial != null) inkMaterial.color = color;
+            }
+
+            private static void BrushSlider(VisualElement row, System.Action<float> change,
+                out VisualElement fill, out Label label)
+            {
+                var track = Element(row, "control");
+                track.style.flexGrow = 1;
+                track.style.flexBasis = 180;
+                fill = new VisualElement { pickingMode = PickingMode.Ignore };
+                fill.style.position = Position.Absolute;
+                fill.style.left = fill.style.top = fill.style.bottom = 0;
+                fill.style.backgroundColor = (Color)new Color32(39, 105, 104, 255);
+                track.Add(fill);
+                label = new Label { pickingMode = PickingMode.Ignore };
+                label.style.unityTextAlign = TextAnchor.MiddleCenter;
+                label.style.flexGrow = 1;
+                track.Add(label);
+                BindDrag(track, value => change(Mathf.Clamp01(value)));
+            }
+
+            private void BuildBrushBar()
+            {
+                brushBar = new VisualElement();
+                panel.Add(brushBar);
+                brushBar.style.flexShrink = 0;
+                brushBar.style.display = DisplayStyle.None;
+                brush = Control(header, "Brush", () => brushBar.style.display =
+                    brushBar.style.display.value == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
+
+                var tools = Element(brushBar, "bar");
+                void Choose(BrushSectionType shape)
+                {
+                    owner.brushShape = shape;
+                    for (int i = 0; i < 4; i++)
+                        tools[i].EnableInClassList("primary", tools[i].name == shape.ToString());
+                }
+                void Shape(string label, BrushSectionType shape) =>
+                    Control(tools, label, () => Choose(shape)).name = shape.ToString();
+                Shape("Round", BrushSectionType.Circle);
+                Shape("Flat", BrushSectionType.Segment);
+                Shape("Oval", BrushSectionType.Ellipse);
+                Shape("Square", BrushSectionType.Square);
+                Choose(owner.brushShape);
+                BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
+                    out sizeFill, out sizeLabel);
+                BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
+                SetWidth(owner.brushWidth);
+                SetOpacity(owner.brushOpacity);
+
+                var colors = Element(brushBar, "bar");
+                foreach (Color color in new Color32[] {
+                    new(246, 246, 243, 255), new(35, 36, 40, 255), new(240, 65, 86, 255), new(255, 173, 65, 255),
+                    new(255, 232, 84, 255), new(66, 210, 141, 255), new(64, 157, 241, 255), new(170, 103, 240, 255) })
+                {
+                    var swatch = Control(colors, "", () => SetInk(color));
+                    swatch.style.backgroundColor = color;
+                    swatch.style.width = 46;
+                }
+                SetInk(owner.brushColor);
+                var caption = new Label("Trigger pressure");
+                caption.style.flexGrow = 1;
+                caption.style.unityTextAlign = TextAnchor.MiddleCenter;
+                colors.Add(caption);
+                Button width = null, opacity = null;
+                width = Control(colors, "Size", () => width.EnableInClassList("primary",
+                    owner.pressureWidth = !owner.pressureWidth));
+                opacity = Control(colors, "Opacity", () => opacity.EnableInClassList("primary",
+                    owner.pressureOpacity = !owner.pressureOpacity));
+                width.EnableInClassList("primary", owner.pressureWidth);
+                opacity.EnableInClassList("primary", owner.pressureOpacity);
+            }
+        }
+    }
+}

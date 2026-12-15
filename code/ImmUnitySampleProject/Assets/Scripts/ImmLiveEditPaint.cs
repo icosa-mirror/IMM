@@ -12,6 +12,11 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int PaintStrokeProperty = -4;
+        private float brushWidth = 0.01f;
+        private Color brushColor = new Color32(255, 173, 65, 255);
+        private float brushOpacity = 1;
+        private BrushSectionType brushShape = BrushSectionType.Circle;
+        private bool pressureWidth = true, pressureOpacity;
 
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
         {
@@ -69,39 +74,10 @@ namespace ImmPlayer
             private int inkLayer, inkSlot;
             private ulong inkRevision;
             private float inkWidth;
-            private float brushWidth = 0.01f;
-            private Color brushColor = new Color32(255, 173, 65, 255);
+
 
             private VisualElement brushBar;
             private GameObject tipObject;
-
-            private void BuildBrushBar()
-            {
-                brushBar = Element(panel, "bar");
-                brushBar.style.display = DisplayStyle.None;
-                var brush = Control(header, "Brush", () => brushBar.style.display =
-                    brushBar.style.display.value == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
-                void SetBrush(Color color, float width)
-                {
-                    brushWidth = width;
-                    brushColor = color;
-                    brush.text = $"Brush  {width * 1000:0} mm";
-                    brush.style.backgroundColor = color;
-                    brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
-                    if (inkMaterial != null) inkMaterial.color = color;
-                }
-                SetBrush(brushColor, brushWidth);
-                foreach (Color color in new Color32[] {
-                    new(246, 246, 243, 255), new(35, 36, 40, 255), new(240, 65, 86, 255), new(255, 173, 65, 255),
-                    new(255, 232, 84, 255), new(66, 210, 141, 255), new(64, 157, 241, 255), new(170, 103, 240, 255) })
-                {
-                    var swatch = Control(brushBar, "", () => SetBrush(color, brushWidth));
-                    swatch.style.backgroundColor = color;
-                    swatch.style.width = 46;
-                }
-                foreach (int mm in new[] { 2, 5, 10, 20, 40 })
-                    Control(brushBar, $"{mm} mm", () => SetBrush(brushColor, mm * 0.001f));
-            }
 
             private static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
 
@@ -120,11 +96,11 @@ namespace ImmPlayer
                 }
                 tipObject.SetActive(true);
                 tipObject.transform.position = TipPosition(aim.Value);
-                tipObject.transform.localScale = Vector3.one * brushWidth;
+                tipObject.transform.localScale = Vector3.one * owner.brushWidth;
             }
 
             private Material InkMaterial => inkMaterial ??= new Material(
-                Shader.Find("Universal Render Pipeline/Unlit")) { color = brushColor };
+                Shader.Find("Universal Render Pipeline/Unlit")) { color = owner.brushColor };
 
             private void CancelPaint()
             {
@@ -154,7 +130,7 @@ namespace ImmPlayer
                 var placement = owner.navigation.View * Matrix4x4.Scale(new Vector3(1, 1, -1)) * layer;
                 if (placement.determinant == 0) { Notice("Layer scale is zero."); return false; }
                 worldToInk = placement.inverse;
-                inkWidth = brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                 if (inkLine == null)
                 {
                     inkLine = new GameObject("Stroke preview").AddComponent<LineRenderer>();
@@ -162,8 +138,8 @@ namespace ImmPlayer
                     inkLine.useWorldSpace = true;
                     inkLine.numCapVertices = inkLine.numCornerVertices = 5;
                 }
-                inkMaterial.color = brushColor;
-                inkLine.widthMultiplier = brushWidth;
+                inkMaterial.color = owner.brushColor;
+                inkLine.widthMultiplier = owner.brushWidth;
                 inkLine.positionCount = 0;
                 inkLine.enabled = true;
                 return true;
@@ -189,7 +165,9 @@ namespace ImmPlayer
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
                             Normal = worldToInk.MultiplyVector(aim.up).normalized,
-                            Width = inkWidth * pressure, Color = brushColor.linear, Alpha = 1
+                            Width = inkWidth * (owner.pressureWidth ? pressure : 1),
+                            Color = owner.brushColor.linear,
+                            Alpha = owner.brushOpacity * (owner.pressureOpacity ? pressure : 1)
                         });
                         inkLine.positionCount = i + 1;
                         inkLine.SetPosition(i, tip);
@@ -207,7 +185,7 @@ namespace ImmPlayer
                             points[i].Position - points[i - 1].Position;
                         if (i > 0) length += delta.magnitude;
                         Vector3 tangent = delta.normalized;
-                        Vector3 normal = Vector3.ProjectOnPlane(i == 0 ? points[i].Normal : points[i - 1].Normal, tangent);
+                        Vector3 normal = Vector3.ProjectOnPlane(points[i].Normal, tangent);
                         if (normal.sqrMagnitude < 0.0001f)
                             normal = Vector3.Cross(tangent, Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right);
                         points[i].Direction = tangent;
@@ -215,7 +193,7 @@ namespace ImmPlayer
                         points[i].Length = length;
                     }
                     owner.AddPaintStroke(inkSlot, inkRevision,
-                        new Stroke(BrushSectionType.Circle, VisibilityType.Always, points), inkWidth);
+                        new Stroke(owner.brushShape, VisibilityType.Always, points), inkWidth);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }

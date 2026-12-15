@@ -172,14 +172,14 @@ namespace ImmPlayer
                 {
                     owner.document.SetTransform(owner.navigation.View);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
-                        { Paint = PaintInput, CancelPaint = CancelPaint };
+                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
                 BuildExposureBar();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
-                needle.style.top = 98;
+                ruler.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
                 needle.style.bottom = 54;
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
