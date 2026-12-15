@@ -116,21 +116,24 @@ namespace ImmPlayer
 
         private bool parkNewDocument;
 
-        private string blankTemplate;
+        private readonly Dictionary<int, string> blankTemplates = new();
 
-        private void NewDocument()
+        private void NewDocument() => NewDocument(24);
+
+        private void NewDocument(int rate)
         {
             // Edits live in memory and Save copy writes elsewhere. Reuse the pristine
             // source even when the previous document is still reading from it.
-            if (!File.Exists(blankTemplate)) blankTemplate = ExportBlankTemplate();
-            file = blankTemplate;
+            if (!blankTemplates.TryGetValue(rate, out string template) || !File.Exists(template))
+                blankTemplates[rate] = template = ExportBlankTemplate(rate);
+            file = template;
             BeginLoad();
             parkNewDocument = true;
         }
 
-        private static string ExportBlankTemplate()
+        private static string ExportBlankTemplate(int rate)
         {
-            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, 24, Color.black, default);
+            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, (uint)rate, Color.black, default);
             var paint = sequence?.CreatePaintLayer("Paint");
             using (var drawing = paint?.CreateDrawing())
             {
@@ -139,7 +142,7 @@ namespace ImmPlayer
                 drawing.AddFrame();
             }
             // Load through the same native attach and save-copy path as an existing file.
-            string path = Path.Combine(Application.temporaryCachePath, "Untitled.imm");
+            string path = Path.Combine(Application.temporaryCachePath, rate == 24 ? "Untitled.imm" : $"Untitled-{rate}fps.imm");
             if (!sequence.ExportToFile(path))
                 throw new IOException("Could not write the blank document.");
             return path;

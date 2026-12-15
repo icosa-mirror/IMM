@@ -33,6 +33,9 @@ namespace ImmPlayer
             private int folderRequest;
 
             private bool savingCopy;
+            private VisualElement rates;
+            private static readonly int[] BlankRates = { 8, 12, 15, 18, 24, 25, 30, 60 };
+            private int blankRate = 24;
 
             internal void OpenFiles(bool save)
             {
@@ -52,10 +55,21 @@ namespace ImmPlayer
                 page.Add(fileList);
                 var scroll = fileList.Q<ScrollView>();
                 if (pointer != null) pointer.ScrollTarget = scroll;
+                if (!save)
+                {
+                    rates = Element(page, "bar");
+                    rates.Add(new Label("Frame rate    "));
+                    foreach (int fps in BlankRates)
+                    {
+                        var button = Control(rates, $"{fps} fps", () => SelectBlank(fps));
+                        button.style.flexGrow = 1;
+                    }
+                    rates.style.display = DisplayStyle.None;
+                }
                 var footer = Element(page, "bar");
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
-                if (!save) Control(footer, "New blank", () => SelectSource(null, "Blank drawing at 24 fps"));
+                if (!save) Control(footer, "New blank", () => SelectBlank(blankRate));
                 footer.Add(message);
                 if (save)
                 {
@@ -99,8 +113,17 @@ namespace ImmPlayer
                 SelectSource(entry.Path, entry.Name);
             }
 
+            private void SelectBlank(int rate)
+            {
+                blankRate = rate;
+                for (int i = 0; i < BlankRates.Length; i++)
+                    rates[i + 1].EnableInClassList("primary", BlankRates[i] == rate);
+                SelectSource(null, $"Blank drawing at {rate} fps");
+            }
+
             private void SelectSource(string path, string label)
             {
+                rates.style.display = path == null ? DisplayStyle.Flex : DisplayStyle.None;
                 selectedFile = path;
                 bool edited = owner.revisions.Presented != owner.savedRevision;
                 message.text = edited ? "You have unsaved edits." : label;
@@ -116,7 +139,7 @@ namespace ImmPlayer
                 if (selectedFile == null)
                 {
                     ClosePage();
-                    owner.Run(owner.NewDocument);
+                    owner.Run(() => owner.NewDocument(blankRate));
                     return;
                 }
                 if (!File.Exists(selectedFile)) { message.text = "File no longer available."; return; }
@@ -132,6 +155,7 @@ namespace ImmPlayer
                 int request = ++folderRequest;
                 folder = path;
                 selectedFile = null;
+                if (rates != null) rates.style.display = DisplayStyle.None;
                 location.text = path ?? (savingCopy ? "Save IMM copy" : "Open IMM");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);

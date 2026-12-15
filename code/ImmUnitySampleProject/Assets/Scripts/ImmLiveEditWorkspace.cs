@@ -242,6 +242,7 @@ namespace ImmPlayer
                 page.RemoveFromHierarchy();
                 page = null;
                 fileList = null;
+                rates = null;
                 keyboard = null;
                 inputChanged = null;
                 savingCopy = false;
