@@ -103,6 +103,10 @@ if platform == "windows":
     ])
     env.Append(LINKFLAGS=["/DLL"])
 else:
+    # Match godot-cpp's universal library when building the release on Intel.
+    if arch == "universal":
+        flags = ["-arch", "x86_64", "-arch", "arm64"]
+        env.Append(CCFLAGS=flags, LINKFLAGS=flags)
     env.Append(CPPDEFINES=["MACOS_ENABLED"])
     if target != "template_release":
         env.Append(CPPDEFINES=["HOT_RELOAD_ENABLED"])
