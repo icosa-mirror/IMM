@@ -134,6 +134,7 @@ namespace ImmPlayer
                 Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
+                if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
                 Control(transport, "Start", () => Seek(0));
                 Control(transport, "−1f", () => Step(-1));
@@ -176,7 +177,7 @@ namespace ImmPlayer
                 {
                     owner.document.SetTransform(owner.navigation.View);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
-                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Erase = QuickErase, Pick = PickColor };
+                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, ToggleHelp = ToggleHelp, Erase = QuickErase, Pick = PickColor };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
@@ -228,6 +229,7 @@ namespace ImmPlayer
             private void ClosePage()
             {
                 folderRequest++;
+                helpOpen = false;
                 page.RemoveFromHierarchy();
                 page = null;
                 fileList = null;
@@ -571,7 +573,7 @@ namespace ImmPlayer
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
-                pointer?.Update(owner.navigation.Grabbing);
+                pointer?.Update(owner.navigation.Grabbing, page != null);
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 if (page != null || pickerOpen) return;

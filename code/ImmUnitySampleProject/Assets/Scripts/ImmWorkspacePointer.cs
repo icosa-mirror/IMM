@@ -59,7 +59,25 @@ namespace ImmPlayer
             PointerExit();
         }
 
-        internal void Update(bool navigating)
+        internal Action ToggleHelp;
+        private bool hideHeld, helpHeld, hidden;
+
+        private void PanelButtons(bool hide, bool help, bool available, bool onPage)
+        {
+            bool requestHelp = help && !helpHeld;
+            bool toggle = hide && !hideHeld;
+            hideHeld = hide;
+            helpHeld = help;
+            if (!available) return;
+            if (requestHelp)
+            {
+                hidden = false;
+                ToggleHelp?.Invoke();
+            }
+            else if (toggle && !onPage) hidden = !hidden;
+        }
+
+        internal void Update(bool navigating, bool onPage)
         {
             BrushPose = null;
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
@@ -71,7 +89,12 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
             device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
-            FrameStick?.Invoke(axis, click, Alternate, mounted && !navigating && !toolDown && !pressed && !drawing);
+            bool idle = mounted && !navigating && !toolDown && !pressed && !drawing;
+            panelDevice.TryGetFeatureValue(CommonUsages.secondaryButton, out bool hide);
+            panelDevice.TryGetFeatureValue(CommonUsages.menuButton, out bool menu);
+            device.TryGetFeatureValue(CommonUsages.menuButton, out bool toolMenu);
+            PanelButtons(hide, menu || toolMenu, idle, onPage);
+            FrameStick?.Invoke(axis, click, Alternate, idle && !hide && !menu && !toolMenu);
             if (!mounted && !pointing)
             {
                 CancelGesture();
@@ -79,8 +102,9 @@ namespace ImmPlayer
                 return;
             }
 
-            panel.style.visibility = mounted ? Visibility.Visible : Visibility.Hidden;
-            if (mounted)
+            bool show = mounted && !hidden;
+            panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
+            if (show)
             {
                 Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 surface.SetPositionAndRotation(pose.position, pose.rotation);
@@ -90,7 +114,7 @@ namespace ImmPlayer
                 CancelGesture();
                 device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
             }
-            else UpdatePointer(device, aim, mounted);
+            else UpdatePointer(device, aim, show);
         }
 
         private bool Track(XRNode node, InputDevice device, out Pose grip, out Pose aim)
@@ -140,7 +164,7 @@ namespace ImmPlayer
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
             var plane = new Plane(surface.forward, surface.position);
-            bool hit = plane.Raycast(ray, out float distance) && mounted;
+            bool hit = plane.Raycast(ray, out float distance) && mounted && !hidden;
             Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
             bool overPanel = hit && Inside(panel, point);
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);

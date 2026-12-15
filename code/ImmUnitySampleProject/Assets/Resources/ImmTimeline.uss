@@ -46,3 +46,9 @@
 .ink-marker, .hue-marker { position: absolute; border-width: 3px; border-color: white; }
 .ink-marker { height: 20px; width: 20px; margin: -10px 0 0 -10px; border-radius: 10px; }
 .hue-marker { height: 10px; left: -4px; right: -4px; margin-top: -5px; border-radius: 4px; }
+.guide-hands { flex-direction: row; flex-grow: 1; }
+.guide-column { flex-basis: 0; flex-grow: 1; margin: 6px; }
+.guide-heading { color: var(--accent); -unity-font-style: bold; padding: 8px; }
+.guide-row { flex-direction: row; align-items: center; flex-grow: 1; border-bottom-width: 1px; border-bottom-color: var(--edge); }
+.guide-key { width: 157px; padding-left: 8px; -unity-font-style: bold; }
+.guide-nav { height: 38px; -unity-text-align: middle-center; color: var(--accent); }
