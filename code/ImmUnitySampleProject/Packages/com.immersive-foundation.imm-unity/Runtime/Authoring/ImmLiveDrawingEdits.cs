@@ -129,7 +129,7 @@ namespace ImmPlayer.Authoring
         }
 
         /// <summary>Write an independent IMM file from a presented, idle document loaded with
-        /// RetainStrokePoints. Supports static drawing edits, exposures and paint repeat counts.
+        /// RetainStrokePoints. Supports static drawings, exposures, paint repeats and version 2 timeline keys.
         /// Returns native result codes. File errors throw. An existing destination is never overwritten.</summary>
         public static int SavePaintCopy(int document, ulong revision, string path)
         {

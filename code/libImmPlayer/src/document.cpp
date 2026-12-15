@@ -1711,7 +1711,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    layer->mEditedTracks |= 1u << static_cast<uint32_t>(property);
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu layer=%llu animationProperty=%d",
@@ -2221,6 +2221,20 @@ namespace ImmPlayer
             {
                 for (uint32_t i = 0; i < layer->GetNumChildren(); ++i)
                     pending.push_back(layer->GetChild(i));
+            }
+            for (uint32_t i = 0; i < static_cast<uint32_t>(Layer::AnimProperty::MAX); ++i)
+            {
+                if (!(layer->mEditedTracks & (1u << i))) continue;
+                out.tracks.emplace_back();
+                auto &track = out.tracks.back();
+                track.property = static_cast<Layer::AnimProperty>(i);
+                track.timeline = layer->mSourceTimeline;
+                track.start = track.timeline + layer->mTrackOffsets[i];
+                track.end = track.timeline + layer->mTrackOffsets[i + 1];
+                if (track.end <= track.start) return -3;
+                if (!layer->CopyAnimKeys(track.property, track.keys)) return -5;
+                for (auto *parent = layer; parent; parent = parent->GetParent())
+                    track.descriptors.push_back(parent->mSourceDescriptor);
             }
             if (layer->GetType() != Layer::Type::Paint) continue;
             auto *paint = dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());

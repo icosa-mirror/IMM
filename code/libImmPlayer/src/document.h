@@ -271,6 +271,14 @@ namespace ImmPlayer {
                 std::vector<uint32_t> frames;
                 std::vector<Drawing> drawings;
             };
+            struct Track
+            {
+                uint64_t start, end, timeline;
+                ImmImporter::Layer::AnimProperty property;
+                std::vector<uint64_t> descriptors;
+                std::vector<ImmImporter::Layer::AnimKey> keys;
+            };
+            std::vector<Track> tracks;
             std::vector<uint8_t> source;
             std::vector<Layer> layers;
         };

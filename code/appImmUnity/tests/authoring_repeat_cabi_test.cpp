@@ -398,6 +398,16 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     uint64_t savedSize = 0;
     requireRepeat(ImmAuthoring_SavePaintToMemory(doc, beforeColor, &saved, &savedSize) ==
         IMM_AUTHORING_INVALID_STATE && !saved && !savedSize, "reject stale paint save");
+    ImmAuthoringKey savedKey{sizeof(ImmAuthoringKey), 1};
+    savedKey.property = IMM_AUTHORING_ANIM_PROPERTY_OPACITY;
+    savedKey.floatValue = 0.75f;
+    requireRepeat(ImmAuthoring_KeySet(doc, layer, &savedKey) == 0, "queue opacity for saving");
+    present();
+    savedKey.property = IMM_AUTHORING_ANIM_PROPERTY_DRAW_IN_TIME;
+    savedKey.doubleValue = 0.123456789012345;
+    requireRepeat(ImmAuthoring_KeySet(doc, layer, &savedKey) == 0, "queue draw-in time for saving");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0, "read keyed revision");
     const auto saveResult = ImmAuthoring_SavePaintToMemory(doc, colorRevision.presented, &saved, &savedSize);
     if (saveResult) std::fprintf(stderr, "paint save result %d\n", saveResult);
     requireRepeat(saveResult == 0 && saved && savedSize, "serialize split hold with changed colours");
@@ -419,6 +429,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ImmAuthoring_DrawingReadStroke(reopened, layer, handles[2], loadedRevision.presented, 0,
             &readInfo, 2, readPoints) == 0 && readInfo.strokeCount == 2 && readPoints[0].b > 0.99f &&
             readPoints[1].r < 0.01f && readPoints[1].px > 0.99f, "reopen edited points and colour");
+    ImmAuthoringKey restored{sizeof(ImmAuthoringKey), 1};
+    requireRepeat(ImmAuthoring_KeyGet(reopened, layer, IMM_AUTHORING_ANIM_PROPERTY_OPACITY, 0, &restored) == 0 &&
+        restored.floatValue == 0.75f && ImmAuthoring_KeyGet(reopened, layer,
+        IMM_AUTHORING_ANIM_PROPERTY_DRAW_IN_TIME, 0, &restored) == 0 &&
+        restored.doubleValue == savedKey.doubleValue, "reopen both edited key tracks");
     std::puts("[IMM_PAINT_SAVE_TEST] pass=1");
     ImmAuthoringDrawingGeometry append = geometry;
     append.elementCount = 1;

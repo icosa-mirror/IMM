@@ -44,6 +44,7 @@ namespace ImmImporter
             {
                 Layer::AnimProperty id = static_cast<Layer::AnimProperty>(i);
 
+                la->mTrackOffsets[i] = static_cast<uint32_t>(fp->Tell() - la->mSourceTimeline);
                 const uint32_t aid = fp->ReadUInt16();
                 const uint64_t numKeys = fp->ReadUInt64();
                 if (aid != i) return false;
@@ -108,6 +109,7 @@ namespace ImmImporter
                 }
             }
 
+            la->mTrackOffsets[maxProps] = static_cast<uint32_t>(fp->Tell() - la->mSourceTimeline);
             // Convert individual components to transform components
             for (unsigned int i = 0; i < la->GetNumAnimKeys(Layer::AnimProperty::Position); ++i)
             {
@@ -167,6 +169,7 @@ namespace ImmImporter
             bool visible = true;
 
             const uint64_t signature = fp->ReadUInt64();
+            const uint64_t descriptor = fp->Tell() - 8;
             if (signature != 0x736564726579614c)
             {
                 log->Printf(LT_ERROR, L"Could not init layer, layerdesc missing");
@@ -236,6 +239,8 @@ namespace ImmImporter
             }
             laName.End();
 
+            me->mSourceDescriptor = descriptor;
+            me->mSourceTimeline = fp->Tell();
             if (!iReadTimeline(fp, me))
             {
                 log->Printf(LT_ERROR, L"Could not read timeline \"%s\"", laName.GetS());

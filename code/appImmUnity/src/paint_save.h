@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include "libImmExporter/src/toImmersive/toImmersiveUtils.h"
 #include "libImmCore/src/libBasics/piStreamArrayO.h"
 #include "libImmExporter/src/toImmersive/toImmersiveLayerPaint.h"
 
@@ -79,9 +80,90 @@ namespace ImmPaintSave
         const Snapshot::Layer *paint = nullptr;
     };
 
-    inline int encode(const Snapshot &snapshot, Bytes &out)
+    inline bool encodeTrack(const Snapshot::Track &track, Bytes &out)
     {
-        const auto &src = snapshot.source;
+        using Property = ImmImporter::Layer::AnimProperty;
+        struct Storage
+        {
+            ImmCore::piTArray<uint8_t> data;
+            ~Storage() { if (data.IsInitialized()) data.End(); }
+        } storage;
+        if (!storage.data.Init(256, false)) return false;
+        ImmCore::piOStreamArray stream(&storage.data);
+        stream.WriteUInt16(static_cast<uint16_t>(track.property));
+        stream.WriteUInt64(track.keys.size());
+        for (const auto &key : track.keys)
+        {
+            stream.WriteUInt64(ImmCore::piTick::CastInt(key.mTime));
+            stream.WriteUInt8(static_cast<uint8_t>(key.mInterpolation));
+            const auto &v = key.mValue;
+            switch (track.property)
+            {
+            case Property::Loop:
+            case Property::Visibility: stream.WriteUInt8(v.mBool ? 1 : 0); break;
+            case Property::Opacity: stream.WriteFloat(v.mFloat); break;
+            case Property::Action:
+            case Property::Offset: stream.WriteUInt32(v.mInt); break;
+            case Property::DrawInTime: stream.WriteDoublearray(&v.mDouble, 1); break;
+            case Property::Transform: ImmExporter::iWriteTrans3d(&stream, v.mTransform); break;
+            default: return false;
+            }
+        }
+        auto *begin = storage.data.GetAddress(0);
+        out.insert(out.end(), begin, begin + stream.Tell());
+        return true;
+    }
+
+    // Patch lengths in source coordinates before inserting variable-size key data.
+    // Only the appended resource table needs to use the new coordinates.
+    inline int writePrefix(Snapshot &snapshot, Bytes &out, size_t sequence, size_t sequenceEnd, size_t resource)
+    {
+        auto &src = snapshot.source;
+        auto &tracks = snapshot.tracks;
+        std::sort(tracks.begin(), tracks.end(), [](const Snapshot::Track &a, const Snapshot::Track &b) {
+            return a.start < b.start;
+        });
+        Bytes replacements;
+        std::vector<size_t> ends;
+        uint64_t cursor = sequence;
+        for (const auto &track : tracks)
+        {
+            if (track.start < cursor || track.end > sequenceEnd || track.timeline < sequence ||
+                track.timeline + 20 > track.start || track.end - track.start < 10 ||
+                read<uint16_t>(src, track.start) != static_cast<uint16_t>(track.property))
+                return IMM_AUTHORING_VALIDATION_FAILED;
+            if (read<uint32_t>(src, track.timeline + 16) != 2) return IMM_AUTHORING_UNSUPPORTED;
+            const uint64_t start = replacements.size();
+            if (!encodeTrack(track, replacements)) return IMM_AUTHORING_UNSUPPORTED;
+            ends.push_back(replacements.size());
+            const auto update = [&](uint64_t header) {
+                if (header > track.start - 16) return false;
+                const auto length = read<uint64_t>(src, header + 8);
+                if (length < track.end - track.start) return false;
+                put(src, header + 8, length - (track.end - track.start) + (replacements.size() - start));
+                return true;
+            };
+            if (!update(sequence - 16) || !update(track.timeline)) return IMM_AUTHORING_VALIDATION_FAILED;
+            for (auto header : track.descriptors)
+                if (header < sequence || !update(header)) return IMM_AUTHORING_VALIDATION_FAILED;
+            cursor = track.end;
+        }
+        cursor = 0;
+        size_t previous = 0;
+        for (size_t i = 0; i < tracks.size(); ++i)
+        {
+            out.insert(out.end(), src.begin() + cursor, src.begin() + tracks[i].start);
+            out.insert(out.end(), replacements.begin() + previous, replacements.begin() + ends[i]);
+            cursor = tracks[i].end;
+            previous = ends[i];
+        }
+        out.insert(out.end(), src.begin() + cursor, src.begin() + resource);
+        return IMM_AUTHORING_OK;
+    }
+
+    inline int encode(Snapshot &snapshot, Bytes &out)
+    {
+        auto &src = snapshot.source;
         size_t sequence = 0, sequenceEnd = 0, table = 0, tableEnd = 0, resource = 0, end = 0;
         for (size_t pos = 0; pos < src.size();)
         {
@@ -124,7 +206,6 @@ namespace ImmPaintSave
             assets.push_back({entry, offset, size});
         }
         out.reserve(src.size());
-        out.insert(out.end(), src.begin(), src.begin() + resource);
         for (const auto &layer : snapshot.layers)
         {
             if (layer.asset >= count || layer.header < sequence || layer.header > sequenceEnd ||
@@ -133,10 +214,13 @@ namespace ImmPaintSave
             if (asset.paint || asset.offset != layer.offset || asset.size != layer.size)
                 return IMM_AUTHORING_UNSUPPORTED;
             asset.paint = &layer;
-            put(out, layer.header + 8, layer.repeat);
-            put(out, layer.header + 12, static_cast<uint32_t>(layer.drawings.size()));
-            put(out, layer.header + 16, static_cast<uint32_t>(layer.frames.size()));
+            put(src, layer.header + 8, layer.repeat);
+            put(src, layer.header + 12, static_cast<uint32_t>(layer.drawings.size()));
+            put(src, layer.header + 16, static_cast<uint32_t>(layer.frames.size()));
         }
+        const int result = writePrefix(snapshot, out, sequence, sequenceEnd, resource);
+        if (result) return result;
+        const size_t newResource = out.size();
         // Table order need not match physical order. Keep padding and opaque resources.
         std::sort(assets.begin(), assets.end(), [](const Resource &a, const Resource &b) {
             return a.offset == b.offset ? a.size < b.size : a.offset < b.offset;
@@ -170,11 +254,12 @@ namespace ImmPaintSave
                     else if (!encodeDrawing(drawing, out)) return IMM_AUTHORING_VALIDATION_FAILED;
                 }
             }
-            put(out, asset.entry, start);
-            put(out, asset.entry + 8, out.size() - start);
+            const auto entry = newResource - (resource - asset.entry);
+            put(out, entry, start);
+            put(out, entry + 8, out.size() - start);
         }
         out.insert(out.end(), src.begin() + cursor, src.begin() + end);
-        put(out, resource - 8, static_cast<uint64_t>(out.size() - resource));
+        put(out, newResource - 8, static_cast<uint64_t>(out.size() - newResource));
         out.insert(out.end(), src.begin() + end, src.end());
         return IMM_AUTHORING_OK;
     }

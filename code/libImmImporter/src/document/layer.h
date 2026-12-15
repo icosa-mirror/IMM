@@ -195,6 +195,12 @@ namespace ImmImporter
 
 		uint32_t GetID(void) const;
 
+        // Original byte ranges let a save retain untouched tracks verbatim,
+        // including any implicit keys that were synthesized by the importer.
+        uint64_t mSourceDescriptor = 0, mSourceTimeline = 0;
+        uint32_t mTrackOffsets[static_cast<uint32_t>(AnimProperty::MAX) + 1]{};
+        uint32_t mEditedTracks = 0;
+
 		LayerImplementation GetImplementation(void) const; // if not Group
 		void SetImplementation(LayerImplementation implementation);
 

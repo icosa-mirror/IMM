@@ -514,7 +514,7 @@ namespace ImmPlayer
             int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, path);
             if (result == -3)
             {
-                Log("Cannot save this copy. Only static paint strokes, frame mappings and paint repeats are supported.");
+                Log("Cannot save this copy. Supported edits include static paint, frame mappings, paint repeats and version 2 timeline keys.");
                 return;
             }
             N.Check(result);

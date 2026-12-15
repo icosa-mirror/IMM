@@ -407,7 +407,7 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaGet(int32_
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSaveVersion(void);
 
 // Capture an attached, idle static paint document at the presented revision.
-// Only paint, exposure and paint repeat edits are supported. Other presented
+// Supports static paint, exposures, paint repeats and v2 timeline keys. Other presented
 // changes fail with UNSUPPORTED. The caller owns the buffer until ReleasePaintSave.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
     int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size);
