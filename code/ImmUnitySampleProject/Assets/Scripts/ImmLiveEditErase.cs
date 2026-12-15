@@ -10,7 +10,16 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private void QuickErase(Pose aim) => EditStroke(aim, false, PickRadius);
+            private void QuickErase(Pose aim)
+            {
+                if (page != null || ink.Count != 0) return;
+                if (owner.paintTool == PaintTool.Move && multiMove && selection.Count > 0)
+                {
+                    DeleteSelectedStrokes();
+                    return;
+                }
+                EditStroke(aim, false, PickRadius);
+            }
 
             private void EditStroke(Pose aim, bool recolour, float radius)
             {

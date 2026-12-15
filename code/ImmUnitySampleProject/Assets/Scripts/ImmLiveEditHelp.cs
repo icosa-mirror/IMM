@@ -37,12 +37,14 @@ namespace ImmPlayer
                     PaintTool.Thickness => ("Thicken near the tip", "Thin near the tip"),
                     _ => ("Paint with pressure", null)
                 };
-                string activeTool = owner.paintTool == PaintTool.Move && nudgeStroke ? "Nudge" : owner.paintTool.ToString();
+                bool selecting = owner.paintTool == PaintTool.Move && multiMove;
+                string activeTool = selecting ? sweepMode ? "Sweep" : "Multi" :
+                    owner.paintTool == PaintTool.Move && nudgeStroke ? "Nudge" : owner.paintTool.ToString();
                 if (owner.paintTool == PaintTool.Recolour && recolourLocal || owner.paintTool == PaintTool.Erase && eraseLocal)
                     activeTool += " (local)";
                 title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
                 Row(tool, "Trigger", posing ? "Pose the selected layer" : action);
-                Row(tool, left ? "X" : "A", "Erase stroke near tip");
+                Row(tool, left ? "X" : "A", selecting && selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
                 Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
