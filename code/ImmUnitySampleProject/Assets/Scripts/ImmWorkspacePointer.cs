@@ -38,28 +38,41 @@ namespace ImmPlayer
 
         internal void Dispose() => controllers.Dispose();
 
+        internal System.Action<Pose, float, bool> Paint;
+        internal System.Action CancelPaint;
+        private bool drawing;
+
+        internal void CancelGesture()
+        {
+            if (drawing) CancelPaint?.Invoke();
+            drawing = false;
+            PointerExit();
+        }
+
         internal void Update(bool navigating)
         {
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
             bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out Pose panelAim);
             bool pointing = Track(toolHand, device, out _, out Pose aim);
-            if (!mounted)
+            if (!mounted && !pointing)
             {
-                PointerExit();
+                CancelGesture();
                 panel.style.visibility = Visibility.Hidden;
                 return;
             }
 
-            panel.style.visibility = Visibility.Visible;
-            Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
-            surface.SetPositionAndRotation(pose.position, pose.rotation);
-            if (navigating)
+            panel.style.visibility = mounted ? Visibility.Visible : Visibility.Hidden;
+            if (mounted)
             {
-                PointerExit();
+                Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
+                surface.SetPositionAndRotation(pose.position, pose.rotation);
+            }
+            if (navigating || !pointing)
+            {
+                CancelGesture();
                 device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
             }
-            else if (pointing) UpdatePointer(device, aim);
-            else { PointerExit(); pressed = false; }
+            else UpdatePointer(device, aim, mounted);
         }
 
         private bool Track(XRNode node, InputDevice device, out Pose grip, out Pose aim)
@@ -90,12 +103,12 @@ namespace ImmPlayer
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer(InputDevice device, Pose aim)
+        private void UpdatePointer(InputDevice device, Pose aim, bool mounted)
         {
             if (!device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
             {
-                PointerExit();
-                pressed = false;
+                CancelGesture();
+                pressed = true;
                 return;
             }
 
@@ -103,10 +116,21 @@ namespace ImmPlayer
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
             var plane = new Plane(surface.forward, surface.position);
-            if (!plane.Raycast(ray, out float distance)) { PointerExit(); pressed = trigger; return; }
+            bool hit = plane.Raycast(ray, out float distance) && mounted;
+            Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
+            bool overPanel = hit && Inside(panel, point);
+            bool start = trigger && !pressed && !overPanel;
+            if (drawing || start)
+            {
+                PointerExit();
+                pressed = drawing = trigger;
+                if (!device.TryGetFeatureValue(CommonUsages.trigger, out float pressure)) pressure = 1;
+                Paint?.Invoke(aim, trigger ? Mathf.Clamp(pressure, 0.1f, 1f) : 0f, start);
+                return;
+            }
+            if (!hit) { PointerExit(); pressed = trigger; return; }
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
-            Vector3 point = surface.InverseTransformPoint(ray.GetPoint(distance));
-            if (Inside(panel, point)) controllers.Point(ray, distance);
+            if (overPanel) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick.y);
         }

@@ -164,7 +164,12 @@ namespace ImmPlayer
                 list = new ListView(rows, 42, MakeRow, BindRow) { selectionType = SelectionType.None };
                 list.style.flexGrow = 1;
                 var scrollView = list.Q<ScrollView>();
-                if (spatial) pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand);
+                if (spatial)
+                {
+                    owner.document.SetTransform(owner.navigation.View);
+                    pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
+                        { Paint = PaintInput, CancelPaint = CancelPaint };
+                }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
                 BuildExposureBar();
@@ -466,7 +471,7 @@ namespace ImmPlayer
                 }
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!visible) { pointer?.PointerExit(); return; }
+                if (!visible) { pointer?.CancelGesture(); return; }
                 if (owner.selected != lastSelection)
                 {
                     lastFrame = -1;
@@ -494,6 +499,8 @@ namespace ImmPlayer
             {
                 folderRequest++;
                 pointer?.Dispose();
+                if (inkLine != null) UnityEngine.Object.Destroy(inkLine.gameObject);
+                if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
                 {
                     surface.SetActive(false);

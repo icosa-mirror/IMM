@@ -14,6 +14,7 @@ namespace ImmPlayer
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
             internal ulong Revision;
+            internal ImmLiveDrawingEdits.StrokeInfo Geometry;
             internal Color[] Colors = Array.Empty<Color>();
             internal long Bytes => Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
@@ -25,7 +26,8 @@ namespace ImmPlayer
             internal ulong Drawing;
             internal int StrokeIndex;
             internal TimelineState Before, After;
-            internal long Bytes => Before.Bytes + After.Bytes;
+            internal ImmLiveDrawingEdits.Stroke Stroke;
+            internal long Bytes => Before.Bytes + After.Bytes + (Stroke.Points?.LongLength ?? 0) * 80;
         }
 
         private readonly List<TimelineEdit> timelineUndo = new List<TimelineEdit>();
@@ -61,7 +63,9 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == StrokeColorsProperty)
+            if (property == PaintStrokeProperty)
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
+            else if (property == StrokeColorsProperty)
                 state.Colors = ReadStrokeColors(entry, before.Presented);
             else if (property == -1)
             {
@@ -159,7 +163,7 @@ namespace ImmPlayer
         {
             if (a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
-            if (a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
+            if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
             for (int i = 0; i < a.Frames.Length; i++) if (a.Frames[i] != b.Frames[i]) return false;
             for (int i = 0; i < a.Keys.Length; i++)
             {
@@ -192,7 +196,7 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
-            if (entry.Property == StrokeColorsProperty && TimelinePreviewActive)
+            if ((entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
             TimelineState current = CaptureTimelineState(entry);
             if (!SameTimelineState(current, undo ? entry.After : entry.Before))
@@ -220,6 +224,8 @@ namespace ImmPlayer
             {
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
+                if (entry.Property == PaintStrokeProperty)
+                    return QueuePaintStroke(entry, current, undo);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
                 if (entry.Property == -2) return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, entry.Layer, target.Repeat);
