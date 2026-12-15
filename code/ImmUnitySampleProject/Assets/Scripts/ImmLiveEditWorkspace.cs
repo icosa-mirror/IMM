@@ -23,6 +23,7 @@ namespace ImmPlayer
         }
         // An eye toggle is a session mask. It leaves visibility keys and saved content intact.
         private readonly HashSet<int> workspaceHidden = new();
+        private readonly HashSet<int> workspaceLocked = new();
         private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
 
         private void ShowTimelinePanel()
@@ -325,6 +326,8 @@ namespace ImmPlayer
                 });
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
                 name.AddToClassList("name");
+                var padlock = Control(row, "", () => ToggleLock((LayerNode)row.userData));
+                padlock.generateVisualContent += PaintLock;
                 var track = Element(row, "track");
                 track.generateVisualContent += context => PaintTrack(context, (LayerNode)row.userData);
                 BindScrub(track);
@@ -349,13 +352,61 @@ namespace ImmPlayer
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
-                name.style.width = NameWidth - 92 - indent;
+                name.style.width = NameWidth - 138 - indent;
+                bool inherited = Locked(node.Parent);
+                var padlock = row[3];
+                padlock.SetEnabled(!inherited);
+                padlock.EnableInClassList("locked", inherited || owner.workspaceLocked.Contains(node.Info.Id));
+                padlock.tooltip = inherited ? "Parent group locked" : "Toggle workspace lock";
+                padlock.MarkDirtyRepaint();
                 for (var ancestor = node.Parent; ancestor != null && !hidden; ancestor = ancestor.Parent)
                     hidden = owner.workspaceHidden.Contains(ancestor.Info.Id);
                 name.style.opacity = hidden ? 0.5f : 1;
-                row[3].style.opacity = hidden ? 0.4f : 1;
-                row[3].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
-                row[3].MarkDirtyRepaint();
+                row[4].style.opacity = hidden ? 0.4f : 1;
+                row[4].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[4].MarkDirtyRepaint();
+            }
+
+            private bool Locked(LayerNode node)
+            {
+                for (; node != null; node = node.Parent)
+                    if (owner.workspaceLocked.Contains(node.Info.Id)) return true;
+                return false;
+            }
+
+            private bool SelectionLocked => owner.treeNodes.TryGetValue(owner.selected, out var node) && Locked(node);
+
+            private void ToggleLock(LayerNode node)
+            {
+                if (Locked(node.Parent)) return;
+                if (!owner.workspaceLocked.Add(node.Info.Id)) owner.workspaceLocked.Remove(node.Info.Id);
+                keyTick = -1;
+                shownSlot = -1;
+                noticeUntil = 0;
+                list.RefreshItems();
+            }
+
+            private static void PaintLock(MeshGenerationContext context)
+            {
+                var button = context.visualElement;
+                bool locked = button.ClassListContains("locked");
+                var pen = context.painter2D;
+                var center = button.contentRect.center;
+                pen.strokeColor = locked ? new Color32(255, 184, 107, 255) : new Color32(156, 175, 195, 255);
+                pen.lineWidth = 2;
+                pen.BeginPath();
+                pen.MoveTo(center + new Vector2(-7, -1));
+                pen.LineTo(center + new Vector2(7, -1));
+                pen.LineTo(center + new Vector2(7, 9));
+                pen.LineTo(center + new Vector2(-7, 9));
+                pen.ClosePath();
+                pen.Stroke();
+                pen.BeginPath();
+                pen.MoveTo(center + new Vector2(-5, -1));
+                pen.LineTo(center + new Vector2(-5, -5));
+                pen.Arc(center + new Vector2(0, -5), 5, 180, 360);
+                if (locked) pen.LineTo(center + new Vector2(5, -1));
+                pen.Stroke();
             }
 
             private void ToggleVisibility(int id)

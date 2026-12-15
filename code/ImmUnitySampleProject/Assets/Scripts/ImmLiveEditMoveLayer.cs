@@ -79,7 +79,7 @@ namespace ImmPlayer
                     if (target == source) return default;
                     bool inside = placement == Placement.Inside;
                     var parent = inside ? target : target.Parent;
-                    if (parent == null || parent.Info.Type != ImmDocument.LayerType.Group ||
+                    if (parent == null || Locked(parent) || parent.Info.Type != ImmDocument.LayerType.Group ||
                         (!inside && sibling < 0)) return default;
                     int position = inside ? parent.Children.Count : sibling + (placement == Placement.Below ? 1 : 0);
                     // Native indices refer to the list after removing the moving child.

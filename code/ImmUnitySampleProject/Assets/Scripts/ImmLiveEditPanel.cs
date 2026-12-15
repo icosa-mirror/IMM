@@ -699,7 +699,7 @@ namespace ImmPlayer
                 document = null;
             }
             layers = Array.Empty<ImmDocument.LayerInfo>(); selected = -1; revisions = default;
-            treeRoots.Clear(); treeNodes.Clear(); workspaceHidden.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
+            treeRoots.Clear(); treeNodes.Clear(); workspaceHidden.Clear(); workspaceLocked.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
             inspectedStroke = default; pointCount = 0;
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;
             viewpoints = Array.Empty<int>(); selectedViewpoint = -1;

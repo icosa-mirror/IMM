@@ -120,6 +120,7 @@ namespace ImmPlayer
             private bool ResolvePaintTarget()
             {
                 if (page != null) return false;
+                if (SelectionLocked) { Notice("Layer locked"); return false; }
                 inkSlot = CurrentSlot();
                 if (inkSlot < 0) { Notice("Select a paint layer and frame."); return false; }
                 if (!Ready) { Notice("Finish the current edit before painting."); return false; }

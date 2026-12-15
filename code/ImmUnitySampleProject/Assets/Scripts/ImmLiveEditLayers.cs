@@ -46,8 +46,11 @@ namespace ImmPlayer
                 paint = Control(top, "New paint", () => ChooseAction(LayerAction.Paint));
                 group = Control(top, "New group", () => ChooseAction(LayerAction.Group));
                 rename = Control(top, "Rename", () => ChooseAction(LayerAction.Rename));
+                paint.SetEnabled(!Locked(parent));
+                group.SetEnabled(!Locked(parent));
+                rename.SetEnabled(!Locked(selected));
                 Control(top, "Move…", () => OpenMovePage(selected))
-                    .SetEnabled(selected.Parent != null && selected != owner.ScopeNode);
+                    .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
                 context = new Label { enableRichText = false };
                 context.AddToClassList("file-path");
                 top.Add(context);
@@ -79,7 +82,8 @@ namespace ImmPlayer
                 void UpdateName()
                 {
                     name.text = string.IsNullOrWhiteSpace(inputText) ? "Enter a layer name" : inputText;
-                    apply.SetEnabled(!string.IsNullOrWhiteSpace(inputText) &&
+                    apply.SetEnabled(!Locked(action == LayerAction.Rename ? selected : parent) &&
+                        !string.IsNullOrWhiteSpace(inputText) &&
                         (action != LayerAction.Rename || inputText.Trim() != selected.Info.Name));
                 }
 

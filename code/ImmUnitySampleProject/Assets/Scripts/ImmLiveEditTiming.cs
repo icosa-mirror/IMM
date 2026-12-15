@@ -42,7 +42,7 @@ namespace ImmPlayer
             private void OpenTiming()
             {
                 int slot = CurrentSlot();
-                if (!Ready || slot < 0 || !owner.PreviewCanEditSelected || !BeginPage()) return;
+                if (SelectionLocked || !Ready || slot < 0 || !owner.PreviewCanEditSelected || !BeginPage()) return;
                 if (Playing) owner.document.Pause();
                 int layer = owner.selected;
                 ulong revision = owner.revisions.Presented;

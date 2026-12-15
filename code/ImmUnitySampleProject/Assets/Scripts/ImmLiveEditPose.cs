@@ -50,7 +50,7 @@ namespace ImmPlayer
                 if (start)
                 {
                     ClearPosePreview();
-                    if (!Ready || Playing || keyTick < 0 || !owner.CanEditTimelineChannel(owner.selected, KeyProperty))
+                    if (SelectionLocked || !Ready || Playing || keyTick < 0 || !owner.CanEditTimelineChannel(owner.selected, KeyProperty))
                         return;
                     if (owner.document.GetLayerDiagnostics(owner.selected)?.IsWorldVisible != true)
                     {

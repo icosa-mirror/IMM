@@ -113,10 +113,10 @@ namespace ImmPlayer
                 keyTick = tick;
                 bool found = SequenceKeyAt(track, KeyProperty, tick, out var key, out long next);
                 bool exact = found && SequenceTick(key.seconds) == tick;
-                bool writable = owner.CanEditTimelineChannel(owner.selected, KeyProperty);
+                bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
                 previousDrawing.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
                 nextDrawing.SetEnabled(next != long.MaxValue);
-                setKey.text = !writable ? "Read only" : exact ? "Update key" : "Add key";
+                setKey.text = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
                 deleteKey.SetEnabled(writable && exact);
                 if (channel == KeyChannel.Visibility)
@@ -152,7 +152,7 @@ namespace ImmPlayer
             private void EditLayerKey(bool remove, Matrix4x4? pose = null)
             {
                 int layer = owner.selected;
-                if (!Ready || !owner.CanEditTimelineChannel(layer, KeyProperty) ||
+                if (SelectionLocked || !Ready || !owner.CanEditTimelineChannel(layer, KeyProperty) ||
                     keyTrack != owner.timelineData[layer] || keyTick != SequenceTick(owner.timelinePlayTime)) return;
                 if (Playing) owner.document.Pause();
                 var key = new N.Key
@@ -203,7 +203,7 @@ namespace ImmPlayer
                     track.MarkDirtyRepaint();
                 }
                 if (draggedTrack != track) return false;
-                if (!owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
+                if (Locked(node) || !owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
                 double delta = fraction - grabbedFraction;
                 double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :
                     owner.SnapTime(System.Math.Clamp(grabbedKey.seconds + delta * shownRange, 0, fullRange));

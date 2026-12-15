@@ -225,7 +225,7 @@ namespace ImmPlayer
             private void EditFrame(Action<int> edit)
             {
                 int index = CurrentSlot();
-                if (!Ready || index < 0) return;
+                if (!Ready || index < 0 || SelectionLocked) return;
                 owner.frame = index.ToString(CultureInfo.InvariantCulture);
                 if (Playing) owner.document.Pause();
                 edit(index);
@@ -257,7 +257,8 @@ namespace ImmPlayer
                 int index = CurrentSlot();
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
-                bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
+                bool locked = SelectionLocked;
+                bool editable = ready && !locked && index >= 0 && owner.PreviewCanEditSelected;
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
                 if (editingKeys) { UpdateKeyBar(track); return; }
@@ -278,7 +279,7 @@ namespace ImmPlayer
                 noticeUntil = 0;
                 shownSlot = index;
                 exposure.tooltip = "";
-                exposure.text = index < 0 ? "Select a paint frame" :
+                exposure.text = locked ? "Layer locked" : index < 0 ? "Select a paint frame" :
                     $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";
             }
         }
