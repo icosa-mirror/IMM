@@ -1015,6 +1015,20 @@ namespace ImmPlayer
              command->mType == Command::Type::RequestSetTime) &&
             command->mEvaluationRequest == mRequestedPlaybackCommand;
         bool trackedCommandApplied = false;
+        bool pausedInRange = false;
+        // The clock advances up to the pause request too. Wrap it before freezing
+        // the clock, while still allowing explicit seeks outside the range.
+        auto wrapPlayback = [this, now]()
+        {
+            if (mRangeEnd == 0 || mTimelinePreview) return;
+            Layer * root = mSequence.GetRoot();
+            if (!root->GetPlaying() || root->HasStopTime()) return;
+            const int64_t tick = piTick::CastInt(root->GetTimelineElapsed(now));
+            if (tick >= mRangeStart && tick < mRangeEnd) return;
+            const int64_t offset = tick < mRangeStart ? 0 :
+                (tick - mRangeStart) % (mRangeEnd - mRangeStart);
+            mPlayerManager.SetTime(now, piTick(mRangeStart + offset), piTick(0));
+        };
         const bool trackedStillQueued = queuedCommand != nullptr &&
             (queuedCommand->mType == Command::Type::RequestSetChapter ||
              queuedCommand->mType == Command::Type::RequestSetTime) &&
@@ -1228,6 +1242,8 @@ namespace ImmPlayer
                         }
                         else
                         {
+                            pausedInRange = mRangeEnd > 0 && !mTimelinePreview;
+                            if (pausedInRange) wrapPlayback();
                             mPlayerManager.Pause(now);
                         }
                     }
@@ -1318,24 +1334,10 @@ namespace ImmPlayer
             }
             else if (mPlayerManager.GetIsPlaying())
             {
-                const bool evaluates = !mPlayerManager.GetIsPaused() || trackedCommandApplied;
-                // Wrap before evaluating layer state so no frame outside the work
-                // range is presented. Paused scrubbing and authored stops stay put.
-                if (mRangeEnd > 0 && !mPlayerManager.GetIsPaused())
-                {
-                    Layer * root = mSequence.GetRoot();
-                    if (root->GetPlaying() && !root->HasStopTime())
-                    {
-                        const int64_t tick = piTick::CastInt(root->GetTimelineElapsed(now));
-                        if (tick < mRangeStart || tick >= mRangeEnd)
-                        {
-                            const int64_t offset = tick < mRangeStart ? 0 :
-                                (tick - mRangeStart) % (mRangeEnd - mRangeStart);
-                            mPlayerManager.SetTime(now, piTick(mRangeStart + offset), piTick(0));
-                        }
-                    }
-                }
-                mPlayerManager.Update(now, trackedCommandApplied);
+                const bool evaluatePaused = trackedCommandApplied || pausedInRange;
+                const bool evaluates = !mPlayerManager.GetIsPaused() || evaluatePaused;
+                if (!mPlayerManager.GetIsPaused()) wrapPlayback();
+                mPlayerManager.Update(now, evaluatePaused);
                 if (evaluates) ++mEvaluationRevision;
             }
         }

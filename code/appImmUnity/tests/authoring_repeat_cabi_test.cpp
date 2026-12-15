@@ -1499,6 +1499,8 @@ int wmain(int argc, wchar_t ** argv)
     player.Pause(clockDoc);
     requireRepeat(wait([&]() { return (readClock(clockRootId).flags & IMM_AUTHORING_TIMELINE_PLAYING) == 0; }),
         "pause work range");
+    const auto pinned = readClock(clockRootId);
+    requireRepeat(pinned.localTicks >= 30 && pinned.localTicks < 50, "pause inside work range");
     requireRepeat(ImmAuthoring_SetPlaybackRange(clockDoc, 0, 0) == IMM_AUTHORING_OK, "clear work range");
     player.SetTime(clockDoc, piTick(351), piTick(1)); // Evaluated root tick350, reported tick351.
     const auto rootClock = readClock(clockRootId);
