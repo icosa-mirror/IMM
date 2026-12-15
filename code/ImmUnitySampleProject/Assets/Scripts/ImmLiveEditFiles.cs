@@ -9,7 +9,7 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private string lastFolder;
+        private string lastFolder, lastSaveFolder;
 
         private sealed partial class TimelinePanel
         {
@@ -33,7 +33,9 @@ namespace ImmPlayer
             private string folder, selectedFile;
             private int folderRequest;
 
-            private void OpenFiles()
+            private bool savingCopy;
+
+            internal void OpenFiles(bool save)
             {
                 if (files != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
                 if (pickerOpen) SetPickerVisible(false);
@@ -41,6 +43,7 @@ namespace ImmPlayer
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
                     exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;
+                savingCopy = save;
                 files = new VisualElement();
                 files.style.flexGrow = 1;
                 // Keep the pointer cursor above both views.
@@ -63,9 +66,15 @@ namespace ImmPlayer
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
                 footer.Add(message);
-                open = Control(footer, "Open", OpenSelectedFile);
+                if (save)
+                {
+                    renameCopy = Control(footer, "Name…", ToggleKeyboard);
+                    open = Control(footer, "Save copy", SaveSelectedCopy);
+                    PrepareSaveName();
+                }
+                else open = Control(footer, "Open", OpenSelectedFile);
                 open.AddToClassList("primary");
-                Browse(owner.lastFolder);
+                Browse(save ? SaveFolder() : owner.lastFolder);
             }
 
             private void CloseFiles()
@@ -74,6 +83,8 @@ namespace ImmPlayer
                 files.RemoveFromHierarchy();
                 files = null;
                 fileList = null;
+                keyboard = null;
+                savingCopy = false;
                 if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
                 header.style.display = list.style.display = DisplayStyle.Flex;
                 LayoutTimeline();
@@ -101,8 +112,14 @@ namespace ImmPlayer
             private void Choose(FileEntry entry)
             {
                 if (entry.IsFolder) { Browse(entry.Path); return; }
+                if (savingCopy)
+                {
+                    copyName = Path.GetFileNameWithoutExtension(entry.Name);
+                    ShowSaveName();
+                    return;
+                }
                 selectedFile = entry.Path;
-                bool edited = owner.revisions.Presented != 0;
+                bool edited = owner.revisions.Presented != owner.savedRevision;
                 message.text = edited ? "Opening this file will discard unsaved edits." : entry.Name;
                 open.text = edited ? "Discard edits and open" : "Open";
                 open.SetEnabled(true);
@@ -120,13 +137,15 @@ namespace ImmPlayer
 
             private async void Browse(string path)
             {
+                if (keyboard != null) ToggleKeyboard();
+                if (savingCopy) renameCopy.SetEnabled(false);
                 int request = ++folderRequest;
                 folder = path;
                 selectedFile = null;
-                location.text = path ?? "Open IMM";
+                location.text = path ?? (savingCopy ? "Save IMM copy" : "Open IMM");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
-                open.text = "Open";
+                open.text = savingCopy ? "Save copy" : "Open";
                 fileList.itemsSource = Array.Empty<FileEntry>();
                 message.text = "Reading folder…";
                 try
@@ -135,10 +154,11 @@ namespace ImmPlayer
                     string current = owner.loadedPath;
                     var entries = await Task.Run(() => Entries(path, current));
                     if (request != folderRequest) return;
-                    owner.lastFolder = path;
+                    if (!savingCopy) owner.lastFolder = path;
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
-                    message.text = entries.Count == 0 ? "No folders or IMM files here." : "Choose a folder or an IMM file.";
+                    if (savingCopy) ShowSaveName();
+                    else message.text = entries.Count == 0 ? "No folders or IMM files here." : "Choose a folder or an IMM file.";
                 }
                 catch (Exception error)
                 {

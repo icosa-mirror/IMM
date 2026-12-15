@@ -129,7 +129,8 @@ namespace ImmPlayer
                     BuildBrushBar();
                     Control(header, "Reset view", owner.ResetWorkspaceView);
                 }
-                Control(header, "Open IMM", OpenFiles);
+                Control(header, "Open IMM", () => OpenFiles(false));
+                Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
                 transport = Element(panel, "bar");
@@ -463,7 +464,7 @@ namespace ImmPlayer
             {
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
-                panel.style.width = layersOnly && (brushBar == null || brushBar.style.display.value == DisplayStyle.None) ? 610 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                panel.style.width = layersOnly && (brushBar == null || brushBar.style.display.value == DisplayStyle.None) ? (IsSpatial ? 780 : 610) : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
             }
 

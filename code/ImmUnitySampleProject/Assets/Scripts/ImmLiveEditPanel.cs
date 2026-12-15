@@ -571,6 +571,12 @@ namespace ImmPlayer
 
         private void SavePaintCopy()
         {
+            if (UnityEngine.XR.XRSettings.isDeviceActive)
+            {
+                if (artistPanel == null) ShowTimelinePanel();
+                artistPanel.OpenFiles(true);
+                return;
+            }
             string name = $"{Path.GetFileNameWithoutExtension(loadedPath)}-edited";
 #if UNITY_EDITOR
             string path = UnityEditor.EditorUtility.SaveFilePanel("Save IMM copy as a new file",
@@ -579,17 +585,25 @@ namespace ImmPlayer
 #else
             string path = Path.Combine(Application.persistentDataPath, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.imm");
 #endif
-            if (File.Exists(path)) { Log("Choose a new filename for the copy."); return; }
+            WritePaintCopy(path);
+        }
+
+        private ulong savedRevision;
+
+        private void WritePaintCopy(string path)
+        {
+            if (loading || awaitingCommit || pending != 0)
+                throw new InvalidOperationException("Wait for the current edit to finish.");
+            if (File.Exists(path)) throw new IOException("Choose a new filename for the copy.");
             ReadRevisions();
+            if (!HistoryReady(revisions)) throw new InvalidOperationException("Wait for the current edit to finish.");
             int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, path);
             if (result == -3)
-            {
-                Log(ImmLiveDrawingEdits.SupportsSceneSave
-                    ? "Cannot save this copy. Check for hidden base layers or edits to legacy paint or timeline formats."
-                    : "This plugin saves static paint, exposures, repeats and version 2 animation keys. Update the plugin to save scene edits.");
-                return;
-            }
+                throw new InvalidOperationException(ImmLiveDrawingEdits.SupportsSceneSave
+                    ? "Cannot save this copy. Check hidden base layers or edits to legacy paint or timeline formats."
+                    : "Update the native plugin to save scene edits.");
             N.Check(result);
+            savedRevision = revisions.Presented;
             Log($"Saved IMM copy to {path}");
         }
 
@@ -620,6 +634,7 @@ namespace ImmPlayer
             {
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
                 document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
+                savedRevision = 0;
                 loadedPath = path;
             });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }
