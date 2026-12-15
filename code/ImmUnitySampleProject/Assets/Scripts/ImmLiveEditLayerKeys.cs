@@ -8,7 +8,7 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private enum KeyChannel { Visibility = 0, Opacity = 1, Transform = 9 }
+            private enum KeyChannel { Visibility = 0, Opacity = 1, DrawIn = 5, Transform = 9 }
             private KeyChannel channel;
             private bool showLayer;
             private int KeyProperty => (int)channel;

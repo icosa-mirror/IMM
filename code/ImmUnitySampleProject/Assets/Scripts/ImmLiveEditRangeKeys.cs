@@ -35,6 +35,13 @@ namespace ImmPlayer
                 var info = new Label();
                 info.AddToClassList("timing-note");
                 page.Add(info);
+                var reveal = Element(page, "bar");
+                long last = rangeOut - SequenceTicksPerSecond / owner.timelineFrameRate;
+                bool canReveal = track.Drawings.Length > 0 && last > rangeIn &&
+                    owner.CanEditTimelineChannel(layer, (int)KeyChannel.DrawIn);
+                Control(reveal, "Draw in", () => Reveal(false, false)).SetEnabled(canReveal);
+                Control(reveal, "Draw out", () => Reveal(true, false)).SetEnabled(canReveal);
+                var clear = Control(reveal, "Clear draw-in keys", () => Reveal(false, true));
                 var movement = Element(page, "bar");
                 var amount = new Label();
                 amount.AddToClassList("title");
@@ -60,7 +67,35 @@ namespace ImmPlayer
                 });
                 foreach (var key in new[] { KeyChannel.Opacity, KeyChannel.Visibility, KeyChannel.Transform })
                     choices[key] = Control(tracks, key.ToString(), () => { property = key; Refresh(); });
+                if (track.Drawings.Length > 0)
+                    choices[KeyChannel.DrawIn] = Control(tracks, "Draw in", () => { property = KeyChannel.DrawIn; Refresh(); });
                 Refresh();
+
+                void Reveal(bool backwards, bool remove)
+                {
+                    if (layer != owner.selected || SelectionLocked || !Ready || (!remove && !canReveal)) return;
+                    ClosePage();
+                    const int id = (int)KeyChannel.DrawIn;
+                    owner.Submit(remove ? "Remove draw-in keys" : backwards ? "Draw out" : "Draw in", () =>
+                    {
+                        owner.RecordTimelineBefore(layer, id);
+                        var edit = owner.historyRecording;
+                        if (edit.Before.Revision != revision)
+                            throw new InvalidOperationException("Reopen Range after changing the layer.");
+                        foreach (var key in selectedKeys)
+                            N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, id, key.seconds));
+                        if (remove) return 0;
+                        edit.OriginalKeyTime = owner.timelinePlayTime;
+                        edit.ResultKeyTime = rangeIn / (double)SequenceTicksPerSecond;
+                        var start = new N.Key { size = 80, version = 1, property = id,
+                            seconds = edit.ResultKeyTime.Value, interpolation = 1, doubleValue = backwards ? 1 : 0 };
+                        var end = start;
+                        end.seconds = last / (double)SequenceTicksPerSecond;
+                        end.doubleValue = backwards ? 0 : 1;
+                        N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref start));
+                        return N.ImmAuthoring_KeySet(owner.Doc, layer, ref end);
+                    });
+                }
 
                 void Change(int count)
                 {
@@ -88,6 +123,12 @@ namespace ImmPlayer
                         }
                     string count = selectedKeys.Count == 1 ? "1 key" : $"{selectedKeys.Count} keys";
                     info.text = $"{count} in the range    /    {owner.timelineFrameRate} fps";
+                    reveal.style.display = property == KeyChannel.DrawIn ? DisplayStyle.Flex : DisplayStyle.None;
+                    clear.SetEnabled(selectedKeys.Count > 0 && owner.CanEditTimelineChannel(layer, (int)property));
+                    if (property == KeyChannel.DrawIn)
+                        info.text = canReveal
+                            ? $"{count} in range. Draw in or out replaces these keys and animates all strokes on this layer."
+                            : "Select a writable paint layer and a range of at least two frames.";
                     reason.text = CheckDestination();
                     apply.SetEnabled(reason.text.Length == 0);
                     apply.text = copy ? "Copy keys" : "Move keys";

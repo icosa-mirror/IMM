@@ -329,6 +329,8 @@ namespace ImmPlayer
                     if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                     { Notice("The drawing changed. Stroke cancelled."); return; }
                     var points = ink.ToArray();
+                    // Match the normalized point timing reconstructed by the IMM reader.
+                    for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
                     ref var end = ref points[points.Length - 1];
                     ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out end.Normal);
                     var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
