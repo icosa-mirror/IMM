@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 using N = ImmPlayer.ImmLiveEditNative;
@@ -27,6 +28,7 @@ namespace ImmPlayer
 
             private void ToggleKeys()
             {
+                selectedKeyTicks.Clear();
                 editingKeys = !editingKeys;
                 if (!editingKeys) ArmRecording(false);
                 if (editingKeys && Playing) owner.document.Pause();
@@ -73,6 +75,7 @@ namespace ImmPlayer
 
             private void SelectKeyTrack(KeyChannel next)
             {
+                selectedKeyTicks.Clear();
                 channel = next;
                 ArmRecording(false);
                 keyTick = -1;
@@ -182,6 +185,10 @@ namespace ImmPlayer
                 });
             }
 
+            private readonly HashSet<long> selectedKeyTicks = new();
+            private readonly List<N.Key> movingKeys = new();
+            private TimelineData selectedKeyData;
+            private ulong dragRevision;
             private VisualElement draggedTrack;
             private TimelineData draggedData;
             private N.Key grabbedKey;
@@ -202,11 +209,22 @@ namespace ImmPlayer
                     if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange)
                         return false;
                     if (Playing) owner.document.Pause();
+                    bool grip = pointer?.GrippingKey == true || !IsSpatial;
+                    long picked = SequenceTick(key.seconds);
+                    if (selectedKeyData != data || (grip ? !selectedKeyTicks.Contains(picked) : pointer?.Alternate != true))
+                        selectedKeyTicks.Clear();
+                    selectedKeyData = data;
+                    if (!selectedKeyTicks.Add(picked) && !grip) selectedKeyTicks.Remove(picked);
+                    movingKeys.Clear();
+                    if (grip)
+                        foreach (var candidate in data.Keys[KeyProperty])
+                            if (selectedKeyTicks.Contains(SequenceTick(candidate.seconds))) movingKeys.Add(candidate);
+                    dragRevision = owner.revisions.Presented;
                     draggedTrack = track;
                     draggedData = data;
                     grabbedFraction = fraction;
                     grabbedKey = key;
-                    duplicateKey = pointer?.Alternate == true;
+                    duplicateKey = grip && pointer?.Alternate == true;
                     proposedTime = key.seconds;
                     occupied = false;
                     track.MarkDirtyRepaint();
@@ -220,12 +238,20 @@ namespace ImmPlayer
                     owner.SnapTime(System.Math.Clamp(grabbedKey.seconds + delta * shownRange, 0, fullRange));
                 if (target == proposedTime) return true;
                 proposedTime = target;
-                long destination = SequenceTick(target);
-                occupied = destination != SequenceTick(grabbedKey.seconds) &&
-                    SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
-                    SequenceTick(existing.seconds) == destination;
+                long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
+                occupied = false;
+                foreach (var source in movingKeys)
+                {
+                    long destination = SequenceTick(source.seconds) + shift;
+                    if (!owner.CanEditTimelineKey(node.Info.Id, source) || destination < 0 ||
+                        (owner.timelineClock.duration > 0 && destination >= owner.timelineClock.duration) ||
+                        (shift != 0 && (duplicateKey || !selectedKeyTicks.Contains(destination)) &&
+                         SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
+                         SequenceTick(existing.seconds) == destination))
+                    { occupied = true; break; }
+                }
                 string action = duplicateKey ? "Copy" : "Move";
-                clock.text = occupied ? "Key already here" : $"{action} to F{FrameAt(target)}";
+                clock.text = occupied ? "Cannot place keys" : $"{action} to F{FrameAt(target)}";
                 track.MarkDirtyRepaint();
                 return true;
             }
@@ -242,6 +268,12 @@ namespace ImmPlayer
                     !owner.timelineData.TryGetValue(owner.selected, out var selected) || selected != data) return;
                 owner.Run(() =>
                 {
+                    if (SequenceTick(proposedTime) != SequenceTick(grabbedKey.seconds) && movingKeys.Count > 1)
+                    {
+                        ShiftKeys(owner.selected, channel, movingKeys,
+                            SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), duplicateKey, dragRevision);
+                        return;
+                    }
                     if (SequenceTick(proposedTime) == SequenceTick(grabbedKey.seconds))
                         owner.PauseAndSeekTimeline(grabbedKey.seconds);
                     else
@@ -260,14 +292,15 @@ namespace ImmPlayer
                     long tick = SequenceTick(key.seconds);
                     if (tick < start) continue;
                     if (tick > end) break;
-                    bool moving = data == draggedData && tick == SequenceTick(grabbedKey.seconds);
+                    bool selected = data == selectedKeyData && selectedKeyTicks.Contains(tick);
+                    bool moving = selected && data == draggedData && movingKeys.Count > 0;
                     float level = channel == KeyChannel.Visibility ? key.boolean :
                         channel == KeyChannel.Opacity ? key.value : 0.5f;
                     float y = 31 - 20 * Mathf.Clamp01(level);
                     if (!moving || duplicateKey)
-                        Diamond(tick, y, new Color32(101, 225, 196, 255));
+                        Diamond(tick, y, selected ? Color.white : new Color32(101, 225, 196, 255));
                     if (moving)
-                        Diamond(SequenceTick(proposedTime), y,
+                        Diamond(tick + SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), y,
                             occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255));
                 }
 

@@ -161,8 +161,8 @@ namespace ImmPlayer
             if (!held || pressed || drawing || drag != null ||
                 hovered?.userData is not Slider slider || slider.Grab == null) return false;
             float fraction = Local(hovered, hoverPoint).x / hovered.layout.width;
-            if (!slider.Grab(fraction)) return false;
             GrippingKey = true;
+            if (!slider.Grab(fraction)) { GrippingKey = false; return false; }
             drag = hovered;
             return true;
         }

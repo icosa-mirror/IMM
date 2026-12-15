@@ -9,6 +9,30 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
+            private void ShiftKeys(int layer, KeyChannel property, List<N.Key> selectedKeys,
+                long delta, bool copy, ulong revision)
+            {
+                owner.Submit(copy ? "Copy keys" : "Move keys", () =>
+                {
+                    owner.RecordTimelineBefore(layer, (int)property);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != revision)
+                        throw new InvalidOperationException("Select keys again after changing the layer.");
+                    edit.OriginalKeyTime = selectedKeys[0].seconds;
+                    if (!copy)
+                        foreach (var key in selectedKeys)
+                            N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, (int)property, key.seconds));
+                    foreach (var source in selectedKeys)
+                    {
+                        var key = source;
+                        key.seconds = (SequenceTick(source.seconds) + delta) / (double)SequenceTicksPerSecond;
+                        edit.ResultKeyTime ??= key.seconds;
+                        N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                    }
+                    return 0;
+                });
+            }
+
             private void OpenRangeKeys()
             {
                 int layer = owner.selected;
@@ -154,25 +178,7 @@ namespace ImmPlayer
                 {
                     if (!Ready || SelectionLocked || layer != owner.selected || CheckDestination().Length != 0) return;
                     ClosePage();
-                    owner.Submit(copy ? "Copy range keys" : "Move range keys", () =>
-                    {
-                        owner.RecordTimelineBefore(layer, (int)property);
-                        var edit = owner.historyRecording;
-                        if (edit.Before.Revision != revision)
-                            throw new InvalidOperationException("Reopen Range after changing the layer.");
-                        edit.OriginalKeyTime = selectedKeys[0].seconds;
-                        if (!copy)
-                            foreach (var key in selectedKeys)
-                                N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, (int)property, key.seconds));
-                        foreach (var source in selectedKeys)
-                        {
-                            var key = source;
-                            key.seconds = (SequenceTick(source.seconds) + delta) / (double)SequenceTicksPerSecond;
-                            edit.ResultKeyTime ??= key.seconds;
-                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
-                        }
-                        return 0;
-                    });
+                    ShiftKeys(layer, property, selectedKeys, delta, copy, revision);
                 }
             }
         }
