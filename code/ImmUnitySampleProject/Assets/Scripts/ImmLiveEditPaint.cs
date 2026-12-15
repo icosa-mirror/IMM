@@ -267,9 +267,9 @@ namespace ImmPlayer
                         PoseInput(aim, pressure, start);
                         return;
                     }
-                    if (owner.paintTool == PaintTool.Thickness)
+                    if (owner.paintTool == PaintTool.Thickness || (owner.paintTool == PaintTool.Move && nudgeStroke))
                     {
-                        ThicknessInput(aim, pressure, start);
+                        SculptInput(aim, pressure, start, owner.paintTool == PaintTool.Move);
                         return;
                     }
                     if (owner.paintTool == PaintTool.Move)

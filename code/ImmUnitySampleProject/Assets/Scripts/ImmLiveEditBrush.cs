@@ -49,7 +49,8 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
-                brush.text = $"{owner.paintTool}  {owner.brushWidth * 1000:0.#} mm";
+                string label = owner.paintTool == PaintTool.Move && nudgeStroke ? "Nudge" : owner.paintTool.ToString();
+                brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
             }
 
             private void SetOpacity(float value)
@@ -111,6 +112,11 @@ namespace ImmPlayer
                 var tools = Element(brushBar, "bar");
                 var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
+                var caption = new Label();
+                var movement = Element(tools, "bar");
+                Button whole = null, nudge = null;
+                whole = Control(movement, "Whole stroke", () => SetMovement(false));
+                nudge = Control(movement, "Nudge", () => SetMovement(true));
                 modes.AddToClassList("brush-options");
                 shapes.AddToClassList("brush-options");
                 void Choose(BrushSectionType shape)
@@ -143,7 +149,6 @@ namespace ImmPlayer
                 }
                 colorButton = Control(colors, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
-                var caption = new Label();
                 caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
                 colors.Add(caption);
@@ -182,6 +187,15 @@ namespace ImmPlayer
                     Control(modes, tool.ToString(), () => SelectTool(tool));
                 SelectTool(owner.paintTool);
 
+                void SetMovement(bool local)
+                {
+                    nudgeStroke = local;
+                    whole.EnableInClassList("primary", !local);
+                    nudge.EnableInClassList("primary", local);
+                    caption.text = local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
+                    SetWidth(owner.brushWidth);
+                }
+
                 void SelectTool(PaintTool tool)
                 {
                     if (Posing) ToggleKeys();
@@ -193,8 +207,9 @@ namespace ImmPlayer
                         width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Drag to thicken / Panel trigger to thin" :
-                        tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
                         "Tap a stroke on the selected layer";
+                    movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (tool == PaintTool.Move) SetMovement(nudgeStroke);
                     SetWidth(owner.brushWidth);
                 }
             }
