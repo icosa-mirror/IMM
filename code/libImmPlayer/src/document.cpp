@@ -634,6 +634,27 @@ namespace ImmPlayer
         return value != nullptr && value[0] != '\0' && value[0] != '0';
     }
 
+    // Loaded IMM files may only carry per-paint-layer rates. Prefer a sibling
+    // over a layer in another group when the document contains mixed rates.
+    static uint32_t iPaintRate(Layer * layer, bool descend)
+    {
+        if (!layer) return 0;
+        if (layer->GetType() == Layer::Type::Paint)
+        {
+            auto * paint = static_cast<LayerPaint *>(layer->GetImplementation());
+            return paint ? paint->GetFrameRate() : 0;
+        }
+        if (layer->GetType() != Layer::Type::Group) return 0;
+        for (uint32_t i = 0; i < layer->GetNumChildren(); ++i)
+        {
+            Layer * child = layer->GetChild(i);
+            if (!descend && child->GetType() != Layer::Type::Paint) continue;
+            const uint32_t fps = iPaintRate(child, descend);
+            if (fps) return fps;
+        }
+        return 0;
+    }
+
     static Layer * iFindAuthoringLayerById(Layer * layer, uint32_t layerId)
     {
         if (layer == nullptr)
@@ -3650,7 +3671,10 @@ namespace ImmPlayer
                 try
                 {
                     std::unique_ptr<LayerPaintStatic> paint(new (std::nothrow) LayerPaintStatic());
-                    const uint32_t frameRate = mSequence.GetFrameRate() != 0 ? mSequence.GetFrameRate() : 30;
+                    uint32_t frameRate = mSequence.GetFrameRate();
+                    if (!frameRate) frameRate = iPaintRate(parent, false);
+                    if (!frameRate) frameRate = iPaintRate(mSequence.GetRoot(), true);
+                    if (!frameRate) frameRate = 30;
                     if (paint && paint->Init(0, 1, 1, frameRate, 1))
                     {
                         layer->SetImplementation(paint.release());
