@@ -15,12 +15,12 @@ namespace ImmPlayer
 
             private void CommitLocalColour(bool erase)
             {
-                if (erase && !restoring && !System.Array.Exists(adjustedPoints, point => point.Alpha > 0))
+                if (erase && !System.Array.Exists(adjustedPoints, point => point.Alpha > 0))
                 {
-                    CommitWholeStroke(grabbedDrawing, grabbedStroke, false);
+                    EraseStroke(grabbedDrawing, grabbedStroke);
                     return;
                 }
-                string label = erase ? restoring ? "Restore opacity" : "Erase points" : "Recolour points";
+                string label = erase ? "Erase points" : paintOpacity ? "Paint opacity" : "Recolour points";
                 owner.Submit(label, () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, StrokeColorsProperty, grabbedDrawing, grabbedStroke.Index);
@@ -37,7 +37,8 @@ namespace ImmPlayer
                 });
             }
 
-            private bool recolourLocal, eraseLocal, restoring;
+            private bool paintOpacity;
+            private float colourCore;
             private float[] colourStrength;
             private Color pigment;
 
@@ -55,7 +56,6 @@ namespace ImmPlayer
                     {
                         colourStrength = new float[adjustedPoints.Length];
                         pigment = owner.brushColor.linear;
-                        restoring = erase && pointer.Alternate;
                     }
                     thinning = pointer.Alternate;
                     sculptChanged = false;
@@ -114,13 +114,14 @@ namespace ImmPlayer
                     {
                         // Give the eraser a solid centre so an ordinary off-axis
                         // pass can fully clear points, with a soft outer edge.
-                        float blend = erase ? falloff / 0.75f : falloff;
+                        float blend = erase ? falloff / 0.75f :
+                            falloff / Mathf.Max(0.0001f, 1 - colourCore * colourCore);
                         float strength = pressure * Mathf.SmoothStep(0, 1, blend);
                         if (strength <= colourStrength[i]) continue;
                         colourStrength[i] = strength;
-                        if (erase)
+                        if (erase || paintOpacity)
                         {
-                            float alpha = Mathf.Lerp(source.Alpha, restoring ? 1 : 0, strength);
+                            float alpha = Mathf.Lerp(source.Alpha, erase ? 0 : owner.brushOpacity, strength);
                             if (alpha == adjustedPoints[i].Alpha) continue;
                             adjustedPoints[i].Alpha = alpha;
                             changed = true;
@@ -148,7 +149,7 @@ namespace ImmPlayer
                 lastSculptTip = tip;
                 if (changed)
                 {
-                    movedGhost.SetStroke(adjusted, colourEdit, erase && !restoring ? original.Points : null);
+                    movedGhost.SetStroke(adjusted, colourEdit, erase ? original.Points : null);
                     sculptChanged = true;
                 }
                 if (sculptChanged) movedGhost.Render(worldToInk.inverse, owner.view);

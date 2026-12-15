@@ -42,18 +42,21 @@ namespace ImmPlayer
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
                 float step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-                if (owner.paintTool == PaintTool.Grab && pointer.Alternate)
+                if ((owner.paintTool == PaintTool.Grab || owner.paintTool == PaintTool.Recolour) && pointer.Alternate)
                 {
-                    grabCore = Mathf.Clamp01(grabCore + step);
-                    UpdateGrabCaption();
+                    if (owner.paintTool == PaintTool.Grab) grabCore = Mathf.Clamp01(grabCore + step);
+                    else colourCore = Mathf.Clamp01(colourCore + step);
+                    UpdateCoreCaption();
                     return;
                 }
                 SetWidth(owner.brushWidth * Mathf.Exp(step * 2));
             }
 
             private Label toolCaption;
-            private void UpdateGrabCaption() =>
-                toolCaption.text = $"Inner radius {grabCore * 100:0}% / Panel trigger + stick ↑ ↓";
+            private float InnerRadius => owner.paintTool == PaintTool.Grab ? grabCore :
+                owner.paintTool == PaintTool.Recolour ? colourCore : 0;
+            private void UpdateCoreCaption() =>
+                toolCaption.text = $"Inner radius {InnerRadius * 100:0}% / Panel trigger + stick ↑ ↓";
 
             private void SetWidth(float width)
             {
@@ -130,9 +133,9 @@ namespace ImmPlayer
                 clearSelection = Control(tools, "Clear", ClearSelection);
                 ClearSelection();
                 var colourModes = Element(tools, "bar");
-                Button full = null, localColour = null;
-                full = Control(colourModes, "Whole stroke", () => SetColourMode(false));
-                localColour = Control(colourModes, "Local", () => SetColourMode(true));
+                Button colour = null, alpha = null;
+                colour = Control(colourModes, "Colour", () => SetColourMode(false));
+                alpha = Control(colourModes, "Opacity", () => SetColourMode(true));
                 modes.AddToClassList("brush-options");
                 shapes.AddToClassList("brush-options");
                 void Choose(BrushSectionType shape)
@@ -223,16 +226,13 @@ namespace ImmPlayer
                     Notice(brush.text);
                 };
 
-                void SetColourMode(bool local)
+                void SetColourMode(bool useOpacity)
                 {
-                    bool erase = owner.paintTool == PaintTool.Erase;
-                    if (erase) eraseLocal = local;
-                    else recolourLocal = local;
-                    full.EnableInClassList("primary", !local);
-                    localColour.EnableInClassList("primary", local);
-                    caption.text = erase
-                        ? local ? "Erase locally / Panel trigger restores opacity" : "Tap to delete a stroke"
-                        : local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
+                    paintOpacity = useOpacity;
+                    colour.EnableInClassList("primary", !useOpacity);
+                    alpha.EnableInClassList("primary", useOpacity);
+                    opacityFill.parent.style.display = useOpacity ? DisplayStyle.Flex : DisplayStyle.None;
+                    UpdateCoreCaption();
                 }
 
                 void SelectTool(PaintTool tool)
@@ -252,10 +252,10 @@ namespace ImmPlayer
                     clearSelection.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
                     ShowSelectionActions(selecting);
                     if (selecting) caption.text = "Panel trigger · Half adds / Full removes";
-                    if (tool == PaintTool.Grab) UpdateGrabCaption();
-                    colourModes.style.display = tool == PaintTool.Recolour || tool == PaintTool.Erase ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
-                    if (tool == PaintTool.Erase) SetColourMode(eraseLocal);
+                    if (tool == PaintTool.Grab) UpdateCoreCaption();
+                    colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (tool == PaintTool.Recolour) SetColourMode(paintOpacity);
+                    if (tool == PaintTool.Erase) caption.text = "Erase points / Recolour › Opacity to restore";
                     SetWidth(owner.brushWidth);
                 }
             }

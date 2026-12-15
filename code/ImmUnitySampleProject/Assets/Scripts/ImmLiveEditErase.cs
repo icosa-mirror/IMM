@@ -18,33 +18,24 @@ namespace ImmPlayer
                     DeleteSelectedStrokes();
                     return;
                 }
-                EditStroke(aim, false, PickRadius);
-            }
-
-            private void EditStroke(Pose aim, bool recolour, float radius)
-            {
-                if (page != null || ink.Count != 0) return;
                 try
                 {
-                    if (!TryGrabStroke(aim, radius, out ulong drawing, out var hit)) return;
+                    if (!TryGrabStroke(aim, PickRadius, out ulong drawing, out var hit)) return;
 
-                    CommitWholeStroke(drawing, hit, recolour);
+                    EraseStroke(drawing, hit);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (System.Exception error) { Notice(error.Message); }
             }
 
-            private void CommitWholeStroke(ulong drawing, StrokeHit hit, bool recolour)
+            private void EraseStroke(ulong drawing, StrokeHit hit)
             {
-                owner.Submit(recolour ? "Recolour stroke" : "Erase stroke", () =>
+                owner.Submit("Erase stroke", () =>
                 {
-                    int property = recolour ? StrokeColorsProperty : PaintStrokeProperty;
-                    owner.RecordTimelineBefore(inkLayer, property, drawing, hit.Index);
+                    owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing, hit.Index);
                     var entry = owner.historyRecording;
                     if (entry.Before.Revision != inkRevision)
                         throw new System.InvalidOperationException("Drawing changed before editing the stroke.");
-                    if (recolour)
-                        return owner.RecolourPoints(entry, owner.brushColor.linear, 0, entry.Before.Colors.Length - 1);
                     entry.Stroke = hit.Stroke;
                     entry.Erased = true;
                     entry.Gamma = hit.Source.ColorSpace != 0;

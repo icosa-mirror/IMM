@@ -28,16 +28,12 @@ namespace ImmPlayer
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
                     PaintTool.Selection => ("Select strokes", "Half adds / Full subtracts"),
                     PaintTool.Grab => ("Pull nearby stroke points", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Recolour when recolourLocal => ("Mix colour with pressure", null),
-                    PaintTool.Recolour => ("Recolour a whole stroke", null),
-                    PaintTool.Erase when eraseLocal => ("Erase part of a stroke", "Restore opacity"),
-                    PaintTool.Erase => ("Erase a whole stroke", null),
+                    PaintTool.Recolour => (paintOpacity ? "Paint opacity" : "Mix colour", "Stick ↑ ↓ changes inner radius"),
+                    PaintTool.Erase => ("Erase stroke points", null),
                     PaintTool.Thickness => ("Thicken near the tip", "Thin near the tip"),
                     _ => ("Paint with pressure", null)
                 };
                 string activeTool = owner.paintTool.ToString();
-                if (owner.paintTool == PaintTool.Recolour && recolourLocal || owner.paintTool == PaintTool.Erase && eraseLocal)
-                    activeTool += " (local)";
                 title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
                 Row(tool, "Trigger", posing ? "Pose the selected layer" : action);
                 Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");

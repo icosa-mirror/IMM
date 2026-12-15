@@ -112,7 +112,7 @@ namespace ImmPlayer
                 outlineMesh = new Mesh { name = "Stroke tool radius", vertices = points };
                 outlineMesh.SetIndices(lines, MeshTopology.Lines, 0);
                 outlineMaterial = new Material(InkMaterial.shader) { color = new Color(0.28f, 1, 0.87f) };
-                coreTip = new GameObject("Grab inner radius").transform;
+                coreTip = new GameObject("Tool inner radius").transform;
                 coreTip.SetParent(tipObject.transform, false);
                 coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
                 coreTip.gameObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
@@ -149,9 +149,9 @@ namespace ImmPlayer
                 }
                 if (coreTip != null)
                 {
-                    bool core = owner.paintTool == PaintTool.Grab && grabCore > 0;
+                    bool core = InnerRadius > 0;
                     coreTip.gameObject.SetActive(core);
-                    if (core) coreTip.localScale = Vector3.one * grabCore;
+                    if (core) coreTip.localScale = Vector3.one * InnerRadius;
                 }
                 float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
                 tipObject.transform.localScale = new Vector3(1, height, box ? 0.2f : 1) * (2 * owner.brushWidth);
@@ -318,8 +318,7 @@ namespace ImmPlayer
                         return;
                     }
                     if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab ||
-                        (owner.paintTool == PaintTool.Recolour && recolourLocal) ||
-                        (owner.paintTool == PaintTool.Erase && eraseLocal))
+                        owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase)
                     {
                         SculptInput(aim, pressure, start, owner.paintTool);
                         return;
@@ -332,11 +331,6 @@ namespace ImmPlayer
                     if (start)
                     {
                         CancelPaint();
-                        if (owner.TargetsStroke)
-                        {
-                            EditStroke(aim, owner.paintTool == PaintTool.Recolour, owner.brushWidth);
-                            return;
-                        }
                         if (!BeginPaint()) return;
                     }
                     else if (ink.Count == 0) return;
