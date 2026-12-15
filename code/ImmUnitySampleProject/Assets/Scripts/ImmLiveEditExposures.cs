@@ -117,6 +117,23 @@ namespace ImmPlayer
                 owner.Run(() => owner.FocusEditedSlot(owner.selected, target));
             }
             private float noticeUntil;
+            private Label feedback;
+            private int displayedRate;
+            private bool displayedDirty;
+
+            private void UpdateFeedback()
+            {
+                if (Time.unscaledTime < noticeUntil) return;
+                bool dirty = owner.revisions.Presented != owner.savedRevision;
+                if (noticeUntil == 0 && displayedRate == owner.timelineFrameRate &&
+                    displayedDirty == dirty && !string.IsNullOrEmpty(feedback.text)) return;
+                noticeUntil = 0;
+                displayedRate = owner.timelineFrameRate;
+                displayedDirty = dirty;
+                feedback.EnableInClassList("notice", false);
+                string name = System.IO.Path.GetFileName(owner.file);
+                feedback.text = $"{displayedRate} fps    /    {(dirty ? "Unsaved edits    /    " : "")}Source    {name}";
+            }
 
             private bool frameStickHeld = true, frameClickHeld = true;
             private int shuttleDirection;
@@ -201,13 +218,13 @@ namespace ImmPlayer
                 fullRange = MeasureTimeline();
                 SetWindow(owner.timelineStart, owner.timelineRange);
                 list.RefreshItems();
-                noticeUntil = 0;
+                displayedRate = -1;
             }
 
             internal void Notice(string message)
             {
-                exposure.text = message;
-                exposure.tooltip = message;
+                feedback.text = message;
+                feedback.EnableInClassList("notice", true);
                 noticeUntil = Time.unscaledTime + 3;
             }
 
@@ -239,7 +256,6 @@ namespace ImmPlayer
                 bool changed = track != paintTrack;
                 if (changed)
                 {
-                    noticeUntil = 0;
                     paintTrack = track;
                     usage.Clear();
                     if (track != null && track.Drawings.Length > 0)
@@ -275,9 +291,7 @@ namespace ImmPlayer
                     out var key, out _) ? key.boolean != 0 : track.Repeat == 0);
                 loop.EnableInClassList("primary", looping);
 
-                if (noticeUntil > Time.unscaledTime) return;
-                if (!changed && shownSlot == index && noticeUntil == 0 && !string.IsNullOrEmpty(exposure.text)) return;
-                noticeUntil = 0;
+                if (!changed && shownSlot == index && !string.IsNullOrEmpty(exposure.text)) return;
                 shownSlot = index;
                 exposure.tooltip = "";
                 exposure.text = locked ? "Layer locked" : index < 0 ? "Select a paint frame" :

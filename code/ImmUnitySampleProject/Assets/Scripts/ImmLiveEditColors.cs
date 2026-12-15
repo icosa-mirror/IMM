@@ -37,7 +37,7 @@ namespace ImmPlayer
                 if (picker != null) picker.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
                 colorButton.text = open ? "Done" : "Colour…";
                 colorButton.EnableInClassList("primary", open);
-                list.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
+                feedback.style.display = list.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
                 if (!open) { LayoutTimeline(); return; }
                 exposureBar.style.display = zoomBar.style.display = transport.style.display =
                     ruler.style.display = needle.style.display = DisplayStyle.None;

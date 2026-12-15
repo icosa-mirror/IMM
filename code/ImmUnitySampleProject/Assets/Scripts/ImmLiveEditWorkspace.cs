@@ -189,12 +189,15 @@ namespace ImmPlayer
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
+                feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
+                feedback.AddToClassList("feedback");
+                panel.Add(feedback);
                 BuildExposureBar();
                 BuildRange();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
-                needle.style.bottom = 54;
+                needle.style.bottom = 82;
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
                 fullRange = MeasureTimeline();
@@ -226,7 +229,7 @@ namespace ImmPlayer
                 if (pickerOpen) SetPickerVisible(false);
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
-                    exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
+                    feedback.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;
                 page = new VisualElement();
                 page.style.flexGrow = 1;
@@ -247,7 +250,7 @@ namespace ImmPlayer
                 inputChanged = null;
                 savingCopy = false;
                 if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
-                header.style.display = list.style.display = DisplayStyle.Flex;
+                header.style.display = feedback.style.display = list.style.display = DisplayStyle.Flex;
                 LayoutTimeline();
             }
 
@@ -388,7 +391,7 @@ namespace ImmPlayer
                 if (!owner.workspaceLocked.Add(node.Info.Id)) owner.workspaceLocked.Remove(node.Info.Id);
                 keyTick = -1;
                 shownSlot = -1;
-                noticeUntil = 0;
+
                 list.RefreshItems();
             }
 
@@ -700,6 +703,7 @@ namespace ImmPlayer
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 if (page != null || pickerOpen) return;
+                UpdateFeedback();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";
