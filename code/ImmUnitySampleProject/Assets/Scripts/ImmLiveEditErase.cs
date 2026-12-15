@@ -50,13 +50,13 @@ namespace ImmPlayer
             {
                 internal bool Found;
                 internal float DistanceSquared;
-                internal int Index;
+                internal int Layer, Index;
                 internal Stroke Stroke;
                 internal ImmLiveDrawingEdits.StrokeInfo Source;
                 internal Color Color;
             }
 
-            private void PickColor(Pose aim)
+            private void PickFromStroke(Pose aim)
             {
                 if (page != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
                 try
@@ -77,7 +77,12 @@ namespace ImmPlayer
                         FindStroke(layer, data.Drawings[slot], revision, inverse, TipPosition(aim), true, ref hit);
                         if (hit.DistanceSquared == 0) break;
                     }
-                    if (!hit.Found) { Notice("No paint colour near the tip."); return; }
+                    if (!hit.Found) { Notice("No paint near tip"); return; }
+                    if (pointer.Alternate)
+                    {
+                        FocusLayer(hit.Layer, "Selected");
+                        return;
+                    }
                     var color = hit.Color.gamma;
                     color.a = 1;
                     SetInk(color);
@@ -105,6 +110,7 @@ namespace ImmPlayer
                         float distance = DistanceSquared(tip, a, b, stroke.Brush, out float t) / scaleSquared;
                         if (distance >= hit.DistanceSquared || (picking && Mathf.Lerp(a.Alpha, b.Alpha, t) <= 0)) continue;
                         hit.Found = true;
+                        hit.Layer = layer;
                         hit.Index = i;
                         hit.Stroke = stroke;
                         hit.Source = metadata;

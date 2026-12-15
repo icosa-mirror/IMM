@@ -26,11 +26,11 @@ namespace ImmPlayer
                     owner.TargetsStroke ? $"{owner.paintTool} one stroke" : "Paint with pressure");
                 Row(tool, left ? "X" : "A", "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
+                Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / redo");
                 Row(tool, "Point at panel", "Trigger to press or drag");
-                Row(tool, "Over colour", "Stick to fine-tune");
-                Row(tool, "Over layers", "Stick to scroll");
+                Row(tool, "Stick over UI", "Fine-tune colour / scroll");
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
                 Row(support, left ? "B" : "Y", "Hide / show panel");
