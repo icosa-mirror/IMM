@@ -30,6 +30,9 @@ namespace ImmPlayer
         {
             if (attached && XRSettings.isDeviceActive)
             {
+                // A small document can attach before the OpenXR session starts.
+                if (startInWorkspace && artistPanel != null && !artistPanel.IsSpatial && view != null)
+                    Run(ShowTimelinePanel);
                 var hand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
                 hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
                 if (recall && !recallPressed && !loading && pending == 0 && !awaitingCommit &&
@@ -57,6 +60,7 @@ namespace ImmPlayer
             private readonly Button play, mode;
             private readonly ListView list;
             private readonly ImmWorkspacePointer pointer;
+            internal bool IsSpatial => pointer != null;
             private double shownStart, shownRange;
             private bool fitOnFirstClock;
             private readonly List<(LayerNode node, int depth)> rows = new();
@@ -104,6 +108,9 @@ namespace ImmPlayer
                 title = new Label("LAYERS");
                 title.AddToClassList("title");
                 header.Add(title);
+#if UNITY_EDITOR
+                if (owner.startInWorkspace) Control(header, "Open IMM", owner.ChooseDocument);
+#endif
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
                 transport = Element(panel, "bar");

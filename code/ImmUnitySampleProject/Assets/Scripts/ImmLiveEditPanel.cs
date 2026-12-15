@@ -15,6 +15,11 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel : MonoBehaviour
     {
         private const string Prefix = "[IMM_LIVE_PANEL]";
+        [SerializeField, Tooltip("Start the editing workspace when entering Play mode.")]
+        private bool startInWorkspace;
+        [SerializeField, Tooltip("Optional IMM file path. Leave empty to start with a blank paint drawing.")]
+        private string startupFile = "";
+
         private readonly ImmLiveEditInput labInput = new ImmLiveEditInput();
         private ImmDocument document;
         private Bounds? cameraFocusBounds;
@@ -89,14 +94,51 @@ namespace ImmPlayer
             Log("Live edits stay in memory until you save a copy. Reload restores the source file.");
         }
 
-#if UNITY_EDITOR
         private void Start()
         {
+            if (startInWorkspace)
+            {
+                if (string.IsNullOrWhiteSpace(startupFile)) Run(NewDocument);
+                else { file = startupFile; BeginLoad(); }
+                return;
+            }
+#if UNITY_EDITOR
             if (UnityEditor.SessionState.GetBool("IMM.LiveEditAutoLoad", false))
             {
                 UnityEditor.SessionState.EraseBool("IMM.LiveEditAutoLoad");
                 BeginLoad();
             }
+#endif
+        }
+
+        private void NewDocument()
+        {
+            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, 24, Color.black, default);
+            var paint = sequence?.CreatePaintLayer("Paint");
+            using (var drawing = paint?.CreateDrawing())
+            {
+                if (drawing == null || !drawing.Init(0))
+                    throw new InvalidOperationException("Could not create a blank drawing.");
+                drawing.AddFrame();
+            }
+            // Load through the same native attach and save-copy path as an existing file.
+            string path = Path.Combine(Application.temporaryCachePath, "Untitled.imm");
+            if (!sequence.ExportToFile(path))
+                throw new IOException("Could not write the blank document.");
+            file = path;
+            BeginLoad();
+        }
+
+#if UNITY_EDITOR
+        private void ChooseDocument()
+        {
+            if (loading || awaitingCommit || pending != 0) return;
+            string path = UnityEditor.EditorUtility.OpenFilePanel("Open IMM", "", "imm");
+            if (string.IsNullOrEmpty(path)) return;
+            if (revisions.Presented != 0 && !UnityEditor.EditorUtility.DisplayDialog("Open another document?",
+                "Any edits that have not been saved to a copy will be lost.", "Open", "Cancel")) return;
+            file = path;
+            BeginLoad();
         }
 #endif
 
@@ -578,7 +620,7 @@ namespace ImmPlayer
                     if (result == 0)
                     {
                         attached = true; loading = false; Run(Refresh);
-                        if (UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
+                        if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
                         else if (selectedViewpoint >= 0) MoveToViewpoint();
                         else FrameScene();
                         Log($"Attached live session: {Path.GetFileName(path)}"); yield break;
