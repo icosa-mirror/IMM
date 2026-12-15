@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.IO;
 using ImmPlayer.Exporter;
 
 namespace ImmPlayer.Authoring
@@ -19,6 +20,7 @@ namespace ImmPlayer.Authoring
         private const string Library = "ImmUnityPlugin";
 #endif
         private const int InvalidArgument = -2;
+        private const int Unsupported = -3;
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
@@ -43,6 +45,131 @@ namespace ImmPlayer.Authoring
             public uint Command;
             private uint reserved;
             public ulong Target;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeInfo
+        {
+            internal uint Size, Version;
+            public uint StrokeCount, PointCount;
+            public BrushSectionType Brush;
+            public VisibilityType Visibility;
+            public int ColorSpace, Flipped;
+            public float BiggestStroke;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingReadStroke(int document, int layer, ulong drawing,
+            ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points);
+
+        /// <summary>Get the stroke count and packing scale, including for empty drawings.</summary>
+        public static int GetDrawingInfo(int document, int layer, ulong drawing, ulong revision, out StrokeInfo info)
+            => QueryStroke(document, layer, drawing, revision, uint.MaxValue, out info);
+
+        private static int QueryStroke(int document, int layer, ulong drawing, ulong revision, uint index,
+            out StrokeInfo info)
+        {
+            info = new StrokeInfo { Size = (uint)Marshal.SizeOf<StrokeInfo>(), Version = 1 };
+            try
+            {
+                return ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, index, ref info, 0, null);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Copy a stroke from an attached static drawing loaded with RetainStrokePoints.
+        /// A stale presented revision fails without returning any points.</summary>
+        public static int ReadStroke(int document, int layer, ulong drawing, ulong revision, int index,
+            out Stroke stroke, out StrokeInfo info)
+        {
+            stroke = default;
+            info = default;
+            if (index < 0) return InvalidArgument;
+            int result = QueryStroke(document, layer, drawing, revision, (uint)index, out info);
+            if (result != 0) return result;
+            if (info.PointCount > MaxStrokePoints) return Unsupported;
+            var source = new PointNative[info.PointCount];
+            result = ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, (uint)index,
+                ref info, info.PointCount, source);
+            if (result != 0) return result;
+            var points = new PaintPoint[source.Length];
+            for (int i = 0; i < points.Length; ++i)
+            {
+                var p = source[i];
+                points[i] = new PaintPoint
+                {
+                    Position = new UnityEngine.Vector3(p.Px, p.Py, p.Pz),
+                    Normal = new UnityEngine.Vector3(p.Nx, p.Ny, p.Nz),
+                    Direction = new UnityEngine.Vector3(p.Dx, p.Dy, p.Dz),
+                    Color = new UnityEngine.Color(p.R, p.G, p.B, p.A),
+                    Alpha = p.A, Width = p.Width, Length = p.Length, Time = p.Time
+                };
+            }
+            stroke = new Stroke(info.Brush, info.Visibility, points);
+            return 0;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_PaintSaveVersion();
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SavePaintToMemory(int document, ulong revision,
+            out IntPtr bytes, out ulong size);
+
+        [DllImport(Library)]
+        private static extern void ImmAuthoring_ReleasePaintSave(IntPtr bytes);
+
+        public static bool SupportsPaintSave => SaveVersion >= 1;
+        public static bool SupportsSceneSave => SaveVersion >= 2;
+
+        private static int SaveVersion
+        {
+            get
+            {
+                try { return ImmAuthoring_PaintSaveVersion(); }
+                catch (EntryPointNotFoundException) { return 0; }
+            }
+        }
+
+        /// <summary>Write an independent IMM file from a presented, idle document loaded with
+        /// RetainStrokePoints. Supports static drawings, exposures, paint repeats and version 2 timeline keys.
+        /// SupportsSceneSave adds hierarchy, layer properties and spawn areas. Restore hidden
+        /// base layers before saving. Animated visibility is independent of base visibility.
+        /// Returns native result codes. File errors throw. An existing destination is never overwritten.</summary>
+        public static int SavePaintCopy(int document, ulong revision, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return InvalidArgument;
+            if (!SupportsPaintSave) return Unsupported;
+            string destination = Path.GetFullPath(path);
+            string temp = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());
+            int result = ImmAuthoring_SavePaintToMemory(document, revision, out IntPtr bytes, out ulong size);
+            if (result != 0) return result;
+            bool created = false;
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    created = true;
+                    var buffer = new byte[65536];
+                    IntPtr cursor = bytes;
+                    while (size > 0)
+                    {
+                        int count = (int)Math.Min((ulong)buffer.Length, size);
+                        Marshal.Copy(cursor, buffer, 0, count);
+                        stream.Write(buffer, 0, count);
+                        cursor = IntPtr.Add(cursor, count);
+                        size -= (ulong)count;
+                    }
+                }
+                File.Move(temp, destination);
+                created = false;
+                return 0;
+            }
+            finally
+            {
+                ImmAuthoring_ReleasePaintSave(bytes);
+                if (created) File.Delete(temp);
+            }
         }
 
         public readonly struct Stroke
@@ -145,23 +272,38 @@ namespace ImmPlayer.Authoring
 
         internal static bool TrySetStrokeColorBatch(int document, int layer, ulong drawing, ulong revision,
             int[] indices, Stroke[] strokes)
+            => QueueColors(document, layer, drawing, revision, indices, strokes, true) == 0;
+
+        /// <summary>Supply one stroke per target index, in order. Only point colours are used.</summary>
+        public static int SetStrokeColorBatch(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes)
+            => QueueColors(document, layer, drawing, revision, indices, strokes, false);
+
+        private static int QueueColors(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, bool fullDrawing)
         {
-            if (s_StrokeColorBatchUnavailable || indices.Length > MaxStrokes) return false;
+            if (s_StrokeColorBatchUnavailable) return Unsupported;
+            if (strokes == null || indices == null || indices.Length == 0 || indices.Length > MaxStrokes ||
+                (!fullDrawing && indices.Length != strokes.Length))
+                return InvalidArgument;
             var edits = new StrokeColorEdit[indices.Length];
             int pointCount = 0;
             for (int i = 0; i < indices.Length; ++i)
             {
-                int count = strokes[indices[i]].Points.Length;
-                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - pointCount) return false;
+                int index = fullDrawing ? indices[i] : i;
+                if ((uint)index >= strokes.Length || (uint)indices[i] >= MaxStrokes) return InvalidArgument;
+                int count = strokes[index].Points?.Length ?? 0;
+                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - pointCount)
+                    return InvalidArgument;
                 edits[i] = new StrokeColorEdit { StrokeIndex = (uint)indices[i], PointCount = (uint)count };
                 pointCount += count;
             }
 
             var rgba = new float[pointCount * 4];
             int offset = 0;
-            foreach (int index in indices)
+            for (int i = 0; i < indices.Length; ++i)
             {
-                var points = strokes[index].Points;
+                var points = strokes[fullDrawing ? indices[i] : i].Points;
                 WriteStrokeColors(points, rgba, offset);
                 offset += points.Length * 4;
             }
@@ -169,12 +311,12 @@ namespace ImmPlayer.Authoring
             try
             {
                 return ImmAuthoring_DrawingSetStrokeColorBatch(document, layer, drawing, revision,
-                    (uint)edits.Length, edits, (uint)rgba.Length, rgba) == 0;
+                    (uint)edits.Length, edits, (uint)rgba.Length, rgba);
             }
             catch (EntryPointNotFoundException)
             {
                 s_StrokeColorBatchUnavailable = true;
-                return false;
+                return Unsupported;
             }
         }
 
@@ -277,22 +419,58 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        private static bool ValidIndices(int[] indices)
+        {
+            if (indices == null || indices.Length == 0 || indices.Length > MaxStrokes) return false;
+            for (int i = 0; i < indices.Length; ++i)
+                if ((uint)indices[i] >= MaxStrokes || (i > 0 && indices[i] <= indices[i - 1])) return false;
+            return true;
+        }
+
+        /// <summary>Replace one compatible stroke per increasing index, keeping the drawing's packing scale.</summary>
+        public static int ReplaceStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
+        {
+            if (!ValidIndices(indices) || strokes?.Length != indices.Length) return InvalidArgument;
+            if (s_ReplacementsUnavailable) return Unsupported;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, replacementIndices: indices);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_ReplacementsUnavailable = true;
+                return Unsupported;
+            }
+        }
+
+        /// <summary>Remove original indices and insert one stroke per final index. Both lists must increase.</summary>
+        public static int SpliceStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] removed, int[] inserted, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
+        {
+            if (!ValidIndices(removed) || !ValidIndices(inserted) || strokes?.Length != inserted.Length)
+                return InvalidArgument;
+            if (s_SpliceUnavailable) return Unsupported;
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, insertionIndices: inserted, removed: removed);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_SpliceUnavailable = true;
+                return Unsupported;
+            }
+        }
+
         internal static bool TryReplaceStrokes(int document, int layer, ulong drawing, ulong revision,
             int[] indices, Stroke[] strokes, float biggestStroke, bool gamma)
         {
             if (s_ReplacementsUnavailable) return false;
             var selected = new Stroke[indices.Length];
             for (int i = 0; i < indices.Length; ++i) selected[i] = strokes[indices[i]];
-            try
-            {
-                return QueueDrawingGeometry(document, layer, drawing, selected, biggestStroke, gamma, false,
-                    revision, replacementIndices: indices) == 0;
-            }
-            catch (EntryPointNotFoundException)
-            {
-                s_ReplacementsUnavailable = true;
-                return false;
-            }
+            return ReplaceStrokes(document, layer, drawing, revision, indices, selected, biggestStroke, gamma) == 0;
         }
 
         internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
@@ -307,8 +485,11 @@ namespace ImmPlayer.Authoring
 
                 var inserted = new Stroke[indices.Length];
                 for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
+                if (removed != null)
+                    return SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted,
+                        biggestStroke, gamma) == 0;
                 return QueueDrawingGeometry(document, layer, drawing, inserted, biggestStroke, gamma, false,
-                    revision, insertionIndices: indices, removed: removed) == 0;
+                    revision, insertionIndices: indices) == 0;
             }
             catch (EntryPointNotFoundException)
             {
