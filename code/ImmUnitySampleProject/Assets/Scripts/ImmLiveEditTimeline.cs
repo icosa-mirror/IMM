@@ -383,7 +383,10 @@ namespace ImmPlayer
                 Log("Seek could not be accepted while playback was busy. Retry when ready.");
                 return;
             }
-            if (pauseBeforeTimelineSeek && document.IsPlaying())
+            // An authored stop reports no playback, but seeking releases that stop.
+            // Establish a user pause before seeking so the next frame stays put.
+            if (pauseBeforeTimelineSeek && (document.IsPlaying() ||
+                (!timelinePauseRequested && (timelineClock.flags & ClockActionHeld) != 0)))
             {
                 if (!timelinePauseRequested) { document.Pause(); timelinePauseRequested = true; }
                 return;
