@@ -491,30 +491,52 @@ namespace ImmPlayer.Authoring
             return ReplaceStrokes(document, layer, drawing, revision, indices, selected, biggestStroke, gamma) == 0;
         }
 
-        internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
-            int[] indices, Stroke[] resultForInsertion, float biggestStroke, bool gamma, int[] removed)
+        /// <summary>Insert one stroke per increasing final index at the expected revision.</summary>
+        public static int InsertStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
         {
-            if (removed != null ? s_SpliceUnavailable : s_BatchEditsUnavailable) return false;
+            if (!ValidIndices(indices) || strokes?.Length != indices.Length) return InvalidArgument;
+            if (s_BatchEditsUnavailable) return Unsupported;
             try
             {
-                if (resultForInsertion == null)
-                    return ImmAuthoring_DrawingEraseStrokes(document, layer, drawing, revision, indices,
-                        (uint)indices.Length, biggestStroke) == 0;
-
-                var inserted = new Stroke[indices.Length];
-                for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
-                if (removed != null)
-                    return SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted,
-                        biggestStroke, gamma) == 0;
-                return QueueDrawingGeometry(document, layer, drawing, inserted, biggestStroke, gamma, false,
-                    revision, insertionIndices: indices) == 0;
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, insertionIndices: indices);
             }
             catch (EntryPointNotFoundException)
             {
-                if (removed != null) s_SpliceUnavailable = true;
-                else s_BatchEditsUnavailable = true;
-                return false;
+                s_BatchEditsUnavailable = true;
+                return Unsupported;
             }
+        }
+
+        /// <summary>Remove increasing original indices together at the expected revision.</summary>
+        public static int EraseStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, float biggestStroke)
+        {
+            if (!ValidIndices(indices)) return InvalidArgument;
+            if (s_BatchEditsUnavailable) return Unsupported;
+            try
+            {
+                return ImmAuthoring_DrawingEraseStrokes(document, layer, drawing, revision, indices,
+                    (uint)indices.Length, biggestStroke);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_BatchEditsUnavailable = true;
+                return Unsupported;
+            }
+        }
+
+        internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] resultForInsertion, float biggestStroke, bool gamma, int[] removed)
+        {
+            if (resultForInsertion == null)
+                return EraseStrokes(document, layer, drawing, revision, indices, biggestStroke) == 0;
+            var inserted = new Stroke[indices.Length];
+            for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
+            return removed != null
+                ? SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted, biggestStroke, gamma) == 0
+                : InsertStrokes(document, layer, drawing, revision, indices, inserted, biggestStroke, gamma) == 0;
         }
 
         private static bool s_SpliceUnavailable;
