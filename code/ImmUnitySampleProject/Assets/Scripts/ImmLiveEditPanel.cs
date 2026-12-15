@@ -503,7 +503,7 @@ namespace ImmPlayer
         {
             string name = $"{Path.GetFileNameWithoutExtension(loadedPath)}-edited";
 #if UNITY_EDITOR
-            string path = UnityEditor.EditorUtility.SaveFilePanel("Save paint copy as a new file",
+            string path = UnityEditor.EditorUtility.SaveFilePanel("Save IMM copy as a new file",
                 Path.GetDirectoryName(loadedPath), name, "imm");
             if (string.IsNullOrEmpty(path)) return;
 #else
@@ -514,11 +514,13 @@ namespace ImmPlayer
             int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, path);
             if (result == -3)
             {
-                Log("Cannot save this copy. Supported edits include static paint, frame mappings, paint repeats and version 2 timeline keys.");
+                Log(ImmLiveDrawingEdits.SupportsSceneSave
+                    ? "Cannot save this copy. Check for hidden base layers or edits to legacy paint or timeline formats."
+                    : "This plugin saves static paint, exposures, repeats and version 2 animation keys. Update the plugin to save scene edits.");
                 return;
             }
             N.Check(result);
-            Log($"Saved paint copy to {path}");
+            Log($"Saved IMM copy to {path}");
         }
 
         private void BeginLoad()

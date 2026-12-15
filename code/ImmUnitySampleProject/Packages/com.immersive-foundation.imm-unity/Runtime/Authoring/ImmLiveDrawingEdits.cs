@@ -119,17 +119,22 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern void ImmAuthoring_ReleasePaintSave(IntPtr bytes);
 
-        public static bool SupportsPaintSave
+        public static bool SupportsPaintSave => SaveVersion >= 1;
+        public static bool SupportsSceneSave => SaveVersion >= 2;
+
+        private static int SaveVersion
         {
             get
             {
-                try { return ImmAuthoring_PaintSaveVersion() >= 1; }
-                catch (EntryPointNotFoundException) { return false; }
+                try { return ImmAuthoring_PaintSaveVersion(); }
+                catch (EntryPointNotFoundException) { return 0; }
             }
         }
 
         /// <summary>Write an independent IMM file from a presented, idle document loaded with
         /// RetainStrokePoints. Supports static drawings, exposures, paint repeats and version 2 timeline keys.
+        /// SupportsSceneSave adds hierarchy, layer properties and spawn areas. Restore hidden
+        /// base layers before saving. Animated visibility is independent of base visibility.
         /// Returns native result codes. File errors throw. An existing destination is never overwritten.</summary>
         public static int SavePaintCopy(int document, ulong revision, string path)
         {

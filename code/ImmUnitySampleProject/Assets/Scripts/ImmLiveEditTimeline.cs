@@ -46,7 +46,7 @@ namespace ImmPlayer
             GUILayout.EndScrollView();
             GUILayout.EndArea();
             Fill(window, new Color(0.13f, 0.14f, 0.16f));
-            window = GUILayout.Window(GetEntityId().GetHashCode(), window, DrawPanel, "Layer inspector — memory only");
+            window = GUILayout.Window(GetEntityId().GetHashCode(), window, DrawPanel, "Layer inspector");
             DrawTimeline();
             Fill(new Rect(timelineWindow.x + TimelineNamesWidth - 2, timelineWindow.y + 30, 3, timelineWindow.height - 52), new Color(0.3f, 0.36f, 0.42f));
         }
@@ -103,7 +103,7 @@ namespace ImmPlayer
             if (GUILayout.Button("Load / Reload", GUILayout.Width(100))) BeginLoad();
             GUI.enabled = canSavePaint && attached && !loading && pending == 0 && !awaitingCommit;
             if (GUILayout.Button(new GUIContent("Save Copy", canSavePaint
-                ? "Save strokes, exposures, paint repeats and version 2 timeline keys to a new IMM file. Other edits block saving."
+                ? "Save edits to a new IMM file. Restore hidden base layers first. Animated visibility keys are supported."
                 : "A matching native IMM plugin is required."), GUILayout.Width(80))) Run(SavePaintCopy);
             GUI.enabled = document != null || loading;
             if (GUILayout.Button("Unload", GUILayout.Width(60))) Unload();
