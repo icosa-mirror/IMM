@@ -215,7 +215,7 @@ namespace ImmPlayer
                     multi.EnableInClassList("primary", multiple);
                     whole.EnableInClassList("primary", !local && !multiple);
                     nudge.EnableInClassList("primary", local);
-                    caption.text = multiple ? "Tap to select or deselect / Drag to move" :
+                    caption.text = multiple ? "Tap to select / Drag to move / Panel trigger to copy" :
                         local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
                     SetWidth(owner.brushWidth);
                 }

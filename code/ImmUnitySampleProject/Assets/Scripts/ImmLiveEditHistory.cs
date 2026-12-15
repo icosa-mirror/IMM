@@ -34,8 +34,10 @@ namespace ImmPlayer
             internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
+            internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
+            internal long BatchBytes;
             internal bool Erased, Gamma, Flipped;
-            internal long Bytes => Before.Bytes + After.Bytes + (Stroke.Points?.LongLength ?? 0) * 80;
+            internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (Stroke.Points?.LongLength ?? 0) * 80;
         }
 
         private readonly List<TimelineEdit> timelineUndo = new List<TimelineEdit>();
@@ -201,7 +203,7 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
-            if (recorded.Property == PaintStrokeProperty && !recorded.Erased)
+            if (recorded.Property == PaintStrokeProperty && !recorded.Erased && recorded.StrokeBatch == null)
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
                 RememberInk(recorded.After.Colors[0].gamma);

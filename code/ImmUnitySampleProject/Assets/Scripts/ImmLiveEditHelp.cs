@@ -26,7 +26,7 @@ namespace ImmPlayer
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
-                    PaintTool.Move when multiMove => ("Tap to select / drag to move", null),
+                    PaintTool.Move when multiMove => ("Tap to select / drag to move", "Copy the selection"),
                     PaintTool.Move when nudgeStroke => ("Push nearby stroke points", null),
                     PaintTool.Move => ("Move a whole stroke", "Copy while moving"),
                     PaintTool.Recolour when recolourLocal => ("Mix colour with pressure", null),

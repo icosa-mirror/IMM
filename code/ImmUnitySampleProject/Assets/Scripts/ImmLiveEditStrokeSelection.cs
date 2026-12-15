@@ -66,6 +66,30 @@ namespace ImmPlayer
                 if (!SelectionCurrent() || selection.Count == 0) return;
                 var indices = new int[selection.Count];
                 selection.Keys.CopyTo(indices, 0);
+                if (copyStroke)
+                {
+                    owner.Submit($"Copy {indices.Length} strokes", () =>
+                    {
+                        owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, grabbedDrawing);
+                        var edit = owner.historyRecording;
+                        if (edit.Before.Revision != selectionRevision)
+                            throw new InvalidOperationException("Drawing changed while copying the selection.");
+                        var info = edit.Before.Geometry;
+                        edit.StrokeIndices = indices;
+                        edit.Gamma = info.ColorSpace != 0;
+                        edit.Flipped = info.Flipped != 0;
+                        edit.StrokeBatch = new Stroke[indices.Length];
+                        for (int i = 0; i < indices.Length; i++)
+                        {
+                            var copy = TransformStroke(selection.Values[i], local);
+                            edit.StrokeBatch[i] = copy;
+                            edit.BatchBytes += copy.Points.LongLength * 80;
+                            indices[i] = checked((int)info.StrokeCount + i);
+                        }
+                        return owner.QueuePaintStroke(edit, edit.Before, false);
+                    });
+                    return;
+                }
                 owner.Submit($"Move {indices.Length} strokes", () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, grabbedDrawing, indices: indices);
