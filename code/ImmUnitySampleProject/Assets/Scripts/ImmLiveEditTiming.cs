@@ -130,6 +130,7 @@ namespace ImmPlayer
                 var modes = Element(page, "bar");
                 run = Control(modes, "This drawing", () => Choose(false));
                 all = Control(modes, "Double all frames", () => Choose(true));
+                Control(modes, "Edit frame block…", () => OpenFrameBlock(layer, slot, start, end - 1, revision));
                 description = new Label();
                 description.AddToClassList("timing-note");
                 page.Add(description);
