@@ -15,10 +15,11 @@ namespace ImmPlayer
             internal uint Repeat;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
+            internal ImmLiveDrawingEdits.Stroke MovedStroke;
             internal string LayerName;
             internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
-            internal long Bytes => (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal long Bytes => (MovedStroke.Points?.LongLength ?? 0) * 80 + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
@@ -75,6 +76,9 @@ namespace ImmPlayer
             }
             else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
+            else if (property == MoveStrokeProperty)
+                N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer, entry.Drawing, before.Presented,
+                    entry.StrokeIndex, out state.MovedStroke, out state.Geometry));
             else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
             else if (property == StrokeColorsProperty)
@@ -204,6 +208,7 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
+            if (!SameStrokePose(a.MovedStroke.Points, b.MovedStroke.Points)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
@@ -239,7 +244,8 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
-            if ((entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty) && TimelinePreviewActive)
+            if ((entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
+                entry.Property == MoveStrokeProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
             TimelineState current = CaptureTimelineState(entry);
             if (!SameTimelineState(current, undo ? entry.After : entry.Before))
@@ -271,6 +277,8 @@ namespace ImmPlayer
                     return QueueLayerName(entry.Layer, target.LayerName);
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
+                if (entry.Property == MoveStrokeProperty)
+                    return ReplaceMovedStroke(entry, current, target.MovedStroke);
                 if (entry.Property == PaintStrokeProperty)
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)

@@ -82,7 +82,7 @@ namespace ImmPlayer
             {
                 var track = Element(row, "control");
                 track.style.flexGrow = 1;
-                track.style.flexBasis = 180;
+                track.style.flexBasis = 120;
                 fill = new VisualElement { pickingMode = PickingMode.Ignore };
                 fill.style.position = Position.Absolute;
                 fill.style.left = fill.style.top = fill.style.bottom = 0;
@@ -165,7 +165,8 @@ namespace ImmPlayer
                     bool stroke = owner.TargetsStroke;
                     shapes.style.display = opacityFill.parent.style.display =
                         width.style.display = opacity.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
-                    caption.text = stroke ? "Tap a stroke on the selected layer" : "Trigger pressure";
+                    caption.text = tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
+                        stroke ? "Tap a stroke on the selected layer" : "Trigger pressure";
                     SetWidth(owner.brushWidth);
                 }
             }

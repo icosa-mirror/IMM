@@ -17,12 +17,7 @@ namespace ImmPlayer
                 if (page != null || ink.Count != 0) return;
                 try
                 {
-                    if (!ResolvePaintTarget()) return;
-                    int doc = owner.Doc;
-                    N.Check(ImmLiveDrawingEdits.GetFrameDrawing(doc, inkLayer, inkSlot, out ulong drawing));
-                    var hit = new StrokeHit { DistanceSquared = radius * radius };
-                    FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), false, ref hit);
-                    if (!hit.Found) { Notice("No stroke near the tip on this layer."); return; }
+                    if (!TryGrabStroke(aim, radius, out ulong drawing, out var hit)) return;
 
                     owner.Submit(recolour ? "Recolour stroke" : "Erase stroke", () =>
                     {
@@ -42,6 +37,17 @@ namespace ImmPlayer
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (System.Exception error) { Notice(error.Message); }
+            }
+
+            private bool TryGrabStroke(Pose aim, float radius, out ulong drawing, out StrokeHit hit)
+            {
+                drawing = 0;
+                hit = new StrokeHit { DistanceSquared = radius * radius };
+                if (!ResolvePaintTarget()) return false;
+                N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out drawing));
+                FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), false, ref hit);
+                if (!hit.Found) Notice("No stroke near tip");
+                return hit.Found;
             }
 
             private const float PickRadius = 0.01f;

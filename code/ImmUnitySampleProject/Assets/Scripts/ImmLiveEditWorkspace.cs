@@ -703,6 +703,7 @@ namespace ImmPlayer
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
+                movedGhost?.Dispose();
                 DisposePicker();
                 ReleaseOnion();
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);

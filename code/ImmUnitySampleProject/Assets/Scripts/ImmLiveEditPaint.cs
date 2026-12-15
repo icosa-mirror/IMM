@@ -16,9 +16,9 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
-        private enum PaintTool { Brush, Line, Recolour, Erase }
+        private enum PaintTool { Brush, Line, Recolour, Erase, Move }
         private PaintTool paintTool;
-        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase;
+        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move;
         private bool pressureWidth = true, pressureOpacity;
 
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
@@ -113,6 +113,7 @@ namespace ImmPlayer
             private void CancelPaint()
             {
                 ClearPosePreview();
+                grabbedStroke = default;
                 ink.Clear();
                 preview?.Hide();
             }
@@ -198,6 +199,11 @@ namespace ImmPlayer
                     if (Posing || poseLayer >= 0)
                     {
                         PoseInput(aim, pressure, start);
+                        return;
+                    }
+                    if (owner.paintTool == PaintTool.Move)
+                    {
+                        MoveStrokeInput(aim, pressure, start);
                         return;
                     }
                     if (start)

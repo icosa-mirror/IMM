@@ -16,7 +16,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private Button onion;
-            private OnionMesh ghosts;
+            private StrokeGhost ghosts;
 
             private void ToggleOnion()
             {
@@ -45,7 +45,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!TryWorldToInk(layer, out var inverse)) return;
-                    ghosts ??= new OnionMesh();
+                    ghosts ??= new StrokeGhost();
                     ghosts.Draw(owner.Doc, layer, track.Drawings, slot, owner.revisions.Presented,
                         inverse.inverse, owner.view);
                 }
@@ -59,15 +59,14 @@ namespace ImmPlayer
 
         // Keep neighbours in the active layer's local space. Moving the document
         // only updates placement, and holding a frame does not duplicate a ghost.
-        private sealed class OnionMesh : IDisposable
+        private sealed class StrokeGhost : IDisposable
         {
-            private readonly Mesh mesh = new Mesh { name = "Neighbour drawings" };
+            private readonly Mesh mesh = new Mesh { name = "Stroke ghost" };
             private readonly Material material;
-            private readonly Vector2[] section = new Vector2[7];
             private int cachedLayer = -1, cachedSlot = -1;
             private ulong cachedRevision;
 
-            internal OnionMesh()
+            internal StrokeGhost()
             {
                 material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
                 material.SetInt("_ZWrite", 0);
@@ -84,6 +83,11 @@ namespace ImmPlayer
                     cachedSlot = slot;
                     cachedRevision = revision;
                 }
+                Render(placement, view);
+            }
+
+            internal void Render(Matrix4x4 placement, Camera view)
+            {
                 if (mesh.vertexCount == 0) return;
                 var parameters = new RenderParams(material) { camera = view, shadowCastingMode = ShadowCastingMode.Off };
                 Graphics.RenderMesh(parameters, mesh, 0, placement);
@@ -91,20 +95,13 @@ namespace ImmPlayer
 
             private void Rebuild(int doc, int layer, ulong[] frames, int slot, ulong revision)
             {
-                var vertices = new List<Vector3>();
-                var colors = new List<Color32>();
-                var indices = new List<int>();
+                var geometry = new Geometry();
                 int previous = AdjacentDrawing(frames, slot, -1);
                 int next = AdjacentDrawing(frames, slot, 1);
                 if (previous >= 0) AddDrawing(frames[previous], new Color(1, 0.13f, 0.09f));
                 if (next >= 0 && (previous < 0 || frames[previous] != frames[next]))
                     AddDrawing(frames[next], new Color(0.06f, 0.54f, 1));
-                mesh.Clear();
-                if (vertices.Count == 0) return;
-                mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                mesh.SetVertices(vertices);
-                mesh.SetColors(colors);
-                mesh.SetTriangles(indices, 0);
+                geometry.Apply(mesh);
 
                 void AddDrawing(ulong drawing, Color tint)
                 {
@@ -112,24 +109,54 @@ namespace ImmPlayer
                     for (int i = 0; i < info.StrokeCount; i++)
                     {
                         N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision, i, out var stroke, out _));
-                        var points = stroke.Points;
-                        int sides = ImmStrokePreview.FillSection(stroke.Brush, section);
-                        for (int j = 0; j < points.Length; j++)
+                        geometry.Add(stroke, tint);
+                    }
+                }
+            }
+
+            internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke)
+            {
+                var geometry = new Geometry();
+                geometry.Add(stroke, new Color(0.2f, 0.94f, 1), 0.65f);
+                geometry.Apply(mesh);
+            }
+
+            private sealed class Geometry
+            {
+                private readonly List<Vector3> vertices = new();
+                private readonly List<Color32> colors = new();
+                private readonly List<int> indices = new();
+                private readonly Vector2[] section = new Vector2[7];
+
+                internal void Apply(Mesh mesh)
+                {
+                    mesh.Clear();
+                    if (vertices.Count == 0) return;
+                    mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+                    mesh.SetVertices(vertices);
+                    mesh.SetColors(colors);
+                    mesh.SetTriangles(indices, 0);
+                }
+
+                internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null)
+                {
+                    var points = stroke.Points;
+                    int sides = ImmStrokePreview.FillSection(stroke.Brush, section);
+                    for (int j = 0; j < points.Length; j++)
+                    {
+                        var point = points[j];
+                        ImmStrokePreview.Basis(points, j, out _, out var u, out var v);
+                        tint.a = point.Alpha * (alpha ?? (sides == 2 ? 0.32f : 0.18f));
+                        int start = vertices.Count;
+                        for (int k = 0; k < sides; k++)
                         {
-                            var point = points[j];
-                            ImmStrokePreview.Basis(points, j, out _, out var u, out var v);
-                            tint.a = point.Alpha * (sides == 2 ? 0.32f : 0.18f);
-                            int start = vertices.Count;
-                            for (int k = 0; k < sides; k++)
-                            {
-                                var offset = section[k] * point.Width;
-                                vertices.Add(point.Position + u * offset.x + v * offset.y);
-                                colors.Add(tint);
-                                if (j == 0 || (sides == 2 && k > 0)) continue;
-                                int a = start + k, b = start + (k + 1) % sides;
-                                indices.Add(a - sides); indices.Add(b - sides); indices.Add(a);
-                                indices.Add(b - sides); indices.Add(b); indices.Add(a);
-                            }
+                            var offset = section[k] * point.Width;
+                            vertices.Add(point.Position + u * offset.x + v * offset.y);
+                            colors.Add(tint);
+                            if (j == 0 || (sides == 2 && k > 0)) continue;
+                            int a = start + k, b = start + (k + 1) % sides;
+                            indices.Add(a - sides); indices.Add(b - sides); indices.Add(a);
+                            indices.Add(b - sides); indices.Add(b); indices.Add(a);
                         }
                     }
                 }
