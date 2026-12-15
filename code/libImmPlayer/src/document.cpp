@@ -692,6 +692,7 @@ namespace ImmPlayer
         mMemoryView = nullptr;
         mSequenceReady = false;
         mEditing = false;
+        mRangeStart = mRangeEnd = 0;
         mEvaluationRevision = 0;
         mLastCPUTime = piTick(0);
         mRequestedPlaybackCommand = 0;
@@ -928,6 +929,20 @@ namespace ImmPlayer
     void Document::GetTime(piTick now, piTick * timeSinceStart, piTick * timeSinceStop)
     {
         mPlayerManager.GetTime(mTimelinePreview ? mTimelinePreview->mainCPUTime : now, timeSinceStart, timeSinceStop);
+    }
+
+    int32_t Document::SetPlaybackRange(int64_t start, int64_t end)
+    {
+        if (start < 0 || (end <= start && (start != 0 || end != 0))) return -2;
+        if (end != 0)
+        {
+            if (mState.mLoadingState != LoadingState::Loaded || !mSequence.GetRoot() || !mEvaluationRevision) return -4;
+            const int64_t duration = piTick::CastInt(mSequence.GetRoot()->GetDuration());
+            if (duration > 0 && end > duration) return -2;
+        }
+        mRangeStart = start;
+        mRangeEnd = end;
+        return 0;
     }
 
     void Document::SetTime(piTick now, piTick timeSinceStart, piTick timeSinceStop)
@@ -1304,6 +1319,22 @@ namespace ImmPlayer
             else if (mPlayerManager.GetIsPlaying())
             {
                 const bool evaluates = !mPlayerManager.GetIsPaused() || trackedCommandApplied;
+                // Wrap before evaluating layer state so no frame outside the work
+                // range is presented. Paused scrubbing and authored stops stay put.
+                if (mRangeEnd > 0 && !mPlayerManager.GetIsPaused())
+                {
+                    Layer * root = mSequence.GetRoot();
+                    if (root->GetPlaying() && !root->HasStopTime())
+                    {
+                        const int64_t tick = piTick::CastInt(root->GetTimelineElapsed(now));
+                        if (tick < mRangeStart || tick >= mRangeEnd)
+                        {
+                            const int64_t offset = tick < mRangeStart ? 0 :
+                                (tick - mRangeStart) % (mRangeEnd - mRangeStart);
+                            mPlayerManager.SetTime(now, piTick(mRangeStart + offset), piTick(0));
+                        }
+                    }
+                }
                 mPlayerManager.Update(now, trackedCommandApplied);
                 if (evaluates) ++mEvaluationRevision;
             }

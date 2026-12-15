@@ -2663,6 +2663,12 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
     return IMM_AUTHORING_OK;
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetPlaybackRange(
+    int32_t docId, int64_t start, int64_t end)
+{
+    return iPlayer().SetPlaybackRange(docId, start, end);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_TimelineGetClock(
     int32_t docId, int32_t timelineLayerId, ImmAuthoringTimelineClock * clockOut, uint32_t capacityBytes)
 {

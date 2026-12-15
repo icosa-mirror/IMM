@@ -191,6 +191,7 @@ namespace ImmPlayer {
         bool IsSequenceReady(void) const { return mSequenceReady; }
         // Read only while holding the owning Player's scene/publication mutex.
         ImmCore::piTick GetCompletedCPUTime() const { return mLastCPUTime; }
+        int32_t SetPlaybackRange(int64_t start, int64_t end);
         uint64_t GetEvaluationRevision() const { return mEvaluationRevision; }
         // Called only under the Player scene mutex. Preview reuses evaluated
         // objects; canonical child-track/property edits survive returning to main.
@@ -360,6 +361,7 @@ namespace ImmPlayer {
     private:
         bool mEditing = false;
         void GetSpawnAreaPoseState(int spawnAreaId, SpawnAreaPoseState & pose);
+        int64_t mRangeStart = 0, mRangeEnd = 0;
         uint64_t mEvaluationRevision = 0;
         ImmCore::piTick mLastCPUTime = ImmCore::piTick(0);
         struct TimelinePreviewSession;

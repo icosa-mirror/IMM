@@ -898,6 +898,16 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Player::SetPlaybackRange(int docId, int64_t start, int64_t end)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (end != 0 && doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        if (end != 0 && IsLoadingAsync(doc->GetSequence())) return -7;
+        return doc->SetPlaybackRange(start, end);
+    }
+
     int32_t Player::GetTimelineClock(int docId, uint32_t timelineLayerId, TimelineClock & clock)
     {
         std::lock_guard<std::mutex> guard(mMutex);

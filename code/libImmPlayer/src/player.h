@@ -222,6 +222,7 @@ namespace ImmPlayer {
             uint64_t presentedRevision = 0;
             uint64_t requestedRevision = 0;
         };
+        int32_t SetPlaybackRange(int docId, int64_t start, int64_t end);
         int32_t GetTimelineClock(int docId, uint32_t timelineLayerId, TimelineClock & clock);
         int32_t ControlTimelinePreview(int docId, int32_t timelineLayerId, int32_t action, int64_t ticks);
         int32_t GetAnimationKeyEditability(int docId, uint32_t layerId, ImmImporter::Layer::AnimProperty property);

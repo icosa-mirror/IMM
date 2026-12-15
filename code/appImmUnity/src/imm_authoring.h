@@ -365,6 +365,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetTimeline(in
     int32_t layerId, int32_t * isTimelineOut, double * durationSecondsOut,
     double * startOffsetSecondsOut, uint32_t * paintFrameRateOut,
     uint32_t * paintNumFramesOut, uint32_t * maxRepeatCountOut);
+// Session-only root playback loop in 12600 Hz ticks, [start, end). Both zero clears it.
+// Paused seeks can inspect any time. This does not author a key or change the saved scene.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetPlaybackRange(int32_t docId,
+    int64_t start, int64_t end);
 // Root or nonroot timeline Group only. Requires at least sizeof(clock) output
 // capacity; invalid/not-ready/async-owned queries leave caller memory unchanged.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_TimelineGetClock(int32_t docId,

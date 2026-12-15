@@ -1480,6 +1480,26 @@ int wmain(int argc, wchar_t ** argv)
             value.reserved == 0 && value.evaluationRevision != 0, "read clock without attaching editing");
         return value;
     };
+    requireRepeat(ImmAuthoring_SetPlaybackRange(clockDoc, -1, 20) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_SetPlaybackRange(clockDoc, 50, 50) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_SetPlaybackRange(clockDoc, 30, 50) == IMM_AUTHORING_OK, "validate work range");
+    player.SetTime(clockDoc, piTick(350), piTick(0));
+    tick();
+    requireRepeat(readClock(clockRootId).localTicks == 350, "paused seek outside work range");
+    player.Resume(clockDoc);
+    requireRepeat(wait([&]() { return (readClock(clockRootId).flags & IMM_AUTHORING_TIMELINE_PLAYING) != 0; }),
+        "resume in work range");
+    for (int sample = 0; sample < 8; ++sample)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        tick();
+        const auto clock = readClock(clockRootId);
+        requireRepeat(clock.localTicks >= 30 && clock.localTicks < 50, "wrap before evaluating layers");
+    }
+    player.Pause(clockDoc);
+    requireRepeat(wait([&]() { return (readClock(clockRootId).flags & IMM_AUTHORING_TIMELINE_PLAYING) == 0; }),
+        "pause work range");
+    requireRepeat(ImmAuthoring_SetPlaybackRange(clockDoc, 0, 0) == IMM_AUTHORING_OK, "clear work range");
     player.SetTime(clockDoc, piTick(351), piTick(1)); // Evaluated root tick350, reported tick351.
     const auto rootClock = readClock(clockRootId);
     const auto finiteClock = readClock(finiteId);

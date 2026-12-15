@@ -21,6 +21,17 @@ namespace ImmPlayer.Authoring
 #endif
         private const int InvalidArgument = -2;
         private const int Unsupported = -3;
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetPlaybackRange(int document, long startTicks, long endTicks);
+
+        /// <summary>Loop root playback in [startTicks, endTicks) at 12600 ticks per second.
+        /// Pass zero for both to clear. Does not affect paused seeks or saved data.</summary>
+        public static int SetPlaybackRange(int document, long startTicks, long endTicks)
+        {
+            try { return ImmAuthoring_SetPlaybackRange(document, startTicks, endTicks); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
