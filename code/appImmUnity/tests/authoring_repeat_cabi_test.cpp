@@ -265,11 +265,12 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         return state.mPlaybackState == Player::PlaybackState::Paused;
     };
     requireRepeat(wait(paused), "pause split-hold fixture");
-    int layer = -1;
+    int layer = -1, sceneRoot = -1;
     for (int i = 0; i < player.GetLayerCount(doc); ++i)
     {
         Player::LayerInfo info{};
         requireRepeat(player.GetLayerInfoByIndex(doc, i, info), "read split-hold layer");
+        if (info.parentId < 0) sceneRoot = info.id;
         if (std::wcscmp(info.name, L"KeepPaint") == 0) layer = info.id;
     }
     uint64_t original = 0;
@@ -545,14 +546,85 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     std::puts("[IMM_SPLIT_HOLD_CABI_TEST] pausedScrub=12 geometryAndTableAtomic=1 undo=1");
     requireRepeat(ImmAuthoring_LayerSetName(doc, layer, "Changed", 7) == 0, "queue layer rename");
     present();
+    ImmAuthoringLayerProperties props{sizeof(ImmAuthoringLayerProperties), 1};
+    props.updateMask = IMM_AUTHORING_LAYER_PROPERTY_OPACITY | IMM_AUTHORING_LAYER_PROPERTY_TRANSFORM;
+    props.tx = 3.5f;
+    props.qw = props.scale = 1;
+    props.opacity = 0.375f;
+    ImmAuthoringLayerPivot pivot{sizeof(ImmAuthoringLayerPivot), 1};
+    pivot.qw = pivot.scale = 1;
+    pivot.ty = 0.25f;
+    requireRepeat(ImmAuthoring_LayerSetPivot(doc, layer, &pivot) == 0, "edit pivot");
+    present();
+    requireRepeat(ImmAuthoring_LayerSetProperties(doc, layer, &props) == 0, "edit base opacity");
+    present();
+    int group = -1, child = -1, spawn = -1, removed = -1;
+    requireRepeat(ImmAuthoring_LayerCreate(doc, sceneRoot, IMM_AUTHORING_LAYER_GROUP, "Saved", 5, &group) == 0,
+        "create saved group");
+    present();
+    requireRepeat(ImmAuthoring_LayerReparent(doc, layer, group, 0) == 0, "reparent original paint");
+    present();
+    requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_PAINT, "New", 3, &child) == 0,
+        "create saved paint");
+    present();
+    requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_GROUP, "Deleted", 7, &removed) == 0,
+        "create disposable group");
+    present();
+    requireRepeat(ImmAuthoring_LayerDestroy(doc, removed) == 0, "delete group before save");
+    present();
+    requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_SPAWN_AREA, "Start", 5, &spawn) == 0,
+        "create saved spawn");
+    present();
+    ImmAuthoringSpawnArea area{sizeof(ImmAuthoringSpawnArea), 1};
+    requireRepeat(ImmAuthoring_SpawnAreaGet(doc, spawn, &area) == 0, "read spawn");
+    area.translationMask = 5;
+    area.tx = 2.5f;
+    requireRepeat(ImmAuthoring_SpawnAreaSet(doc, spawn, &area) == 0, "edit spawn");
+    present();
+    requireRepeat(ImmAuthoring_SetInitialSpawnArea(doc, spawn) == 0, "choose initial spawn");
+    present();
+    props.updateMask = IMM_AUTHORING_LAYER_PROPERTY_VISIBILITY;
+    props.visible = 0;
+    requireRepeat(ImmAuthoring_LayerSetProperties(doc, layer, &props) == 0, "hide base layer");
+    present();
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
         ImmAuthoring_SavePaintToMemory(doc, colorRevision.presented, &saved, &savedSize) ==
-            IMM_AUTHORING_UNSUPPORTED && !saved && !savedSize, "never silently discard unsupported edits");
+            IMM_AUTHORING_UNSUPPORTED && !saved && !savedSize, "reject lost base visibility");
+    props.visible = 1;
+    requireRepeat(ImmAuthoring_LayerSetProperties(doc, layer, &props) == 0, "restore base visibility");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        ImmAuthoring_SavePaintToMemory(doc, colorRevision.presented, &saved, &savedSize) == 0, "save scene");
+    requireRepeat(_wfopen_s(&output, L"scene-save.imm", L"wb") == 0 &&
+        fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write scene");
+    ImmAuthoring_ReleasePaintSave(saved);
+    const int scene = player.Load(L"scene-save.imm", {false, false, true});
+    requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
+    int parent = -1, moved = -1, newPaint = -1, start = -1;
+    for (int i = 0; i < player.GetLayerCount(scene); ++i)
+    {
+        Player::LayerInfo info{};
+        requireRepeat(player.GetLayerInfoByIndex(scene, i, info), "read restored scene");
+        if (!std::wcscmp(info.name, L"Saved")) parent = info.id;
+        if (!std::wcscmp(info.name, L"Changed")) { moved = info.id; requireRepeat(info.parentId == parent, "parent"); }
+        if (!std::wcscmp(info.name, L"New")) newPaint = info.id;
+        if (!std::wcscmp(info.name, L"Start")) start = info.id;
+        requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
+    }
+    requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
+    requireRepeat(player.GetInitialSpawnAreaLayerId(scene) == start, "restored initial spawn");
+    requireRepeat(ImmAuthoring_LayerGetPivot(scene, moved, &pivot) == 0 && pivot.ty == 0.25f &&
+        ImmAuthoring_LayerGetProperties(scene, moved, &props) == 0 && props.opacity == 0.375f && props.tx == 3.5f &&
+        ImmAuthoring_FrameGetDrawingHandle(scene, moved, 3, &original) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(scene, newPaint, 0, &edited) == 0, "restored paint data");
+    requireRepeat(ImmAuthoring_SpawnAreaGet(scene, start, &area) == 0 && area.tx == 2.5f &&
+        area.translationMask == 5, "restored spawn");
+    std::puts("[IMM_SCENE_SAVE] pass=1");
 }
 
 int wmain(int argc, wchar_t ** argv)
 {
-    requireRepeat(argc == 2, "fixture argument");
+    requireRepeat(argc == 2 || argc == 3, "fixture and optional scene copy path");
     ID3D11Device * device = nullptr;
     ID3D11DeviceContext * context = nullptr;
     D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
@@ -575,7 +647,7 @@ int wmain(int argc, wchar_t ** argv)
     };
     requireEmptyTime(-1);
     requireEmptyTime(INT32_MAX);
-    const int doc = player.Load(argv[1]);
+    const int doc = player.Load(argv[1], {false, false, argc == 3});
     requireRepeat(doc >= 0, "load fixture");
     requireEmptyTime(doc); // No GlobalWork has initialized the root/player manager yet.
     ImmAuthoringTimelineClock untouchedClock;
@@ -598,6 +670,57 @@ int wmain(int argc, wchar_t ** argv)
         } while (std::chrono::steady_clock::now() < deadline);
         return false;
     };
+    if (argc == 3)
+    {
+        requireRepeat(wait([&]() { return ImmAuthoring_Attach(doc) == 0; }), "attach original scene");
+        const int count = player.GetLayerCount(doc);
+        int selected = -1;
+        requireRepeat(wait([&]() {
+            for (int i = 0; i < count; ++i)
+            {
+                Player::LayerInfo info{};
+                if (!player.GetLayerInfoByIndex(doc, i, info) || info.parentId < 0) continue;
+                const int result = ImmAuthoring_LayerSetName(doc, info.id, "RoundTrip", 9);
+                if (result == IMM_AUTHORING_QUEUE_FULL) return false; // Streaming assets
+                if (!result) { selected = info.id; return true; }
+            }
+            return false;
+        }), "select layer for real rename");
+        uint64_t revision = 0;
+        requireRepeat(ImmAuthoring_Commit(doc, &revision) == 0, "commit rename in original scene");
+        ImmAuthoringRevisions state{sizeof(ImmAuthoringRevisions), 1};
+        requireRepeat(wait([&]() { return ImmAuthoring_GetRevisions(doc, &state) == 0 &&
+            state.presented == revision; }), "present rename");
+        const uint8_t *data = nullptr;
+        uint64_t size = 0;
+        const auto result = ImmAuthoring_SavePaintToMemory(doc, revision, &data, &size);
+        if (result) std::fprintf(stderr, "scene save result %d\n", result);
+        requireRepeat(result == 0, "save real scene");
+        FILE *file = nullptr;
+        requireRepeat(_wfopen_s(&file, argv[2], L"wbx") == 0 && fwrite(data, 1, size, file) == size &&
+            fclose(file) == 0, "write real scene copy");
+        ImmAuthoring_ReleasePaintSave(data);
+        player.UnloadAllSync();
+        const int copy = player.Load(argv[2], {false, false, true});
+        requireRepeat(copy >= 0 && wait([&]() { return ImmAuthoring_Attach(copy) == 0; }) &&
+            player.GetLayerCount(copy) == count, "reload real scene with all layers");
+        bool found = false;
+        for (int i = 0; i < count; ++i)
+        {
+            Player::LayerInfo info{};
+            if (player.GetLayerInfoByIndex(copy, i, info) && !std::wcscmp(info.name, L"RoundTrip")) found = true;
+        }
+        requireRepeat(found, "restored real scene rename");
+        requireRepeat(wait([&]() {
+            return ImmAuthoring_LayerSetName(copy, selected, "Probe", 5) == 0;
+        }) && ImmAuthoring_DiscardPending(copy) == 0, "complete asynchronous asset loading");
+        player.UnloadAllSync();
+        gImmUnityPlugin.mBridge.Shutdown();
+        context->Release();
+        device->Release();
+        std::printf("[IMM_SCENE_SAVE] layers=%d pass=1\n", count);
+        return 0;
+    }
     requireRepeat(wait([&]() {
         Player::DocumentState state{};
         player.GetDocumentState(state, doc);
