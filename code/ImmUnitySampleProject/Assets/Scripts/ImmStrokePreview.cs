@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using ImmPlayer.Exporter;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ImmPlayer
+{
+    // Positions are in Unity world space. Only the last two sections change when
+    // a new sample supplies the forward tangent of the preceding point.
+    internal sealed class ImmStrokePreview : IDisposable
+    {
+        private struct Vertex
+        {
+            public Vector3 position;
+            public Color32 color;
+        }
+
+        private readonly Mesh mesh = new Mesh { name = "Live brush geometry" };
+        private readonly Material material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
+        private readonly MeshRenderer renderer;
+        private readonly Vertex[] tail = new Vertex[14];
+        private readonly Vector2[] section = new Vector2[7];
+        private Matrix4x4 placement;
+        private Bounds bounds;
+        private int sides, indicesPerStep;
+        private BrushSectionType shape;
+        private const MeshUpdateFlags Flags = MeshUpdateFlags.DontRecalculateBounds |
+            MeshUpdateFlags.DontValidateIndices;
+
+        internal ImmStrokePreview()
+        {
+            mesh.MarkDynamic();
+            var obj = new GameObject("Stroke preview");
+            obj.AddComponent<MeshFilter>().sharedMesh = mesh;
+            renderer = obj.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.enabled = false;
+        }
+
+        internal void Begin(BrushSectionType brush, Matrix4x4 inkToWorld)
+        {
+            placement = inkToWorld;
+            bool flat = brush == BrushSectionType.Segment;
+            material.SetInt("_Cull", (int)(flat ? CullMode.Off :
+                placement.determinant < 0 ? CullMode.Front : CullMode.Back));
+            if (brush == shape) return;
+            shape = brush;
+            sides = flat ? 2 : brush == BrushSectionType.Square ? 4 : 7;
+            indicesPerStep = (flat ? 1 : sides) * 6;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = 2 * Mathf.PI * i / sides;
+                section[i] = flat ? new Vector2(i == 0 ? -1 : 1, 0) :
+                    sides == 4 ? new Vector2(i == 1 || i == 2 ? 1 : -1, i < 2 ? -1 : 1) :
+                    new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * (brush == BrushSectionType.Ellipse ? 0.3f : 1));
+            }
+            mesh.Clear();
+            mesh.SetVertexBufferParams(MaxPoints * sides,
+                new VertexAttributeDescriptor(VertexAttribute.Position),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
+            var indices = new ushort[(MaxPoints - 1) * indicesPerStep];
+            for (int i = 0, k = 0; i < MaxPoints - 1; i++)
+            for (int j = 0; j < indicesPerStep / 6; j++)
+            {
+                int a = i * sides + j, b = i * sides + (j + 1) % sides;
+                indices[k++] = (ushort)a;
+                indices[k++] = (ushort)b;
+                indices[k++] = (ushort)(a + sides);
+                indices[k++] = (ushort)b;
+                indices[k++] = (ushort)(b + sides);
+                indices[k++] = (ushort)(a + sides);
+            }
+            mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt16);
+            mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Flags);
+            mesh.subMeshCount = 1;
+        }
+
+        internal const int MaxPoints = 8192;
+
+        internal void Append(List<PaintPoint> points)
+        {
+            int count = points.Count;
+            if (count < 2) return;
+            if (count == 2) bounds = new Bounds(placement.MultiplyPoint3x4(points[0].Position), Vector3.zero);
+            for (int i = count - 2; i < count; i++)
+            {
+                var point = points[i];
+                Vector3 back = i == 0 ? Vector3.zero : (point.Position - points[i - 1].Position).normalized;
+                Vector3 forward = i == count - 1 ? Vector3.zero : (points[i + 1].Position - point.Position).normalized;
+                Vector3 tangent = (back + forward).normalized;
+                if (tangent == Vector3.zero) tangent = back;
+                Vector3 u = Vector3.Cross(point.Normal, tangent).normalized;
+                if (u == Vector3.zero)
+                    u = Vector3.Cross(Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right, tangent).normalized;
+                Vector3 v = Vector3.Cross(tangent, u).normalized;
+                point.Direction = tangent;
+                point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
+                // Keep the controller normal until the final tangent is known.
+                if (i == count - 2) point.Normal = v;
+                points[i] = point;
+                Color color = point.Color;
+                color.a = point.Alpha;
+                for (int j = 0; j < sides; j++)
+                {
+                    Vector2 offset = section[j] * point.Width;
+                    Vector3 pos = placement.MultiplyPoint3x4(point.Position + u * offset.x + v * offset.y);
+                    bounds.Encapsulate(pos);
+                    tail[(i - count + 2) * sides + j] = new Vertex { position = pos, color = color };
+                }
+            }
+            mesh.SetVertexBufferData(tail, 0, (count - 2) * sides, 2 * sides, 0, Flags);
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, (count - 1) * indicesPerStep)
+                { bounds = bounds, vertexCount = count * sides }, Flags);
+            mesh.bounds = bounds;
+            renderer.enabled = true;
+        }
+
+        internal void Hide() => renderer.enabled = false;
+        public void Dispose()
+        {
+            if (renderer != null) UnityEngine.Object.Destroy(renderer.gameObject);
+            UnityEngine.Object.Destroy(mesh);
+            UnityEngine.Object.Destroy(material);
+        }
+    }
+}

@@ -505,7 +505,7 @@ namespace ImmPlayer
                 folderRequest++;
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
-                if (inkLine != null) UnityEngine.Object.Destroy(inkLine.gameObject);
+                preview?.Dispose();
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
                 {

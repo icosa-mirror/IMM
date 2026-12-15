@@ -68,7 +68,8 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private readonly List<PaintPoint> ink = new();
-            private LineRenderer inkLine;
+            private ImmStrokePreview preview;
+            private Vector3 lastTip;
             private Material inkMaterial;
             private Matrix4x4 worldToInk;
             private int inkLayer, inkSlot;
@@ -78,12 +79,13 @@ namespace ImmPlayer
 
             private VisualElement brushBar;
             private GameObject tipObject;
+            private BrushSectionType tipShape;
 
             private static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
 
             private void ShowTip(Pose? aim)
             {
-                if (!aim.HasValue)
+                if (!aim.HasValue || ink.Count >= 2)
                 {
                     if (tipObject != null) tipObject.SetActive(false);
                     return;
@@ -96,7 +98,17 @@ namespace ImmPlayer
                 }
                 tipObject.SetActive(true);
                 tipObject.transform.position = TipPosition(aim.Value);
-                tipObject.transform.localScale = Vector3.one * owner.brushWidth;
+                tipObject.transform.rotation = aim.Value.rotation;
+                var shape = owner.brushShape;
+                var filter = tipObject.GetComponent<MeshFilter>();
+                bool box = shape == BrushSectionType.Square || shape == BrushSectionType.Segment;
+                if (shape != tipShape)
+                {
+                    filter.sharedMesh = Resources.GetBuiltinResource<Mesh>(box ? "Cube.fbx" : "Sphere.fbx");
+                    tipShape = shape;
+                }
+                float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
+                tipObject.transform.localScale = new Vector3(1, height, box ? 0.2f : 1) * (2 * owner.brushWidth);
             }
 
             private Material InkMaterial => inkMaterial ??= new Material(
@@ -105,7 +117,7 @@ namespace ImmPlayer
             private void CancelPaint()
             {
                 ink.Clear();
-                if (inkLine != null) inkLine.enabled = false;
+                preview?.Hide();
             }
 
             private bool BeginPaint()
@@ -131,17 +143,8 @@ namespace ImmPlayer
                 if (placement.determinant == 0) { Notice("Layer scale is zero."); return false; }
                 worldToInk = placement.inverse;
                 inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
-                if (inkLine == null)
-                {
-                    inkLine = new GameObject("Stroke preview").AddComponent<LineRenderer>();
-                    inkLine.sharedMaterial = InkMaterial;
-                    inkLine.useWorldSpace = true;
-                    inkLine.numCapVertices = inkLine.numCornerVertices = 5;
-                }
-                inkMaterial.color = owner.brushColor;
-                inkLine.widthMultiplier = owner.brushWidth;
-                inkLine.positionCount = 0;
-                inkLine.enabled = true;
+                preview ??= new ImmStrokePreview();
+                preview.Begin(owner.brushShape, placement);
                 return true;
             }
 
@@ -160,7 +163,7 @@ namespace ImmPlayer
                     {
                         Vector3 tip = TipPosition(aim);
                         int i = ink.Count;
-                        if (i >= 8192 || (i > 0 && (tip - inkLine.GetPosition(i - 1)).sqrMagnitude < 0.002f * 0.002f)) return;
+                        if (i >= ImmStrokePreview.MaxPoints || (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f)) return;
                         ink.Add(new PaintPoint
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
@@ -169,8 +172,8 @@ namespace ImmPlayer
                             Color = owner.brushColor.linear,
                             Alpha = owner.brushOpacity * (owner.pressureOpacity ? pressure : 1)
                         });
-                        inkLine.positionCount = i + 1;
-                        inkLine.SetPosition(i, tip);
+                        lastTip = tip;
+                        preview.Append(ink);
                         return;
                     }
 
@@ -178,20 +181,9 @@ namespace ImmPlayer
                     if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                     { Notice("The drawing changed. Stroke cancelled."); return; }
                     var points = ink.ToArray();
-                    float length = 0;
-                    for (int i = 0; i < points.Length; i++)
-                    {
-                        Vector3 delta = i == 0 ? points[1].Position - points[0].Position :
-                            points[i].Position - points[i - 1].Position;
-                        if (i > 0) length += delta.magnitude;
-                        Vector3 tangent = delta.normalized;
-                        Vector3 normal = Vector3.ProjectOnPlane(points[i].Normal, tangent);
-                        if (normal.sqrMagnitude < 0.0001f)
-                            normal = Vector3.Cross(tangent, Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right);
-                        points[i].Direction = tangent;
-                        points[i].Normal = normal.normalized;
-                        points[i].Length = length;
-                    }
+                    ref var end = ref points[points.Length - 1];
+                    end.Normal = Vector3.ProjectOnPlane(end.Normal, end.Direction).normalized;
+                    if (end.Normal == Vector3.zero) end.Normal = points[points.Length - 2].Normal;
                     owner.AddPaintStroke(inkSlot, inkRevision,
                         new Stroke(owner.brushShape, VisibilityType.Always, points), inkWidth);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
