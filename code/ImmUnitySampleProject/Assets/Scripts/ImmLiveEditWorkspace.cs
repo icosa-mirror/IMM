@@ -443,31 +443,46 @@ namespace ImmPlayer
 
             private void BindScrub(VisualElement target)
             {
-                BindDrag(target, fraction =>
+                BindDrag(target, (fraction, start) =>
                 {
-                    if (target != ruler) Select((LayerNode)target.parent.userData);
+                    if (target != ruler)
+                    {
+                        var node = (LayerNode)target.parent.userData;
+                        if (node == null) return;
+                        if (start) Select(node);
+                        if (editingKeys && DragLayerKey(target, node, fraction, start)) return;
+                    }
                     double seconds = owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange;
                     // A painted exposure owns its entire cell, including its right half.
                     if (owner.snapKeys) seconds = FrameAt(seconds) / (double)owner.timelineFrameRate;
                     Seek(seconds);
-                });
+                }, commit => FinishLayerKeyDrag(target, commit));
             }
 
-            private static void BindDrag(VisualElement target, Action<float> scrub)
+            private static void BindDrag(VisualElement target, Action<float> scrub) =>
+                BindDrag(target, (fraction, _) => scrub(fraction), null);
+
+            private static void BindDrag(VisualElement target, Action<float, bool> scrub, Action<bool> finish)
             {
-                target.userData = scrub;
+                target.userData = new ImmWorkspacePointer.Slider { Sample = scrub, Finish = finish };
                 target.RegisterCallback<PointerDownEvent>(e =>
                 {
                     if (e.button != 0) return;
                     target.CapturePointer(e.pointerId);
-                    scrub(e.localPosition.x / target.layout.width);
+                    scrub(e.localPosition.x / target.layout.width, true);
                     e.StopPropagation();
                 });
                 target.RegisterCallback<PointerMoveEvent>(e =>
                 {
-                    if (target.HasPointerCapture(e.pointerId)) scrub(e.localPosition.x / target.layout.width);
+                    if (target.HasPointerCapture(e.pointerId)) scrub(e.localPosition.x / target.layout.width, false);
                 });
-                target.RegisterCallback<PointerUpEvent>(e => target.ReleasePointer(e.pointerId));
+                target.RegisterCallback<PointerUpEvent>(e =>
+                {
+                    if (!target.HasPointerCapture(e.pointerId)) return;
+                    finish?.Invoke(true);
+                    target.ReleasePointer(e.pointerId);
+                });
+                target.RegisterCallback<PointerCaptureOutEvent>(_ => finish?.Invoke(false));
             }
 
             private long FrameAt(double seconds) =>
@@ -619,7 +634,7 @@ namespace ImmPlayer
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();
                 long frame = FrameAt(owner.timelinePlayTime);
-                if (frame != lastFrame)
+                if (frame != lastFrame && draggedTrack == null)
                 {
                     lastFrame = frame;
                     clock.text = $"{owner.timelinePlayTime:0.000} s   F{frame}";

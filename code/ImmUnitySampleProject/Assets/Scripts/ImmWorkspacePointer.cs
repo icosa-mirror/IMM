@@ -199,11 +199,25 @@ namespace ImmPlayer
             if (pick) Pick?.Invoke(aim);
         }
 
+        internal sealed class Slider
+        {
+            internal Action<float, bool> Sample;
+            internal Action<bool> Finish;
+        }
+
+        private void EndDrag(bool commit)
+        {
+            var slider = drag?.userData as Slider;
+            drag = null;
+            slider?.Finish?.Invoke(commit);
+        }
+
         internal void PointerExit()
         {
+            EndDrag(false);
             controllers.HideRay();
             hovered?.RemoveFromClassList("aim");
-            hovered = drag = null;
+            hovered = null;
             if (cursor != null) cursor.style.display = DisplayStyle.None;
         }
 
@@ -217,7 +231,7 @@ namespace ImmPlayer
         {
             if (!element.visible || element.resolvedStyle.display == DisplayStyle.None ||
                 !element.enabledInHierarchy || !Inside(element, point)) return null;
-            if (element.userData is Action || element.userData is Action<float> || element is Pad) return element;
+            if (element.userData is Action || element.userData is Slider || element is Pad) return element;
             for (int i = 0; i < element.hierarchy.childCount; i++)
             {
                 var hit = Hit(element.hierarchy[i], point);
@@ -256,7 +270,7 @@ namespace ImmPlayer
         {
             bool down = trigger && !pressed;
             pressed = trigger;
-            if (!trigger) drag = null;
+            if (!trigger && drag != null) EndDrag(true);
             Vector2 local = Local(panel, point);
             if (!new Rect(Vector2.zero, panel.layout.size).Contains(local) && drag == null) { PointerExit(); return; }
             if (cursor == null)
@@ -277,7 +291,7 @@ namespace ImmPlayer
                 hovered?.AddToClassList("aim");
             }
             if (down && target?.userData is Action activate) { activate(); return; }
-            if (down && (target?.userData is Action<float> || target is Pad)) drag = target;
+            if (down && (target?.userData is Slider || target is Pad)) drag = target;
             if (target is Pad pad)
             {
                 if (drag == pad) pad.Sample(Local(pad, point));
@@ -286,7 +300,7 @@ namespace ImmPlayer
                 return;
             }
             float scroll = stick.y;
-            if (drag?.userData is Action<float> scrub) scrub(Local(drag, point).x / drag.layout.width);
+            if (drag?.userData is Slider slider) slider.Sample(Local(drag, point).x / drag.layout.width, down);
             if (drag == null && Mathf.Abs(scroll) > 0.2f)
                 ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
         }

@@ -153,15 +153,84 @@ namespace ImmPlayer
                 });
             }
 
+            private VisualElement draggedTrack;
+            private TimelineData draggedData;
+            private N.Key grabbedKey;
+            private float grabbedFraction;
+            private double proposedTime;
+            private bool occupied;
+
+            private bool DragLayerKey(VisualElement track, LayerNode node, float fraction, bool start)
+            {
+                if (start)
+                {
+                    if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
+                    double time = shownStart + fraction * shownRange;
+                    long tick = SequenceTick(time);
+                    bool found = SequenceKeyAt(data, KeyProperty, tick, out var key, out long next);
+                    if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
+                        found = SequenceKeyAt(data, KeyProperty, next, out key, out _);
+                    if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange)
+                        return false;
+                    if (Playing) owner.document.Pause();
+                    draggedTrack = track;
+                    draggedData = data;
+                    grabbedFraction = fraction;
+                    grabbedKey = key;
+                    proposedTime = key.seconds;
+                    occupied = false;
+                    track.MarkDirtyRepaint();
+                }
+                if (draggedTrack != track) return false;
+                if (!owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
+                double delta = fraction - grabbedFraction;
+                double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :
+                    owner.SnapTime(System.Math.Clamp(grabbedKey.seconds + delta * shownRange, 0, fullRange));
+                if (target == proposedTime) return true;
+                proposedTime = target;
+                long destination = SequenceTick(target);
+                occupied = destination != SequenceTick(grabbedKey.seconds) &&
+                    SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
+                    SequenceTick(existing.seconds) == destination;
+                clock.text = occupied ? "Key already here" : $"Move to F{FrameAt(target)}";
+                track.MarkDirtyRepaint();
+                return true;
+            }
+
+            private void FinishLayerKeyDrag(VisualElement track, bool commit)
+            {
+                if (draggedTrack != track) return;
+                draggedTrack = null;
+                var data = draggedData;
+                draggedData = null;
+                lastFrame = -1;
+                track.MarkDirtyRepaint();
+                if (!commit || occupied || !Ready || !editingKeys || KeyProperty != grabbedKey.property ||
+                    !owner.timelineData.TryGetValue(owner.selected, out var selected) || selected != data) return;
+                owner.Run(() =>
+                {
+                    if (SequenceTick(proposedTime) == SequenceTick(grabbedKey.seconds))
+                        owner.PauseAndSeekTimeline(grabbedKey.seconds);
+                    else
+                    {
+                        owner.SelectTimelineKey(owner.selected, grabbedKey);
+                        owner.MoveTimelineKey(proposedTime);
+                    }
+                });
+            }
+
             private void PaintLayerKeys(Painter2D pen, TimelineData data, long start, long end, float pixels)
             {
                 if (!data.Keys.TryGetValue(KeyProperty, out var keys)) return;
-                pen.fillColor = new Color32(101, 225, 196, 255);
                 foreach (var key in keys)
                 {
                     long tick = SequenceTick(key.seconds);
                     if (tick < start) continue;
                     if (tick > end) break;
+                    bool moving = data == draggedData && tick == SequenceTick(grabbedKey.seconds);
+                    if (moving) tick = SequenceTick(proposedTime);
+                    pen.fillColor = !moving ? new Color32(101, 225, 196, 255) :
+                        occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255);
                     float x = (tick - start) * pixels;
                     float level = visibilityKeys ? key.boolean : key.value;
                     float y = 31 - 20 * Mathf.Clamp01(level);

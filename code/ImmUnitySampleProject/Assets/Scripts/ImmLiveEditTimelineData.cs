@@ -315,6 +315,8 @@ namespace ImmPlayer
             Submit("Move key", () =>
             {
                 RecordTimelineBefore(selectedKeyLayer, key.property);
+                historyRecording.OriginalKeyTime = original;
+                historyRecording.ResultKeyTime = key.seconds;
                 N.Check(N.ImmAuthoring_KeyRemove(Doc, selectedKeyLayer, key.property, original));
                 return N.ImmAuthoring_KeySet(Doc, selectedKeyLayer, ref key);
             });

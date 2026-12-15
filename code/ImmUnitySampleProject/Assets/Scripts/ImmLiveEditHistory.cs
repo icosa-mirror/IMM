@@ -27,6 +27,7 @@ namespace ImmPlayer
             internal ulong Drawing;
             internal int StrokeIndex;
             internal int OriginalSlot = -1, ResultSlot = -1;
+            internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal bool Erased, Gamma, Flipped;
@@ -99,6 +100,14 @@ namespace ImmPlayer
             return state;
         }
 
+        private void FocusHistoryEdit(TimelineEdit edit, bool undo)
+        {
+            double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
+            if (time.HasValue && artistPanel != null && selected == edit.Layer)
+                PauseAndSeekTimeline(time.Value);
+            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot);
+        }
+
         private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0)
         {
             if (historyReplay != null || historyRecording != null) return;
@@ -154,7 +163,7 @@ namespace ImmPlayer
                 if (entry.Property == StrokeColorsProperty && inspectedStroke.revision == historyPresented)
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
-                FocusEditedSlot(entry.Layer, replayIsUndo ? entry.OriginalSlot : entry.ResultSlot);
+                FocusHistoryEdit(entry, replayIsUndo);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
                 return;
             }
@@ -171,7 +180,7 @@ namespace ImmPlayer
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
                 RememberInk(recorded.After.Colors[0].gamma);
-            FocusEditedSlot(recorded.Layer, recorded.ResultSlot);
+            FocusHistoryEdit(recorded, false);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)
             { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }
