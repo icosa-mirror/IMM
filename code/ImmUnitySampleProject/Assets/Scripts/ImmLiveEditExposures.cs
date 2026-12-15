@@ -33,6 +33,29 @@ namespace ImmPlayer
             if (!alreadyVisible) artistPanel.Notice("Frame outside the active clip.");
         }
 
+        private void TogglePaintLoop()
+        {
+            var data = timelineData[selected];
+            long tick = SequenceTick(timelinePlayTime);
+            if (SequenceKeyAt(data, 7, tick, out var key, out _))
+            {
+                if (!CanEditTimelineKey(selected, key)) { Log("This loop key is read-only."); return; }
+                Submit("Toggle loop key", () =>
+                {
+                    RecordTimelineBefore(selected, 7);
+                    key.boolean = key.boolean == 0 ? 1 : 0;
+                    return N.ImmAuthoring_KeySet(Doc, selected, ref key);
+                });
+                return;
+            }
+
+            Submit("Toggle layer loop", () =>
+            {
+                RecordTimelineBefore(selected, -2);
+                return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, selected, data.Repeat == 0 ? 1u : 0u);
+            });
+        }
+
         private void MakeFrameUnique(int index)
         {
             Submit("Make unique", () =>
@@ -66,7 +89,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private VisualElement exposureBar;
-            private Button blank, hold, duplicate, unique, remove, undo, redo;
+            private Button blank, hold, duplicate, unique, loop, remove, undo, redo;
             private Label exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
@@ -142,6 +165,7 @@ namespace ImmPlayer
                 duplicate = Control(exposureBar, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
                 unique = Control(exposureBar, "Make unique", () => EditFrame(owner.MakeFrameUnique));
                 remove = Control(exposureBar, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
+                loop = Control(exposureBar, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -210,6 +234,10 @@ namespace ImmPlayer
                 duplicate.SetEnabled(editable && owner.canSavePaint);
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 remove.SetEnabled(editable && track.Drawings.Length > 1);
+                loop.SetEnabled(editable && track.Drawings.Length > 1);
+                bool looping = index >= 0 && (SequenceKeyAt(track, 7, SequenceTick(owner.timelinePlayTime),
+                    out var key, out _) ? key.boolean != 0 : track.Repeat == 0);
+                loop.EnableInClassList("primary", looping);
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
 
