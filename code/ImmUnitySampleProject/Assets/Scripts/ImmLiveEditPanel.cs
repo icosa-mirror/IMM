@@ -83,6 +83,7 @@ namespace ImmPlayer
             N.ValidateLayouts();
             window = new Rect(12, 12, 440, Mathf.Max(250, Screen.height - 24));
             view = Camera.main;
+            if (startInWorkspace && view != null) view.nearClipPlane = 0.01f;
 #if UNITY_EDITOR
             file = UnityEditor.SessionState.GetString("IMM.LiveEditFile", "");
 #endif

@@ -17,6 +17,7 @@ namespace ImmPlayer
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
         private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
         private Pose mount;
+        private readonly ImmWorkspaceControllers controllers;
 
         internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView,
             XRNode toolHand)
@@ -27,14 +28,19 @@ namespace ImmPlayer
             ScrollTarget = scrollView;
             this.toolHand = toolHand;
             panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
-            float inward = toolHand == XRNode.RightHand ? 1 : -1;
-            mount = new Pose(new Vector3(inward * 0.14f, 0.15f, 0.12f), Quaternion.Euler(12, -12 * inward, 0));
+            controllers = new ImmWorkspaceControllers(toolHand);
+            mount = new Pose(new Vector3(0, 0.025f, 0.055f), Quaternion.Euler(10, 0, 0));
             panel.style.visibility = Visibility.Hidden;
         }
 
+        internal void Dispose() => controllers.Dispose();
+
         internal void Update()
         {
-            if (!TryAim(InputDevices.GetDeviceAtXRNode(panelHand), out var hand))
+            var device = InputDevices.GetDeviceAtXRNode(toolHand);
+            bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out _);
+            bool pointing = Track(toolHand, device, out _, out Pose aim);
+            if (!mounted)
             {
                 PointerExit();
                 panel.style.visibility = Visibility.Hidden;
@@ -44,17 +50,29 @@ namespace ImmPlayer
             panel.style.visibility = Visibility.Visible;
             Pose pose = mount.GetTransformedBy(hand);
             surface.SetPositionAndRotation(pose.position, pose.rotation);
-            UpdatePointer(hand);
+            if (pointing) UpdatePointer(hand, device, aim);
+            else { PointerExit(); pressed = false; }
         }
 
-        private bool TryAim(InputDevice device, out Pose pose)
+        private bool Track(XRNode node, InputDevice device, out Pose grip, out Pose aim)
         {
-            pose = Pose.identity;
+            grip = aim = Pose.identity;
             if (!device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked ||
-                !device.TryGetFeatureValue(AimPosition, out Vector3 position) ||
-                !device.TryGetFeatureValue(AimRotation, out Quaternion rotation)) return false;
-            pose = new Pose(position, rotation);
-            if (rig != null) pose = pose.GetTransformedBy(rig);
+                !device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) ||
+                !device.TryGetFeatureValue(AimRotation, out Quaternion rotation))
+            {
+                controllers.Track(node, false, grip);
+                return false;
+            }
+            if (!device.TryGetFeatureValue(AimPosition, out Vector3 origin)) origin = position;
+            grip = new Pose(position, rotation);
+            aim = new Pose(origin, rotation);
+            if (rig != null)
+            {
+                grip = grip.GetTransformedBy(rig);
+                aim = aim.GetTransformedBy(rig);
+            }
+            controllers.Track(node, true, grip);
             return true;
         }
 
@@ -65,11 +83,9 @@ namespace ImmPlayer
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer(Pose hand)
+        private void UpdatePointer(Pose hand, InputDevice device, Pose aim)
         {
-            var device = InputDevices.GetDeviceAtXRNode(toolHand);
-            if (!TryAim(device, out var aim) ||
-                !device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
+            if (!device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
             {
                 PointerExit();
                 pressed = false;
@@ -103,11 +119,14 @@ namespace ImmPlayer
                 grabRotation = inverse * surface.rotation;
                 return;
             }
+            if (Inside(panel, point)) controllers.Point(ray, distance);
+            else controllers.HideRay();
             PointAt(point, trigger, stick.y);
         }
 
         internal void PointerExit()
         {
+            controllers.HideRay();
             hovered?.RemoveFromClassList("aim");
             hovered = drag = null;
             gripping = false;

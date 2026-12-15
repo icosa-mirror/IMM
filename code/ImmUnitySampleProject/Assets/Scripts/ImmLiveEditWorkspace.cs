@@ -363,6 +363,7 @@ namespace ImmPlayer
             public void Dispose()
             {
                 folderRequest++;
+                pointer?.Dispose();
                 if (surface != null)
                 {
                     surface.SetActive(false);
