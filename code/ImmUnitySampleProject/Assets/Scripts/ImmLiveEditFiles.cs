@@ -55,6 +55,7 @@ namespace ImmPlayer
                 var footer = Element(page, "bar");
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
+                if (!save) Control(footer, "New blank", () => SelectSource(null, "Blank drawing at 24 fps"));
                 footer.Add(message);
                 if (save)
                 {
@@ -95,17 +96,29 @@ namespace ImmPlayer
                     ShowSaveName();
                     return;
                 }
-                selectedFile = entry.Path;
+                SelectSource(entry.Path, entry.Name);
+            }
+
+            private void SelectSource(string path, string label)
+            {
+                selectedFile = path;
                 bool edited = owner.revisions.Presented != owner.savedRevision;
-                message.text = edited ? "Opening this file will discard unsaved edits." : entry.Name;
-                open.text = edited ? "Discard edits and open" : "Open";
+                message.text = edited ? "You have unsaved edits." : label;
+                string action = path == null ? "Create blank" : "Open";
+                open.text = edited ? $"Discard edits and {action.ToLowerInvariant()}" : action;
                 open.SetEnabled(true);
                 fileList.RefreshItems();
             }
 
             private void OpenSelectedFile()
             {
-                if (selectedFile == null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
+                if (owner.loading || owner.awaitingCommit || owner.pending != 0) return;
+                if (selectedFile == null)
+                {
+                    ClosePage();
+                    owner.Run(owner.NewDocument);
+                    return;
+                }
                 if (!File.Exists(selectedFile)) { message.text = "File no longer available."; return; }
                 owner.file = selectedFile;
                 ClosePage();
@@ -135,11 +148,11 @@ namespace ImmPlayer
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
                     if (savingCopy) ShowSaveName();
-                    else message.text = entries.Count == 0 ? "No folders or IMM files here." : "Choose a folder or an IMM file.";
+                    else if (!open.enabledSelf) message.text = entries.Count == 0 ? "No folders or IMM files here." : "Choose a folder or an IMM file.";
                 }
                 catch (Exception error)
                 {
-                    if (request == folderRequest) message.text = error.Message;
+                    if (request == folderRequest && !open.enabledSelf) message.text = error.Message;
                 }
             }
 

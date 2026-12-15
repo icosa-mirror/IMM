@@ -116,7 +116,19 @@ namespace ImmPlayer
 
         private bool parkNewDocument;
 
+        private string blankTemplate;
+
         private void NewDocument()
+        {
+            // Edits live in memory and Save copy writes elsewhere. Reuse the pristine
+            // source even when the previous document is still reading from it.
+            if (!File.Exists(blankTemplate)) blankTemplate = ExportBlankTemplate();
+            file = blankTemplate;
+            BeginLoad();
+            parkNewDocument = true;
+        }
+
+        private static string ExportBlankTemplate()
         {
             using var sequence = ExportSequence.Create(ExportSequenceType.Animated, 24, Color.black, default);
             var paint = sequence?.CreatePaintLayer("Paint");
@@ -130,9 +142,7 @@ namespace ImmPlayer
             string path = Path.Combine(Application.temporaryCachePath, "Untitled.imm");
             if (!sequence.ExportToFile(path))
                 throw new IOException("Could not write the blank document.");
-            file = path;
-            BeginLoad();
-            parkNewDocument = true;
+            return path;
         }
 
 
