@@ -737,6 +737,8 @@ namespace ImmPlayer
                 movedGhost?.Dispose();
                 DisposePicker();
                 ReleaseOnion();
+                if (outlineMesh != null) UnityEngine.Object.Destroy(outlineMesh);
+                if (outlineMaterial != null) UnityEngine.Object.Destroy(outlineMaterial);
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
                 {

@@ -11,6 +11,7 @@ namespace ImmPlayer
             private PaintPoint[] adjustedPoints;
             private bool thinning, sculptChanged, nudgeStroke;
             private Vector3 lastSculptTip;
+            private float nudgeCore;
 
             private void CommitLocalColour(bool erase)
             {
@@ -134,7 +135,8 @@ namespace ImmPlayer
                     if (nudge)
                     {
                         if (lengthSquared <= 0) continue;
-                        adjustedPoints[i].Position += delta * (pressure * falloff * falloff);
+                        float strength = Mathf.Clamp01(falloff / Mathf.Max(0.0001f, 1 - nudgeCore * nudgeCore));
+                        adjustedPoints[i].Position += delta * (pressure * strength * strength);
                         changed = true;
                         continue;
                     }

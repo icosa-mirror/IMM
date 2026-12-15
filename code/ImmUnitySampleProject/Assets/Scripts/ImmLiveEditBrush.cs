@@ -40,8 +40,19 @@ namespace ImmPlayer
                     toolGesture = StickGesture.Size;
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
-                SetWidth(owner.brushWidth * Mathf.Exp(rate * 2 * Mathf.Min(Time.unscaledDeltaTime, 0.1f)));
+                float step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+                if (owner.paintTool == PaintTool.Move && nudgeStroke && pointer.Alternate)
+                {
+                    nudgeCore = Mathf.Clamp01(nudgeCore + step);
+                    UpdateNudgeCaption();
+                    return;
+                }
+                SetWidth(owner.brushWidth * Mathf.Exp(step * 2));
             }
+
+            private Label toolCaption;
+            private void UpdateNudgeCaption() =>
+                toolCaption.text = $"Inner radius {nudgeCore * 100:0}% / Panel trigger + stick ↑ ↓";
 
             private void SetWidth(float width)
             {
@@ -116,7 +127,7 @@ namespace ImmPlayer
                 var tools = Element(brushBar, "bar");
                 var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
-                var caption = new Label();
+                var caption = toolCaption = new Label();
                 var movement = Element(tools, "bar");
                 Button whole = null, nudge = null, multi = null, sweep = null;
                 whole = Control(movement, "Single", () => SetMovement(false));
@@ -257,7 +268,8 @@ namespace ImmPlayer
                     nudge.EnableInClassList("primary", local);
                     caption.text = sweeping ? "Sweep to add / Panel trigger to subtract" :
                         multiple ? "Drag to move / Panel trigger to copy" :
-                        local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
+                        "Drag stroke / Hold panel trigger to copy";
+                    if (local) UpdateNudgeCaption();
                     SetWidth(owner.brushWidth);
                 }
 

@@ -86,7 +86,37 @@ namespace ImmPlayer
 
             private VisualElement brushBar;
             private GameObject tipObject;
+            private MeshFilter tipFilter;
+            private MeshRenderer tipRenderer;
+            private Mesh outlineMesh;
+            private Material outlineMaterial;
+            private Transform coreTip;
+            private bool outlineShown;
             private BrushSectionType tipShape;
+
+            private void CreateOutline()
+            {
+                const int steps = 48;
+                var points = new Vector3[3 * steps];
+                var lines = new int[points.Length * 2];
+                for (int plane = 0; plane < 3; plane++)
+                for (int i = 0; i < steps; i++)
+                {
+                    float angle = 2 * Mathf.PI * i / steps;
+                    int index = plane * steps + i;
+                    points[index][plane] = Mathf.Cos(angle) * 0.5f;
+                    points[index][(plane + 1) % 3] = Mathf.Sin(angle) * 0.5f;
+                    lines[2 * index] = index;
+                    lines[2 * index + 1] = plane * steps + (i + 1) % steps;
+                }
+                outlineMesh = new Mesh { name = "Stroke tool radius", vertices = points };
+                outlineMesh.SetIndices(lines, MeshTopology.Lines, 0);
+                outlineMaterial = new Material(InkMaterial.shader) { color = new Color(0.28f, 1, 0.87f) };
+                coreTip = new GameObject("Nudge inner radius").transform;
+                coreTip.SetParent(tipObject.transform, false);
+                coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
+                coreTip.gameObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
+            }
 
             private static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
 
@@ -100,19 +130,28 @@ namespace ImmPlayer
                 if (tipObject == null)
                 {
                     tipObject = new GameObject("Brush tip");
-                    tipObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
-                    tipObject.AddComponent<MeshRenderer>().sharedMaterial = InkMaterial;
+                    tipFilter = tipObject.AddComponent<MeshFilter>();
+                    tipRenderer = tipObject.AddComponent<MeshRenderer>();
                 }
                 tipObject.SetActive(true);
                 tipObject.transform.position = TipPosition(aim.Value);
                 tipObject.transform.rotation = aim.Value.rotation;
                 var shape = owner.TargetsStroke ? BrushSectionType.Circle : owner.brushShape;
-                var filter = tipObject.GetComponent<MeshFilter>();
+                bool outline = owner.TargetsStroke;
+                if (outline && outlineMesh == null) CreateOutline();
                 bool box = shape == BrushSectionType.Square || shape == BrushSectionType.Segment;
-                if (shape != tipShape)
+                if (tipFilter.sharedMesh == null || shape != tipShape || outline != outlineShown)
                 {
-                    filter.sharedMesh = Resources.GetBuiltinResource<Mesh>(box ? "Cube.fbx" : "Sphere.fbx");
+                    tipFilter.sharedMesh = outline ? outlineMesh : Resources.GetBuiltinResource<Mesh>(box ? "Cube.fbx" : "Sphere.fbx");
+                    tipRenderer.sharedMaterial = outline ? outlineMaterial : InkMaterial;
                     tipShape = shape;
+                    outlineShown = outline;
+                }
+                if (coreTip != null)
+                {
+                    bool core = owner.paintTool == PaintTool.Move && nudgeStroke && nudgeCore > 0;
+                    coreTip.gameObject.SetActive(core);
+                    if (core) coreTip.localScale = Vector3.one * nudgeCore;
                 }
                 float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
                 tipObject.transform.localScale = new Vector3(1, height, box ? 0.2f : 1) * (2 * owner.brushWidth);
