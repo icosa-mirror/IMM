@@ -51,6 +51,8 @@ namespace ImmPlayer
                 rename.SetEnabled(!Locked(selected));
                 Control(top, "Move…", () => OpenMovePage(selected))
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
+                Control(top, "Delete…", () => ConfirmDeletion(selected))
+                    .SetEnabled(selected.Parent != null && selected != owner.ScopeNode && CanDelete(selected));
                 context = new Label { enableRichText = false };
                 context.AddToClassList("file-path");
                 top.Add(context);
@@ -111,6 +113,63 @@ namespace ImmPlayer
                 int number = 2;
                 while (names.Contains($"{stem} {number}")) number++;
                 return $"{stem} {number}";
+            }
+
+            private bool CanDelete(LayerNode node)
+            {
+                if (node.Info.IsTimeline || Locked(node)) return false;
+                if (node.Info.Type == ImmDocument.LayerType.Group)
+                    return node.Children.TrueForAll(CanDelete);
+                return node.Info.Type == ImmDocument.LayerType.Paint ||
+                    node.Info.Type == ImmDocument.LayerType.SpawnArea;
+            }
+
+            private void ConfirmDeletion(LayerNode node)
+            {
+                if (!Ready || !CanDelete(node)) return;
+                ClosePage();
+                if (!BeginPage()) return;
+                ulong revision = owner.revisions.Presented;
+                int total = CountLayers(node);
+                var top = Element(page, "bar");
+                var title = new Label("Delete layer?") { enableRichText = false };
+                title.AddToClassList("title");
+                top.Add(title);
+                Control(top, "Cancel", ClosePage);
+
+                var path = new Label(node.Info.FullName) { enableRichText = false };
+                path.AddToClassList("file-path");
+                path.AddToClassList("title");
+                page.Add(path);
+                string scope = total == 1 ? "This removes the selected layer." :
+                    total == 2 ? "This removes the group and its child layer." :
+                    $"This removes the group and all {total - 1} layers inside it.";
+                var warning = new Label($"{scope} This clears Undo and Redo. Save a copy first if you might need to restore it.");
+                warning.AddToClassList("timing-note");
+                page.Add(warning);
+                var bottom = Element(page, "bar");
+                var spacer = new VisualElement();
+                spacer.style.flexGrow = 1;
+                bottom.Add(spacer);
+                Control(bottom, "Keep layer", ClosePage);
+                Control(bottom, total == 1 ? "Delete layer" : $"Delete {total} layers", () =>
+                {
+                    ClosePage();
+                    if (!Ready || owner.selected != node.Info.Id || owner.revisions.Presented != revision ||
+                        !CanDelete(node) || node.Parent == null || node == owner.ScopeNode)
+                    {
+                        Notice("Reopen Layer before deleting");
+                        return;
+                    }
+                    owner.Submit("Delete layer", () => N.ImmAuthoring_LayerDestroy(owner.Doc, node.Info.Id));
+                }).AddToClassList("delete-layer");
+
+                int CountLayers(LayerNode current)
+                {
+                    int count = 1;
+                    foreach (var child in current.Children) count += CountLayers(child);
+                    return count;
+                }
             }
 
             internal void FocusLayer(int id, string action = "Added")
