@@ -190,6 +190,14 @@ namespace ImmPlayer
 
             private readonly Geometry previewGeometry = new();
 
+            internal void SetSelection(IList<ImmLiveDrawingEdits.Stroke> strokes)
+            {
+                previewGeometry.Clear();
+                foreach (var stroke in strokes)
+                    previewGeometry.Add(stroke, new Color(0.2f, 0.94f, 1), 0.65f);
+                previewGeometry.Apply(mesh);
+            }
+
             internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke, bool pointColors = false, PaintPoint[] erasedFrom = null)
             {
                 var geometry = previewGeometry;

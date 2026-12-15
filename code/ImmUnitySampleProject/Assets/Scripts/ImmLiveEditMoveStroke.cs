@@ -20,18 +20,21 @@ namespace ImmPlayer
             return true;
         }
 
-        private int ReplaceMovedStroke(TimelineEdit edit, TimelineState state, Stroke replacement)
+        private int ReplaceMovedStrokes(TimelineEdit edit, TimelineState state, Stroke[] replacements)
         {
             var info = state.Geometry;
             float scale = info.BiggestStroke;
-            foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
+            foreach (var replacement in replacements)
+                foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
             if (scale > info.BiggestStroke)
             {
                 // The width scale belongs to the entire drawing, not the selected stroke.
                 var strokes = new Stroke[info.StrokeCount];
+                int next = 0;
                 for (int i = 0; i < strokes.Length; i++)
                 {
-                    if (i == edit.StrokeIndex) strokes[i] = replacement;
+                    if (next < edit.StrokeIndices.Length && i == edit.StrokeIndices[next])
+                        strokes[i] = replacements[next++];
                     else ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(Doc, edit.Layer,
                         edit.Drawing, state.Revision, i, out strokes[i], out _));
                 }
@@ -39,7 +42,7 @@ namespace ImmPlayer
                     strokes, scale, info.ColorSpace != 0, info.Flipped != 0);
             }
             return ImmLiveDrawingEdits.ReplaceStrokes(Doc, edit.Layer, edit.Drawing, state.Revision,
-                new[] { edit.StrokeIndex }, new[] { replacement }, info.BiggestStroke,
+                edit.StrokeIndices, replacements, info.BiggestStroke,
                 info.ColorSpace != 0, info.Flipped != 0);
         }
 
@@ -60,7 +63,8 @@ namespace ImmPlayer
                     strokeGrabOrigin = hand;
                     copyStroke = pointer.Alternate;
                     movedGhost ??= new StrokeGhost();
-                    movedGhost.SetStroke(grabbedStroke.Stroke);
+                    if (multiMove) BeginSelection();
+                    else movedGhost.SetStroke(grabbedStroke.Stroke);
                 }
                 if (!grabbedStroke.Found) return;
                 if (!Ready || owner.selected != inkLayer || owner.revisions.Presented != inkRevision)
@@ -77,11 +81,33 @@ namespace ImmPlayer
                     return;
                 }
                 if ((hand.position - strokeGrabOrigin.position).sqrMagnitude < 0.002f * 0.002f &&
-                    Quaternion.Angle(hand.rotation, strokeGrabOrigin.rotation) < 0.5f) return;
+                    Quaternion.Angle(hand.rotation, strokeGrabOrigin.rotation) < 0.5f)
+                {
+                    if (multiMove && wasSelected)
+                    {
+                        selection.Remove(grabbedStroke.Index);
+                        UpdateSelectionMesh();
+                    }
+                    return;
+                }
+                if (multiMove)
+                {
+                    MoveSelection(worldToInk * placement);
+                    return;
+                }
 
-                var original = grabbedStroke.Stroke;
+                var moved = TransformStroke(grabbedStroke.Stroke, worldToInk * placement);
+                if (copyStroke)
+                {
+                    owner.AddPaintStroke(inkSlot, inkRevision, moved, grabbedStroke.Source.BiggestStroke);
+                    return;
+                }
+                CommitStrokeChange("Move stroke", moved);
+            }
+
+            private static Stroke TransformStroke(Stroke original, Matrix4x4 local)
+            {
                 var points = (PaintPoint[])original.Points.Clone();
-                Matrix4x4 local = worldToInk * placement;
                 for (int i = 0; i < points.Length; i++)
                 {
                     ref var point = ref points[i];
@@ -89,13 +115,7 @@ namespace ImmPlayer
                     point.Normal = local.MultiplyVector(point.Normal);
                     point.Direction = local.MultiplyVector(point.Direction);
                 }
-                var moved = new Stroke(original.Brush, original.Visibility, points);
-                if (copyStroke)
-                {
-                    owner.AddPaintStroke(inkSlot, inkRevision, moved, grabbedStroke.Source.BiggestStroke);
-                    return;
-                }
-                CommitStrokeChange("Move stroke", moved);
+                return new Stroke(original.Brush, original.Visibility, points);
             }
 
             private void CommitStrokeChange(string label, Stroke moved)
@@ -106,7 +126,7 @@ namespace ImmPlayer
                     var entry = owner.historyRecording;
                     if (entry.Before.Revision != inkRevision)
                         throw new InvalidOperationException("Drawing changed while editing the stroke.");
-                    return owner.ReplaceMovedStroke(entry, entry.Before, moved);
+                    return owner.ReplaceMovedStrokes(entry, entry.Before, new[] { moved });
                 });
             }
         }

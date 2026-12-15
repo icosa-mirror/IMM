@@ -702,6 +702,7 @@ namespace ImmPlayer
                 pointer?.Update(owner.navigation.Grabbing, page != null);
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
+                DrawSelection();
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }

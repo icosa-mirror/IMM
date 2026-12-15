@@ -114,9 +114,12 @@ namespace ImmPlayer
                 var shapes = Element(tools, "bar");
                 var caption = new Label();
                 var movement = Element(tools, "bar");
-                Button whole = null, nudge = null;
+                Button whole = null, nudge = null, multi = null;
                 whole = Control(movement, "Whole stroke", () => SetMovement(false));
                 nudge = Control(movement, "Nudge", () => SetMovement(true));
+                multi = Control(movement, "Multi", () => SetMovement(false, true));
+                clearSelection = Control(movement, "Clear", ClearSelection);
+                ClearSelection();
                 var colourModes = Element(tools, "bar");
                 Button full = null, localColour = null;
                 full = Control(colourModes, "Whole stroke", () => SetColourMode(false));
@@ -203,12 +206,17 @@ namespace ImmPlayer
                         : local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
                 }
 
-                void SetMovement(bool local)
+                void SetMovement(bool local, bool multiple = false)
                 {
                     nudgeStroke = local;
-                    whole.EnableInClassList("primary", !local);
+                    multiMove = multiple;
+                    if (!multiple) ClearSelection();
+                    clearSelection.style.display = multiple ? DisplayStyle.Flex : DisplayStyle.None;
+                    multi.EnableInClassList("primary", multiple);
+                    whole.EnableInClassList("primary", !local && !multiple);
                     nudge.EnableInClassList("primary", local);
-                    caption.text = local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
+                    caption.text = multiple ? "Tap to select or deselect / Drag to move" :
+                        local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
                     SetWidth(owner.brushWidth);
                 }
 
@@ -225,7 +233,7 @@ namespace ImmPlayer
                     caption.text = tool == PaintTool.Thickness ? "Drag to thicken / Panel trigger to thin" :
                         "Tap a stroke on the selected layer";
                     movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (tool == PaintTool.Move) SetMovement(nudgeStroke);
+                    if (tool == PaintTool.Move) SetMovement(nudgeStroke, multiMove);
                     colourModes.style.display = tool == PaintTool.Recolour || tool == PaintTool.Erase ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
                     if (tool == PaintTool.Erase) SetColourMode(eraseLocal);

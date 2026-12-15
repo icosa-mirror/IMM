@@ -15,11 +15,12 @@ namespace ImmPlayer
             internal uint Repeat;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
-            internal ImmLiveDrawingEdits.Stroke MovedStroke;
+            internal ImmLiveDrawingEdits.Stroke[] MovedStrokes = Array.Empty<ImmLiveDrawingEdits.Stroke>();
+            internal long MovedBytes;
             internal string LayerName;
             internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
-            internal long Bytes => (MovedStroke.Points?.LongLength ?? 0) * 80 + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal long Bytes => MovedBytes + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
@@ -28,6 +29,7 @@ namespace ImmPlayer
             internal int Layer, Property;
             internal ulong Drawing;
             internal int StrokeIndex;
+            internal int[] StrokeIndices;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
@@ -77,8 +79,16 @@ namespace ImmPlayer
             else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
             else if (property == MoveStrokeProperty)
-                N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer, entry.Drawing, before.Presented,
-                    entry.StrokeIndex, out state.MovedStroke, out state.Geometry));
+            {
+                var indices = entry.StrokeIndices ??= new[] { entry.StrokeIndex };
+                state.MovedStrokes = new ImmLiveDrawingEdits.Stroke[indices.Length];
+                for (int i = 0; i < indices.Length; i++)
+                {
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer, entry.Drawing, before.Presented,
+                        indices[i], out state.MovedStrokes[i], out state.Geometry));
+                    state.MovedBytes += state.MovedStrokes[i].Points.LongLength * 80;
+                }
+            }
             else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
             else if (property == StrokeColorsProperty)
@@ -123,10 +133,10 @@ namespace ImmPlayer
             else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot);
         }
 
-        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0)
+        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null)
         {
             if (historyReplay != null || historyRecording != null) return;
-            var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex };
+            var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex, StrokeIndices = indices };
             entry.Before = CaptureTimelineState(entry);
             if ((timelineUndo.Count > 0 || timelineRedo.Count > 0) && entry.Before.Revision != historyPresented)
                 ClearTimelineHistory("History cleared because the document changed elsewhere.");
@@ -208,7 +218,9 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
-            if (!SameStrokePose(a.MovedStroke.Points, b.MovedStroke.Points)) return false;
+            if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
+            for (int i = 0; i < a.MovedStrokes.Length; i++)
+                if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
@@ -278,7 +290,7 @@ namespace ImmPlayer
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == MoveStrokeProperty)
-                    return ReplaceMovedStroke(entry, current, target.MovedStroke);
+                    return ReplaceMovedStrokes(entry, current, target.MovedStrokes);
                 if (entry.Property == PaintStrokeProperty)
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
