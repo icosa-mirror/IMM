@@ -146,15 +146,20 @@ namespace ImmPlayer
                 SetOpacity(owner.brushOpacity);
 
                 var colors = Element(brushBar, "bar");
+                palette = Element(colors, "bar");
+                selectionActions = Element(colors, "bar");
+                Control(selectionActions, "Select all", SelectAllStrokes);
+                deleteSelection = Control(selectionActions, "Delete selected", DeleteSelectedStrokes);
+                deleteSelection.SetEnabled(false);
                 foreach (Color color in new Color32[] {
                     new(246, 246, 243, 255), new(35, 36, 40, 255), new(240, 65, 86, 255), new(255, 173, 65, 255),
                     new(255, 232, 84, 255), new(66, 210, 141, 255), new(64, 157, 241, 255), new(170, 103, 240, 255) })
                 {
-                    var swatch = Control(colors, "", () => SetInk(color));
+                    var swatch = Control(palette, "", () => SetInk(color));
                     swatch.style.backgroundColor = color;
                     swatch.style.width = 42;
                 }
-                colorButton = Control(colors, "Colour…", () => SetPickerVisible(!pickerOpen));
+                colorButton = Control(palette, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
                 caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -210,6 +215,7 @@ namespace ImmPlayer
                 {
                     nudgeStroke = local;
                     multiMove = multiple;
+                    ShowSelectionActions(multiple);
                     if (!multiple) ClearSelection();
                     clearSelection.style.display = multiple ? DisplayStyle.Flex : DisplayStyle.None;
                     multi.EnableInClassList("primary", multiple);
@@ -234,6 +240,7 @@ namespace ImmPlayer
                         "Tap a stroke on the selected layer";
                     movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Move) SetMovement(nudgeStroke, multiMove);
+                    else ShowSelectionActions(false);
                     colourModes.style.display = tool == PaintTool.Recolour || tool == PaintTool.Erase ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
                     if (tool == PaintTool.Erase) SetColourMode(eraseLocal);

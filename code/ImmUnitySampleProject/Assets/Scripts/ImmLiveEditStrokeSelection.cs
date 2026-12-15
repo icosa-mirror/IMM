@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ImmPlayer.Authoring;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
@@ -13,7 +14,66 @@ namespace ImmPlayer
             private readonly SortedList<int, Stroke> selection = new();
             private int selectionLayer, selectionSlot;
             private ulong selectionRevision;
-            private Button clearSelection;
+            private Button clearSelection, deleteSelection;
+            private VisualElement palette, selectionActions;
+            private ulong selectionDrawing;
+
+            private void ShowSelectionActions(bool show)
+            {
+                if (show && pickerOpen) SetPickerVisible(false);
+                selectionActions.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                palette.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            private void SelectAllStrokes()
+            {
+                if (!ResolvePaintTarget()) return;
+                ClearSelection();
+                try
+                {
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out selectionDrawing));
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, inkLayer, selectionDrawing,
+                        inkRevision, out var info));
+                    if (info.StrokeCount == 0) { Notice("This drawing is empty"); return; }
+                    selectionLayer = inkLayer;
+                    selectionSlot = inkSlot;
+                    selectionRevision = inkRevision;
+                    for (int i = 0; i < info.StrokeCount; i++)
+                    {
+                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, selectionDrawing,
+                            inkRevision, i, out var stroke, out _));
+                        selection.Add(i, stroke);
+                    }
+                    movedGhost ??= new StrokeGhost();
+                    UpdateSelectionMesh();
+                }
+                catch (Exception error)
+                {
+                    ClearSelection();
+                    Notice(error.Message);
+                }
+            }
+
+            private void DeleteSelectedStrokes()
+            {
+                if (!Ready || !SelectionCurrent() || selection.Count == 0) return;
+                owner.Submit($"Delete {selection.Count} strokes", () =>
+                {
+                    owner.RecordTimelineBefore(selectionLayer, PaintStrokeProperty, selectionDrawing);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != selectionRevision)
+                        throw new InvalidOperationException("Drawing changed before deleting the selection.");
+                    edit.Erased = true;
+                    edit.Gamma = edit.Before.Geometry.ColorSpace != 0;
+                    edit.Flipped = edit.Before.Geometry.Flipped != 0;
+                    edit.StrokeIndices = new int[selection.Count];
+                    edit.StrokeBatch = new Stroke[selection.Count];
+                    selection.Keys.CopyTo(edit.StrokeIndices, 0);
+                    selection.Values.CopyTo(edit.StrokeBatch, 0);
+                    foreach (var stroke in edit.StrokeBatch) edit.BatchBytes += stroke.Points.LongLength * 80;
+                    return owner.QueuePaintStroke(edit, edit.Before, true);
+                });
+            }
             private bool multiMove, wasSelected;
 
             private void BeginSelection()
@@ -22,6 +82,7 @@ namespace ImmPlayer
                 selectionLayer = inkLayer;
                 selectionSlot = inkSlot;
                 selectionRevision = inkRevision;
+                selectionDrawing = grabbedDrawing;
                 wasSelected = selection.ContainsKey(grabbedStroke.Index);
                 if (!wasSelected)
                 {
@@ -39,6 +100,7 @@ namespace ImmPlayer
                 selection.Clear();
                 clearSelection.text = "Clear";
                 clearSelection.SetEnabled(false);
+                deleteSelection?.SetEnabled(false);
             }
 
             private void UpdateSelectionMesh()
@@ -47,6 +109,7 @@ namespace ImmPlayer
                 movedGhost.SetSelection(selection.Values);
                 clearSelection.text = $"Clear ({selection.Count})";
                 clearSelection.SetEnabled(true);
+                deleteSelection.SetEnabled(true);
             }
 
             private void DrawSelection()

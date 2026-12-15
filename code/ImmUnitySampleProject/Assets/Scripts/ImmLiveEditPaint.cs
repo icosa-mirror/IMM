@@ -26,6 +26,10 @@ namespace ImmPlayer
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
         {
             var info = current.Geometry;
+            if (!erase && info.StrokeCount == 0)
+                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, edit.Drawing,
+                    edit.StrokeBatch ?? new[] { edit.Stroke }, (edit.Erased ? edit.Before : edit.After).Geometry.BiggestStroke,
+                    edit.Gamma, edit.Flipped);
             if (edit.StrokeBatch != null)
             {
                 if (erase)
@@ -34,9 +38,6 @@ namespace ImmPlayer
                 return ImmLiveDrawingEdits.InsertStrokes(Doc, edit.Layer, edit.Drawing, current.Revision,
                     edit.StrokeIndices, edit.StrokeBatch, info.BiggestStroke, edit.Gamma, edit.Flipped);
             }
-            if (!erase && info.StrokeCount == 0)
-                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, edit.Drawing,
-                    new[] { edit.Stroke }, (edit.Erased ? edit.Before : edit.After).Geometry.BiggestStroke, edit.Gamma, edit.Flipped);
             bool queued = erase
                 ? ImmLiveDrawingEdits.TryEraseStroke(Doc, edit.Layer, edit.Drawing, current.Revision,
                     edit.StrokeIndex, info.BiggestStroke)
