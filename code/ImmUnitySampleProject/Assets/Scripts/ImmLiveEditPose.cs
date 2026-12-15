@@ -11,6 +11,16 @@ namespace ImmPlayer
             private int poseLayer = -1;
             private Matrix4x4 worldToParent, layerInHand, previewLocal;
             private Pose startingHand;
+            private float poseFactor, originalScale;
+
+            private void ScalePose(float stick, float dt)
+            {
+                if (Mathf.Abs(stick) <= 0.2f) return;
+                float factor = poseFactor * ImmWorkspaceNavigation.StickScaleFactor(stick, dt);
+                // Keep imported scales outside the normal editing range reachable.
+                poseFactor = Mathf.Clamp(factor, Mathf.Min(1, 0.001f / originalScale),
+                    Mathf.Max(1, 1000f / originalScale));
+            }
             private bool poseChanged, posePending;
 
             private Matrix4x4 ReadLocalPose(int layer, out Matrix4x4 parentFromWorld)
@@ -48,6 +58,8 @@ namespace ImmPlayer
                         return;
                     }
                     var local = ReadLocalPose(owner.selected, out worldToParent);
+                    poseFactor = 1;
+                    originalScale = local.GetColumn(0).magnitude;
                     startingHand = hand;
                     layerInHand = Matrix4x4.TRS(hand.position, hand.rotation, Vector3.one).inverse *
                         worldToParent.inverse * local;
@@ -71,14 +83,15 @@ namespace ImmPlayer
                     }
                     return;
                 }
-                if (!poseChanged && (hand.position - startingHand.position).sqrMagnitude < 0.002f * 0.002f &&
+                if (!poseChanged && poseFactor == 1 && (hand.position - startingHand.position).sqrMagnitude < 0.002f * 0.002f &&
                     Quaternion.Angle(hand.rotation, startingHand.rotation) < 0.5f) return;
-                previewLocal = worldToParent * Matrix4x4.TRS(hand.position, hand.rotation, Vector3.one) * layerInHand;
+                previewLocal = worldToParent * Matrix4x4.TRS(hand.position, hand.rotation,
+                    Vector3.one * poseFactor) * layerInHand;
                 // The binding appends a Z reflection to the supplied layer matrix.
                 if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
                     throw new InvalidOperationException("Could not preview this layer.");
                 poseChanged = true;
-                poseHint.text = "Release to key";
+                poseHint.text = poseFactor == 1 ? "Release to key" : $"Scale {originalScale * poseFactor:0.###}×";
             }
 
             private void ClearPosePreview()

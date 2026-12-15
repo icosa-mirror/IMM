@@ -40,6 +40,12 @@ namespace ImmPlayer
                 document.SetTransform(View);
         }
 
+        internal static float StickScaleFactor(float stick, float dt)
+        {
+            float amount = Mathf.Sign(stick) * Mathf.InverseLerp(0.2f, 1, Mathf.Abs(stick));
+            return Mathf.Pow(2, amount * Mathf.Min(dt, 0.1f) * 2);
+        }
+
         internal bool Apply(bool left, Pose a, bool right, Pose b, float stick, float dt, bool upright)
         {
             int hands = (left ? 1 : 0) | (right ? 2 : 0);
@@ -67,8 +73,7 @@ namespace ImmPlayer
             bool continuing = held == hands;
             if (continuing)
             {
-                float amount = Mathf.Sign(stick) * Mathf.InverseLerp(0.2f, 1, Mathf.Abs(stick));
-                float factor = hands == 3 ? span / previousSpan : Mathf.Pow(2, amount * Mathf.Min(dt, 0.1f) * 2);
+                float factor = hands == 3 ? span / previousSpan : StickScaleFactor(stick, dt);
                 float nextScale = Mathf.Clamp(scale * factor, 0.001f, 1000);
                 Quaternion turn = current.rotation * Quaternion.Inverse(previous.rotation);
                 position = current.position + turn * ((position - previous.position) * (nextScale / scale));

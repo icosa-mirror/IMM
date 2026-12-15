@@ -21,11 +21,12 @@ namespace ImmPlayer
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;
                 var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
-                Row(tool, "Trigger", editingKeys && channel == KeyChannel.Transform ? "Pose the selected layer" :
+                bool posing = editingKeys && channel == KeyChannel.Transform && !layersOnly;
+                Row(tool, "Trigger", posing ? "Pose the selected layer" :
                     owner.TargetsStroke ? $"{owner.paintTool} one stroke" : "Paint with pressure");
                 Row(tool, left ? "X" : "A", "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
-                Row(tool, "Stick ↑ ↓", "Brush size");
+                Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / redo");
                 Row(tool, "Point at panel", "Trigger to press or drag");
                 Row(tool, "Over colour", "Stick to fine-tune");

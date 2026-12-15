@@ -17,6 +17,12 @@ namespace ImmPlayer
 
             private void UpdateToolStick(Vector2 axis, bool available)
             {
+                if (poseLayer >= 0 && !posePending)
+                {
+                    toolGesture = StickGesture.Consumed;
+                    ScalePose(axis.y, Time.unscaledDeltaTime);
+                    return;
+                }
                 // Require a return to centre after scrolling, navigation or history.
                 if (!available || page != null) { toolGesture = StickGesture.Consumed; return; }
                 if (axis.sqrMagnitude < 0.2f * 0.2f) toolGesture = StickGesture.Idle;
@@ -30,7 +36,7 @@ namespace ImmPlayer
                         if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
                         return;
                     }
-                    if (Mathf.Abs(axis.y) < 0.35f) return;
+                    if (Posing || Mathf.Abs(axis.y) < 0.35f) return;
                     toolGesture = StickGesture.Size;
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
