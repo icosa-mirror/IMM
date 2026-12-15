@@ -62,6 +62,48 @@ namespace ImmPlayer
                 gridMaterial = null;
             }
 
+            private float unmutedVolume = 1;
+
+            private void BuildPlaybackVolume()
+            {
+                var row = Element(page, "bar");
+                var document = owner.document;
+                var label = new Label();
+                label.style.width = 180;
+                row.Add(label);
+                Button mute = null, quieter = null, louder = null;
+                mute = Control(row, "Mute", () =>
+                {
+                    float volume = document.GetVolume();
+                    if (volume > 0) unmutedVolume = volume;
+                    document.SetVolume(volume > 0 ? 0 : unmutedVolume);
+                    RefreshVolume();
+                });
+                quieter = Control(row, "−10%", () => Adjust(-0.1f));
+                louder = Control(row, "+10%", () => Adjust(0.1f));
+                mute.style.width = 90;
+                row.Add(new Label(document.HasAudio() ? "    Playback only" : "    No audio in this document"));
+                RefreshVolume();
+
+                void Adjust(float delta)
+                {
+                    float volume = document.GetVolume();
+                    if (volume > 0) unmutedVolume = volume;
+                    document.SetVolume(Mathf.Round((volume + delta) * 100) / 100);
+                    RefreshVolume();
+                }
+
+                void RefreshVolume()
+                {
+                    float volume = document.GetVolume();
+                    label.text = $"Playback volume    {volume * 100:0}%    ";
+                    mute.text = volume > 0 ? "Mute" : "Unmute";
+                    mute.EnableInClassList("primary", volume == 0);
+                    quieter.SetEnabled(volume > 0);
+                    louder.SetEnabled(volume < 1);
+                }
+            }
+
             private void OpenViewPage()
             {
                 if (!BeginPage()) return;
@@ -105,6 +147,7 @@ namespace ImmPlayer
                 guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
 
                 BuildOnionOptions();
+                BuildPlaybackVolume();
 
                 void SetUpright(bool upright)
                 {
