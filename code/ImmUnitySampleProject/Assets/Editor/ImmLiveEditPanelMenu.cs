@@ -8,11 +8,54 @@ namespace ImmPlayer.Editor
     internal static class ImmLiveEditPanelMenu
     {
         [MenuItem("IMM/Live Edit Lab/Open sample and play")]
-        private static void Open()
+        private static void Open() => OpenSample(false);
+
+#if UNITY_EDITOR_WIN
+        private const string RuntimeKey = "IMM.LiveEdit.Runtime";
+        private const string OverrideKey = "IMM.LiveEdit.Override";
+
+        [MenuItem("IMM/Live Edit Lab/Open VR sample with Meta XR Simulator")]
+        private static void OpenSimulator() => OpenSample(true);
+
+        [InitializeOnLoadMethod]
+        private static void WatchPlayMode()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredEditMode || !SessionState.GetBool(OverrideKey, false)) return;
+                string previous = SessionState.GetString(RuntimeKey, "");
+                System.Environment.SetEnvironmentVariable("XR_RUNTIME_JSON", previous.Length == 0 ? null : previous);
+                SessionState.EraseBool(OverrideKey);
+                SessionState.EraseString(RuntimeKey);
+            };
+        }
+#endif
+
+        private static void OpenSample(bool simulator)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
+#if UNITY_EDITOR_WIN
+            if (simulator)
+            {
+                const string preference = "IMM.MetaSimulatorManifest";
+                string manifest = EditorPrefs.GetString(preference, "");
+                if (!File.Exists(manifest))
+                {
+                    manifest = EditorUtility.OpenFilePanel("Select meta_openxr_simulator.json",
+                        Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles),
+                            "MetaXRSimulator"), "json");
+                    if (string.IsNullOrEmpty(manifest)) return;
+                    EditorPrefs.SetString(preference, manifest);
+                }
+                EditorSceneManager.OpenScene("Assets/Scenes/SampleSceneVR.unity");
+                SessionState.SetString(RuntimeKey, System.Environment.GetEnvironmentVariable("XR_RUNTIME_JSON") ?? "");
+                SessionState.SetBool(OverrideKey, true);
+                System.Environment.SetEnvironmentVariable("XR_RUNTIME_JSON", manifest);
+            }
+            else
+#endif
+                EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
             SessionState.SetBool("IMM.LiveEditPanel", true);
             EditorApplication.isPlaying = true;
             EditorApplication.ExecuteMenuItem("Window/General/Game");
