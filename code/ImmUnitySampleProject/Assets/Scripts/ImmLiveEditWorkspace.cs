@@ -50,13 +50,13 @@ namespace ImmPlayer
         }
 
         // Use the same clock, scope, native seek queue and exposure projection as the inspector.
-        private sealed class TimelinePanel : IDisposable
+        private sealed partial class TimelinePanel : IDisposable
         {
             private const int NameWidth = 252;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
             private readonly GameObject surface;
-            private readonly VisualElement panel, ruler, needle, transport;
+            private readonly VisualElement panel, header, ruler, needle, transport;
             private readonly Label title, clock;
             private readonly Button play, mode;
             private readonly ListView list;
@@ -105,13 +105,11 @@ namespace ImmPlayer
                 panel.style.width = spatial ? 920 : 960;
                 panel.style.height = spatial ? 460 : 320;
 
-                var header = Element(panel, "bar");
+                header = Element(panel, "bar");
                 title = new Label("LAYERS");
                 title.AddToClassList("title");
                 header.Add(title);
-#if UNITY_EDITOR
-                if (owner.startInWorkspace) Control(header, "Open IMM", owner.ChooseDocument);
-#endif
+                Control(header, "Open IMM", OpenFiles);
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
                 transport = Element(panel, "bar");
@@ -318,9 +316,14 @@ namespace ImmPlayer
             private void ToggleMode()
             {
                 layersOnly = !layersOnly;
+                LayoutTimeline();
+            }
+
+            private void LayoutTimeline()
+            {
                 ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
-                panel.style.width = layersOnly ? 420 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                panel.style.width = layersOnly ? 500 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
             }
 
@@ -342,6 +345,7 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 pointer?.Update();
+                if (files != null) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
@@ -358,6 +362,7 @@ namespace ImmPlayer
 
             public void Dispose()
             {
+                folderRequest++;
                 if (surface != null)
                 {
                     surface.SetActive(false);

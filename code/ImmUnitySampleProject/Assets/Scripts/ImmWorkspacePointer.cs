@@ -11,7 +11,7 @@ namespace ImmPlayer
     {
         private readonly Transform rig, surface;
         private readonly VisualElement panel;
-        private readonly ScrollView scrollView;
+        internal ScrollView ScrollTarget { get; set; }
 
         private readonly XRNode toolHand, panelHand;
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
@@ -24,7 +24,7 @@ namespace ImmPlayer
             this.rig = rig;
             this.surface = surface;
             this.panel = panel;
-            this.scrollView = scrollView;
+            ScrollTarget = scrollView;
             this.toolHand = toolHand;
             panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
             float inward = toolHand == XRNode.RightHand ? 1 : -1;
@@ -161,7 +161,7 @@ namespace ImmPlayer
             if (down && target?.userData is Action<float>) drag = target;
             if (drag?.userData is Action<float> scrub) scrub(Local(drag, point).x / drag.layout.width);
             if (drag == null && Mathf.Abs(scroll) > 0.2f)
-                scrollView.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
+                ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
         }
     }
 }

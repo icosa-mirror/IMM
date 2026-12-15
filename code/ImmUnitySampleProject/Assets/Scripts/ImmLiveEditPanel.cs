@@ -131,18 +131,6 @@ namespace ImmPlayer
             BeginLoad();
         }
 
-#if UNITY_EDITOR
-        private void ChooseDocument()
-        {
-            if (loading || awaitingCommit || pending != 0) return;
-            string path = UnityEditor.EditorUtility.OpenFilePanel("Open IMM", "", "imm");
-            if (string.IsNullOrEmpty(path)) return;
-            if (revisions.Presented != 0 && !UnityEditor.EditorUtility.DisplayDialog("Open another document?",
-                "Any edits that have not been saved to a copy will be lost.", "Open", "Cancel")) return;
-            file = path;
-            BeginLoad();
-        }
-#endif
 
         private void Update()
         {
