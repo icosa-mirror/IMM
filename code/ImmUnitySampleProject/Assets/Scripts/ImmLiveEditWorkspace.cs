@@ -135,7 +135,8 @@ namespace ImmPlayer
                 Control(header, "Open IMM", () => OpenFiles(false));
                 Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
-                Control(header, "Inspector", owner.CloseTimelinePanel);
+                if (spatial) Control(header, "Inspector", OpenLayerInspector);
+                else Control(header, "Inspector", owner.CloseTimelinePanel);
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
                 Control(transport, "Start", () => Seek(loopRange ? rangeIn / (double)SequenceTicksPerSecond : 0));

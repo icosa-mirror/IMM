@@ -18,6 +18,7 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.Stroke[] MovedStrokes = Array.Empty<ImmLiveDrawingEdits.Stroke>();
             internal long MovedBytes;
             internal string LayerName;
+            internal N.Properties BaseProperties;
             internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
             internal long Bytes => MovedBytes + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
@@ -77,6 +78,11 @@ namespace ImmPlayer
             {
                 var node = treeNodes[layer];
                 state.Placement = (node.Parent.Info.Id, node.Parent.Children.IndexOf(node));
+            }
+            else if (property == BaseLayerProperty)
+            {
+                state.BaseProperties = N.Properties.Empty;
+                N.Check(N.ImmAuthoring_LayerGetProperties(Doc, layer, ref state.BaseProperties));
             }
             else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
@@ -223,6 +229,7 @@ namespace ImmPlayer
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
+            if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
@@ -287,6 +294,8 @@ namespace ImmPlayer
             {
                 if (entry.Property == PlacementProperty)
                     return N.ImmAuthoring_LayerReparent(Doc, entry.Layer, target.Placement.parent, target.Placement.index);
+                if (entry.Property == BaseLayerProperty)
+                    return QueueBaseProperties(entry.Layer, current.BaseProperties, target.BaseProperties);
                 if (entry.Property == LayerNameProperty)
                     return QueueLayerName(entry.Layer, target.LayerName);
                 if (entry.Property == StrokeColorsProperty)
