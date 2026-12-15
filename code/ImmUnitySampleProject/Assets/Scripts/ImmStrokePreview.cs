@@ -6,8 +6,8 @@ using UnityEngine.Rendering;
 
 namespace ImmPlayer
 {
-    // Positions are in Unity world space. Only the last two sections change when
-    // a new sample supplies the forward tangent of the preceding point.
+    // Positions are in Unity world space. A new tangent updates the last two
+    // sections. Automatic taper can also change earlier sections in the tail.
     internal sealed class ImmStrokePreview : IDisposable
     {
         private struct Vertex
@@ -19,7 +19,7 @@ namespace ImmPlayer
         private readonly Mesh mesh = new Mesh { name = "Live brush geometry" };
         private readonly Material material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
         private readonly MeshRenderer renderer;
-        private readonly Vertex[] tail = new Vertex[14];
+        private Vertex[] tail = new Vertex[14];
         private readonly Vector2[] section = new Vector2[7];
         private Matrix4x4 placement;
         private Bounds bounds;
@@ -101,19 +101,22 @@ namespace ImmPlayer
 
         internal const int MaxPoints = 8192;
 
-        internal void Append(List<PaintPoint> points)
+        internal void Append(List<PaintPoint> points, int dirtyFrom = -1)
         {
             int count = points.Count;
             if (count < 2) return;
-            if (count == 2) bounds = new Bounds(placement.MultiplyPoint3x4(points[0].Position), Vector3.zero);
-            for (int i = count - 2; i < count; i++)
+            int first = dirtyFrom < 0 ? count - 2 : dirtyFrom;
+            int needed = (count - first) * sides;
+            if (needed > tail.Length) Array.Resize(ref tail, Mathf.NextPowerOfTwo(needed));
+            if (first == 0) bounds = new Bounds(placement.MultiplyPoint3x4(points[0].Position), Vector3.zero);
+            for (int i = first; i < count; i++)
             {
                 var point = points[i];
                 Basis(points, i, out var tangent, out var u, out var v);
                 point.Direction = tangent;
                 point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
                 // Keep the controller normal until the final tangent is known.
-                if (i == count - 2) point.Normal = v;
+                if (i < count - 1) point.Normal = v;
                 points[i] = point;
                 Color color = point.Color;
                 color.a = point.Alpha;
@@ -122,10 +125,10 @@ namespace ImmPlayer
                     Vector2 offset = section[j] * point.Width;
                     Vector3 pos = placement.MultiplyPoint3x4(point.Position + u * offset.x + v * offset.y);
                     bounds.Encapsulate(pos);
-                    tail[(i - count + 2) * sides + j] = new Vertex { position = pos, color = color };
+                    tail[(i - first) * sides + j] = new Vertex { position = pos, color = color };
                 }
             }
-            mesh.SetVertexBufferData(tail, 0, (count - 2) * sides, 2 * sides, 0, Flags);
+            mesh.SetVertexBufferData(tail, 0, first * sides, needed, 0, Flags);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, (count - 1) * indicesPerStep)
                 { bounds = bounds, vertexCount = count * sides }, Flags);
             mesh.bounds = bounds;

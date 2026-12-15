@@ -141,17 +141,34 @@ namespace ImmPlayer
                 }
                 colorButton = Control(colors, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
-                var caption = new Label("Trigger pressure");
+                var caption = new Label("Taper");
                 caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
                 colors.Add(caption);
                 Button width = null, opacity = null;
-                width = Control(colors, "Size", () => width.EnableInClassList("primary",
-                    owner.pressureWidth = !owner.pressureWidth));
-                opacity = Control(colors, "Opacity", () => opacity.EnableInClassList("primary",
-                    owner.pressureOpacity = !owner.pressureOpacity));
-                width.EnableInClassList("primary", owner.pressureWidth);
-                opacity.EnableInClassList("primary", owner.pressureOpacity);
+                width = Control(colors, "", () =>
+                {
+                    owner.widthTaper = Next(owner.widthTaper);
+                    RefreshTaper();
+                });
+                opacity = Control(colors, "", () =>
+                {
+                    owner.opacityTaper = Next(owner.opacityTaper);
+                    RefreshTaper();
+                });
+                RefreshTaper();
+
+                Taper Next(Taper mode) => mode == Taper.Fixed ? Taper.Pressure :
+                    mode == Taper.Pressure ? Taper.Auto : Taper.Fixed;
+
+                void RefreshTaper()
+                {
+                    width.text = $"Size · {owner.widthTaper}";
+                    opacity.text = $"Opacity · {owner.opacityTaper}";
+                    width.EnableInClassList("primary", owner.widthTaper != Taper.Fixed);
+                    opacity.EnableInClassList("primary", owner.opacityTaper != Taper.Fixed);
+                }
+
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
                     Control(modes, tool.ToString(), () => SelectTool(tool));
                 SelectTool(owner.paintTool);
@@ -166,7 +183,7 @@ namespace ImmPlayer
                     shapes.style.display = opacityFill.parent.style.display =
                         width.style.display = opacity.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.text = tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
-                        stroke ? "Tap a stroke on the selected layer" : "Trigger pressure";
+                        stroke ? "Tap a stroke on the selected layer" : "Taper";
                     SetWidth(owner.brushWidth);
                 }
             }

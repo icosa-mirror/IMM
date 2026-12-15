@@ -19,7 +19,8 @@ namespace ImmPlayer
         private enum PaintTool { Brush, Line, Recolour, Erase, Move }
         private PaintTool paintTool;
         private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move;
-        private bool pressureWidth = true, pressureOpacity;
+        private enum Taper { Fixed, Pressure, Auto }
+        private Taper widthTaper = Taper.Pressure, opacityTaper;
 
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
         {
@@ -183,13 +184,66 @@ namespace ImmPlayer
                 float minimum = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
                 if ((end.Position - lineStart.Position).sqrMagnitude < minimum * minimum)
                 {
-                    if (ink.Count == 2) ink.RemoveAt(1);
+                    if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
                     preview.Hide();
                     return;
                 }
-                if (ink.Count == 1) ink.Add(end);
-                else ink[1] = end;
-                preview.Append(ink);
+                if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
+                AppendSample(end);
+            }
+
+            private void AppendSample(PaintPoint sample)
+            {
+                bool size = owner.widthTaper == Taper.Auto;
+                bool opacity = owner.opacityTaper == Taper.Auto;
+                if ((!size && !opacity) || ink.Count == 0)
+                {
+                    ink.Add(sample);
+                    preview.Append(ink);
+                    return;
+                }
+
+                int first = ink.Count - 1;
+                var previous = ink[first];
+                float gap = Vector3.Distance(previous.Position, sample.Position);
+                float length = previous.Length + gap;
+                float reach = 3 * inkWidth;
+                // A straight line or a single long input step still needs a full-strength centre.
+                if (first == 0 || gap > reach)
+                {
+                    float edge = Mathf.Min(0.5f, reach / gap);
+                    if (first == 0) Insert(edge);
+                    if (first != 0 || edge < 0.5f) Insert(1 - edge);
+                }
+                sample.Length = length;
+                ink.Add(sample);
+
+                // Once the head is complete only the moving tail can change.
+                if (previous.Length < 2 * reach) first = 0;
+                else while (first > 0 && ink[first - 1].Length > previous.Length - reach) first--;
+                float ramp = Mathf.Min(reach, length * 0.5f);
+                for (int i = first; i < ink.Count; i++)
+                {
+                    var point = ink[i];
+                    float distance = Mathf.Min(point.Length, length - point.Length);
+                    float ratio = Mathf.Clamp01(distance / ramp);
+                    if (size) point.Width = inkWidth * Mathf.Max(0.01f, ratio);
+                    if (opacity) point.Alpha = owner.brushOpacity * ratio;
+                    ink[i] = point;
+                }
+                preview.Append(ink, first);
+
+                void Insert(float t)
+                {
+                    if (ink.Count >= ImmStrokePreview.MaxPoints - 1) return;
+                    var point = sample;
+                    point.Position = Vector3.Lerp(previous.Position, sample.Position, t);
+                    point.Normal = Vector3.Slerp(previous.Normal, sample.Normal, t);
+                    point.Length = previous.Length + t * gap;
+                    point.Width = Mathf.Lerp(previous.Width, sample.Width, t);
+                    point.Alpha = Mathf.Lerp(previous.Alpha, sample.Alpha, t);
+                    ink.Add(point);
+                }
             }
 
             private void PaintInput(Pose aim, float pressure, bool start)
@@ -228,18 +282,17 @@ namespace ImmPlayer
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
                             Normal = worldToInk.MultiplyVector(aim.up).normalized,
-                            Width = inkWidth * (owner.pressureWidth ? pressure : 1),
+                            Width = inkWidth * (owner.widthTaper == Taper.Pressure ? pressure : 1),
                             Color = owner.brushColor.linear,
-                            Alpha = owner.brushOpacity * (owner.pressureOpacity ? pressure : 1)
+                            Alpha = owner.brushOpacity * (owner.opacityTaper == Taper.Pressure ? pressure : 1)
                         };
                         if (straight)
                         {
                             UpdateLine(sample, owner.paintTool == PaintTool.Line && pointer.Alternate);
                             return;
                         }
-                        ink.Add(sample);
+                        AppendSample(sample);
                         lastTip = tip;
-                        preview.Append(ink);
                         return;
                     }
 
