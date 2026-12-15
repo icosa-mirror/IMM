@@ -43,7 +43,7 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
-                brush.text = $"Brush  {owner.brushWidth * 1000:0.#} mm";
+                brush.text = $"{(owner.lineTool ? "Line" : "Brush")}  {owner.brushWidth * 1000:0.#} mm";
             }
 
             private void SetOpacity(float value)
@@ -116,6 +116,15 @@ namespace ImmPlayer
                 Shape("Oval", BrushSectionType.Ellipse);
                 Shape("Square", BrushSectionType.Square);
                 Choose(owner.brushShape);
+                Button line = null;
+                line = Control(tools, "Line", () =>
+                {
+                    owner.lineTool = !owner.lineTool;
+                    line.EnableInClassList("primary", owner.lineTool);
+                    SetWidth(owner.brushWidth);
+                    Notice(owner.lineTool ? "Line · Hold the other trigger for axis snap" : "Freehand");
+                });
+                line.EnableInClassList("primary", owner.lineTool);
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
                 BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);

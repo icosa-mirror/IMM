@@ -16,6 +16,7 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
+        private bool lineTool;
         private bool pressureWidth = true, pressureOpacity;
 
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
@@ -61,6 +62,8 @@ namespace ImmPlayer
             private readonly List<PaintPoint> ink = new();
             private ImmStrokePreview preview;
             private Vector3 lastTip;
+            private bool straight;
+            private PaintPoint lineStart;
             private Material inkMaterial;
             private Matrix4x4 worldToInk;
             private int inkLayer, inkSlot;
@@ -146,9 +149,42 @@ namespace ImmPlayer
             private bool BeginPaint()
             {
                 if (!ResolvePaintTarget()) return false;
+                straight = owner.lineTool || pointer.Alternate;
                 preview ??= new ImmStrokePreview();
                 preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
+            }
+
+            private void UpdateLine(PaintPoint end, bool snap)
+            {
+                if (ink.Count == 0)
+                {
+                    lineStart = end;
+                    ink.Add(end);
+                    return;
+                }
+
+                // Each preview pass projects the first normal onto the current
+                // tangent, so restore the original orientation on every move.
+                ink[0] = lineStart;
+                Vector3 delta = end.Position - lineStart.Position;
+                if (snap)
+                {
+                    int axis = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y) ? 0 : 1;
+                    if (Mathf.Abs(delta.z) > Mathf.Abs(delta[axis])) axis = 2;
+                    end.Position = lineStart.Position;
+                    end.Position[axis] += delta[axis];
+                }
+                float minimum = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
+                if ((end.Position - lineStart.Position).sqrMagnitude < minimum * minimum)
+                {
+                    if (ink.Count == 2) ink.RemoveAt(1);
+                    preview.Hide();
+                    return;
+                }
+                if (ink.Count == 1) ink.Add(end);
+                else ink[1] = end;
+                preview.Append(ink);
             }
 
             private void PaintInput(Pose aim, float pressure, bool start)
@@ -166,15 +202,22 @@ namespace ImmPlayer
                     {
                         Vector3 tip = TipPosition(aim);
                         int i = ink.Count;
-                        if (i >= ImmStrokePreview.MaxPoints || (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f)) return;
-                        ink.Add(new PaintPoint
+                        if (!straight && (i >= ImmStrokePreview.MaxPoints ||
+                            (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
+                        var sample = new PaintPoint
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
                             Normal = worldToInk.MultiplyVector(aim.up).normalized,
                             Width = inkWidth * (owner.pressureWidth ? pressure : 1),
                             Color = owner.brushColor.linear,
                             Alpha = owner.brushOpacity * (owner.pressureOpacity ? pressure : 1)
-                        });
+                        };
+                        if (straight)
+                        {
+                            UpdateLine(sample, owner.lineTool && pointer.Alternate);
+                            return;
+                        }
+                        ink.Add(sample);
                         lastTip = tip;
                         preview.Append(ink);
                         return;
