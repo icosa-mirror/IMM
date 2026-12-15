@@ -90,7 +90,9 @@ namespace ImmPlayer
         private void DrawToolbar()
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label("IMM Live Edit Lab", GUILayout.Width(120));
+            GUI.enabled = attached && !loading && !awaitingCommit && pending == 0 && (IsRootScope || TimelinePreviewActive);
+            if (GUILayout.Button("Workspace", GUILayout.Width(120))) Run(ShowTimelinePanel);
+            GUI.enabled = true;
             file = GUILayout.TextField(file, GUILayout.MinWidth(120));
 #if UNITY_EDITOR
             if (GUILayout.Button("Browse", GUILayout.Width(64)))

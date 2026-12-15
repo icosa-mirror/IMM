@@ -1,0 +1,38 @@
+.workspace {
+    --ink: rgb(223, 233, 237);
+    --accent: rgb(101, 225, 196);
+    --edge: rgb(57, 72, 86);
+    background-color: rgb(21, 29, 39);
+    color: var(--ink);
+    font-size: 16px;
+    border-width: 1px;
+    border-color: var(--edge);
+    border-radius: 12px;
+    padding: 10px;
+    overflow: hidden;
+}
+.bar, .layer { flex-direction: row; align-items: center; }
+.bar { height: 44px; flex-shrink: 0; }
+.title { color: var(--accent); -unity-font-style: bold; padding-left: 10px; flex-grow: 1; }
+.control {
+    background-color: rgb(38, 51, 66);
+    color: var(--ink);
+    height: 36px;
+    min-width: 40px;
+    margin: 0 3px;
+    padding: 0 10px;
+    border-width: 0;
+    border-radius: 6px;
+    -unity-text-align: middle-center;
+}
+.control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }
+.primary, .control:active { background-color: var(--accent); color: rgb(11, 33, 38); }
+.layer { height: 42px; border-bottom-width: 1px; border-bottom-color: var(--edge); }
+.chosen { background-color: rgb(31, 77, 81); }
+.name { background-color: rgba(0,0,0,0); -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0 8px; }
+.name:hover, .name.aim { background-color: rgb(55, 76, 92); }
+.track { flex-grow: 1; height: 100%; overflow: hidden; }
+.ruler { background-color: rgb(16, 23, 32); flex-direction: row; align-items: center; justify-content: space-between; }
+.tick { font-size: 14px; color: rgb(174, 194, 207); }
+.needle { position: absolute; width: 2px; background-color: rgb(255, 184, 107); }
+.cursor { position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: white; border-width: 2px; border-color: rgb(30, 100, 101); }

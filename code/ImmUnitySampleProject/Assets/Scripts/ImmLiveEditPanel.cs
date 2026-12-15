@@ -89,6 +89,17 @@ namespace ImmPlayer
             Log("Live edits stay in memory until you save a copy. Reload restores the source file.");
         }
 
+#if UNITY_EDITOR
+        private void Start()
+        {
+            if (UnityEditor.SessionState.GetBool("IMM.LiveEditAutoLoad", false))
+            {
+                UnityEditor.SessionState.EraseBool("IMM.LiveEditAutoLoad");
+                BeginLoad();
+            }
+        }
+#endif
+
         private void Update()
         {
             if (awaitingCommit) Run(TryPublishQueuedCommit);
@@ -143,7 +154,7 @@ namespace ImmPlayer
             {
                 visible = !visible; if (!visible) ReleaseTimelineCapture(); Event.current.Use();
             }
-            if (!visible) return;
+            if (!visible || artistPanel != null) return;
             if (Event.current.type == EventType.KeyDown && (Event.current.control || Event.current.command) && GUIUtility.keyboardControl == 0 && scrubControl == 0)
             {
                 if (Event.current.keyCode == KeyCode.Z)
@@ -567,7 +578,9 @@ namespace ImmPlayer
                     if (result == 0)
                     {
                         attached = true; loading = false; Run(Refresh);
-                        if (selectedViewpoint >= 0) MoveToViewpoint(); else FrameScene();
+                        if (UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
+                        else if (selectedViewpoint >= 0) MoveToViewpoint();
+                        else FrameScene();
                         Log($"Attached live session: {Path.GetFileName(path)}"); yield break;
                     }
                     if (result != -7 && result != -4) { Log($"Attach: {N.Result(result)}"); break; }
@@ -682,6 +695,7 @@ namespace ImmPlayer
 
         private void OnDisable()
         {
+            CloseTimelinePanel();
             ReleaseTimelineCapture();
             if ((TimelinePreviewActive || previewCameraSaved) && attached && document != null)
                 Run(() =>

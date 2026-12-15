@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+using UnityEngine.XR;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private TimelinePanel artistPanel;
+
+        private bool recallPressed;
+
+        private void ShowTimelinePanel()
+        {
+            CloseTimelinePanel();
+            ReleaseTimelineCapture();
+            artistPanel = new TimelinePanel(this);
+        }
+
+        private void CloseTimelinePanel()
+        {
+            artistPanel?.Dispose();
+            artistPanel = null;
+        }
+
+        private void LateUpdate()
+        {
+            if (attached && XRSettings.isDeviceActive)
+            {
+                var hand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+                hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
+                if (recall && !recallPressed && !loading && pending == 0 && !awaitingCommit &&
+                    (IsRootScope || TimelinePreviewActive))
+                {
+                    visible = true;
+                    Run(ShowTimelinePanel);
+                }
+                recallPressed = recall;
+            }
+            if (artistPanel == null) return;
+            if (!attached) { CloseTimelinePanel(); return; }
+            artistPanel.Update(visible);
+        }
+
+        // Use the same clock, scope, native seek queue and exposure projection as the inspector.
+        private sealed class TimelinePanel : IDisposable
+        {
+            private const int NameWidth = 252;
+            private readonly ImmLiveEditPanel owner;
+            private readonly PanelSettings settings;
+            private readonly GameObject surface;
+            private readonly VisualElement panel, ruler, needle, transport;
+            private readonly Label title, clock;
+            private readonly Button play, mode;
+            private readonly ListView list;
+            private readonly ImmWorkspacePointer pointer;
+            private double shownStart, shownRange;
+            private bool fitOnFirstClock;
+            private readonly List<(LayerNode node, int depth)> rows = new();
+            private readonly HashSet<int> folded = new();
+            private readonly Label[] ticks = new Label[5];
+            private bool layersOnly;
+            private int lastSelection = -1;
+            private long lastFrame = -1;
+
+            internal TimelinePanel(ImmLiveEditPanel owner)
+            {
+                this.owner = owner;
+                bool spatial = XRSettings.isDeviceActive && owner.view != null;
+                surface = new GameObject("Animation workspace");
+                surface.SetActive(false);
+                settings = ScriptableObject.CreateInstance<PanelSettings>();
+                settings.themeStyleSheet = Resources.Load<ThemeStyleSheet>("ImmTimelineTheme");
+                var document = surface.AddComponent<UIDocument>();
+                if (spatial)
+                {
+                    settings.renderMode = PanelRenderMode.WorldSpace;
+                    document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
+                    document.worldSpaceSize = new Vector2(920, 460);
+                    // World-space UI Toolkit uses 100 points per metre before transform scaling.
+                    surface.transform.localScale = Vector3.one * 0.1f;
+                }
+                else
+                {
+                    settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                    settings.referenceResolution = new Vector2Int(1280, 720);
+                    settings.match = 0;
+                }
+                document.panelSettings = settings;
+                surface.SetActive(true);
+                var root = document.rootVisualElement;
+                root.pickingMode = PickingMode.Ignore;
+                root.styleSheets.Add(Resources.Load<StyleSheet>("ImmTimeline"));
+                panel = Element(root, "workspace");
+                panel.style.position = Position.Absolute;
+                panel.style.left = panel.style.bottom = spatial ? 0 : 16;
+                panel.style.width = spatial ? 920 : 960;
+                panel.style.height = spatial ? 460 : 320;
+
+                var header = Element(panel, "bar");
+                title = new Label("LAYERS");
+                title.AddToClassList("title");
+                header.Add(title);
+                mode = Control(header, "Layers only", ToggleMode);
+                Control(header, "Inspector", owner.CloseTimelinePanel);
+                transport = Element(panel, "bar");
+                Control(transport, "Start", () => Seek(0));
+                Control(transport, "−1f", () => Step(-1));
+                play = Control(transport, "Play", TogglePlayback);
+                play.AddToClassList("primary");
+                Control(transport, "+1f", () => Step(1));
+                clock = new Label();
+                clock.AddToClassList("title");
+                transport.Add(clock);
+                Control(transport, "Earlier", () => Window(-1, 1));
+                Control(transport, "Later", () => Window(1, 1));
+                Control(transport, "−", () => Window(0, 2));
+                Control(transport, "+", () => Window(0, 0.5));
+
+                ruler = Element(panel, "ruler");
+                ruler.style.marginLeft = NameWidth;
+                ruler.style.height = 36;
+                for (int i = 0; i < ticks.Length; i++)
+                {
+                    ticks[i] = new Label { pickingMode = PickingMode.Ignore };
+                    ticks[i].AddToClassList("tick");
+                    ruler.Add(ticks[i]);
+                }
+                BindScrub(ruler);
+                list = new ListView(rows, 42, MakeRow, BindRow) { selectionType = SelectionType.None };
+                list.style.flexGrow = 1;
+                var scrollView = list.Q<ScrollView>();
+                if (spatial) pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView);
+                scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+                panel.Add(list);
+                needle = Element(panel, "needle");
+                needle.pickingMode = PickingMode.Ignore;
+                needle.style.top = 98;
+                needle.style.bottom = 10;
+                RefreshRows();
+                fitOnFirstClock = !owner.timelineClockValid;
+                Window(0, 1);
+            }
+
+            private static VisualElement Element(VisualElement parent, string style)
+            {
+                var element = new VisualElement();
+                element.AddToClassList(style);
+                parent.Add(element);
+                return element;
+            }
+
+            private Button Control(VisualElement parent, string text, Action action)
+            {
+                Action invoke = () => owner.Run(action);
+                var button = new Button(invoke) { text = text, userData = invoke };
+                button.AddToClassList("control");
+                parent.Add(button);
+                return button;
+            }
+
+            private void RefreshRows()
+            {
+                rows.Clear();
+                void Walk(LayerNode node, int depth)
+                {
+                    rows.Add((node, depth));
+                    if (!folded.Contains(node.Info.Id))
+                        foreach (var child in node.Children) Walk(child, depth + 1);
+                }
+                if (owner.ScopeNode != null) Walk(owner.ScopeNode, 0);
+                title.text = $"LAYERS   /   {rows.Count}";
+                list.RefreshItems();
+            }
+
+            private VisualElement MakeRow()
+            {
+                var row = new VisualElement();
+                row.AddToClassList("layer");
+                Control(row, "", () =>
+                {
+                    int id = ((LayerNode)row.userData).Info.Id;
+                    if (!folded.Add(id)) folded.Remove(id);
+                    RefreshRows();
+                });
+                var name = Control(row, "", () => Select((LayerNode)row.userData));
+                name.AddToClassList("name");
+                var track = Element(row, "track");
+                track.generateVisualContent += context => PaintTrack(context, (LayerNode)row.userData);
+                BindScrub(track);
+                return row;
+            }
+
+            private void BindRow(VisualElement row, int index)
+            {
+                var (node, depth) = rows[index];
+                row.userData = node;
+                row.EnableInClassList("chosen", node.Info.Id == owner.selected);
+                var fold = (Button)row[0];
+                fold.text = folded.Contains(node.Info.Id) ? "+" : "−";
+                fold.style.visibility = node.Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
+                int indent = Math.Min(96, depth * 14);
+                fold.style.marginLeft = 3 + indent;
+                var name = (Button)row[1];
+                name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
+                name.style.width = NameWidth - 46 - indent;
+                row[2].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[2].MarkDirtyRepaint();
+            }
+
+            private void Select(LayerNode node)
+            {
+                if (owner.selected == node.Info.Id) return;
+                owner.selected = node.Info.Id;
+                owner.selectedTimelineKey = null;
+                owner.Run(owner.ReadSelected);
+                if (owner.timelineData.TryGetValue(owner.selected, out var data) && data.FrameRate > 0)
+                    owner.timelineFrameRate = (int)data.FrameRate;
+            }
+
+            private void PaintTrack(MeshGenerationContext context, LayerNode node)
+            {
+                if (node == null || !owner.timelineData.TryGetValue(node.Info.Id, out var data) || data.Drawings.Length == 0) return;
+                float width = context.visualElement.contentRect.width;
+                if (!(width > 0)) return;
+                long start = SequenceTick(owner.timelineStart), end = SequenceTick(owner.timelineStart + owner.timelineRange);
+                float pixels = width / (end - start);
+                long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
+                var painter = context.painter2D;
+                painter.lineWidth = 22;
+                // Visit each visible exposure once, sampling at pixel resolution when zoomed out.
+                for (long tick = start; tick < end;)
+                {
+                    bool visible = owner.TrySampleSequence(node, data, tick, out _, out bool held, out long next);
+                    long right = Math.Min(end, Math.Max(tick + stride, next));
+                    if (visible)
+                    {
+                        float x = (tick - start) * pixels;
+                        painter.strokeColor = held ? new Color32(62, 133, 132, 255) : new Color32(101, 225, 196, 255);
+                        painter.BeginPath();
+                        painter.MoveTo(new Vector2(x, 21));
+                        painter.LineTo(new Vector2(Math.Max(x + 1, (right - start) * pixels - 1), 21));
+                        painter.Stroke();
+                    }
+                    tick = right;
+                }
+            }
+
+            private void BindScrub(VisualElement target)
+            {
+                Action<float> scrub = fraction =>
+                {
+                    if (target != ruler) Select((LayerNode)target.parent.userData);
+                    Seek(owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange);
+                };
+                target.userData = scrub;
+                target.RegisterCallback<PointerDownEvent>(e =>
+                {
+                    if (e.button != 0) return;
+                    target.CapturePointer(e.pointerId);
+                    scrub(e.localPosition.x / target.layout.width);
+                    e.StopPropagation();
+                });
+                target.RegisterCallback<PointerMoveEvent>(e =>
+                {
+                    if (target.HasPointerCapture(e.pointerId)) scrub(e.localPosition.x / target.layout.width);
+                });
+                target.RegisterCallback<PointerUpEvent>(e => target.ReleasePointer(e.pointerId));
+            }
+
+            private void Seek(double seconds)
+            {
+                if (!owner.timelineClockValid) return;
+                double time = owner.SnapTime(Math.Max(0, seconds));
+                owner.Run(() => owner.PauseAndSeekTimeline(time));
+                if (owner.treeNodes.TryGetValue(owner.selected, out var node) &&
+                    owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                    owner.TrySampleSequence(node, data, SequenceTick(time), out int slot, out _, out _))
+                    owner.frame = slot.ToString(CultureInfo.InvariantCulture);
+            }
+
+            private void Step(int delta) => Seek(owner.timelinePlayTime + delta / (double)owner.timelineFrameRate);
+
+            private bool Playing => (owner.timelineClock.flags & (ClockPlaying | ClockActionHeld)) == ClockPlaying;
+
+            private void TogglePlayback()
+            {
+                if (owner.TimelinePreviewActive) owner.ControlTimelinePreview(Playing ? 3 : 2);
+                else if (Playing) owner.document.Pause();
+                else if ((owner.timelineClock.flags & ClockActionHeld) != 0) owner.document.Continue();
+                else owner.document.Resume();
+            }
+
+            private void Window(int direction, double scale)
+            {
+                double range = Math.Clamp(owner.timelineRange * scale, 0.125, 3600);
+                double anchor = Math.Clamp((owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange, 0, 1);
+                owner.timelineStart = Math.Max(0, owner.timelineStart + direction * range + (owner.timelineRange - range) * anchor);
+                owner.timelineRange = range;
+                shownStart = owner.timelineStart;
+                shownRange = range;
+                for (int i = 0; i < ticks.Length; i++)
+                    ticks[i].text = $"{owner.timelineStart + range * i / (ticks.Length - 1):0.###}s";
+                list.RefreshItems();
+            }
+
+            private void ToggleMode()
+            {
+                layersOnly = !layersOnly;
+                ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                mode.text = layersOnly ? "Timeline" : "Layers only";
+                panel.style.width = layersOnly ? 420 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                list.RefreshItems();
+            }
+
+            internal void Update(bool visible)
+            {
+                if (fitOnFirstClock && owner.timelineClockValid)
+                {
+                    fitOnFirstClock = false;
+                    double duration = owner.timelineClock.duration / (double)SequenceTicksPerSecond;
+                    if (duration > 0 && duration < owner.timelineRange) owner.timelineRange = Math.Max(0.125, duration);
+                }
+                if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) Window(0, 1);
+                panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!visible) { pointer?.PointerExit(); return; }
+                if (owner.selected != lastSelection)
+                {
+                    lastFrame = -1;
+                    lastSelection = owner.selected;
+                    list.RefreshItems();
+                }
+                pointer?.Update();
+                if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
+                string caption = Playing ? "Pause" : "Play";
+                if (play.text != caption) play.text = caption;
+                long frame = (long)Math.Round(owner.timelinePlayTime * owner.timelineFrameRate);
+                if (frame != lastFrame)
+                {
+                    lastFrame = frame;
+                    clock.text = $"{owner.timelinePlayTime:0.000} s     Frame {frame}";
+                }
+                double fraction = (owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange;
+                needle.style.display = fraction >= 0 && fraction <= 1 ? DisplayStyle.Flex : DisplayStyle.None;
+                if (ruler.layout.width > 0) needle.style.left = ruler.layout.x + (float)fraction * ruler.layout.width;
+            }
+
+            public void Dispose()
+            {
+                if (surface != null)
+                {
+                    surface.SetActive(false);
+                    UnityEngine.Object.Destroy(surface);
+                }
+                if (settings != null) UnityEngine.Object.Destroy(settings);
+            }
+        }
+    }
+}

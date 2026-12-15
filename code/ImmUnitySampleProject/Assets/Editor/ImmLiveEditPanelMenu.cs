@@ -48,7 +48,11 @@ namespace ImmPlayer.Editor
                     if (string.IsNullOrEmpty(manifest)) return;
                     EditorPrefs.SetString(preference, manifest);
                 }
+                string file = EditorUtility.OpenFilePanel("Open animation", "", "imm");
+                if (string.IsNullOrEmpty(file)) return;
                 EditorSceneManager.OpenScene("Assets/Scenes/SampleSceneVR.unity");
+                SessionState.SetString("IMM.LiveEditFile", file);
+                SessionState.SetBool("IMM.LiveEditAutoLoad", true);
                 SessionState.SetString(RuntimeKey, System.Environment.GetEnvironmentVariable("XR_RUNTIME_JSON") ?? "");
                 SessionState.SetBool(OverrideKey, true);
                 System.Environment.SetEnvironmentVariable("XR_RUNTIME_JSON", manifest);
