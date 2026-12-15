@@ -117,6 +117,10 @@ namespace ImmPlayer
                 Button whole = null, nudge = null;
                 whole = Control(movement, "Whole stroke", () => SetMovement(false));
                 nudge = Control(movement, "Nudge", () => SetMovement(true));
+                var colourModes = Element(tools, "bar");
+                Button full = null, localColour = null;
+                full = Control(colourModes, "Whole stroke", () => SetColourMode(false));
+                localColour = Control(colourModes, "Local", () => SetColourMode(true));
                 modes.AddToClassList("brush-options");
                 shapes.AddToClassList("brush-options");
                 void Choose(BrushSectionType shape)
@@ -187,6 +191,14 @@ namespace ImmPlayer
                     Control(modes, tool.ToString(), () => SelectTool(tool));
                 SelectTool(owner.paintTool);
 
+                void SetColourMode(bool local)
+                {
+                    recolourLocal = local;
+                    full.EnableInClassList("primary", !local);
+                    localColour.EnableInClassList("primary", local);
+                    caption.text = local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
+                }
+
                 void SetMovement(bool local)
                 {
                     nudgeStroke = local;
@@ -210,6 +222,8 @@ namespace ImmPlayer
                         "Tap a stroke on the selected layer";
                     movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Move) SetMovement(nudgeStroke);
+                    colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
                     SetWidth(owner.brushWidth);
                 }
             }

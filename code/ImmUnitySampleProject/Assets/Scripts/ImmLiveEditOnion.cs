@@ -116,11 +116,11 @@ namespace ImmPlayer
 
             private readonly Geometry previewGeometry = new();
 
-            internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke)
+            internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke, bool pointColors = false)
             {
                 var geometry = previewGeometry;
                 geometry.Clear();
-                geometry.Add(stroke, new Color(0.2f, 0.94f, 1), 0.65f);
+                geometry.Add(stroke, new Color(0.2f, 0.94f, 1), pointColors ? 1 : 0.65f, pointColors);
                 geometry.Apply(mesh);
             }
 
@@ -148,7 +148,7 @@ namespace ImmPlayer
                     mesh.SetTriangles(indices, 0);
                 }
 
-                internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null)
+                internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null, bool pointColors = false)
                 {
                     var points = stroke.Points;
                     int sides = ImmStrokePreview.FillSection(stroke.Brush, section);
@@ -156,6 +156,7 @@ namespace ImmPlayer
                     {
                         var point = points[j];
                         ImmStrokePreview.Basis(points, j, out _, out var u, out var v);
+                        if (pointColors) tint = point.Color;
                         tint.a = point.Alpha * (alpha ?? (sides == 2 ? 0.32f : 0.18f));
                         int start = vertices.Count;
                         for (int k = 0; k < sides; k++)

@@ -117,6 +117,7 @@ namespace ImmPlayer
                 ClearPosePreview();
                 grabbedStroke = default;
                 adjustedPoints = null;
+                colourStrength = null;
                 ink.Clear();
                 preview?.Hide();
             }
@@ -267,9 +268,10 @@ namespace ImmPlayer
                         PoseInput(aim, pressure, start);
                         return;
                     }
-                    if (owner.paintTool == PaintTool.Thickness || (owner.paintTool == PaintTool.Move && nudgeStroke))
+                    if (owner.paintTool == PaintTool.Thickness || (owner.paintTool == PaintTool.Move && nudgeStroke) ||
+                        (owner.paintTool == PaintTool.Recolour && recolourLocal))
                     {
-                        SculptInput(aim, pressure, start, owner.paintTool == PaintTool.Move);
+                        SculptInput(aim, pressure, start, owner.paintTool);
                         return;
                     }
                     if (owner.paintTool == PaintTool.Move)

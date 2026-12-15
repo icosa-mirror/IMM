@@ -12,13 +12,42 @@ namespace ImmPlayer
             private bool thinning, sculptChanged, nudgeStroke;
             private Vector3 lastSculptTip;
 
-            private void SculptInput(Pose hand, float pressure, bool start, bool nudge)
+            private void CommitLocalColour()
             {
+                owner.Submit("Recolour points", () =>
+                {
+                    owner.RecordTimelineBefore(inkLayer, StrokeColorsProperty, grabbedDrawing, grabbedStroke.Index);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != inkRevision)
+                        throw new System.InvalidOperationException("Drawing changed while mixing colour.");
+                    var colors = new Color[adjustedPoints.Length];
+                    for (int i = 0; i < colors.Length; i++)
+                    {
+                        colors[i] = adjustedPoints[i].Color;
+                        colors[i].a = adjustedPoints[i].Alpha;
+                    }
+                    return owner.QueueStrokeColors(edit, inkRevision, colors);
+                });
+            }
+
+            private bool recolourLocal;
+            private float[] colourStrength;
+            private Color pigment;
+
+            private void SculptInput(Pose hand, float pressure, bool start, PaintTool tool)
+            {
+                bool nudge = tool == PaintTool.Move;
+                bool recolour = tool == PaintTool.Recolour;
                 if (start)
                 {
                     CancelPaint();
                     if (!TryGrabStroke(hand, owner.brushWidth, out grabbedDrawing, out grabbedStroke)) return;
                     adjustedPoints = (PaintPoint[])grabbedStroke.Stroke.Points.Clone();
+                    if (recolour)
+                    {
+                        colourStrength = new float[adjustedPoints.Length];
+                        pigment = owner.brushColor.linear;
+                    }
                     thinning = pointer.Alternate;
                     sculptChanged = false;
                     lastSculptTip = worldToInk.MultiplyPoint3x4(TipPosition(hand));
@@ -37,6 +66,11 @@ namespace ImmPlayer
                 {
                     if (sculptChanged)
                     {
+                        if (recolour)
+                        {
+                            CommitLocalColour();
+                            return;
+                        }
                         if (nudge)
                         {
                             float length = 0;
@@ -67,6 +101,17 @@ namespace ImmPlayer
                     float reach = radius + source.Width;
                     float falloff = 1 - (offset - delta * t).sqrMagnitude / (reach * reach);
                     if (falloff <= 0) continue;
+                    if (recolour)
+                    {
+                        float strength = pressure * Mathf.SmoothStep(0, 1, falloff);
+                        if (strength <= colourStrength[i]) continue;
+                        colourStrength[i] = strength;
+                        Color mixed = Color.Lerp(source.Color, pigment, strength);
+                        if (mixed == adjustedPoints[i].Color) continue;
+                        adjustedPoints[i].Color = mixed;
+                        changed = true;
+                        continue;
+                    }
                     if (nudge)
                     {
                         if (lengthSquared <= 0) continue;
@@ -82,7 +127,7 @@ namespace ImmPlayer
                 lastSculptTip = tip;
                 if (changed)
                 {
-                    movedGhost.SetStroke(adjusted);
+                    movedGhost.SetStroke(adjusted, recolour);
                     sculptChanged = true;
                 }
                 if (sculptChanged) movedGhost.Render(worldToInk.inverse, owner.view);
