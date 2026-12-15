@@ -88,10 +88,15 @@ namespace ImmPlayer
             TimelineState before = historyRecording.Before;
             if (before.Revision != inspectedStroke.revision || before.Colors.Length != pointCount)
                 throw new InvalidOperationException("Drawing changed. Inspect the stroke again.");
-            var colors = (Color[])before.Colors.Clone();
+            return RecolourPoints(historyRecording, rgb, firstPoint, lastPoint);
+        }
+
+        private int RecolourPoints(TimelineEdit entry, Color rgb, int firstPoint, int lastPoint)
+        {
+            var colors = (Color[])entry.Before.Colors.Clone();
             for (int i = firstPoint; i <= lastPoint; i++)
                 colors[i] = new Color(rgb.r, rgb.g, rgb.b, colors[i].a);
-            return QueueStrokeColors(historyRecording, before.Revision, colors);
+            return QueueStrokeColors(entry, entry.Before.Revision, colors);
         }
 
         private Color[] ReadStrokeColors(TimelineEdit entry, ulong revision)

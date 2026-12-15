@@ -21,7 +21,7 @@ namespace ImmPlayer
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;
                 var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
-                Row(tool, "Trigger", "Paint with pressure");
+                Row(tool, "Trigger", owner.TargetsStroke ? $"{owner.paintTool} one stroke" : "Paint with pressure");
                 Row(tool, left ? "X" : "A", "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
                 Row(tool, "Stick ↑ ↓", "Brush size");
@@ -37,7 +37,7 @@ namespace ImmPlayer
                 Row(support, "Stick ↑ ↓", "Blank / hold");
                 Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
                 Row(support, "Trigger + ← →", "Rewind / fast forward");
-                Row(support, "Hold trigger", "Draw a straight line");
+                Row(support, "In Brush mode", "Hold trigger for a line");
                 Row(support, "In Line mode", "Hold trigger to snap to axis");
 
                 var nav = new Label("Grip to move and rotate   ·   Grip + stick to scale   ·   Both grips to move, rotate and scale");

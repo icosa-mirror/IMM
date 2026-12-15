@@ -43,7 +43,7 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
-                brush.text = $"{(owner.lineTool ? "Line" : "Brush")}  {owner.brushWidth * 1000:0.#} mm";
+                brush.text = $"{owner.paintTool}  {owner.brushWidth * 1000:0.#} mm";
             }
 
             private void SetOpacity(float value)
@@ -103,28 +103,21 @@ namespace ImmPlayer
                 });
 
                 var tools = Element(brushBar, "bar");
+                var modes = Element(tools, "bar");
+                var shapes = Element(tools, "bar");
                 void Choose(BrushSectionType shape)
                 {
                     owner.brushShape = shape;
                     for (int i = 0; i < 4; i++)
-                        tools[i].EnableInClassList("primary", tools[i].name == shape.ToString());
+                        shapes[i].EnableInClassList("primary", shapes[i].name == shape.ToString());
                 }
                 void Shape(string label, BrushSectionType shape) =>
-                    Control(tools, label, () => Choose(shape)).name = shape.ToString();
+                    Control(shapes, label, () => Choose(shape)).name = shape.ToString();
                 Shape("Round", BrushSectionType.Circle);
                 Shape("Flat", BrushSectionType.Segment);
                 Shape("Oval", BrushSectionType.Ellipse);
                 Shape("Square", BrushSectionType.Square);
                 Choose(owner.brushShape);
-                Button line = null;
-                line = Control(tools, "Line", () =>
-                {
-                    owner.lineTool = !owner.lineTool;
-                    line.EnableInClassList("primary", owner.lineTool);
-                    SetWidth(owner.brushWidth);
-                    Notice(owner.lineTool ? "Line · Hold the other trigger for axis snap" : "Freehand");
-                });
-                line.EnableInClassList("primary", owner.lineTool);
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
                 BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
@@ -153,6 +146,21 @@ namespace ImmPlayer
                     owner.pressureOpacity = !owner.pressureOpacity));
                 width.EnableInClassList("primary", owner.pressureWidth);
                 opacity.EnableInClassList("primary", owner.pressureOpacity);
+                foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
+                    Control(modes, tool.ToString(), () => SelectTool(tool));
+                SelectTool(owner.paintTool);
+
+                void SelectTool(PaintTool tool)
+                {
+                    owner.paintTool = tool;
+                    for (int i = 0; i < modes.childCount; i++)
+                        modes[i].EnableInClassList("primary", (PaintTool)i == tool);
+                    bool stroke = owner.TargetsStroke;
+                    shapes.style.display = opacityFill.parent.style.display =
+                        width.style.display = opacity.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                    caption.text = stroke ? "Tap a stroke on the selected layer" : "Trigger pressure";
+                    SetWidth(owner.brushWidth);
+                }
             }
         }
     }

@@ -169,6 +169,8 @@ namespace ImmPlayer
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (recorded.Property == PaintStrokeProperty && !recorded.Erased)
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
+            if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
+                RememberInk(recorded.After.Colors[0].gamma);
             FocusEditedSlot(recorded.Layer, recorded.ResultSlot);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)

@@ -16,7 +16,9 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
-        private bool lineTool;
+        private enum PaintTool { Brush, Line, Recolour, Erase }
+        private PaintTool paintTool;
+        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase;
         private bool pressureWidth = true, pressureOpacity;
 
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
@@ -93,7 +95,7 @@ namespace ImmPlayer
                 tipObject.SetActive(true);
                 tipObject.transform.position = TipPosition(aim.Value);
                 tipObject.transform.rotation = aim.Value.rotation;
-                var shape = owner.brushShape;
+                var shape = owner.TargetsStroke ? BrushSectionType.Circle : owner.brushShape;
                 var filter = tipObject.GetComponent<MeshFilter>();
                 bool box = shape == BrushSectionType.Square || shape == BrushSectionType.Segment;
                 if (shape != tipShape)
@@ -149,7 +151,7 @@ namespace ImmPlayer
             private bool BeginPaint()
             {
                 if (!ResolvePaintTarget()) return false;
-                straight = owner.lineTool || pointer.Alternate;
+                straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
                 preview ??= new ImmStrokePreview();
                 preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
@@ -194,6 +196,11 @@ namespace ImmPlayer
                     if (start)
                     {
                         CancelPaint();
+                        if (owner.TargetsStroke)
+                        {
+                            EditStroke(aim, owner.paintTool == PaintTool.Recolour, owner.brushWidth);
+                            return;
+                        }
                         if (!BeginPaint()) return;
                     }
                     else if (ink.Count == 0) return;
@@ -214,7 +221,7 @@ namespace ImmPlayer
                         };
                         if (straight)
                         {
-                            UpdateLine(sample, owner.lineTool && pointer.Alternate);
+                            UpdateLine(sample, owner.paintTool == PaintTool.Line && pointer.Alternate);
                             return;
                         }
                         ink.Add(sample);
