@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ImmPlayer.Authoring;
 using ImmPlayer.Exporter;
 using UnityEngine;
+using UnityEngine.UIElements;
 using N = ImmPlayer.ImmLiveEditNative;
 using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
 
@@ -71,6 +72,60 @@ namespace ImmPlayer
             private float brushWidth = 0.01f;
             private Color brushColor = new Color32(255, 173, 65, 255);
 
+            private VisualElement brushBar;
+            private GameObject tipObject;
+
+            private void BuildBrushBar()
+            {
+                brushBar = Element(panel, "bar");
+                brushBar.style.display = DisplayStyle.None;
+                var brush = Control(header, "Brush", () => brushBar.style.display =
+                    brushBar.style.display.value == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None);
+                void SetBrush(Color color, float width)
+                {
+                    brushWidth = width;
+                    brushColor = color;
+                    brush.text = $"Brush  {width * 1000:0} mm";
+                    brush.style.backgroundColor = color;
+                    brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
+                    if (inkMaterial != null) inkMaterial.color = color;
+                }
+                SetBrush(brushColor, brushWidth);
+                foreach (Color color in new Color32[] {
+                    new(246, 246, 243, 255), new(35, 36, 40, 255), new(240, 65, 86, 255), new(255, 173, 65, 255),
+                    new(255, 232, 84, 255), new(66, 210, 141, 255), new(64, 157, 241, 255), new(170, 103, 240, 255) })
+                {
+                    var swatch = Control(brushBar, "", () => SetBrush(color, brushWidth));
+                    swatch.style.backgroundColor = color;
+                    swatch.style.width = 46;
+                }
+                foreach (int mm in new[] { 2, 5, 10, 20, 40 })
+                    Control(brushBar, $"{mm} mm", () => SetBrush(brushColor, mm * 0.001f));
+            }
+
+            private static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
+
+            private void ShowTip(Pose? aim)
+            {
+                if (!aim.HasValue)
+                {
+                    if (tipObject != null) tipObject.SetActive(false);
+                    return;
+                }
+                if (tipObject == null)
+                {
+                    tipObject = new GameObject("Brush tip");
+                    tipObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+                    tipObject.AddComponent<MeshRenderer>().sharedMaterial = InkMaterial;
+                }
+                tipObject.SetActive(true);
+                tipObject.transform.position = TipPosition(aim.Value);
+                tipObject.transform.localScale = Vector3.one * brushWidth;
+            }
+
+            private Material InkMaterial => inkMaterial ??= new Material(
+                Shader.Find("Universal Render Pipeline/Unlit")) { color = brushColor };
+
             private void CancelPaint()
             {
                 ink.Clear();
@@ -102,9 +157,8 @@ namespace ImmPlayer
                 inkWidth = brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                 if (inkLine == null)
                 {
-                    inkMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
                     inkLine = new GameObject("Stroke preview").AddComponent<LineRenderer>();
-                    inkLine.sharedMaterial = inkMaterial;
+                    inkLine.sharedMaterial = InkMaterial;
                     inkLine.useWorldSpace = true;
                     inkLine.numCapVertices = inkLine.numCornerVertices = 5;
                 }
@@ -128,7 +182,7 @@ namespace ImmPlayer
 
                     if (pressure > 0)
                     {
-                        Vector3 tip = aim.position + aim.forward * 0.05f;
+                        Vector3 tip = TipPosition(aim);
                         int i = ink.Count;
                         if (i >= 8192 || (i > 0 && (tip - inkLine.GetPosition(i - 1)).sqrMagnitude < 0.002f * 0.002f)) return;
                         ink.Add(new PaintPoint
@@ -162,6 +216,7 @@ namespace ImmPlayer
                     }
                     owner.AddPaintStroke(inkSlot, inkRevision,
                         new Stroke(BrushSectionType.Circle, VisibilityType.Always, points), inkWidth);
+                    if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }
                 finally { if (pressure == 0) CancelPaint(); }

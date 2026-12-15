@@ -41,6 +41,7 @@ namespace ImmPlayer
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
         private bool drawing;
+        internal Pose? BrushPose { get; private set; }
 
         internal void CancelGesture()
         {
@@ -51,6 +52,7 @@ namespace ImmPlayer
 
         internal void Update(bool navigating)
         {
+            BrushPose = null;
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
             bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out Pose panelAim);
             bool pointing = Track(toolHand, device, out _, out Pose aim);
@@ -112,6 +114,12 @@ namespace ImmPlayer
                 return;
             }
 
+            if (!device.TryGetFeatureValue(CommonUsages.trigger, out float pressure)) pressure = 1;
+            RouteTrigger(aim, mounted, trigger, pressure, device);
+        }
+
+        private void RouteTrigger(Pose aim, bool mounted, bool trigger, float pressure, InputDevice device)
+        {
             Vector3 origin = aim.position;
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
@@ -120,11 +128,11 @@ namespace ImmPlayer
             Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
             bool overPanel = hit && Inside(panel, point);
             bool start = trigger && !pressed && !overPanel;
+            if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
             {
                 PointerExit();
                 pressed = drawing = trigger;
-                if (!device.TryGetFeatureValue(CommonUsages.trigger, out float pressure)) pressure = 1;
                 Paint?.Invoke(aim, trigger ? Mathf.Clamp(pressure, 0.1f, 1f) : 0f, start);
                 return;
             }

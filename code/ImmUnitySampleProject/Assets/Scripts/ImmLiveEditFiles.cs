@@ -36,6 +36,7 @@ namespace ImmPlayer
             private void OpenFiles()
             {
                 if (files != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
+                if (brushBar != null) brushBar.style.display = DisplayStyle.None;
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
                     exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;

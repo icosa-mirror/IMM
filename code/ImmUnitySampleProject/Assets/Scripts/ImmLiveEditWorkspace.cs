@@ -124,7 +124,11 @@ namespace ImmPlayer
                 title = new Label("LAYERS");
                 title.AddToClassList("title");
                 header.Add(title);
-                if (spatial) Control(header, "Reset view", owner.ResetWorkspaceView);
+                if (spatial)
+                {
+                    BuildBrushBar();
+                    Control(header, "Reset view", owner.ResetWorkspaceView);
+                }
                 Control(header, "Open IMM", OpenFiles);
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
@@ -471,7 +475,7 @@ namespace ImmPlayer
                 }
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!visible) { pointer?.CancelGesture(); return; }
+                if (!visible) { pointer?.CancelGesture(); ShowTip(null); return; }
                 if (owner.selected != lastSelection)
                 {
                     lastFrame = -1;
@@ -479,6 +483,7 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 pointer?.Update(owner.navigation.Grabbing);
+                if (pointer != null) ShowTip(files == null ? pointer.BrushPose : null);
                 if (files != null) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateExposureBar();
@@ -499,6 +504,7 @@ namespace ImmPlayer
             {
                 folderRequest++;
                 pointer?.Dispose();
+                if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 if (inkLine != null) UnityEngine.Object.Destroy(inkLine.gameObject);
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
