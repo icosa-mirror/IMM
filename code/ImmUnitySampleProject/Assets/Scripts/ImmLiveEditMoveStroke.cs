@@ -51,58 +51,48 @@ namespace ImmPlayer
             private StrokeGhost movedGhost;
             private StrokeHit grabbedStroke;
             private ulong grabbedDrawing;
-            private Pose strokeGrabOrigin;
+            private StrokeGhost selectionGhost;
+            private ImmWorkspaceNavigation selectionGrip;
+            private Matrix4x4 selectionInverse;
             private bool copyStroke;
 
-            private void MoveStrokeInput(Pose hand, float pressure, bool start)
+            internal bool RouteSelectionGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
-                if (start)
+                if (selectionGrip == null)
                 {
-                    CancelPaint();
-                    if (!TryGrabStroke(hand, owner.brushWidth, out grabbedDrawing, out grabbedStroke)) return;
-                    strokeGrabOrigin = hand;
+                    if ((!left && !right) || selection.Count == 0 || !Ready || page != null ||
+                        !owner.visible || !SelectionCurrent() || grabbedStroke.Found || ink.Count > 0 ||
+                        !TryWorldToInk(selectionLayer, out selectionInverse)) return false;
+                    if (!(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
+                    selectionGrip = new ImmWorkspaceNavigation();
                     copyStroke = pointer.Alternate;
-                    movedGhost ??= new StrokeGhost();
-                    if (multiMove) BeginSelection();
-                    else movedGhost.SetStroke(grabbedStroke.Stroke);
                 }
-                if (!grabbedStroke.Found) return;
-                if (!Ready || owner.selected != inkLayer || owner.revisions.Presented != inkRevision)
+                if (!Ready || !SelectionCurrent() || page != null || !owner.visible)
                 {
-                    CancelPaint();
-                    return;
+                    selectionGrip = null;
+                    return true;
                 }
-                Quaternion turn = hand.rotation * Quaternion.Inverse(strokeGrabOrigin.rotation);
-                var motion = Matrix4x4.TRS(hand.position - turn * strokeGrabOrigin.position, turn, Vector3.one);
-                Matrix4x4 placement = motion * worldToInk.inverse;
-                if (pressure > 0)
+                if (left || right)
                 {
-                    movedGhost.Render(placement, owner.view);
-                    return;
+                    selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    selectionGhost.Render(selectionGrip.View * selectionInverse.inverse, owner.view);
+                    return true;
                 }
-                if ((hand.position - strokeGrabOrigin.position).sqrMagnitude < 0.002f * 0.002f &&
-                    Quaternion.Angle(hand.rotation, strokeGrabOrigin.rotation) < 0.5f)
-                {
-                    if (multiMove && wasSelected)
-                    {
-                        selection.Remove(grabbedStroke.Index);
-                        UpdateSelectionMesh();
-                    }
-                    return;
-                }
-                if (multiMove)
-                {
-                    MoveSelection(worldToInk * placement);
-                    return;
-                }
+                var motion = selectionGrip.View;
+                selectionGrip = null;
+                if (motion != Matrix4x4.identity && ResolvePaintTarget())
+                    MoveSelection(selectionInverse * motion * selectionInverse.inverse);
+                return true;
+            }
 
-                var moved = TransformStroke(grabbedStroke.Stroke, worldToInk * placement);
-                if (copyStroke)
-                {
-                    owner.AddPaintStroke(inkSlot, inkRevision, moved, grabbedStroke.Source.BiggestStroke);
-                    return;
-                }
-                CommitStrokeChange("Move stroke", moved);
+            private bool NearSelection(Pose hand)
+            {
+                var origin = selectionInverse.MultiplyPoint3x4(hand.position);
+                var tip = selectionInverse.MultiplyPoint3x4(TipPosition(hand));
+                float radius = owner.brushWidth * selectionInverse.MultiplyVector(Vector3.right).magnitude;
+                foreach (var stroke in selection.Values)
+                    if (TouchesPath(stroke, origin, tip, radius)) return true;
+                return false;
             }
 
             private static Stroke TransformStroke(Stroke original, Matrix4x4 local, float scale = 1)

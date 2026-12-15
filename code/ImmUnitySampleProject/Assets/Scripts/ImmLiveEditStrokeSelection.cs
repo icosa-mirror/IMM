@@ -44,7 +44,7 @@ namespace ImmPlayer
                             inkRevision, i, out var stroke, out _));
                         selection.Add(i, stroke);
                     }
-                    movedGhost ??= new StrokeGhost();
+                    selectionGhost ??= new StrokeGhost();
                     UpdateSelectionMesh();
                 }
                 catch (Exception error)
@@ -74,7 +74,7 @@ namespace ImmPlayer
                     return owner.QueuePaintStroke(edit, edit.Before, true);
                 });
             }
-            private bool multiMove, wasSelected, sweepMode, subtractSweep;
+            private bool subtractSweep;
             private (Stroke stroke, Bounds bounds)[] sweepStrokes;
             private Vector3 previousTip;
 
@@ -84,11 +84,11 @@ namespace ImmPlayer
                 {
                     CancelPaint();
                     if (!ResolvePaintTarget()) return;
-                    if (!SelectionCurrent()) ClearSelection();
+                    if (!SelectionCurrent() || pointer.AlternatePressure < 0.15f) ClearSelection();
                     selectionLayer = inkLayer;
                     selectionSlot = inkSlot;
                     selectionRevision = inkRevision;
-                    subtractSweep = pointer.Alternate;
+                    subtractSweep = pointer.AlternatePressure >= 0.85f;
                     previousTip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
                     ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out selectionDrawing));
                     ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, inkLayer, selectionDrawing,
@@ -109,7 +109,7 @@ namespace ImmPlayer
                         bounds.Expand(2 * (inkWidth + 1.415f * width));
                         sweepStrokes[i] = (stroke, bounds);
                     }
-                    movedGhost ??= new StrokeGhost();
+                    selectionGhost ??= new StrokeGhost();
                 }
                 if (sweepStrokes == null) return;
                 if (!Ready || !SelectionCurrent()) { CancelPaint(); return; }
@@ -152,22 +152,7 @@ namespace ImmPlayer
                 return false;
             }
 
-            private void BeginSelection()
-            {
-                if (!SelectionCurrent()) ClearSelection();
-                selectionLayer = inkLayer;
-                selectionSlot = inkSlot;
-                selectionRevision = inkRevision;
-                selectionDrawing = grabbedDrawing;
-                wasSelected = selection.ContainsKey(grabbedStroke.Index);
-                if (!wasSelected)
-                {
-                    selection.Add(grabbedStroke.Index, grabbedStroke.Stroke);
-                    UpdateSelectionMesh();
-                }
-            }
-
-            private bool SelectionCurrent() => multiMove && owner.paintTool == PaintTool.Move &&
+            private bool SelectionCurrent() =>
                 owner.selected == selectionLayer && owner.revisions.Presented == selectionRevision &&
                 !Playing && !SelectionLocked && CurrentSlot() == selectionSlot;
 
@@ -186,7 +171,7 @@ namespace ImmPlayer
             {
                 if (selection.Count == 0) { ClearSelection(); return; }
                 repeatCopy.SetEnabled(false);
-                movedGhost.SetSelection(selection.Values);
+                selectionGhost.SetSelection(selection.Values);
                 clearSelection.text = $"Clear ({selection.Count})";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
@@ -196,7 +181,7 @@ namespace ImmPlayer
 
             internal void SelectPresentedStrokes(TimelineEdit edit)
             {
-                if (!multiMove || owner.paintTool != PaintTool.Move || owner.selected != edit.Layer ||
+                if (owner.selected != edit.Layer ||
                     CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
                 var strokes = edit.StrokeBatch ?? edit.After.MovedStrokes;
                 if (strokes.Length != edit.StrokeIndices.Length) return;
@@ -207,7 +192,7 @@ namespace ImmPlayer
                 selection.Clear();
                 for (int i = 0; i < strokes.Length; ++i)
                     selection.Add(edit.StrokeIndices[i], strokes[i]);
-                movedGhost ??= new StrokeGhost();
+                selectionGhost ??= new StrokeGhost();
                 UpdateSelectionMesh();
                 if (edit.CopyTransform.HasValue)
                 {
@@ -218,14 +203,14 @@ namespace ImmPlayer
 
             private void DrawSelection()
             {
-                if (selection.Count == 0 || grabbedStroke.Found) return;
+                if (selection.Count == 0 || grabbedStroke.Found || selectionGrip != null) return;
                 if (!SelectionCurrent() || owner.workspaceHidden.Contains(selectionLayer))
                 {
                     ClearSelection();
                     return;
                 }
                 if (page == null && TryWorldToInk(selectionLayer, out var inverse))
-                    movedGhost.Render(inverse.inverse, owner.view);
+                    selectionGhost.Render(inverse.inverse, owner.view);
             }
 
             private Button copySelection, pasteSelection, repeatCopy, copyToLayer;
@@ -234,7 +219,8 @@ namespace ImmPlayer
             private void RepeatCopy()
             {
                 if (!Ready || !SelectionCurrent() || selection.Count == 0 || !ResolvePaintTarget()) return;
-                AppendSelection("Copy", selectionDrawing, selection.Values, copyTransform, repeat: true);
+                AppendSelection("Copy", selectionDrawing, selection.Values, copyTransform,
+                    copyTransform.MultiplyVector(Vector3.right).magnitude, repeat: true);
             }
             private Stroke[] clipboard;
             private Matrix4x4 clipboardToDocument;
@@ -335,21 +321,22 @@ namespace ImmPlayer
             private void MoveSelection(Matrix4x4 local)
             {
                 if (!SelectionCurrent() || selection.Count == 0) return;
+                float scale = local.MultiplyVector(Vector3.right).magnitude;
                 var indices = new int[selection.Count];
                 selection.Keys.CopyTo(indices, 0);
                 if (copyStroke)
                 {
-                    AppendSelection("Copy", grabbedDrawing, selection.Values, local, repeat: true);
+                    AppendSelection("Copy", selectionDrawing, selection.Values, local, scale, repeat: true);
                     return;
                 }
                 owner.Submit($"Move {indices.Length} strokes", () =>
                 {
-                    owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, grabbedDrawing, indices: indices);
+                    owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, selectionDrawing, indices: indices);
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("Drawing changed while moving the selection.");
                     edit.SelectionSlot = selectionSlot;
-                    var moved = Array.ConvertAll(edit.Before.MovedStrokes, stroke => TransformStroke(stroke, local));
+                    var moved = Array.ConvertAll(edit.Before.MovedStrokes, stroke => TransformStroke(stroke, local, scale));
                     return owner.ReplaceMovedStrokes(edit, edit.Before, moved);
                 });
             }

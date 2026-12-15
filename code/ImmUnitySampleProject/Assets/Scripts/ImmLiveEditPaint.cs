@@ -16,9 +16,9 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
-        private enum PaintTool { Brush, Line, Recolour, Erase, Move, Thickness }
+        private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Thickness, Grab }
         private PaintTool paintTool;
-        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move || paintTool == PaintTool.Thickness;
+        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Selection || paintTool == PaintTool.Grab || paintTool == PaintTool.Thickness;
         private bool viewFade;
         private enum Taper { Fixed, Pressure, Auto }
         private Taper widthTaper = Taper.Pressure, opacityTaper;
@@ -112,7 +112,7 @@ namespace ImmPlayer
                 outlineMesh = new Mesh { name = "Stroke tool radius", vertices = points };
                 outlineMesh.SetIndices(lines, MeshTopology.Lines, 0);
                 outlineMaterial = new Material(InkMaterial.shader) { color = new Color(0.28f, 1, 0.87f) };
-                coreTip = new GameObject("Nudge inner radius").transform;
+                coreTip = new GameObject("Grab inner radius").transform;
                 coreTip.SetParent(tipObject.transform, false);
                 coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
                 coreTip.gameObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
@@ -149,9 +149,9 @@ namespace ImmPlayer
                 }
                 if (coreTip != null)
                 {
-                    bool core = owner.paintTool == PaintTool.Move && nudgeStroke && nudgeCore > 0;
+                    bool core = owner.paintTool == PaintTool.Grab && grabCore > 0;
                     coreTip.gameObject.SetActive(core);
-                    if (core) coreTip.localScale = Vector3.one * nudgeCore;
+                    if (core) coreTip.localScale = Vector3.one * grabCore;
                 }
                 float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
                 tipObject.transform.localScale = new Vector3(1, height, box ? 0.2f : 1) * (2 * owner.brushWidth);
@@ -317,17 +317,16 @@ namespace ImmPlayer
                         PoseInput(aim, pressure, start);
                         return;
                     }
-                    if (owner.paintTool == PaintTool.Thickness || (owner.paintTool == PaintTool.Move && nudgeStroke) ||
+                    if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab ||
                         (owner.paintTool == PaintTool.Recolour && recolourLocal) ||
                         (owner.paintTool == PaintTool.Erase && eraseLocal))
                     {
                         SculptInput(aim, pressure, start, owner.paintTool);
                         return;
                     }
-                    if (owner.paintTool == PaintTool.Move)
+                    if (owner.paintTool == PaintTool.Selection)
                     {
-                        if (sweepMode) SweepInput(aim, start);
-                        else MoveStrokeInput(aim, pressure, start);
+                        SweepInput(aim, start);
                         return;
                     }
                     if (start)

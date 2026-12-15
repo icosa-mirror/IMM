@@ -3,7 +3,7 @@ using UnityEngine.XR;
 
 namespace ImmPlayer
 {
-    // Grip gestures change only the viewing transform. Rebase at every hand
+    // Rebase view and selection transforms at every hand
     // transition so adding, losing or releasing a controller never moves the scene.
     internal sealed class ImmWorkspaceNavigation
     {
@@ -31,7 +31,7 @@ namespace ImmPlayer
             return true;
         }
 
-        private static bool ReadGrip(XRNode node, Transform rig, out Pose pose, out float stick)
+        internal static bool ReadGrip(XRNode node, Transform rig, out Pose pose, out float stick)
         {
             var device = InputDevices.GetDeviceAtXRNode(node);
             pose = Pose.identity;
@@ -44,14 +44,6 @@ namespace ImmPlayer
             if (rig != null) pose = pose.GetTransformedBy(rig);
             if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) stick = axis.y;
             return true;
-        }
-
-        internal void Update(ImmDocument document, Transform rig, bool upright)
-        {
-            bool left = ReadGrip(XRNode.LeftHand, rig, out Pose a, out float leftStick);
-            bool right = ReadGrip(XRNode.RightHand, rig, out Pose b, out float rightStick);
-            if (Apply(left, a, right, b, left ? leftStick : rightStick, Time.unscaledDeltaTime, upright))
-                document.SetTransform(View);
         }
 
         internal static float StickScaleFactor(float stick, float dt)

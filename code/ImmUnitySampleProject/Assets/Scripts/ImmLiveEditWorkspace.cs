@@ -46,7 +46,17 @@ namespace ImmPlayer
                 // A small document can attach before the OpenXR session starts.
                 if (startInWorkspace && artistPanel != null && !artistPanel.IsSpatial && view != null)
                     Run(ShowTimelinePanel);
-                if (view != null) navigation.Update(document, view.transform.parent, restrictRotationToYaw);
+                if (view != null)
+                {
+                    var rig = view.transform.parent;
+                    bool left = ImmWorkspaceNavigation.ReadGrip(XRNode.LeftHand, rig, out var a, out float ls);
+                    bool right = ImmWorkspaceNavigation.ReadGrip(XRNode.RightHand, rig, out var b, out float rs);
+                    float stick = left ? ls : rs;
+                    if ((navigation.Grabbing || artistPanel == null ||
+                        !artistPanel.RouteSelectionGrip(left, a, right, b, stick)) &&
+                        navigation.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, restrictRotationToYaw))
+                        document.SetTransform(navigation.View);
+                }
                 var hand = InputDevices.GetDeviceAtXRNode(ToolHand);
                 hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
                 if (recall && !recallPressed && (artistPanel == null || !visible) && !loading && pending == 0 && !awaitingCommit &&
@@ -702,7 +712,7 @@ namespace ImmPlayer
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
-                pointer?.Update(owner.navigation.Grabbing, page != null);
+                pointer?.Update(owner.navigation.Grabbing || selectionGrip != null, page != null);
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 DrawSelection();
@@ -735,6 +745,7 @@ namespace ImmPlayer
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
                 movedGhost?.Dispose();
+                selectionGhost?.Dispose();
                 DisposePicker();
                 ReleaseOnion();
                 if (outlineMesh != null) UnityEngine.Object.Destroy(outlineMesh);

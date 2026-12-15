@@ -33,7 +33,8 @@ namespace ImmPlayer
                     {
                         if (Mathf.Abs(axis.x) < 0.7f) return;
                         toolGesture = StickGesture.Consumed;
-                        if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
+                        if (Ready && axis.x > 0 && repeatCopy.enabledSelf && SelectionCurrent()) RepeatCopy();
+                        else if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
                         return;
                     }
                     if (Posing || Mathf.Abs(axis.y) < 0.35f) return;
@@ -41,28 +42,26 @@ namespace ImmPlayer
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
                 float step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-                if (owner.paintTool == PaintTool.Move && nudgeStroke && pointer.Alternate)
+                if (owner.paintTool == PaintTool.Grab && pointer.Alternate)
                 {
-                    nudgeCore = Mathf.Clamp01(nudgeCore + step);
-                    UpdateNudgeCaption();
+                    grabCore = Mathf.Clamp01(grabCore + step);
+                    UpdateGrabCaption();
                     return;
                 }
                 SetWidth(owner.brushWidth * Mathf.Exp(step * 2));
             }
 
             private Label toolCaption;
-            private void UpdateNudgeCaption() =>
-                toolCaption.text = $"Inner radius {nudgeCore * 100:0}% / Panel trigger + stick ↑ ↓";
+            private void UpdateGrabCaption() =>
+                toolCaption.text = $"Inner radius {grabCore * 100:0}% / Panel trigger + stick ↑ ↓";
 
             private void SetWidth(float width)
             {
                 owner.brushWidth = Mathf.Clamp(width, MinBrush, MaxBrush);
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
-                sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
-                string label = owner.paintTool == PaintTool.Move
-                    ? sweepMode ? "Sweep" : multiMove ? "Multi" : nudgeStroke ? "Nudge" : "Move"
-                    : owner.paintTool.ToString();
+                sizeLabel.text = $"{owner.brushWidth * 1000:0.#} mm";
+                string label = owner.paintTool.ToString();
                 brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
             }
 
@@ -70,7 +69,7 @@ namespace ImmPlayer
             {
                 owner.brushOpacity = Mathf.Clamp(value, 0.01f, 1);
                 opacityFill.style.width = Length.Percent(owner.brushOpacity * 100);
-                opacityLabel.text = $"Opacity  {owner.brushOpacity:P0}";
+                opacityLabel.text = $"{owner.brushOpacity:P0}";
             }
 
             private void SetInk(Color color)
@@ -128,13 +127,7 @@ namespace ImmPlayer
                 var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
                 var caption = toolCaption = new Label();
-                var movement = Element(tools, "bar");
-                Button whole = null, nudge = null, multi = null, sweep = null;
-                whole = Control(movement, "Single", () => SetMovement(false));
-                nudge = Control(movement, "Nudge", () => SetMovement(true));
-                multi = Control(movement, "Multi", () => SetMovement(false, true));
-                sweep = Control(movement, "Sweep", () => SetMovement(false, true, true));
-                clearSelection = Control(movement, "Clear", ClearSelection);
+                clearSelection = Control(tools, "Clear", ClearSelection);
                 ClearSelection();
                 var colourModes = Element(tools, "bar");
                 Button full = null, localColour = null;
@@ -221,27 +214,13 @@ namespace ImmPlayer
 
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
                     Control(modes, tool.ToString(), () => SelectTool(tool));
-                SelectTool(owner.paintTool);
                 PaintTool previousTool = PaintTool.Brush;
-                bool previousNudge = false;
+                SelectTool(owner.paintTool);
                 toggleSelection = () =>
                 {
                     if (pickerOpen || page != null || !Ready || posePending || recordArmed) return;
-                    if (owner.paintTool == PaintTool.Move && multiMove)
-                    {
-                        ClearSelection();
-                        multiMove = sweepMode = false;
-                        nudgeStroke = previousNudge;
-                        SelectTool(previousTool);
-                        Notice($"Back to {brush.text}");
-                        return;
-                    }
-                    previousTool = owner.paintTool;
-                    previousNudge = nudgeStroke;
-                    multiMove = true;
-                    nudgeStroke = false;
-                    SelectTool(PaintTool.Move);
-                    Notice("Tap strokes to select. Drag to move. Hold panel trigger to copy.");
+                    SelectTool(owner.paintTool == PaintTool.Selection ? previousTool : PaintTool.Selection);
+                    Notice(brush.text);
                 };
 
                 void SetColourMode(bool local)
@@ -256,28 +235,10 @@ namespace ImmPlayer
                         : local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
                 }
 
-                void SetMovement(bool local, bool multiple = false, bool sweeping = false)
-                {
-                    nudgeStroke = local;
-                    multiMove = multiple;
-                    ShowSelectionActions(multiple);
-                    if (!multiple) ClearSelection();
-                    clearSelection.style.display = multiple ? DisplayStyle.Flex : DisplayStyle.None;
-                    sweepMode = sweeping;
-                    sweep.EnableInClassList("primary", sweeping);
-                    multi.EnableInClassList("primary", multiple && !sweeping);
-                    whole.EnableInClassList("primary", !local && !multiple);
-                    nudge.EnableInClassList("primary", local);
-                    caption.text = sweeping ? "Panel trigger subtracts" :
-                        multiple ? "Drag / Panel trigger copies" :
-                        "Drag stroke / Hold panel trigger to copy";
-                    if (local) UpdateNudgeCaption();
-                    SetWidth(owner.brushWidth);
-                }
-
                 void SelectTool(PaintTool tool)
                 {
                     if (Posing) ToggleKeys();
+                    if (tool == PaintTool.Selection && owner.paintTool != tool) previousTool = owner.paintTool;
                     owner.paintTool = tool;
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
@@ -287,9 +248,11 @@ namespace ImmPlayer
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Drag to thicken / Panel trigger to thin" :
                         "Tap a stroke on the selected layer";
-                    movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (tool == PaintTool.Move) SetMovement(nudgeStroke, multiMove, sweepMode);
-                    else ShowSelectionActions(false);
+                    bool selecting = tool == PaintTool.Selection;
+                    clearSelection.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
+                    ShowSelectionActions(selecting);
+                    if (selecting) caption.text = "Panel trigger · Half adds / Full removes";
+                    if (tool == PaintTool.Grab) UpdateGrabCaption();
                     colourModes.style.display = tool == PaintTool.Recolour || tool == PaintTool.Erase ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
                     if (tool == PaintTool.Erase) SetColourMode(eraseLocal);

@@ -9,9 +9,9 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private PaintPoint[] adjustedPoints;
-            private bool thinning, sculptChanged, nudgeStroke;
+            private bool thinning, sculptChanged;
             private Vector3 lastSculptTip;
-            private float nudgeCore;
+            private float grabCore;
 
             private void CommitLocalColour(bool erase)
             {
@@ -43,7 +43,7 @@ namespace ImmPlayer
 
             private void SculptInput(Pose hand, float pressure, bool start, PaintTool tool)
             {
-                bool nudge = tool == PaintTool.Move;
+                bool grab = tool == PaintTool.Grab;
                 bool erase = tool == PaintTool.Erase;
                 bool colourEdit = erase || tool == PaintTool.Recolour;
                 if (start)
@@ -80,7 +80,7 @@ namespace ImmPlayer
                             CommitLocalColour(erase);
                             return;
                         }
-                        if (nudge)
+                        if (grab)
                         {
                             float length = 0;
                             for (int i = 1; i < adjustedPoints.Length; i++)
@@ -89,7 +89,7 @@ namespace ImmPlayer
                                 adjustedPoints[i].Length = length;
                             }
                         }
-                        CommitStrokeChange(nudge ? "Nudge stroke" : thinning ? "Thin stroke" : "Thicken stroke", adjusted);
+                        CommitStrokeChange(grab ? "Grab stroke" : thinning ? "Thin stroke" : "Thicken stroke", adjusted);
                     }
                     else Notice("Increase size to reach stroke points");
                     return;
@@ -132,10 +132,10 @@ namespace ImmPlayer
                         changed = true;
                         continue;
                     }
-                    if (nudge)
+                    if (grab)
                     {
                         if (lengthSquared <= 0) continue;
-                        float strength = Mathf.Clamp01(falloff / Mathf.Max(0.0001f, 1 - nudgeCore * nudgeCore));
+                        float strength = Mathf.Clamp01(falloff / Mathf.Max(0.0001f, 1 - grabCore * grabCore));
                         adjustedPoints[i].Position += delta * (pressure * strength * strength);
                         changed = true;
                         continue;

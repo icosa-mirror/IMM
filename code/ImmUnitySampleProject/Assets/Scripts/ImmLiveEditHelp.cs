@@ -26,10 +26,8 @@ namespace ImmPlayer
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
-                    PaintTool.Move when sweepMode => ("Sweep to add strokes", "Subtract strokes"),
-                    PaintTool.Move when multiMove => ("Tap to select / drag to move", "Copy the selection"),
-                    PaintTool.Move when nudgeStroke => ("Push nearby stroke points", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Move => ("Move a whole stroke", "Copy while moving"),
+                    PaintTool.Selection => ("Select strokes", "Half adds / Full subtracts"),
+                    PaintTool.Grab => ("Pull nearby stroke points", "Stick ↑ ↓ changes inner radius"),
                     PaintTool.Recolour when recolourLocal => ("Mix colour with pressure", null),
                     PaintTool.Recolour => ("Recolour a whole stroke", null),
                     PaintTool.Erase when eraseLocal => ("Erase part of a stroke", "Restore opacity"),
@@ -37,24 +35,22 @@ namespace ImmPlayer
                     PaintTool.Thickness => ("Thicken near the tip", "Thin near the tip"),
                     _ => ("Paint with pressure", null)
                 };
-                bool selecting = owner.paintTool == PaintTool.Move && multiMove;
-                string activeTool = selecting ? sweepMode ? "Sweep" : "Multi" :
-                    owner.paintTool == PaintTool.Move && nudgeStroke ? "Nudge" : owner.paintTool.ToString();
+                string activeTool = owner.paintTool.ToString();
                 if (owner.paintTool == PaintTool.Recolour && recolourLocal || owner.paintTool == PaintTool.Erase && eraseLocal)
                     activeTool += " (local)";
                 title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
                 Row(tool, "Trigger", posing ? "Pose the selected layer" : action);
-                Row(tool, left ? "X" : "A", selecting && selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
+                Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
                 Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
-                Row(tool, "Stick ← →", "Undo / redo");
+                Row(tool, "Stick ← →", "Undo / redo or repeat copy");
                 Row(tool, "Point at panel", "Trigger to press or drag");
                 Row(tool, "Stick over UI", "Fine-tune colour / scroll");
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
                 Row(support, left ? "B" : "Y", "Hide / show panel");
-                Row(support, left ? "A" : "X", "Multi selection / previous tool");
+                Row(support, left ? "A" : "X", "Selection / previous tool");
                 Row(support, "Click stick", "Play / pause");
                 Row(support, "Stick ← →", "Step one frame");
                 Row(support, "Stick ↑ ↓", "Blank / hold");
@@ -64,7 +60,7 @@ namespace ImmPlayer
                 else Row(support, "Hold trigger", modifier);
                 Row(support, "Trigger + key drag", "Duplicate a timeline key");
 
-                var nav = new Label("Grip to move and rotate   ·   Grip + stick to scale   ·   Both grips to move, rotate and scale");
+                var nav = new Label("Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
                 nav.AddToClassList("guide-nav");
                 page.Add(nav);
 
