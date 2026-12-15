@@ -102,7 +102,7 @@ namespace ImmPlayer
             GUI.enabled = previous;
         }
 
-        private enum FrameAction { Blank, Hold, Remove }
+        private enum FrameAction { Blank, Hold, Duplicate, Remove }
 
         private ulong ReserveBlankDrawing()
         {
@@ -114,6 +114,7 @@ namespace ImmPlayer
         private void ChangeFrameTable(FrameAction action)
         {
             Submit(action == FrameAction.Blank ? "New frame" :
+                action == FrameAction.Duplicate ? "Duplicate frame" :
                 action == FrameAction.Hold ? "Insert hold" : "Remove frame", () =>
             {
                 RecordTimelineBefore(selected, -1);
@@ -121,8 +122,18 @@ namespace ImmPlayer
                 int index = Integer(frame);
                 if (index < 0 || index >= data.Drawings.Length) throw new ArgumentOutOfRangeException(nameof(frame));
                 var next = new List<ulong>(data.Drawings);
-                if (action == FrameAction.Remove) next.RemoveAt(index);
-                else next.Insert(index + 1, action == FrameAction.Hold ? next[index] : ReserveBlankDrawing());
+                if (action == FrameAction.Remove)
+                {
+                    if (next.Count == 1) throw new InvalidOperationException("Keep at least one frame on this layer.");
+                    next.RemoveAt(index);
+                }
+                else
+                {
+                    ulong handle = action == FrameAction.Hold ? next[index] :
+                        action == FrameAction.Duplicate ? CopyDrawing(next[index], historyRecording.Before.Revision) :
+                        ReserveBlankDrawing();
+                    next.Insert(index + 1, handle);
+                }
                 if (artistPanel != null)
                 {
                     historyRecording.OriginalSlot = index;

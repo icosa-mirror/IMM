@@ -43,31 +43,92 @@ namespace ImmPlayer
                 if (Array.IndexOf(before.Frames, source) == Array.LastIndexOf(before.Frames, source))
                     throw new InvalidOperationException("This drawing is already independent.");
 
-                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, source, before.Revision, out var info));
-                if (info.StrokeCount == 0)
-                    return ImmLiveDrawingEdits.SetFrameDrawing(Doc, selected, index, ReserveBlankDrawing());
-                var strokes = new ImmLiveDrawingEdits.Stroke[info.StrokeCount];
-                for (int i = 0; i < strokes.Length; i++)
-                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, selected, source, before.Revision, i, out strokes[i], out _));
-
-                // Publish the copy and this one remapping together. History stores the
-                // frame handles, so redo can reuse the same drawing without copying again.
-                N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong copy));
-                N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, copy, strokes,
-                    info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0));
+                ulong copy = CopyDrawing(source, before.Revision);
                 return ImmLiveDrawingEdits.SetFrameDrawing(Doc, selected, index, copy);
             });
+        }
+
+        private ulong CopyDrawing(ulong source, ulong revision)
+        {
+            N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, source, revision, out var info));
+            if (info.StrokeCount == 0) return ReserveBlankDrawing();
+            var strokes = new ImmLiveDrawingEdits.Stroke[info.StrokeCount];
+            for (int i = 0; i < strokes.Length; i++)
+                N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, selected, source, revision, i, out strokes[i], out _));
+
+            // Publish geometry and exposure mapping together. Redo reuses the same handle.
+            N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong copy));
+            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, copy, strokes,
+                info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0));
+            return copy;
         }
 
         private sealed partial class TimelinePanel
         {
             private VisualElement exposureBar;
-            private Button blank, hold, unique, remove, undo, redo;
+            private Button blank, hold, duplicate, unique, remove, undo, redo;
             private Label exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
             private float noticeUntil;
+
+            private bool frameStickHeld = true, frameClickHeld = true;
+            private int shuttleDirection;
+            private float nextShuttle;
+
+            private void UpdateFrameStick(Vector2 axis, bool click, bool alternate, bool available)
+            {
+                bool play = click && !frameClickHeld;
+                frameClickHeld = click;
+                if (!available || page != null || ink.Count > 0 || !owner.timelineClockValid ||
+                    owner.loading || owner.awaitingCommit || owner.pending != 0)
+                {
+                    frameStickHeld = true;
+                    shuttleDirection = 0;
+                    return;
+                }
+                if (play)
+                {
+                    frameStickHeld = true;
+                    shuttleDirection = 0;
+                    owner.Run(TogglePlayback);
+                    return;
+                }
+                if (click || axis.sqrMagnitude < 0.25f * 0.25f)
+                {
+                    frameStickHeld = click;
+                    shuttleDirection = 0;
+                    return;
+                }
+                if (!alternate || axis.x * shuttleDirection < 0.6f) shuttleDirection = 0;
+                if (!frameStickHeld && Mathf.Max(Mathf.Abs(axis.x), Mathf.Abs(axis.y)) >= 0.75f)
+                {
+                    frameStickHeld = true;
+                    if (Mathf.Abs(axis.x) > Mathf.Abs(axis.y))
+                    {
+                        int direction = axis.x > 0 ? 1 : -1;
+                        if (!alternate) { Step(direction); return; }
+                        shuttleDirection = direction;
+                        nextShuttle = 0;
+                    }
+                    else
+                    {
+                        if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
+                        FrameAction action = axis.y > 0
+                            ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
+                            : (alternate ? FrameAction.Remove : FrameAction.Hold);
+                        if (action == FrameAction.Duplicate && !owner.canSavePaint) return;
+                        owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                    }
+                }
+                if (shuttleDirection != 0 && Time.unscaledTime >= nextShuttle &&
+                    owner.timelineSeekRequest == 0 && !owner.queuedTimelineSeekTicks.HasValue)
+                {
+                    Step(shuttleDirection * Math.Max(1, owner.timelineFrameRate / 4));
+                    nextShuttle = Time.unscaledTime + 0.1f;
+                }
+            }
 
             private void BuildExposureBar()
             {
@@ -78,8 +139,9 @@ namespace ImmPlayer
                 exposureBar.Add(exposure);
                 blank = Control(exposureBar, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
                 hold = Control(exposureBar, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
+                duplicate = Control(exposureBar, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
                 unique = Control(exposureBar, "Make unique", () => EditFrame(owner.MakeFrameUnique));
-                remove = Control(exposureBar, "Remove frame", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
+                remove = Control(exposureBar, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -145,6 +207,7 @@ namespace ImmPlayer
                 bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
                 blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
+                duplicate.SetEnabled(editable && owner.canSavePaint);
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 remove.SetEnabled(editable && track.Drawings.Length > 1);
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);

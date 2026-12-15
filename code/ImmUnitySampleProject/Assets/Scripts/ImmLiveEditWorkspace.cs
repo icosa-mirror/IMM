@@ -176,7 +176,7 @@ namespace ImmPlayer
                 {
                     owner.document.SetTransform(owner.navigation.View);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
-                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, Erase = QuickErase, Pick = PickColor };
+                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Erase = QuickErase, Pick = PickColor };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);

@@ -44,6 +44,8 @@ namespace ImmPlayer
         internal Action<Pose> Pick;
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
+        internal Action<Vector2, bool, bool, bool> FrameStick;
+        internal bool Alternate { get; private set; }
         internal System.Action<Vector2, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
@@ -61,8 +63,15 @@ namespace ImmPlayer
         {
             BrushPose = null;
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
-            bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out Pose panelAim);
+            var panelDevice = InputDevices.GetDeviceAtXRNode(panelHand);
+            bool mounted = Track(panelHand, panelDevice, out Pose hand, out Pose panelAim);
             bool pointing = Track(toolHand, device, out _, out Pose aim);
+            panelDevice.TryGetFeatureValue(CommonUsages.triggerButton, out bool alternate);
+            Alternate = mounted && alternate;
+            panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
+            panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
+            device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            FrameStick?.Invoke(axis, click, Alternate, mounted && !navigating && !toolDown && !pressed && !drawing);
             if (!mounted && !pointing)
             {
                 CancelGesture();
