@@ -16,13 +16,28 @@ namespace ImmPlayer
             if (a == null || b == null || a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
                 if (a[i].Position != b[i].Position || a[i].Normal != b[i].Normal ||
-                    a[i].Direction != b[i].Direction) return false;
+                    a[i].Direction != b[i].Direction || a[i].Width != b[i].Width) return false;
             return true;
         }
 
         private int ReplaceMovedStroke(TimelineEdit edit, TimelineState state, Stroke replacement)
         {
             var info = state.Geometry;
+            float scale = info.BiggestStroke;
+            foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
+            if (scale > info.BiggestStroke)
+            {
+                // The width scale belongs to the entire drawing, not the selected stroke.
+                var strokes = new Stroke[info.StrokeCount];
+                for (int i = 0; i < strokes.Length; i++)
+                {
+                    if (i == edit.StrokeIndex) strokes[i] = replacement;
+                    else ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(Doc, edit.Layer,
+                        edit.Drawing, state.Revision, i, out strokes[i], out _));
+                }
+                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, edit.Drawing,
+                    strokes, scale, info.ColorSpace != 0, info.Flipped != 0);
+            }
             return ImmLiveDrawingEdits.ReplaceStrokes(Doc, edit.Layer, edit.Drawing, state.Revision,
                 new[] { edit.StrokeIndex }, new[] { replacement }, info.BiggestStroke,
                 info.ColorSpace != 0, info.Flipped != 0);
@@ -80,12 +95,17 @@ namespace ImmPlayer
                     owner.AddPaintStroke(inkSlot, inkRevision, moved, grabbedStroke.Source.BiggestStroke);
                     return;
                 }
-                owner.Submit("Move stroke", () =>
+                CommitStrokeChange("Move stroke", moved);
+            }
+
+            private void CommitStrokeChange(string label, Stroke moved)
+            {
+                owner.Submit(label, () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, grabbedDrawing, grabbedStroke.Index);
                     var entry = owner.historyRecording;
                     if (entry.Before.Revision != inkRevision)
-                        throw new InvalidOperationException("Drawing changed while moving the stroke.");
+                        throw new InvalidOperationException("Drawing changed while editing the stroke.");
                     return owner.ReplaceMovedStroke(entry, entry.Before, moved);
                 });
             }

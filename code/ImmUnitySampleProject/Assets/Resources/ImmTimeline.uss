@@ -25,6 +25,7 @@
     border-radius: 6px;
     -unity-text-align: middle-center;
 }
+.brush-options > .control { padding-left: 6px; padding-right: 6px; }
 .control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }
 .primary, .control:active { background-color: var(--accent); color: rgb(11, 33, 38); }
 .layer { height: 42px; border-bottom-width: 1px; border-bottom-color: var(--edge); }

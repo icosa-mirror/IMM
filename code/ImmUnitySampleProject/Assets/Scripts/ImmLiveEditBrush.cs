@@ -111,6 +111,8 @@ namespace ImmPlayer
                 var tools = Element(brushBar, "bar");
                 var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
+                modes.AddToClassList("brush-options");
+                shapes.AddToClassList("brush-options");
                 void Choose(BrushSectionType shape)
                 {
                     owner.brushShape = shape;
@@ -190,7 +192,8 @@ namespace ImmPlayer
                     shapes.style.display = opacityFill.parent.style.display =
                         width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
-                    caption.text = tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
+                    caption.text = tool == PaintTool.Thickness ? "Drag to thicken / Panel trigger to thin" :
+                        tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
                         "Tap a stroke on the selected layer";
                     SetWidth(owner.brushWidth);
                 }

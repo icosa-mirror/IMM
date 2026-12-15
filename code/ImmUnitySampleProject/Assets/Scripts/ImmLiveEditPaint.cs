@@ -16,9 +16,9 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
-        private enum PaintTool { Brush, Line, Recolour, Erase, Move }
+        private enum PaintTool { Brush, Line, Recolour, Erase, Move, Thickness }
         private PaintTool paintTool;
-        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move;
+        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move || paintTool == PaintTool.Thickness;
         private bool viewFade;
         private enum Taper { Fixed, Pressure, Auto }
         private Taper widthTaper = Taper.Pressure, opacityTaper;
@@ -116,6 +116,7 @@ namespace ImmPlayer
             {
                 ClearPosePreview();
                 grabbedStroke = default;
+                adjustedPoints = null;
                 ink.Clear();
                 preview?.Hide();
             }
@@ -264,6 +265,11 @@ namespace ImmPlayer
                     if (Posing || poseLayer >= 0)
                     {
                         PoseInput(aim, pressure, start);
+                        return;
+                    }
+                    if (owner.paintTool == PaintTool.Thickness)
+                    {
+                        ThicknessInput(aim, pressure, start);
                         return;
                     }
                     if (owner.paintTool == PaintTool.Move)

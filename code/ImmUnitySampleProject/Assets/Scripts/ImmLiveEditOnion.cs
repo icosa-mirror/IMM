@@ -114,9 +114,12 @@ namespace ImmPlayer
                 }
             }
 
+            private readonly Geometry previewGeometry = new();
+
             internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke)
             {
-                var geometry = new Geometry();
+                var geometry = previewGeometry;
+                geometry.Clear();
                 geometry.Add(stroke, new Color(0.2f, 0.94f, 1), 0.65f);
                 geometry.Apply(mesh);
             }
@@ -127,6 +130,13 @@ namespace ImmPlayer
                 private readonly List<Color32> colors = new();
                 private readonly List<int> indices = new();
                 private readonly Vector2[] section = new Vector2[7];
+
+                internal void Clear()
+                {
+                    vertices.Clear();
+                    colors.Clear();
+                    indices.Clear();
+                }
 
                 internal void Apply(Mesh mesh)
                 {
