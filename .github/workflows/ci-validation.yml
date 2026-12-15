@@ -61,7 +61,7 @@ jobs:
         contains(github.event.pull_request.labels.*.name, 'device-ci'))) ||
         contains(github.event.head_commit.message, '[CI VALIDATION]') ||
         contains(github.event.head_commit.message, '[RELEASE]') }}
-      validation_evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || 'hosted' }}
+      validation_evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
     secrets: inherit
 
   web:
@@ -99,7 +99,7 @@ jobs:
     uses: ./.github/workflows/ci-device.yml
     with:
       hardware: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' }}
-      evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || 'hosted' }}
+      evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
     secrets: inherit
 
   engine:
@@ -120,7 +120,7 @@ jobs:
       contents: read
     with:
       hardware: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' }}
-      evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || 'hosted' }}
+      evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
     secrets: inherit
 
   gpu:
@@ -142,12 +142,11 @@ jobs:
     name: iOS Visual
     if: >-
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.mode == 'hardware' || inputs.mode == 'release')) ||
+      (github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.mode == 'hardware')) ||
       (github.event_name == 'pull_request' &&
       (contains(github.event.pull_request.labels.*.name, 'engine-ci') ||
       contains(github.event.pull_request.labels.*.name, 'device-ci'))) ||
-      contains(github.event.head_commit.message, '[CI VALIDATION]') ||
-      contains(github.event.head_commit.message, '[RELEASE]')
+      (contains(github.event.head_commit.message, '[CI VALIDATION]') && !contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/ci-ios.yml
     secrets: inherit
 
@@ -231,14 +230,6 @@ jobs:
         with:
           name: GodotIOSMetal
           path: artifacts/validation-evidence/input/GodotIOSMetal
-
-      - name: Download release macOS Godot smoke evidence
-        if: >-
-          needs.build.result != 'skipped' && ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]'))
-        uses: actions/download-artifact@v4
-        with:
-          name: ImmGodotSmokeLogs-macOS
-          path: artifacts/validation-evidence/input/ImmGodotSmokeLogs-macOS
 
       - name: Write validation visual evidence report
         if: always()
@@ -414,3 +405,68 @@ jobs:
       sync_binaries: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
       release: ${{ github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, '[RELEASE]') || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
     secrets: inherit
+
+  # Apple checks use this run's exact build artifacts. Queue them only after the
+  # publication decision so a scarce runner cannot occupy the shared Unity licence
+  # ahead of required jobs. Full, nightly and hardware runs keep their usual gates.
+  apple-device:
+    name: Apple advisory / Device
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]'))
+    uses: ./.github/workflows/ci-device.yml
+    with:
+      evidence_scope: apple
+    secrets: inherit
+
+  apple-engine:
+    name: Apple advisory / Engine
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]'))
+    uses: ./.github/workflows/ci-engine.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+    with:
+      evidence_scope: apple
+    secrets: inherit
+
+  apple-gpu:
+    name: Apple advisory / GPU
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]'))
+    uses: ./.github/workflows/ci-gpu.yml
+    with:
+      evidence_scope: apple
+    secrets: inherit
+
+  apple-ios:
+    name: Apple advisory / iOS
+    needs: [build, publish]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]'))
+    uses: ./.github/workflows/ci-ios.yml
+    secrets: inherit
+
+  apple-report:
+    name: Apple validation report
+    needs: [apple-device, apple-engine, apple-gpu, apple-ios]
+    if: always() && !cancelled() && (contains(needs.*.result, 'success') || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report Apple results separately from package publication
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          {
+            echo '## Apple validation (advisory)'
+            echo 'These checks run after the publication decision. See the individual jobs for logs and captures.'
+            jq -r 'to_entries[] | "- \(.key) - \(.value.result)"' <<< "$RESULTS"
+          } >> "$GITHUB_STEP_SUMMARY"

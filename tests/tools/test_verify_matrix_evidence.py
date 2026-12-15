@@ -177,11 +177,12 @@ def main() -> int:
          "status": "supported", "hosted_gate": "CI GPU Matrix / test"}
         for product, platform, renderer in [
             ("godot", "macos", "metal"), ("standalone", "macos", "metal"),
+            ("unity", "macos", "metal"), ("unity", "ios", "metal"),
             ("godot", "windows", "vulkan"), ("unity", "android", "vulkan"),
         ]
     ]
-    assert len(selected_rows(policy_rows, "hosted", "")) == 4
-    assert selected_rows(policy_rows, "release", "") == policy_rows[1:], "Release scope must relax only the additional macOS Godot GPU lane"
+    assert selected_rows(policy_rows, "hosted", "") == policy_rows
+    assert selected_rows(policy_rows, "release", "") == policy_rows[4:], "Only Apple runtime evidence is advisory"
 
     from verify_matrix_evidence import is_visual_row
 
