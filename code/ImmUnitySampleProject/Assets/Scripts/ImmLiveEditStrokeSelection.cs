@@ -178,11 +178,13 @@ namespace ImmPlayer
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
                 copySelection?.SetEnabled(false);
+                repeatCopy?.SetEnabled(false);
             }
 
             private void UpdateSelectionMesh()
             {
                 if (selection.Count == 0) { ClearSelection(); return; }
+                repeatCopy.SetEnabled(false);
                 movedGhost.SetSelection(selection.Values);
                 clearSelection.text = $"Clear ({selection.Count})";
                 clearSelection.SetEnabled(true);
@@ -205,6 +207,11 @@ namespace ImmPlayer
                     selection.Add(edit.StrokeIndices[i], strokes[i]);
                 movedGhost ??= new StrokeGhost();
                 UpdateSelectionMesh();
+                if (edit.CopyTransform.HasValue)
+                {
+                    copyTransform = edit.CopyTransform.Value;
+                    repeatCopy.SetEnabled(true);
+                }
             }
 
             private void DrawSelection()
@@ -219,7 +226,14 @@ namespace ImmPlayer
                     movedGhost.Render(inverse.inverse, owner.view);
             }
 
-            private Button copySelection, pasteSelection;
+            private Button copySelection, pasteSelection, repeatCopy;
+            private Matrix4x4 copyTransform;
+
+            private void RepeatCopy()
+            {
+                if (!Ready || !SelectionCurrent() || selection.Count == 0 || !ResolvePaintTarget()) return;
+                AppendSelection("Copy", selectionDrawing, selection.Values, copyTransform, repeat: true);
+            }
             private Stroke[] clipboard;
             private Matrix4x4 clipboardToDocument;
             private int clipboardLayer;
@@ -248,7 +262,7 @@ namespace ImmPlayer
             }
 
             private void AppendSelection(string action, ulong drawing, IList<Stroke> source,
-                Matrix4x4 local, float scale = 1)
+                Matrix4x4 local, float scale = 1, bool repeat = false)
             {
                 owner.Submit($"{action} {source.Count} strokes", () =>
                 {
@@ -259,6 +273,7 @@ namespace ImmPlayer
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
                     edit.SelectionSlot = inkSlot;
+                    if (repeat) edit.CopyTransform = local;
                     edit.StrokeIndices = new int[source.Count];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
@@ -292,7 +307,7 @@ namespace ImmPlayer
                 selection.Keys.CopyTo(indices, 0);
                 if (copyStroke)
                 {
-                    AppendSelection("Copy", grabbedDrawing, selection.Values, local);
+                    AppendSelection("Copy", grabbedDrawing, selection.Values, local, repeat: true);
                     return;
                 }
                 owner.Submit($"Move {indices.Length} strokes", () =>

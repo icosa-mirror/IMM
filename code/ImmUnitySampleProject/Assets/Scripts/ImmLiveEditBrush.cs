@@ -158,6 +158,8 @@ namespace ImmPlayer
                 pasteSelection = Control(selectionActions, "Paste", PasteSelection);
                 copySelection.SetEnabled(false);
                 pasteSelection.SetEnabled(false);
+                repeatCopy = Control(selectionActions, "Repeat copy", RepeatCopy);
+                repeatCopy.SetEnabled(false);
                 deleteSelection = Control(selectionActions, "Delete selected", DeleteSelectedStrokes);
                 deleteSelection.SetEnabled(false);
                 foreach (Color color in new Color32[] {
@@ -253,8 +255,8 @@ namespace ImmPlayer
                     multi.EnableInClassList("primary", multiple && !sweeping);
                     whole.EnableInClassList("primary", !local && !multiple);
                     nudge.EnableInClassList("primary", local);
-                    caption.text = sweeping ? "Sweep to add / Panel trigger to subtract / Multi to move" :
-                        multiple ? "Tap to select / Drag to move / Panel trigger to copy" :
+                    caption.text = sweeping ? "Sweep to add / Panel trigger to subtract" :
+                        multiple ? "Drag to move / Panel trigger to copy" :
                         local ? "Push nearby points with the tip" : "Drag stroke / Hold panel trigger to copy";
                     SetWidth(owner.brushWidth);
                 }

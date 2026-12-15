@@ -32,6 +32,7 @@ namespace ImmPlayer
             internal int StrokeIndex;
             internal int[] StrokeIndices;
             internal int? SelectionSlot;
+            internal Matrix4x4? CopyTransform;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
