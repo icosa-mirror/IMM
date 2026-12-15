@@ -104,6 +104,8 @@ namespace ImmPlayer
                 floor.EnableInClassList("primary", grid != null);
                 guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
 
+                BuildOnionOptions();
+
                 void SetUpright(bool upright)
                 {
                     owner.restrictRotationToYaw = upright;

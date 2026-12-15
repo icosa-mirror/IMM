@@ -12,18 +12,78 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private bool onionEnabled;
+        private int onionBefore = 1, onionAfter = 1;
+        private float onionStrength = 1;
 
         private sealed partial class TimelinePanel
         {
             private Button onion;
             private StrokeGhost ghosts;
 
+            private void BuildOnionOptions()
+            {
+                var row = Element(page, "bar");
+                Button enabled = null;
+                enabled = Control(row, "Onion skin", () =>
+                {
+                    ToggleOnion();
+                    enabled.EnableInClassList("primary", owner.onionEnabled);
+                });
+                enabled.EnableInClassList("primary", owner.onionEnabled);
+                var strength = Element(page, "bar");
+                var earlier = new Button[4];
+                var later = new Button[4];
+                var levels = new Button[3];
+                Counts("    Before    ", true);
+                Counts("    After    ", false);
+                strength.Add(new Label("Preview strength    "));
+                foreach (float value in new[] { 0.5f, 1f, 1.5f })
+                {
+                    levels[(int)(value * 2) - 1] = Control(strength, $"{value:P0}", () =>
+                    {
+                        owner.onionStrength = value;
+                        ReleaseOnion();
+                        RefreshOptions();
+                    });
+                }
+                RefreshOptions();
+
+                void Counts(string title, bool before)
+                {
+                    row.Add(new Label(title));
+                    for (int i = 0; i <= 3; i++)
+                    {
+                        int value = i;
+                        (before ? earlier : later)[i] = Control(row, $"{i}", () =>
+                        {
+                            if (before) owner.onionBefore = value;
+                            else owner.onionAfter = value;
+                            ReleaseOnion();
+                            RefreshOptions();
+                        });
+                    }
+                }
+
+                void RefreshOptions()
+                {
+                    for (int i = 0; i <= 3; i++)
+                    {
+                        earlier[i].EnableInClassList("primary", owner.onionBefore == i);
+                        later[i].EnableInClassList("primary", owner.onionAfter == i);
+                    }
+                    earlier[0].SetEnabled(owner.onionAfter != 0);
+                    later[0].SetEnabled(owner.onionBefore != 0);
+                    for (int i = 1; i <= 3; i++)
+                        levels[i - 1].EnableInClassList("primary", owner.onionStrength == i * 0.5f);
+                }
+            }
+
             private void ToggleOnion()
             {
                 owner.onionEnabled = !owner.onionEnabled;
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 if (!owner.onionEnabled) ReleaseOnion();
-                else Notice("Previous in coral · Next in blue");
+                else Notice($"Onion skin    /    {owner.onionBefore} before in coral    /    {owner.onionAfter} after in blue");
             }
 
             private void ReleaseOnion()
@@ -45,7 +105,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!TryWorldToInk(layer, out var inverse)) return;
-                    ghosts ??= new StrokeGhost();
+                    ghosts ??= new StrokeGhost(owner.onionBefore, owner.onionAfter, owner.onionStrength);
                     ghosts.Draw(owner.Doc, layer, track.Drawings, slot, owner.revisions.Presented,
                         inverse.inverse, owner.view);
                 }
@@ -66,8 +126,14 @@ namespace ImmPlayer
             private int cachedLayer = -1, cachedSlot = -1;
             private ulong cachedRevision;
 
-            internal StrokeGhost()
+            private readonly int beforeCount, afterCount;
+            private readonly float strength;
+
+            internal StrokeGhost(int beforeCount = 1, int afterCount = 1, float strength = 1)
             {
+                this.beforeCount = beforeCount;
+                this.afterCount = afterCount;
+                this.strength = strength;
                 material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
                 material.SetInt("_ZWrite", 0);
                 material.SetInt("_Cull", (int)CullMode.Off);
@@ -96,20 +162,28 @@ namespace ImmPlayer
             private void Rebuild(int doc, int layer, ulong[] frames, int slot, ulong revision)
             {
                 var geometry = new Geometry();
-                int previous = AdjacentDrawing(frames, slot, -1);
-                int next = AdjacentDrawing(frames, slot, 1);
-                if (previous >= 0) AddDrawing(frames[previous], new Color(1, 0.13f, 0.09f));
-                if (next >= 0 && (previous < 0 || frames[previous] != frames[next]))
-                    AddDrawing(frames[next], new Color(0.06f, 0.54f, 1));
+                var seen = new HashSet<ulong> { frames[slot] };
+                int previous = slot, next = slot;
+                for (int distance = 1; distance <= Math.Max(beforeCount, afterCount); distance++)
+                {
+                    if (previous >= 0 && distance <= beforeCount)
+                        previous = AdjacentDrawing(frames, previous, -1);
+                    if (next >= 0 && distance <= afterCount)
+                        next = AdjacentDrawing(frames, next, 1);
+                    if (distance <= beforeCount && previous >= 0 && seen.Add(frames[previous]))
+                        AddDrawing(frames[previous], new Color(1, 0.13f, 0.09f), distance);
+                    if (distance <= afterCount && next >= 0 && seen.Add(frames[next]))
+                        AddDrawing(frames[next], new Color(0.06f, 0.54f, 1), distance);
+                }
                 geometry.Apply(mesh);
 
-                void AddDrawing(ulong drawing, Color tint)
+                void AddDrawing(ulong drawing, Color tint, int distance)
                 {
                     N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
                     for (int i = 0; i < info.StrokeCount; i++)
                     {
                         N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision, i, out var stroke, out _));
-                        geometry.Add(stroke, tint);
+                        geometry.Add(stroke, tint, (stroke.Brush == BrushSectionType.Segment ? 0.32f : 0.18f) * strength / distance);
                     }
                 }
             }
