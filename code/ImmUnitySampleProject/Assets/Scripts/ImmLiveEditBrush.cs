@@ -49,7 +49,9 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"Size  {owner.brushWidth * 1000:0.#} mm";
-                string label = owner.paintTool == PaintTool.Move && nudgeStroke ? "Nudge" : owner.paintTool.ToString();
+                string label = owner.paintTool == PaintTool.Move
+                    ? multiMove ? "Multi" : nudgeStroke ? "Nudge" : "Move"
+                    : owner.paintTool.ToString();
                 brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
             }
 
@@ -95,6 +97,8 @@ namespace ImmPlayer
                 track.Add(label);
                 BindDrag(track, (value, _) => change(Mathf.Clamp01(value)), finish);
             }
+
+            private System.Action toggleSelection;
 
             private void BuildBrushBar()
             {
@@ -202,6 +206,27 @@ namespace ImmPlayer
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
                     Control(modes, tool.ToString(), () => SelectTool(tool));
                 SelectTool(owner.paintTool);
+                PaintTool previousTool = PaintTool.Brush;
+                bool previousNudge = false;
+                toggleSelection = () =>
+                {
+                    if (pickerOpen || page != null || !Ready || posePending || recordArmed) return;
+                    if (owner.paintTool == PaintTool.Move && multiMove)
+                    {
+                        ClearSelection();
+                        multiMove = false;
+                        nudgeStroke = previousNudge;
+                        SelectTool(previousTool);
+                        Notice($"Back to {brush.text}");
+                        return;
+                    }
+                    previousTool = owner.paintTool;
+                    previousNudge = nudgeStroke;
+                    multiMove = true;
+                    nudgeStroke = false;
+                    SelectTool(PaintTool.Move);
+                    Notice("Tap strokes to select. Drag to move. Hold panel trigger to copy.");
+                };
 
                 void SetColourMode(bool local)
                 {

@@ -51,6 +51,7 @@ namespace ImmPlayer
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
                 Row(support, left ? "B" : "Y", "Hide / show panel");
+                Row(support, left ? "A" : "X", "Multi selection / previous tool");
                 Row(support, "Click stick", "Play / pause");
                 Row(support, "Stick ← →", "Step one frame");
                 Row(support, "Stick ↑ ↓", "Blank / hold");

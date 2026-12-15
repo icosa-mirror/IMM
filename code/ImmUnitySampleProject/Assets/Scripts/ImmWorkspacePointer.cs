@@ -59,13 +59,15 @@ namespace ImmPlayer
             PointerExit();
         }
 
-        internal Action ToggleHelp;
-        private bool hideHeld, helpHeld, hidden;
+        internal Action ToggleHelp, ToggleSelection;
+        private bool hideHeld, helpHeld, selectHeld, hidden;
 
-        private void PanelButtons(bool hide, bool help, bool available, bool onPage)
+        private void PanelButtons(bool hide, bool help, bool select, bool available, bool onPage)
         {
             bool requestHelp = help && !helpHeld;
             bool toggle = hide && !hideHeld;
+            bool selection = select && !selectHeld;
+            selectHeld = select;
             hideHeld = hide;
             helpHeld = help;
             if (!available) return;
@@ -75,6 +77,7 @@ namespace ImmPlayer
                 ToggleHelp?.Invoke();
             }
             else if (toggle && !onPage) hidden = !hidden;
+            else if (selection && !onPage) ToggleSelection?.Invoke();
         }
 
         internal void Update(bool navigating, bool onPage)
@@ -93,7 +96,8 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.secondaryButton, out bool hide);
             panelDevice.TryGetFeatureValue(CommonUsages.menuButton, out bool menu);
             device.TryGetFeatureValue(CommonUsages.menuButton, out bool toolMenu);
-            PanelButtons(hide, menu || toolMenu, idle, onPage);
+            panelDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool select);
+            PanelButtons(hide, menu || toolMenu, select, idle, onPage);
             FrameStick?.Invoke(axis, click, Alternate, idle && !hide && !menu && !toolMenu);
             if (!mounted && !pointing)
             {
