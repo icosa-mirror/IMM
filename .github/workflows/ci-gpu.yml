@@ -26,7 +26,7 @@ env:
 jobs:
   windows-standalone-directx:
     name: Windows Standalone DirectX
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -110,7 +110,7 @@ jobs:
 
   windows-standalone-vulkan:
     name: Windows Standalone Vulkan
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -461,7 +461,7 @@ jobs:
 
   windows-standalone-opengl:
     name: Windows Standalone OpenGL
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -737,7 +737,7 @@ jobs:
 
   windows-godot-vulkan:
     name: Windows Godot Vulkan
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -1244,7 +1244,7 @@ jobs:
 
   macos-standalone-metal:
     name: macOS Standalone Metal
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci')
+    if: inputs.evidence_scope != 'release' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     # Rendering already happened in Build / macOS. Verify its artifacts without
     # allocating another Mac or claiming this Ubuntu job performed a Metal render.
     runs-on: ubuntu-latest
@@ -1320,8 +1320,6 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: macOS Godot Metal
-    # Releases require the basic render/audio smoke in the existing macOS build.
-    # Full/nightly validation retains these additional composition/metrics checks.
     if: inputs.evidence_scope != 'release' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: macos-15
     timeout-minutes: 45
@@ -1517,7 +1515,7 @@ jobs:
 
   gpu-evidence-report:
     name: GPU Evidence Report
-    if: always() && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
+    if: always() && inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'gpu-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs:

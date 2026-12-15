@@ -24,7 +24,10 @@ def main() -> int:
     assert not row_required_for_scope(macos_godot, "release")
     for platform in ("android", "windows"):
         assert row_required_for_scope({**macos_godot, "platform": platform}, "release"), "Release must retain other hosted runtime gates"
-    assert row_required_for_scope({**macos_godot, "product": "standalone"}, "release")
+    for platform in ("macos", "ios"):
+        apple = {**macos_godot, "product": "standalone", "platform": platform}
+        assert not row_required_for_scope(apple, "release")
+        assert row_required_for_scope(apple, "hosted")
 
     from write_visual_evidence_report import (
         VISUAL_MATRIX_TARGETS,

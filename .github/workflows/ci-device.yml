@@ -31,7 +31,7 @@ env:
 jobs:
   android-standalone-gles:
     name: Android Standalone GLES
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -169,7 +169,7 @@ jobs:
 
   android-standalone-vulkan:
     name: Android Standalone Vulkan
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -372,7 +372,7 @@ jobs:
 
   android-godot-vulkan:
     name: Android Godot Vulkan
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -732,7 +732,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: iOS Device Smoke
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci')
+    if: inputs.evidence_scope != 'release' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -765,7 +765,7 @@ jobs:
 
   device-evidence-report:
     name: Device Evidence Report
-    if: always() && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
+    if: always() && inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'device-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs:
@@ -786,6 +786,7 @@ jobs:
           path: artifacts/device-evidence/input
 
       - name: Download iOS device artifacts
+        if: inputs.evidence_scope != 'release'
         uses: actions/download-artifact@v4
         with:
           name: iOSDeviceSmoke

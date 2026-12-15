@@ -434,7 +434,7 @@ def verify_consolidated_workflow(path: Path, workflow_rel: str, workflow_files: 
             "inputs.mode == 'hardware'",
             "inputs.mode == 'release'",
             "hardware: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' }}",
-            ("evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}" if job_name == "gpu" else "evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || 'hosted' }}"),
+            "evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}",
             "contains(github.event.head_commit.message, '[CI VALIDATION]')",
             "contains(github.event.head_commit.message, '[RELEASE]')",
             f"contains(github.event.pull_request.labels.*.name, '{VALIDATION_JOB_LABELS[job_name]}')",
@@ -1136,18 +1136,46 @@ def verify_unity_license_ownership(root: Path, errors: list[str]) -> None:
         errors.append(f"Expected 9 shared Unity license-owner job definitions, found {owner_count}; audit ownership changes")
 
 
-def verify_release_macos_policy(root: Path, errors: list[str]) -> None:
+def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
+    workflows = root / ".github/workflows"
+
+    def jobs(name: str) -> dict[str, str]:
+        text = (workflows / name).read_text(encoding="utf-8")
+        return dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", text))
+
+    pipeline = jobs("ci-validation.yml")
+    packaging = jobs("build.yml")["package-unity-plugins"]
+    for required in ("build-ios", "build-macos"):
+        if f"      - {required}\n" not in packaging:
+            errors.append(f"Unity packages require {required}")
+    for lane, checks in {
+        "device": ("ios-device-smoke",),
+        "engine": ("unity-macos-metal-composition", "unity-ios-player-build"),
+        "gpu": ("macos-standalone-metal", "macos-godot-metal"),
+        "ios": (),
+    }.items():
+        advisory = pipeline.get(f"apple-{lane}", "")
+        if ("needs: [build, publish]" not in advisory or f"uses: ./.github/workflows/ci-{lane}.yml" not in advisory
+                or (checks and "evidence_scope: apple" not in advisory)):
+            errors.append(f"Apple {lane} validation must run separately after the publication decision")
+        lane_jobs = jobs(f"ci-{lane}.yml")
+        for check in checks:
+            if "inputs.evidence_scope != 'release'" not in lane_jobs[check]:
+                errors.append(f"{check} must stay outside required release jobs")
+    if "inputs.evidence_scope != 'release'" not in jobs("ci-device.yml")["device-evidence-report"]:
+        errors.append("Release evidence must not require iOS device artifacts")
+
     build = (root / ".github/workflows/build.yml").read_text(encoding="utf-8")
     smoke = re.search(r"(?ms)^    - name: Smoke macOS Godot Metal visual playback\n(.*?)(?=^    - name:|\Z)", build).group(1)
     if "if: inputs.release || env.IMM_CI_ENABLE_GPU_SMOKE == '1'" not in smoke:
-        errors.append("Release macOS builds must require the Godot Metal playback/audio smoke")
+        errors.append("Release macOS builds must run the advisory Godot Metal playback/audio smoke")
     for token in ("IMM Godot Metal visual smoke passed", "requested=AVFoundation active=AVFoundation", "test -s artifacts/godot-smoke-macos-metal/metal_visual_smoke.png"):
         if token not in smoke:
             errors.append(f"Release macOS Godot smoke is missing required proof: {token}")
     gpu = (root / ".github/workflows/ci-gpu.yml").read_text(encoding="utf-8")
     extended = re.search(r"(?ms)^  macos-godot-metal:\n(.*?)(?=^  [\w-]+:|\Z)", gpu).group(1)
     if "inputs.evidence_scope != 'release'" not in extended:
-        errors.append("Extended macOS Godot GPU checks must stay separate from release smoke")
+        errors.append("Extended macOS Godot GPU checks must run outside required release jobs")
     retained = re.search(r"(?ms)^  macos-standalone-metal:\n(.*?)(?=^  [\w-]+:|\Z)", gpu).group(1)
     if "cp artifacts/prebuilt-macos-viewer/validation/preflight.json" not in retained:
         errors.append("Artifact verification must retain preflight evidence from the actual Mac renderer")
@@ -1161,7 +1189,7 @@ def main() -> int:
     root = args.repo_root.resolve()
     errors: list[str] = []
 
-    verify_release_macos_policy(root, errors)
+    verify_release_apple_policy(root, errors)
     verify_godot_vulkan_smoke_contract(root, errors)
     for workflow_rel, jobs in REQUIRED_JOBS.items():
         workflow_path = root / workflow_rel

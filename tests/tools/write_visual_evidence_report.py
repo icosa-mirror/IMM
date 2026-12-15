@@ -1085,7 +1085,7 @@ def main() -> int:
     if args.required_evidence_scope == "release":
         for row in coverage:
             if is_release_optional(row["matrix"]):
-                row["reason"] = f"{row['reason']} Release scope requires basic Godot Metal render/audio in Build / macOS; separate extended GPU comparisons are not required."
+                row["reason"] = f"{row['reason']} Apple runtime validation is reported separately for releases."
 
     lines = [
         "# IMM CI Validation Evidence",
@@ -1198,6 +1198,8 @@ def main() -> int:
             row,
             args.required_evidence_scope,
         )
+        if args.required_evidence_scope == "release" and is_release_optional(row["matrix"]):
+            continue
         evidence_invalid = row["coverage_status"] in {
             "failed",
             "expected failure",

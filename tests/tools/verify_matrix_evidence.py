@@ -22,9 +22,9 @@ def row_key(row: dict) -> tuple[str, str, str, str]:
 
 
 def is_release_optional(row: dict) -> bool:
-    # The macOS build must pass basic Godot Metal playback/audio for a release.
-    # Only its separate, deeper GPU comparison lane is outside release scope.
-    return row_key(row) == ("godot", "macos", "non-vr", "metal")
+    # Native Apple builds and package verification are mandatory in Build.
+    # Runtime checks run separately after the release decision.
+    return row.get("platform") in {"macos", "ios"}
 
 
 def display_key(key: tuple[str, str, str, str]) -> str:

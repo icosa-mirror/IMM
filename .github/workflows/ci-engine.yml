@@ -71,6 +71,7 @@ jobs:
   unity-windows-native-plugin-build:
     name: Unity Windows Native Plugin Build
     if: >-
+      inputs.evidence_scope != 'apple' &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) &&
       (vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true' || vars.CI_ENABLE_VR_CHECKS == 'true')
     runs-on: windows-latest
@@ -143,7 +144,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Package Import
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -272,7 +273,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity macOS Metal Composition
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -725,7 +726,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity iOS Player Build
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -884,7 +885,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Windows DirectX Player Build
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: unity-windows-native-plugin-build
@@ -1038,7 +1039,7 @@ jobs:
 
   unity-windows-directx-composition:
     name: Unity Windows DirectX Composition
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: windows-latest
     timeout-minutes: 20
     needs: unity-windows-directx-player-build
@@ -1321,7 +1322,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Windows Vulkan Player Build
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: unity-windows-native-plugin-build
@@ -1484,7 +1485,7 @@ jobs:
 
   unity-windows-vulkan-synthetic-stereo:
     name: Unity Windows Vulkan Synthetic Stereo
-    if: (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true'
+    if: inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: windows-latest
     timeout-minutes: 25
     needs: unity-windows-vulkan-player-build
@@ -2555,7 +2556,7 @@ jobs:
 
   godot-package-import:
     name: Godot Package Import
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')
+    if: inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -2600,7 +2601,7 @@ jobs:
   engine-evidence-report:
     name: Engine Evidence Report
     if: >-
-      always() &&
+      always() && inputs.evidence_scope != 'apple' &&
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'engine-ci') ||
       contains(github.event.pull_request.labels.*.name, 'device-ci'))

@@ -898,6 +898,8 @@ jobs:
       run: brew install cmake
 
     - name: Record macOS Metal build runner preflight
+      id: apple_preflight
+      continue-on-error: ${{ inputs.release }}
       run: python3 tests/tools/preflight_runner.py --profile macos-standalone-metal --output build/macos/runner-preflight.json --require-command git
 
     - name: Configure macOS build
@@ -910,9 +912,13 @@ jobs:
       run: cmake --build build/macos --target appImmViewerMetal --config Release
 
     - name: Smoke macOS Metal standalone viewer
+      id: apple_viewer
+      continue-on-error: ${{ inputs.release }}
       run: IMM_METAL_VALIDATE_EXPECTED_VALUES=0 cmake --build build/macos --target validateAppImmViewerMetalCapture --config Release
 
     - name: Measure native macOS Metal rendered-frame cadence
+      id: apple_cadence
+      continue-on-error: ${{ inputs.release }}
       timeout-minutes: 3
       run: >
         python3 tests/tools/run_frame_sample.py
@@ -922,6 +928,8 @@ jobs:
         "$PWD/exampleImmFiles/sample1.imm"
 
     - name: Upload native macOS performance evidence
+      id: apple_performance
+      continue-on-error: ${{ inputs.release }}
       if: always()
       uses: actions/upload-artifact@v4
       with:
@@ -930,9 +938,12 @@ jobs:
         if-no-files-found: warn
 
     - name: Validate macOS Metal live editing
+      id: apple_editing
+      continue-on-error: ${{ inputs.release }}
       run: cmake --build build/macos --target validateAppImmViewerMetalLiveEdit --config Release
 
     - name: Capture and classify macOS Metal face orientation
+      id: apple_orientation
       continue-on-error: true
       run: |
         set -euo pipefail
@@ -952,6 +963,8 @@ jobs:
           --overlay-output "$capture_dir/metal-overlay.png"
 
     - name: Validate macOS Metal standalone audio
+      id: apple_audio
+      continue-on-error: ${{ inputs.release }}
       run: cmake --build build/macos --target validateAppImmViewerMetalAudio --config Release
 
     - name: Install Godot GDExtension build tools
@@ -997,6 +1010,8 @@ jobs:
         cp -R code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/release code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/debug
 
     - name: Download Godot for macOS
+      id: apple_godot
+      continue-on-error: ${{ inputs.release }}
       run: |
         set -euo pipefail
         version="$GODOT_VERSION"
@@ -1013,6 +1028,8 @@ jobs:
         echo "GODOT_EXE=$PWD/$godot_exe" >> "$GITHUB_ENV"
 
     - name: Smoke macOS Godot Metal visual playback
+      id: apple_playback
+      continue-on-error: ${{ inputs.release }}
       if: inputs.release || env.IMM_CI_ENABLE_GPU_SMOKE == '1'
       run: |
         set -euo pipefail
@@ -1029,6 +1046,8 @@ jobs:
         python3 tests/tools/write_ci_manifest.py --status success --failure-class visual --output artifacts/godot-smoke-macos-metal/manifest.json --product godot --platform-name macos --mode non-vr --renderer metal --include artifacts/godot-smoke-macos-metal
 
     - name: Upload macOS Godot smoke logs
+      id: apple_logs
+      continue-on-error: ${{ inputs.release }}
       if: always() && (inputs.release || env.IMM_CI_ENABLE_GPU_SMOKE == '1')
       uses: actions/upload-artifact@v4
       with:
@@ -1071,6 +1090,15 @@ jobs:
         mkdir -p "$staging"
         test -d "$app"
         ditto "$app" "$staging/appImmViewerMetal.app"
+        test -f "$staging/appImmViewerMetal.app/Contents/Info.plist"
+        test -x "$staging/appImmViewerMetal.app/Contents/MacOS/appImmViewerMetal"
+
+    - name: Collect macOS validation captures
+      id: apple_captures
+      continue-on-error: ${{ inputs.release }}
+      run: |
+        set -euo pipefail
+        staging="artifacts/ImmViewer-macOS"
         mkdir -p "$staging/validation"
         cp build/macos/runner-preflight.json "$staging/validation/preflight.json"
         cp build/macos/metal-validation-captures/static.ppm "$staging/validation/macos-metal-static.ppm"
@@ -1079,12 +1107,12 @@ jobs:
         mkdir -p "$staging/validation/captures/face-orientation"
         cp build/macos/face-orientation-captures/metal.png "$staging/validation/captures/face-orientation/metal.png"
         cp build/macos/face-orientation-captures/metal-overlay.png "$staging/validation/captures/face-orientation/metal-overlay.png"
-        test -f "$staging/appImmViewerMetal.app/Contents/Info.plist"
-        test -x "$staging/appImmViewerMetal.app/Contents/MacOS/appImmViewerMetal"
         test -f "$staging/validation/macos-metal-static.ppm"
         test -f "$staging/validation/face-orientation-status.json"
 
     - name: Record macOS Metal render metrics
+      id: apple_metrics
+      continue-on-error: ${{ inputs.release }}
       run: >
         python3 tests/tools/compare_render_metrics.py artifacts/ImmViewer-macOS/validation/macos-metal-static.ppm
         --reference tests/baselines/render/windows-directx-sample1.ppm
@@ -1092,12 +1120,20 @@ jobs:
         --json-output artifacts/ImmViewer-macOS/validation/macos-metal-static.json
 
     - name: Write macOS Metal render report
+      id: apple_report
+      continue-on-error: ${{ inputs.release }}
       run: >
         python3 tests/tools/write_render_report.py
         --metrics-json artifacts/ImmViewer-macOS/validation/macos-metal-static.json
         --candidate-capture artifacts/ImmViewer-macOS/validation/macos-metal-static.ppm
         --output-dir artifacts/ImmViewer-macOS/validation/captures
         --markdown-output artifacts/ImmViewer-macOS/validation/macos-metal-static.md
+
+    - name: Flag advisory macOS runtime failures
+      if: inputs.release && contains(steps.*.outcome, 'failure')
+      run: |
+        echo "::warning::One or more macOS runtime checks failed. See the individual steps and captures."
+        echo "### macOS runtime checks failed (advisory)" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Write macOS viewer artifact manifest
       run: python3 tests/tools/write_ci_manifest.py --status "${{ job.status }}" --failure-class packaging --output artifacts/ImmViewer-macOS/manifest.json --product standalone --platform-name macos --mode packaged --renderer metal --include artifacts/ImmViewer-macOS
