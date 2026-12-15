@@ -2326,14 +2326,15 @@ namespace ImmPlayer
     int32_t Document::QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
         std::vector<AuthoringElementGeometry> elements,
         Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke, GeometryEditMode mode,
-        uint64_t expectedRevision, uint32_t strokeIndex)
+        uint64_t expectedRevision, uint32_t strokeIndex, std::vector<uint32_t> removed)
     {
         if (!mEditing)
             return -4;
         const bool removeTail = mode == GeometryEditMode::RemoveAppended;
         const bool appendTail = mode == GeometryEditMode::Append;
         if ((removeTail && !elements.empty()) ||
-            (!removeTail && (elements.empty() || biggestStroke <= 0.0f)) ||
+            (!removed.empty() && mode != GeometryEditMode::Section) ||
+            (!removeTail && ((elements.empty() && removed.empty()) || biggestStroke <= 0.0f)) ||
             (appendTail && elements.size() != 1))
             return -2;
         const bool incremental = mode != GeometryEditMode::Replace;
@@ -2365,6 +2366,7 @@ namespace ImmPlayer
         edit.mElements = std::move(elements);
         edit.mMode = mode;
         edit.mStrokeIndex = strokeIndex;
+        edit.mRemovedStrokes = std::move(removed);
         edit.mExpectedRevision = expectedRevision;
         edit.mColorSpace = colorSpace;
         edit.mFlipped = flipped;
@@ -4031,10 +4033,10 @@ namespace ImmPlayer
         bool geometryBuilt = element != nullptr;
         if (edit.mMode == GeometryEditMode::RemoveAppended)
             geometryBuilt = replacement->PrepareAppendedStrokeRemoval(*activeStatic, edit.mStrokeIndex);
-        else if (edit.mMode == GeometryEditMode::Erase || edit.mMode == GeometryEditMode::Insert)
+        else if (edit.mMode == GeometryEditMode::Section)
         {
             geometryBuilt = geometryBuilt && replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mElements,
-                edit.mMode == GeometryEditMode::Insert, *element, edit.mColorSpace, edit.mFlipped, packingScale);
+                edit.mRemovedStrokes, *element, edit.mColorSpace, edit.mFlipped, packingScale);
         }
         else if (edit.mMode == GeometryEditMode::ReplaceStrokes)
         {

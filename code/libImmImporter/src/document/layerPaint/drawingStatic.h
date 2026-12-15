@@ -53,8 +53,8 @@ namespace ImmImporter
         };
 
         // Increasing indices refer to the final drawing for insertion, the source for erasure.
-        bool PrepareStrokeSectionEdit(const DrawingStatic &source, const std::vector<StrokeGeometry> &edits,
-            bool inserting, Element &scratch, ColorSpace colorSpace, bool flipped, float biggestStroke);
+        bool PrepareStrokeSectionEdit(const DrawingStatic &source, const std::vector<StrokeGeometry> &inserted,
+            const std::vector<uint32_t> &removed, Element &scratch, ColorSpace colorSpace, bool flipped, float biggestStroke);
 
         // Same topology only. Repack edited strokes, preserving the existing indices and chunk layout.
         bool PrepareStrokeReplacements(const DrawingStatic &source, const std::vector<StrokeGeometry> &edits,

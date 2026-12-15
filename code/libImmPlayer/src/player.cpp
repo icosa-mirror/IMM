@@ -754,14 +754,14 @@ namespace ImmPlayer
     int32_t Player::QueueDrawingGeometry(int docId, uint32_t layerId, uint64_t drawingId,
         std::vector<Document::AuthoringElementGeometry> elements,
         Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke, Document::GeometryEditMode mode,
-        uint64_t expectedRevision, uint32_t strokeIndex)
+        uint64_t expectedRevision, uint32_t strokeIndex, std::vector<uint32_t> removed)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document *doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
         return doc->QueueDrawingGeometry(
-            layerId, drawingId, std::move(elements), colorSpace, flipped, biggestStroke, mode, expectedRevision, strokeIndex);
+            layerId, drawingId, std::move(elements), colorSpace, flipped, biggestStroke, mode, expectedRevision, strokeIndex, std::move(removed));
     }
 
     int32_t Player::QueueFrameMapping(

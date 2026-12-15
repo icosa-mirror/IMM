@@ -262,12 +262,12 @@ namespace ImmPlayer {
         int32_t QueueDrawingDeletion(uint32_t layerId, uint64_t drawingId);
         int32_t QueueStrokeColors(uint32_t layerId, uint64_t drawingId,
             uint64_t expectedRevision, std::vector<StrokeColorEdit> edits);
-        enum class GeometryEditMode { Replace, Append, RemoveAppended, Erase, Insert, ReplaceStrokes };
+        enum class GeometryEditMode { Replace, Append, RemoveAppended, Section, ReplaceStrokes };
         int32_t QueueDrawingGeometry(uint32_t layerId, uint64_t drawingId,
             std::vector<AuthoringElementGeometry> elements,
             ImmImporter::Drawing::ColorSpace colorSpace, bool flipped, float biggestStroke,
             GeometryEditMode mode = GeometryEditMode::Replace, uint64_t expectedRevision = 0,
-            uint32_t strokeIndex = 0);
+            uint32_t strokeIndex = 0, std::vector<uint32_t> removed = {});
         int32_t QueueFrameMapping(uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
@@ -341,6 +341,7 @@ namespace ImmPlayer {
             uint32_t mLayerId = 0;
             uint64_t mDrawingId = 0;
             std::vector<AuthoringElementGeometry> mElements;
+            std::vector<uint32_t> mRemovedStrokes;
             std::vector<StrokeColorEdit> mStrokeColors;
             uint64_t mExpectedRevision = 0;
             GeometryEditMode mMode = GeometryEditMode::Replace;

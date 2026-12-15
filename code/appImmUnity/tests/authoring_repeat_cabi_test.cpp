@@ -202,17 +202,33 @@ static void checkPreparedStrokeAppend()
                     "build erased reference drawing");
             }
             erasedBaseline.StopAdding();
-            requireRepeat(!erased.PrepareStrokeSectionEdit(appended, section, false, *scratch,
+            requireRepeat(!erased.PrepareStrokeSectionEdit(appended, {}, indices, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale + 1), "reject section edit when packing scale changes");
             const auto eraseStart = Clock::now();
-            requireRepeat(erased.PrepareStrokeSectionEdit(appended, section, false, *scratch,
+            requireRepeat(erased.PrepareStrokeSectionEdit(appended, {}, indices, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale), "erase an indexed stroke");
             const auto restoreStart = Clock::now();
-            requireRepeat(restored.PrepareStrokeSectionEdit(erased, section, true, *scratch,
+            requireRepeat(restored.PrepareStrokeSectionEdit(erased, section, {}, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale), "restore an indexed stroke");
             const auto restoreEnd = Clock::now();
             requireSamePackedDrawing(erased, erasedBaseline);
             requireSamePackedDrawing(restored, appended);
+            if (indices.size() == 2)
+            {
+                DrawingStatic split, joined;
+                requireRepeat(split.Init(count + 1) && joined.Init(count), "initialize splice fixtures");
+                requireRepeat(!split.PrepareStrokeSectionEdit(source, section, { count }, *scratch,
+                    Drawing::ColorSpace::Linear, false, widthScale), "reject invalid removal before staging");
+                requireRepeat(split.PrepareStrokeSectionEdit(source, section, { 0 }, *scratch,
+                    Drawing::ColorSpace::Linear, false, widthScale), "split first stroke across the drawing");
+                requireSamePackedDrawing(split, appended);
+                section.resize(1);
+                requireRepeat(joined.PrepareStrokeSectionEdit(split, section, indices, *scratch,
+                    Drawing::ColorSpace::Linear, false, widthScale), "join non-adjacent strokes");
+                requireSamePackedDrawing(joined, source);
+                split.Deinit();
+                joined.Deinit();
+            }
             std::printf("[IMM_STROKE_SECTION_CPU_TEST] strokes=%u index=%u erase_ms=%.3f restore_ms=%.3f\n",
                 count + 1, indices.front(), std::chrono::duration<double, std::milli>(restoreStart - eraseStart).count(),
                 std::chrono::duration<double, std::milli>(restoreEnd - restoreStart).count());
@@ -430,6 +446,23 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == edited, "selection edits preserve the paused drawing");
     checkFrames(split);
     std::puts("[IMM_BATCH_CABI_TEST] pass=1 hold=1 staleRejected=1");
+
+    const uint32_t halves[] = { 0, 2 };
+    requireRepeat(ImmAuthoring_DrawingSpliceStrokes(doc, layer, edited, colorRevision.presented,
+        indices, 1, halves, &geometry) == IMM_AUTHORING_INVALID_STATE, "reject stale split");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before split");
+    requireRepeat(ImmAuthoring_DrawingSpliceStrokes(doc, layer, edited, colorRevision.presented,
+        indices, 1, duplicate, &geometry) == IMM_AUTHORING_INVALID_ARGUMENT, "reject repeated output indices");
+    requireRepeat(ImmAuthoring_DrawingSpliceStrokes(doc, layer, edited, colorRevision.presented,
+        indices, 1, halves, &geometry) == IMM_AUTHORING_OK, "split one stroke into two");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before join");
+    requireRepeat(ImmAuthoring_DrawingSpliceStrokes(doc, layer, edited, colorRevision.presented,
+        halves, 2, indices, &append) == IMM_AUTHORING_OK, "join two strokes into one");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "splice preserves the paused drawing");
+    checkFrames(split);
+    std::puts("[IMM_SPLICE_CABI_TEST] pass=1 hold=1 staleRejected=1");
 
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");
