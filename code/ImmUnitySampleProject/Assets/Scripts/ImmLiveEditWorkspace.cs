@@ -167,10 +167,11 @@ namespace ImmPlayer
                 if (spatial) pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand);
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
+                BuildExposureBar();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 needle.style.top = 98;
-                needle.style.bottom = 10;
+                needle.style.bottom = 54;
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
                 fullRange = MeasureTimeline();
@@ -448,7 +449,7 @@ namespace ImmPlayer
 
             private void LayoutTimeline()
             {
-                zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
                 panel.style.width = layersOnly ? 610 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
@@ -475,6 +476,7 @@ namespace ImmPlayer
                 pointer?.Update(owner.navigation.Grabbing);
                 if (files != null) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
+                UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
                 long frame = (long)Math.Round(owner.timelinePlayTime * owner.timelineFrameRate);

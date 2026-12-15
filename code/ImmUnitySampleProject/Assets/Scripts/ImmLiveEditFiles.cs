@@ -37,7 +37,7 @@ namespace ImmPlayer
             {
                 if (files != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
-                    list.style.display = needle.style.display = DisplayStyle.None;
+                    exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;
                 files = new VisualElement();
                 files.style.flexGrow = 1;

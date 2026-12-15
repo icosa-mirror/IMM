@@ -165,6 +165,7 @@ namespace ImmPlayer
                             string reason = $"Revision {completed}: Rejected — {N.Result(commit.Result)}; command {commit.Command}, target {commit.Target}";
                             Run(Refresh);
                             FinishTimelineHistory(false);
+                            artistPanel?.Notice(reason);
                             Log(reason);
                         }
                     }
@@ -440,10 +441,23 @@ namespace ImmPlayer
             ReadViewpoints();
             bool found = false;
             foreach (var layer in layers) if (layer.Id == selected) found = true;
-            if (!found) { selected = layers.Length > 0 ? layers[0].Id : -1; if (selected >= 0) expandedKeyLayers.Add(selected); }
+            if (!found)
+            {
+                selected = layers.Length > 0 ? layers[0].Id : -1;
+                if (startInWorkspace)
+                    foreach (var layer in layers)
+                        if (timelineData.TryGetValue(layer.Id, out var data) && data.Drawings.Length > 0)
+                        {
+                            selected = layer.Id;
+                            if (data.FrameRate > 0) timelineFrameRate = (int)data.FrameRate;
+                            break;
+                        }
+                if (selected >= 0) expandedKeyLayers.Add(selected);
+            }
             ReadRevisions();
             if (selectedTimelineKey.HasValue && selectedKeyLayer == selected) SelectTimelineKey(selected, selectedTimelineKey.Value);
             else ReadSelected();
+            artistPanel?.RefreshDocument();
         }
 
         private void BuildTree()
