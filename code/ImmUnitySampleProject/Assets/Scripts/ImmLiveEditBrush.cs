@@ -149,6 +149,10 @@ namespace ImmPlayer
                 palette = Element(colors, "bar");
                 selectionActions = Element(colors, "bar");
                 Control(selectionActions, "Select all", SelectAllStrokes);
+                copySelection = Control(selectionActions, "Copy", CopySelection);
+                pasteSelection = Control(selectionActions, "Paste", PasteSelection);
+                copySelection.SetEnabled(false);
+                pasteSelection.SetEnabled(false);
                 deleteSelection = Control(selectionActions, "Delete selected", DeleteSelectedStrokes);
                 deleteSelection.SetEnabled(false);
                 foreach (Color color in new Color32[] {

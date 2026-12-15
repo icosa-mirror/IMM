@@ -105,15 +105,17 @@ namespace ImmPlayer
                 CommitStrokeChange("Move stroke", moved);
             }
 
-            private static Stroke TransformStroke(Stroke original, Matrix4x4 local)
+            private static Stroke TransformStroke(Stroke original, Matrix4x4 local, float scale = 1)
             {
                 var points = (PaintPoint[])original.Points.Clone();
                 for (int i = 0; i < points.Length; i++)
                 {
                     ref var point = ref points[i];
                     point.Position = local.MultiplyPoint3x4(point.Position);
-                    point.Normal = local.MultiplyVector(point.Normal);
-                    point.Direction = local.MultiplyVector(point.Direction);
+                    point.Normal = local.MultiplyVector(point.Normal) / scale;
+                    point.Direction = local.MultiplyVector(point.Direction) / scale;
+                    point.Width *= scale;
+                    point.Length *= scale;
                 }
                 return new Stroke(original.Brush, original.Visibility, points);
             }

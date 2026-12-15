@@ -101,6 +101,7 @@ namespace ImmPlayer
                 clearSelection.text = "Clear";
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
+                copySelection?.SetEnabled(false);
             }
 
             private void UpdateSelectionMesh()
@@ -110,6 +111,7 @@ namespace ImmPlayer
                 clearSelection.text = $"Clear ({selection.Count})";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
+                copySelection.SetEnabled(true);
             }
 
             private void DrawSelection()
@@ -124,6 +126,71 @@ namespace ImmPlayer
                     movedGhost.Render(inverse.inverse, owner.view);
             }
 
+            private Button copySelection, pasteSelection;
+            private Stroke[] clipboard;
+            private Matrix4x4 clipboardToDocument;
+            private int clipboardLayer;
+
+            private void CopySelection()
+            {
+                if (!Ready || !SelectionCurrent() || selection.Count == 0 ||
+                    !TryWorldToInk(selectionLayer, out var inverse)) return;
+                clipboard = new Stroke[selection.Count];
+                selection.Values.CopyTo(clipboard, 0);
+                clipboardLayer = selectionLayer;
+                clipboardToDocument = owner.navigation.View.inverse * inverse.inverse;
+                pasteSelection.SetEnabled(true);
+                Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
+            }
+
+            private void PasteSelection()
+            {
+                if (clipboard == null || !ResolvePaintTarget()) return;
+                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out var drawing));
+                // Within one animated layer, preserve its local coordinates. Across
+                // layers, preserve canvas placement even after grip navigation.
+                var local = clipboardLayer == inkLayer ? Matrix4x4.identity :
+                    worldToInk * owner.navigation.View * clipboardToDocument;
+                AppendSelection("Paste", drawing, clipboard, local, local.MultiplyVector(Vector3.right).magnitude);
+            }
+
+            private void AppendSelection(string action, ulong drawing, IList<Stroke> source,
+                Matrix4x4 local, float scale = 1)
+            {
+                owner.Submit($"{action} {source.Count} strokes", () =>
+                {
+                    owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != inkRevision || !(scale > 0) || !float.IsFinite(scale))
+                        throw new InvalidOperationException("Check the drawing and destination layer scale.");
+                    var info = edit.Before.Geometry;
+                    int count = checked((int)info.StrokeCount);
+                    edit.StrokeIndices = new int[source.Count];
+                    edit.Gamma = info.ColorSpace != 0;
+                    edit.Flipped = info.Flipped != 0;
+                    edit.StrokeBatch = new Stroke[source.Count];
+                    float width = info.BiggestStroke;
+                    for (int i = 0; i < source.Count; i++)
+                    {
+                        var copy = TransformStroke(source[i], local, scale);
+                        edit.StrokeBatch[i] = copy;
+                        edit.BatchBytes += copy.Points.LongLength * 80;
+                        edit.StrokeIndices[i] = count + i;
+                        foreach (var point in copy.Points) width = Mathf.Max(width, point.Width);
+                    }
+                    if (count > 0 && width <= info.BiggestStroke)
+                        return owner.QueuePaintStroke(edit, edit.Before, false);
+
+                    var all = new Stroke[count + source.Count];
+                    for (int i = 0; i < count; i++)
+                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, drawing,
+                            inkRevision, i, out all[i], out _));
+                    Array.Copy(edit.StrokeBatch, 0, all, count, source.Count);
+                    return ImmLiveDrawingEdits.SetDrawingGeometry(owner.Doc, inkLayer, drawing, all, width,
+                        edit.Gamma, edit.Flipped);
+                });
+            }
+
             private void MoveSelection(Matrix4x4 local)
             {
                 if (!SelectionCurrent() || selection.Count == 0) return;
@@ -131,26 +198,7 @@ namespace ImmPlayer
                 selection.Keys.CopyTo(indices, 0);
                 if (copyStroke)
                 {
-                    owner.Submit($"Copy {indices.Length} strokes", () =>
-                    {
-                        owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, grabbedDrawing);
-                        var edit = owner.historyRecording;
-                        if (edit.Before.Revision != selectionRevision)
-                            throw new InvalidOperationException("Drawing changed while copying the selection.");
-                        var info = edit.Before.Geometry;
-                        edit.StrokeIndices = indices;
-                        edit.Gamma = info.ColorSpace != 0;
-                        edit.Flipped = info.Flipped != 0;
-                        edit.StrokeBatch = new Stroke[indices.Length];
-                        for (int i = 0; i < indices.Length; i++)
-                        {
-                            var copy = TransformStroke(selection.Values[i], local);
-                            edit.StrokeBatch[i] = copy;
-                            edit.BatchBytes += copy.Points.LongLength * 80;
-                            indices[i] = checked((int)info.StrokeCount + i);
-                        }
-                        return owner.QueuePaintStroke(edit, edit.Before, false);
-                    });
+                    AppendSelection("Copy", grabbedDrawing, selection.Values, local);
                     return;
                 }
                 owner.Submit($"Move {indices.Length} strokes", () =>
