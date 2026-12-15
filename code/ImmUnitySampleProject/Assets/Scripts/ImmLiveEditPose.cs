@@ -11,6 +11,8 @@ namespace ImmPlayer
         {
             private int poseLayer = -1;
             private int transformLayer = -1;
+            private Button resetTransform;
+            private bool autoTransform, temporaryTarget;
             private Matrix4x4 worldToParent, startWorld, previewLocal;
             private ImmWorkspaceNavigation layerGrip;
 
@@ -38,6 +40,9 @@ namespace ImmPlayer
             private void SetTransformTarget(int id)
             {
                 transformLayer = id;
+                temporaryTarget = false;
+                title.style.display = id < 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                resetTransform.style.display = id < 0 ? DisplayStyle.None : DisplayStyle.Flex;
                 if (id >= 0) ClearSelection();
                 else if (recordArmed && channel == KeyChannel.Transform) ArmRecording(false);
                 keyTick = -1;
@@ -97,7 +102,25 @@ namespace ImmPlayer
             {
                 if (layerGrip == null && selectionGrip == null && pointer != null &&
                     pointer.RouteKeyGrip(owner.leftHanded ? left : right)) return true;
-                if (!Posing && layerGrip == null) return RouteSelectionGrip(left, a, right, b, stick);
+                if (temporaryTarget && layerGrip == null && !left && !right) SetTransformTarget(-1);
+                if (!Posing && layerGrip == null)
+                {
+                    if (RouteSelectionGrip(left, a, right, b, stick)) return true;
+                    if (!autoTransform || (!left && !right) || !owner.visible || !Ready || page != null ||
+                        !owner.timelineClockValid || pickerOpen || ink.Count != 0 || grabbedStroke.Found ||
+                        selection.Count > 0 || Playing) return false;
+                    try
+                    {
+                        var hand = left ? a : b;
+                        var hit = PickPaint(TipPosition(hand));
+                        if (!hit.Found) hit = PickPaint(hand.position);
+                        if (!hit.Found || !owner.treeNodes.TryGetValue(hit.Layer, out var node) ||
+                            node.Parent == null || Locked(node)) return false;
+                        ToggleTransform(node);
+                        temporaryTarget = true;
+                    }
+                    catch (Exception error) { Notice(error.Message); return true; }
+                }
                 if (layerGrip == null && !left && !right) return false;
                 try
                 {
@@ -137,6 +160,7 @@ namespace ImmPlayer
                             posePending = owner.pending != 0 || owner.awaitingCommit;
                         }
                         if (!posePending) ClearPosePreview();
+                        if (temporaryTarget) SetTransformTarget(-1);
                         return true;
                     }
                     layerGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);

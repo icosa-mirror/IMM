@@ -72,34 +72,35 @@ namespace ImmPlayer
                 if (page != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
                 try
                 {
-                    var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
-                    long time = SequenceTick(owner.timelinePlayTime);
-                    ulong revision = owner.HistoryRevisions().Presented;
-                    foreach (var pair in owner.timelineData)
-                    {
-                        int layer = pair.Key;
-                        var data = pair.Value;
-                        if (data.Drawings.Length == 0 || owner.workspaceHidden.Contains(layer) ||
-                            !owner.treeNodes.TryGetValue(layer, out var node) ||
-                            !owner.TrySampleSequence(node, data, time, out int slot, out _, out _)) continue;
-                        var state = owner.document.GetLayerDiagnostics(layer);
-                        if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
-                            !TryWorldToInk(layer, out var inverse)) continue;
-                        FindStroke(layer, data.Drawings[slot], revision, inverse, TipPosition(aim), true, ref hit);
-                        if (hit.DistanceSquared == 0) break;
-                    }
+                    var hit = PickPaint(TipPosition(aim));
                     if (!hit.Found) { Notice("No paint near tip"); return; }
-                    if (pointer.Alternate)
-                    {
-                        FocusLayer(hit.Layer, "Selected");
-                        return;
-                    }
                     var color = hit.Color.gamma;
                     color.a = 1;
                     SetInk(color);
                     Notice($"Picked #{ColorUtility.ToHtmlStringRGB(color)}");
                 }
                 catch (System.Exception error) { Notice(error.Message); }
+            }
+
+            private StrokeHit PickPaint(Vector3 point)
+            {
+                var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
+                long time = SequenceTick(owner.timelinePlayTime);
+                ulong revision = owner.HistoryRevisions().Presented;
+                foreach (var pair in owner.timelineData)
+                {
+                    int layer = pair.Key;
+                    var data = pair.Value;
+                    if (data.Drawings.Length == 0 || owner.workspaceHidden.Contains(layer) ||
+                        !owner.treeNodes.TryGetValue(layer, out var node) ||
+                        !owner.TrySampleSequence(node, data, time, out int slot, out _, out _)) continue;
+                    var state = owner.document.GetLayerDiagnostics(layer);
+                    if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
+                        !TryWorldToInk(layer, out var inverse)) continue;
+                    FindStroke(layer, data.Drawings[slot], revision, inverse, point, true, ref hit);
+                    if (hit.DistanceSquared == 0) break;
+                }
+                return hit;
             }
 
             private void FindStroke(int layer, ulong drawing, ulong revision, Matrix4x4 inverse,

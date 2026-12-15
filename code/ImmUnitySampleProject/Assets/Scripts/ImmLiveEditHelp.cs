@@ -38,7 +38,7 @@ namespace ImmPlayer
                 Row(tool, posing ? "Grip" : "Trigger", posing ? "Move and rotate layer" : action);
                 Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
-                Row(tool, left ? "Y + panel trigger" : "B + panel trigger", "Select layer near tip");
+                Row(tool, "Grip", autoTransform ? "Target layer under hand" : "Transform active layer or view");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / redo or repeat copy");
                 Row(tool, "Timeline key", "Trigger selects / grip moves");

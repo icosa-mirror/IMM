@@ -135,7 +135,14 @@ namespace ImmPlayer
                 header = Element(panel, "bar");
                 title = new Label("LAYERS");
                 title.AddToClassList("title");
-                header.Add(title);
+                var layerHeading = Element(header, "bar");
+                layerHeading.style.flexGrow = 1;
+                layerHeading.Add(title);
+                resetTransform = Control(layerHeading, "", () => SetTransformTarget(-1));
+                resetTransform.generateVisualContent += PaintTransform;
+                resetTransform.AddToClassList("primary");
+                resetTransform.tooltip = "Return to scene navigation";
+                resetTransform.style.display = DisplayStyle.None;
                 if (spatial)
                 {
                     BuildBrushBar();

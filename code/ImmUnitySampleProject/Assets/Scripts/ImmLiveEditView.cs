@@ -135,6 +135,16 @@ namespace ImmPlayer
                 free = Control(rotation, "Free", () => SetUpright(false));
                 level = Control(rotation, "Yaw only", () => SetUpright(true));
                 SetUpright(owner.restrictRotationToYaw);
+                Button automatic = null;
+                automatic = Control(rotation, "Auto select transform", () =>
+                {
+                    autoTransform = !autoTransform;
+                    if (autoTransform) SetTransformTarget(-1);
+                    automatic.EnableInClassList("primary", autoTransform);
+                    detail.text = autoTransform ? "Grip a stroke to transform its layer. Grip empty space to navigate." :
+                        "Use the four arrows beside a layer to transform it.";
+                });
+                automatic.EnableInClassList("primary", autoTransform);
 
                 var guides = Element(page, "bar");
                 Button floor = null;
