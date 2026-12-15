@@ -37,8 +37,8 @@ namespace ImmPlayer
                 Row(support, "Stick ↑ ↓", "Blank / hold");
                 Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
                 Row(support, "Trigger + ← →", "Rewind / fast forward");
-                Row(support, "In Brush mode", "Hold trigger for a line");
-                Row(support, "In Line mode", "Hold trigger to snap to axis");
+                Row(support, "Hold trigger", "Brush line / Line axis snap");
+                Row(support, "Trigger + drag", "Duplicate timeline key");
 
                 var nav = new Label("Grip to move and rotate   ·   Grip + stick to scale   ·   Both grips to move, rotate and scale");
                 nav.AddToClassList("guide-nav");

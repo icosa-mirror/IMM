@@ -299,7 +299,7 @@ namespace ImmPlayer
             }
         }
 
-        private void MoveTimelineKey(double seconds)
+        private void MoveTimelineKey(double seconds, bool duplicate = false)
         {
             if (!selectedTimelineKey.HasValue || pending != 0 || awaitingCommit) return;
             N.Key key = selectedTimelineKey.Value;
@@ -312,12 +312,12 @@ namespace ImmPlayer
                     if (Math.Abs(other.seconds - key.seconds) < 1.0 / 12600)
                     { Log("A key already exists at that time. Choose another frame."); return; }
             selected = selectedKeyLayer;
-            Submit("Move key", () =>
+            Submit(duplicate ? "Duplicate key" : "Move key", () =>
             {
                 RecordTimelineBefore(selectedKeyLayer, key.property);
                 historyRecording.OriginalKeyTime = original;
                 historyRecording.ResultKeyTime = key.seconds;
-                N.Check(N.ImmAuthoring_KeyRemove(Doc, selectedKeyLayer, key.property, original));
+                if (!duplicate) N.Check(N.ImmAuthoring_KeyRemove(Doc, selectedKeyLayer, key.property, original));
                 return N.ImmAuthoring_KeySet(Doc, selectedKeyLayer, ref key);
             });
             selectedTimelineKey = key;

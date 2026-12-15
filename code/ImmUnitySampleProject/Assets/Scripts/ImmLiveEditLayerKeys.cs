@@ -158,7 +158,7 @@ namespace ImmPlayer
             private N.Key grabbedKey;
             private float grabbedFraction;
             private double proposedTime;
-            private bool occupied;
+            private bool occupied, duplicateKey;
 
             private bool DragLayerKey(VisualElement track, LayerNode node, float fraction, bool start)
             {
@@ -177,6 +177,7 @@ namespace ImmPlayer
                     draggedData = data;
                     grabbedFraction = fraction;
                     grabbedKey = key;
+                    duplicateKey = pointer?.Alternate == true;
                     proposedTime = key.seconds;
                     occupied = false;
                     track.MarkDirtyRepaint();
@@ -192,7 +193,8 @@ namespace ImmPlayer
                 occupied = destination != SequenceTick(grabbedKey.seconds) &&
                     SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
                     SequenceTick(existing.seconds) == destination;
-                clock.text = occupied ? "Key already here" : $"Move to F{FrameAt(target)}";
+                string action = duplicateKey ? "Copy" : "Move";
+                clock.text = occupied ? "Key already here" : $"{action} to F{FrameAt(target)}";
                 track.MarkDirtyRepaint();
                 return true;
             }
@@ -214,7 +216,7 @@ namespace ImmPlayer
                     else
                     {
                         owner.SelectTimelineKey(owner.selected, grabbedKey);
-                        owner.MoveTimelineKey(proposedTime);
+                        owner.MoveTimelineKey(proposedTime, duplicateKey);
                     }
                 });
             }
@@ -228,12 +230,19 @@ namespace ImmPlayer
                     if (tick < start) continue;
                     if (tick > end) break;
                     bool moving = data == draggedData && tick == SequenceTick(grabbedKey.seconds);
-                    if (moving) tick = SequenceTick(proposedTime);
-                    pen.fillColor = !moving ? new Color32(101, 225, 196, 255) :
-                        occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255);
-                    float x = (tick - start) * pixels;
                     float level = visibilityKeys ? key.boolean : key.value;
                     float y = 31 - 20 * Mathf.Clamp01(level);
+                    if (!moving || duplicateKey)
+                        Diamond(tick, y, new Color32(101, 225, 196, 255));
+                    if (moving)
+                        Diamond(SequenceTick(proposedTime), y,
+                            occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255));
+                }
+
+                void Diamond(long tick, float y, Color32 color)
+                {
+                    pen.fillColor = color;
+                    float x = (tick - start) * pixels;
                     pen.BeginPath();
                     pen.MoveTo(new Vector2(x, y - 7));
                     pen.LineTo(new Vector2(x + 7, y));
