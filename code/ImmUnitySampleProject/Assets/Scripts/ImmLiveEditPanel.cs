@@ -251,14 +251,18 @@ namespace ImmPlayer
             GUI.enabled = canEditKey;
             GUI.enabled = inspectorEditable;
             GUILayout.Space(8);
-            GUILayout.Label("Drawing replacement — changes the selected frame's drawing", wrapped, GUILayout.Width(window.width - 50));
+            GUILayout.Label("Paint frames and strokes", wrapped, GUILayout.Width(window.width - 50));
             GUILayout.BeginHorizontal();
             GUILayout.Label("Frame", GUILayout.Width(40)); frame = GUILayout.TextField(frame, GUILayout.Width(50));
-            GUILayout.Label("Marker m", GUILayout.Width(65)); markerSize = GUILayout.TextField(markerSize, GUILayout.Width(55));
             GUILayout.EndHorizontal();
             DrawTimelineFrameTools();
             GUI.enabled &= !TimelinePreviewActive;
-            if (GUILayout.Button("Replace frame's drawing with marker at local origin")) Submit("Drawing geometry", ReplaceDrawing);
+            DrawStrokeColourTools();
+            GUILayout.Space(8);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Marker m", GUILayout.Width(65)); markerSize = GUILayout.TextField(markerSize, GUILayout.Width(55));
+            if (GUILayout.Button("Replace drawing with origin marker")) Submit("Drawing geometry", ReplaceDrawing);
+            GUILayout.EndHorizontal();
             GUILayout.Space(8);
             GUILayout.Label("Hierarchy — parent is a layer ID, index is its child position", wrapped, GUILayout.Width(window.width - 50));
             GUILayout.BeginHorizontal();
@@ -596,6 +600,7 @@ namespace ImmPlayer
             }
             layers = Array.Empty<ImmDocument.LayerInfo>(); selected = -1; revisions = default;
             treeRoots.Clear(); treeNodes.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
+            inspectedStroke = default; pointCount = 0;
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;
             viewpoints = Array.Empty<int>(); selectedViewpoint = -1;
             Log("Unloaded. Reload opens the selected file.");

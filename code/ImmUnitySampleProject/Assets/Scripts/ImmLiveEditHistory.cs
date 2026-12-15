@@ -13,13 +13,17 @@ namespace ImmPlayer
             internal N.Key[] Keys = Array.Empty<N.Key>();
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
-            internal long Bytes => Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal ulong Revision;
+            internal Color[] Colors = Array.Empty<Color>();
+            internal long Bytes => Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
         {
             internal string Label;
             internal int Layer, Property;
+            internal ulong Drawing;
+            internal int StrokeIndex;
             internal TimelineState Before, After;
             internal long Bytes => Before.Bytes + After.Bytes;
         }
@@ -50,13 +54,16 @@ namespace ImmPlayer
             return state.State == ImmLiveDrawingEdits.CommitState.Rejected;
         }
 
-        private TimelineState CaptureTimelineState(int layer, int property)
+        private TimelineState CaptureTimelineState(TimelineEdit entry)
         {
+            int layer = entry.Layer, property = entry.Property;
             ImmLiveDrawingEdits.Revisions before = HistoryRevisions();
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
-            var state = new TimelineState();
-            if (property == -1)
+            var state = new TimelineState { Revision = before.Presented };
+            if (property == StrokeColorsProperty)
+                state.Colors = ReadStrokeColors(entry, before.Presented);
+            else if (property == -1)
             {
                 N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, layer, out _, out _, out _, out _, out uint count, out _));
                 state.Frames = new ulong[checked((int)count)];
@@ -83,13 +90,14 @@ namespace ImmPlayer
             return state;
         }
 
-        private void RecordTimelineBefore(int layer, int property)
+        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0)
         {
             if (historyReplay != null || historyRecording != null) return;
-            TimelineState state = CaptureTimelineState(layer, property);
-            if ((timelineUndo.Count > 0 || timelineRedo.Count > 0) && HistoryRevisions().Presented != historyPresented)
+            var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex };
+            entry.Before = CaptureTimelineState(entry);
+            if ((timelineUndo.Count > 0 || timelineRedo.Count > 0) && entry.Before.Revision != historyPresented)
                 ClearTimelineHistory("History cleared because the document changed elsewhere.");
-            historyRecording = new TimelineEdit { Layer = layer, Property = property, Before = state };
+            historyRecording = entry;
         }
 
         private void ClearTimelineHistory(string reason = "")
@@ -118,10 +126,12 @@ namespace ImmPlayer
             {
                 TimelineEdit entry = historyReplay;
                 TimelineState expected = replayIsUndo ? entry.Before : entry.After;
-                if (!SameTimelineState(CaptureTimelineState(entry.Layer, entry.Property), expected))
+                if (!SameTimelineState(CaptureTimelineState(entry), expected))
                 { ClearTimelineHistory("History reset: the published track differs from the requested state."); return; }
                 var from = replayIsUndo ? timelineUndo : timelineRedo;
                 var to = replayIsUndo ? timelineRedo : timelineUndo;
+                if (entry.Property == StrokeColorsProperty && inspectedStroke.revision == historyPresented)
+                    inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
                 return;
@@ -131,7 +141,8 @@ namespace ImmPlayer
             TimelineEdit recorded = historyRecording;
             historyRecording = null;
             recorded.Label = awaitingCommitLabel;
-            recorded.After = CaptureTimelineState(recorded.Layer, recorded.Property);
+            recorded.After = CaptureTimelineState(recorded);
+            if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             timelineRedo.Clear();
@@ -146,6 +157,8 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
+            if (a.Colors.Length != b.Colors.Length) return false;
+            for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
             for (int i = 0; i < a.Frames.Length; i++) if (a.Frames[i] != b.Frames[i]) return false;
             for (int i = 0; i < a.Keys.Length; i++)
@@ -179,7 +192,9 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
-            TimelineState current = CaptureTimelineState(entry.Layer, entry.Property);
+            if (entry.Property == StrokeColorsProperty && TimelinePreviewActive)
+            { Log("Exit timeline preview before changing stroke colours."); return; }
+            TimelineState current = CaptureTimelineState(entry);
             if (!SameTimelineState(current, undo ? entry.After : entry.Before))
             { ClearTimelineHistory("History cleared because this track changed elsewhere."); Run(Refresh); return; }
             TimelineState target = undo ? entry.Before : entry.After;
@@ -203,6 +218,8 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == StrokeColorsProperty)
+                    return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
                 if (entry.Property == -2) return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, entry.Layer, target.Repeat);
