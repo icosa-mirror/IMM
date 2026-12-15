@@ -78,13 +78,14 @@ namespace ImmPlayer
             });
         }
 
-        private ulong CopyDrawing(ulong source, ulong revision)
+        private ulong CopyDrawing(ulong source, ulong revision, int? sourceLayer = null)
         {
-            N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, source, revision, out var info));
+            int from = sourceLayer ?? selected;
+            N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, from, source, revision, out var info));
             if (info.StrokeCount == 0) return ReserveBlankDrawing();
             var strokes = new ImmLiveDrawingEdits.Stroke[info.StrokeCount];
             for (int i = 0; i < strokes.Length; i++)
-                N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, selected, source, revision, i, out strokes[i], out _));
+                N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, from, source, revision, i, out strokes[i], out _));
 
             // Publish geometry and exposure mapping together. Redo reuses the same handle.
             N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong copy));

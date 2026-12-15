@@ -6,6 +6,31 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private (int layer, ulong drawing)? drawingSource;
+
+        private void InsertFromSource(int slot, bool linked, ulong revision)
+        {
+            if (!drawingSource.HasValue) return;
+            var source = drawingSource.Value;
+            if (linked && source.layer != selected) return;
+            Submit(linked ? "Insert linked drawing" : "Insert drawing copy", () =>
+            {
+                RecordTimelineBefore(selected, -1);
+                var edit = historyRecording;
+                if (edit.Before.Revision != revision)
+                    throw new InvalidOperationException("Reopen Timing after editing the layer.");
+                ulong drawing = linked ? source.drawing : CopyDrawing(source.drawing, revision, source.layer);
+                var frames = edit.Before.Frames;
+                var result = new ulong[frames.Length + 1];
+                Array.Copy(frames, result, slot + 1);
+                result[slot + 1] = drawing;
+                Array.Copy(frames, slot + 1, result, slot + 2, frames.Length - slot - 1);
+                edit.OriginalSlot = slot;
+                edit.ResultSlot = slot + 1;
+                return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, result);
+            });
+        }
+
         private void RetimeDrawing(int layer, int slot, int start, int end, int length, bool doubleAll, ulong revision)
         {
             Submit(doubleAll ? "Double exposures" : "Change drawing duration", () =>
@@ -39,6 +64,43 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
+            private void BuildReuseRow(int layer, int slot, ulong drawing, ulong revision)
+            {
+                var row = Element(page, "bar");
+                var label = new Label("Choose a source drawing, then insert it after another frame.")
+                    { enableRichText = false };
+                label.AddToClassList("file-path");
+                row.Add(label);
+                Control(row, "Set source", () =>
+                {
+                    owner.drawingSource = (layer, drawing);
+                    ClosePage();
+                    Notice($"Source slot {slot + 1}");
+                });
+
+                var source = owner.drawingSource;
+                bool available = false;
+                if (source.HasValue && owner.timelineData.TryGetValue(source.Value.layer, out var track))
+                {
+                    int index = Array.IndexOf(track.Drawings, source.Value.drawing);
+                    if (index >= 0)
+                    {
+                        available = true;
+                        string name = owner.treeNodes[source.Value.layer].Info.Name;
+                        label.text = $"Source    {name}    /    slot {index + 1}";
+                    }
+                }
+                Control(row, "Insert link", () => Insert(true)).SetEnabled(available && source?.layer == layer);
+                Control(row, "Insert copy", () => Insert(false)).SetEnabled(available && owner.canSavePaint);
+
+                void Insert(bool linked)
+                {
+                    if (!Ready || SelectionLocked || layer != owner.selected) return;
+                    ClosePage();
+                    owner.InsertFromSource(slot, linked, revision);
+                }
+            }
+
             private void OpenTiming()
             {
                 int slot = CurrentSlot();
@@ -92,6 +154,7 @@ namespace ImmPlayer
                     owner.RetimeDrawing(layer, slot, start, end, length, doubleAll, revision);
                 });
                 apply.AddToClassList("primary");
+                BuildReuseRow(layer, slot, frames[slot], revision);
                 Choose(false);
 
                 void Choose(bool entireLayer)

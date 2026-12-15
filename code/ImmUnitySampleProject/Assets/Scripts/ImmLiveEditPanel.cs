@@ -685,6 +685,7 @@ namespace ImmPlayer
             RestorePreviewCamera();
             ReleaseTimelineCapture();
             ClearTimelineHistory();
+            drawingSource = null;
             timelineScope = -1; timelineClockValid = false; timelineClockMissing = false; timelineClockError = "";
             timelineViews.Clear();
             timelinePlayTime = 0; queuedTimelineSeekTicks = null; pauseBeforeTimelineSeek = false; timelinePauseRequested = false;
