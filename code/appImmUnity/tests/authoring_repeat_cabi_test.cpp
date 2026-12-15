@@ -374,6 +374,18 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         return ImmAuthoring_DrawingReadStroke(doc, layer, handle, revision, index, &readInfo,
             capacity, capacity ? readPoints : nullptr);
     };
+    const uint32_t eraseAll[] = { 0, 1 };
+    requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, edited, colorRevision.presented,
+        eraseAll, 2, geometry.biggestStroke) == IMM_AUTHORING_OK, "erase all strokes on linked frames");
+    present();
+    checkFrames(split);
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        readStroke(edited, colorRevision.presented, UINT32_MAX, 0) == 0 && readInfo.strokeCount == 0,
+        "published blank drawing retains its handle");
+    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, edited, &geometry) == 0, "restore erased geometry");
+    present();
+    checkFrames(split);
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0, "read restored revision");
     const auto beforeColor = colorRevision.presented;
     requireRepeat(readStroke(original, beforeColor, 0, 0) == 0 && readInfo.pointCount >= 2,
         "read imported stroke metadata");

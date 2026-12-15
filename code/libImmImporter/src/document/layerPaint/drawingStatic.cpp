@@ -581,7 +581,7 @@ namespace ImmImporter
             source.mStrokeRanges.size() != oldCount || biggestStroke != source.mGeometry.mBiggestStroke)
             return false;
         const size_t finalSize = oldCount - removed.size() + inserted.size();
-        if (!finalSize || finalSize > 65536)
+        if (finalSize > 65536)
             return false;
 
         const auto newCount = static_cast<uint32_t>(finalSize);
@@ -615,7 +615,10 @@ namespace ImmImporter
                 return false;
         }
 
-        StartAdding(biggestStroke);
+        // An erase can leave an exposed blank drawing. Keep its packing scale
+        // and handle so restoring geometry does not break linked frames.
+        if (!newCount) mBBox = bound3(1e20f);
+        if (!StartAdding(biggestStroke)) return false;
         try { mStrokeRanges.reserve(newCount); }
         catch (const std::bad_alloc &) { return false; }
 
