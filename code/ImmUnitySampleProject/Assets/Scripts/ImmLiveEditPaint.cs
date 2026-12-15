@@ -21,11 +21,14 @@ namespace ImmPlayer
         private int QueuePaintStroke(TimelineEdit edit, TimelineState current, bool erase)
         {
             var info = current.Geometry;
+            if (!erase && info.StrokeCount == 0)
+                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, edit.Drawing,
+                    new[] { edit.Stroke }, (edit.Erased ? edit.Before : edit.After).Geometry.BiggestStroke, edit.Gamma, edit.Flipped);
             bool queued = erase
                 ? ImmLiveDrawingEdits.TryEraseStroke(Doc, edit.Layer, edit.Drawing, current.Revision,
                     edit.StrokeIndex, info.BiggestStroke)
                 : ImmLiveDrawingEdits.TryInsertStroke(Doc, edit.Layer, edit.Drawing, current.Revision,
-                    edit.StrokeIndex, edit.Stroke, info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
+                    edit.StrokeIndex, edit.Stroke, info.BiggestStroke, edit.Gamma, edit.Flipped);
             if (!queued) throw new InvalidOperationException("Couldn't edit this stroke.");
             return 0;
         }
@@ -37,25 +40,13 @@ namespace ImmPlayer
                 N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, selected, slot, out ulong drawing));
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, drawing, revision, out var info));
                 int count = checked((int)info.StrokeCount);
-                if (count == 0)
-                {
-                    // The native section editor cannot erase the last stroke. Keep the
-                    // empty handle for undo and move all linked exposures together.
-                    RecordTimelineBefore(selected, -1);
-                    var frames = (ulong[])historyRecording.Before.Frames.Clone();
-                    N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong painted));
-                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, painted, new[] { stroke }, width));
-                    for (int i = 0; i < frames.Length; i++)
-                        if (frames[i] == drawing) frames[i] = painted;
-                    return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, frames);
-                }
-
                 RecordTimelineBefore(selected, PaintStrokeProperty, drawing, count);
                 historyRecording.Stroke = stroke;
-                if (width <= info.BiggestStroke)
+                if (count > 0 && width <= info.BiggestStroke)
                     return QueuePaintStroke(historyRecording, historyRecording.Before, false);
 
-                // Only a wider brush needs to repack the existing drawing.
+                // First strokes initialise the drawing in place. Only a wider
+                // brush needs to repack any existing geometry.
                 var strokes = new Stroke[count + 1];
                 for (int i = 0; i < count; i++)
                     N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, selected, drawing, revision, i, out strokes[i], out _));
@@ -120,7 +111,7 @@ namespace ImmPlayer
                 preview?.Hide();
             }
 
-            private bool BeginPaint()
+            private bool ResolvePaintTarget()
             {
                 if (files != null) return false;
                 inkSlot = CurrentSlot();
@@ -143,8 +134,14 @@ namespace ImmPlayer
                 if (placement.determinant == 0) { Notice("Layer scale is zero."); return false; }
                 worldToInk = placement.inverse;
                 inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                return true;
+            }
+
+            private bool BeginPaint()
+            {
+                if (!ResolvePaintTarget()) return false;
                 preview ??= new ImmStrokePreview();
-                preview.Begin(owner.brushShape, placement);
+                preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
             }
 

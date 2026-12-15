@@ -40,6 +40,8 @@ namespace ImmPlayer
 
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
+        internal Action<Pose> Erase;
+        private bool primaryHeld;
         internal System.Action<Vector2, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
@@ -47,6 +49,7 @@ namespace ImmPlayer
         internal void CancelGesture()
         {
             ToolStick?.Invoke(default, false);
+            primaryHeld = true;
             if (drawing) CancelPaint?.Invoke();
             drawing = false;
             PointerExit();
@@ -130,7 +133,10 @@ namespace ImmPlayer
             Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
             bool overPanel = hit && Inside(panel, point);
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
-            ToolStick?.Invoke(stick, !overPanel && !trigger && !pressed && !drawing);
+            device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
+            bool available = !overPanel && !trigger && !pressed && !drawing;
+            RouteErase(aim, primary, available);
+            ToolStick?.Invoke(stick, available && !primary);
             bool start = trigger && !pressed && !overPanel;
             if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
@@ -144,6 +150,13 @@ namespace ImmPlayer
             if (overPanel) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick.y);
+        }
+
+        private void RouteErase(Pose aim, bool primary, bool available)
+        {
+            bool down = primary && !primaryHeld;
+            primaryHeld = primary;
+            if (down && available) Erase?.Invoke(aim);
         }
 
         internal void PointerExit()

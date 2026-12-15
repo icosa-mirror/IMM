@@ -27,6 +27,7 @@ namespace ImmPlayer
             internal int StrokeIndex;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
+            internal bool Erased, Gamma, Flipped;
             internal long Bytes => Before.Bytes + After.Bytes + (Stroke.Points?.LongLength ?? 0) * 80;
         }
 
@@ -225,7 +226,7 @@ namespace ImmPlayer
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == PaintStrokeProperty)
-                    return QueuePaintStroke(entry, current, undo);
+                    return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
                 if (entry.Property == -2) return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, entry.Layer, target.Repeat);
