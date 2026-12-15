@@ -190,6 +190,23 @@ namespace ImmPlayer
                 copySelection.SetEnabled(true);
             }
 
+            internal void SelectPresentedStrokes(TimelineEdit edit)
+            {
+                if (!multiMove || owner.paintTool != PaintTool.Move || owner.selected != edit.Layer ||
+                    CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
+                var strokes = edit.StrokeBatch ?? edit.After.MovedStrokes;
+                if (strokes.Length != edit.StrokeIndices.Length) return;
+                selectionLayer = edit.Layer;
+                selectionSlot = edit.SelectionSlot.Value;
+                selectionRevision = edit.After.Revision;
+                selectionDrawing = edit.Drawing;
+                selection.Clear();
+                for (int i = 0; i < strokes.Length; ++i)
+                    selection.Add(edit.StrokeIndices[i], strokes[i]);
+                movedGhost ??= new StrokeGhost();
+                UpdateSelectionMesh();
+            }
+
             private void DrawSelection()
             {
                 if (selection.Count == 0 || grabbedStroke.Found) return;
@@ -241,6 +258,7 @@ namespace ImmPlayer
                         throw new InvalidOperationException("Check the drawing and destination layer scale.");
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
+                    edit.SelectionSlot = inkSlot;
                     edit.StrokeIndices = new int[source.Count];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
@@ -283,6 +301,7 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("Drawing changed while moving the selection.");
+                    edit.SelectionSlot = selectionSlot;
                     var moved = Array.ConvertAll(edit.Before.MovedStrokes, stroke => TransformStroke(stroke, local));
                     return owner.ReplaceMovedStrokes(edit, edit.Before, moved);
                 });

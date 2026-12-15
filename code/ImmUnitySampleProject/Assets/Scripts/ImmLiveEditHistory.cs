@@ -31,6 +31,7 @@ namespace ImmPlayer
             internal ulong Drawing;
             internal int StrokeIndex;
             internal int[] StrokeIndices;
+            internal int? SelectionSlot;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
@@ -214,6 +215,7 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
                 RememberInk(recorded.After.Colors[0].gamma);
             FocusHistoryEdit(recorded, false);
+            if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)
             { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }
