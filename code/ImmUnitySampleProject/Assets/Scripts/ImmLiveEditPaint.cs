@@ -19,6 +19,7 @@ namespace ImmPlayer
         private enum PaintTool { Brush, Line, Recolour, Erase, Move }
         private PaintTool paintTool;
         private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Move;
+        private bool viewFade;
         private enum Taper { Fixed, Pressure, Auto }
         private Taper widthTaper = Taper.Pressure, opacityTaper;
 
@@ -165,6 +166,7 @@ namespace ImmPlayer
             {
                 if (ink.Count == 0)
                 {
+                    if (owner.viewFade) end.Direction = ViewDirection(end.Position);
                     lineStart = end;
                     ink.Add(end);
                     return;
@@ -192,14 +194,22 @@ namespace ImmPlayer
                 AppendSample(end);
             }
 
+            private Vector3 ViewDirection(Vector3 position)
+            {
+                var eye = owner.view.transform;
+                var ray = position - worldToInk.MultiplyPoint3x4(eye.position);
+                return ray.sqrMagnitude > 1e-10f ? ray.normalized : worldToInk.MultiplyVector(eye.forward).normalized;
+            }
+
             private void AppendSample(PaintPoint sample)
             {
+                if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
                 bool size = owner.widthTaper == Taper.Auto;
                 bool opacity = owner.opacityTaper == Taper.Auto;
                 if ((!size && !opacity) || ink.Count == 0)
                 {
                     ink.Add(sample);
-                    preview.Append(ink);
+                    preview.Append(ink, owner.viewFade);
                     return;
                 }
 
@@ -231,13 +241,14 @@ namespace ImmPlayer
                     if (opacity) point.Alpha = owner.brushOpacity * ratio;
                     ink[i] = point;
                 }
-                preview.Append(ink, first);
+                preview.Append(ink, owner.viewFade, first);
 
                 void Insert(float t)
                 {
                     if (ink.Count >= ImmStrokePreview.MaxPoints - 1) return;
                     var point = sample;
                     point.Position = Vector3.Lerp(previous.Position, sample.Position, t);
+                    if (owner.viewFade) point.Direction = ViewDirection(point.Position);
                     point.Normal = Vector3.Slerp(previous.Normal, sample.Normal, t);
                     point.Length = previous.Length + t * gap;
                     point.Width = Mathf.Lerp(previous.Width, sample.Width, t);
@@ -301,10 +312,10 @@ namespace ImmPlayer
                     { Notice("The drawing changed. Stroke cancelled."); return; }
                     var points = ink.ToArray();
                     ref var end = ref points[points.Length - 1];
-                    end.Normal = Vector3.ProjectOnPlane(end.Normal, end.Direction).normalized;
-                    if (end.Normal == Vector3.zero) end.Normal = points[points.Length - 2].Normal;
+                    ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out end.Normal);
+                    var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
                     owner.AddPaintStroke(inkSlot, inkRevision,
-                        new Stroke(owner.brushShape, VisibilityType.Always, points), inkWidth);
+                        new Stroke(owner.brushShape, visibility, points), inkWidth);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }

@@ -115,6 +115,12 @@ namespace ImmPlayer
                         var b = stroke.Points[j];
                         float distance = DistanceSquared(tip, a, b, stroke.Brush, out float t) / scaleSquared;
                         if (distance >= hit.DistanceSquared || (picking && Mathf.Lerp(a.Alpha, b.Alpha, t) <= 0)) continue;
+                        if (picking && stroke.Visibility == VisibilityType.FadePow2)
+                        {
+                            var eye = inverse.MultiplyPoint3x4(owner.view.transform.position);
+                            var ray = Vector3.Lerp(a.Position, b.Position, t) - eye;
+                            if (Vector3.Dot(Vector3.Lerp(a.Direction, b.Direction, t), ray) <= 0) continue;
+                        }
                         hit.Found = true;
                         hit.Layer = layer;
                         hit.Index = i;

@@ -141,11 +141,18 @@ namespace ImmPlayer
                 }
                 colorButton = Control(colors, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
-                var caption = new Label("Taper");
+                var caption = new Label();
                 caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
                 colors.Add(caption);
-                Button width = null, opacity = null;
+                Button width = null, opacity = null, fade = null;
+                fade = Control(colors, "View fade", () =>
+                {
+                    owner.viewFade = !owner.viewFade;
+                    fade.EnableInClassList("primary", owner.viewFade);
+                });
+                fade.EnableInClassList("primary", owner.viewFade);
+                fade.style.flexGrow = 1;
                 width = Control(colors, "", () =>
                 {
                     owner.widthTaper = Next(owner.widthTaper);
@@ -181,9 +188,10 @@ namespace ImmPlayer
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
                     bool stroke = owner.TargetsStroke;
                     shapes.style.display = opacityFill.parent.style.display =
-                        width.style.display = opacity.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                        width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                    caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Move ? "Drag stroke / Hold panel trigger to copy" :
-                        stroke ? "Tap a stroke on the selected layer" : "Taper";
+                        "Tap a stroke on the selected layer";
                     SetWidth(owner.brushWidth);
                 }
             }

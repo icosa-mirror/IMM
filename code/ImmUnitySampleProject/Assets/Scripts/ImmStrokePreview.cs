@@ -101,7 +101,7 @@ namespace ImmPlayer
 
         internal const int MaxPoints = 8192;
 
-        internal void Append(List<PaintPoint> points, int dirtyFrom = -1)
+        internal void Append(List<PaintPoint> points, bool directional, int dirtyFrom = -1)
         {
             int count = points.Count;
             if (count < 2) return;
@@ -113,7 +113,7 @@ namespace ImmPlayer
             {
                 var point = points[i];
                 Basis(points, i, out var tangent, out var u, out var v);
-                point.Direction = tangent;
+                if (!directional) point.Direction = tangent;
                 point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
                 // Keep the controller normal until the final tangent is known.
                 if (i < count - 1) point.Normal = v;
