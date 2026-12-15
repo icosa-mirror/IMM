@@ -129,7 +129,7 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     BuildBrushBar();
-                    Control(header, "Reset view", owner.ResetWorkspaceView);
+                    Control(header, "View…", OpenViewPage);
                 }
                 Control(header, "Layer…", OpenLayerPage);
                 Control(header, "Open IMM", () => OpenFiles(false));

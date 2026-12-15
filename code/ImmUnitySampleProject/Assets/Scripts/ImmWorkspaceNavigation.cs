@@ -17,6 +17,20 @@ namespace ImmPlayer
         internal bool Grabbing => held != 0;
         internal Matrix4x4 View => Matrix4x4.TRS(position, rotation, Vector3.one * scale);
 
+        internal bool Focus(Bounds localBounds, Matrix4x4 layerToWorld, Transform viewer)
+        {
+            // Document placement and IMM layer transforms use uniform scales.
+            Vector3 center = layerToWorld.MultiplyPoint3x4(localBounds.center);
+            float radius = localBounds.extents.magnitude * layerToWorld.MultiplyVector(Vector3.right).magnitude;
+            if (!(radius > 0) || !float.IsFinite(radius) || !float.IsFinite(center.sqrMagnitude)) return false;
+            float nextScale = Mathf.Clamp(scale * 0.25f / radius, 0.001f, 1000f);
+            Vector3 target = viewer.position + viewer.forward * 0.65f;
+            position = target + (position - center) * (nextScale / scale);
+            scale = nextScale;
+            held = 0;
+            return true;
+        }
+
         private static bool ReadGrip(XRNode node, Transform rig, out Pose pose, out float stick)
         {
             var device = InputDevices.GetDeviceAtXRNode(node);
