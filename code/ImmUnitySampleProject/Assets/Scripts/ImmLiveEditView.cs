@@ -1,3 +1,5 @@
+using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 
 namespace ImmPlayer
@@ -6,6 +8,60 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
+            private Mesh grid;
+            private Material gridMaterial;
+
+            private void ToggleGrid()
+            {
+                if (grid != null)
+                {
+                    ReleaseGrid();
+                    return;
+                }
+
+                // One line mesh in document metres. Grip navigation transforms it
+                // alongside the artwork without changing any layer or drawing.
+                const int steps = 20;
+                const float spacing = 0.1f;
+                const float radius = steps * spacing;
+                var points = new Vector3[4 * (2 * steps + 1)];
+                var colors = new Color[points.Length];
+                var indices = new int[points.Length];
+                for (int i = -steps; i <= steps; ++i)
+                {
+                    float at = i * spacing;
+                    int j = (i + steps) * 4;
+                    points[j] = new Vector3(-radius, 0, at);
+                    points[j + 1] = new Vector3(radius, 0, at);
+                    points[j + 2] = new Vector3(at, 0, -radius);
+                    points[j + 3] = new Vector3(at, 0, radius);
+                    var line = new Color(0.55f, 0.7f, 0.8f, i % 5 == 0 ? 0.52f : 0.2f);
+                    colors[j] = colors[j + 1] = i == 0 ? new Color(1, 0.4f, 0.3f, 0.8f) : line;
+                    colors[j + 2] = colors[j + 3] = i == 0 ? new Color(0.2f, 0.62f, 1, 0.8f) : line;
+                }
+                for (int i = 0; i < indices.Length; ++i) indices[i] = i;
+                gridMaterial = new Material(Resources.Load<Shader>("ImmStrokePreview"));
+                gridMaterial.SetInt("_ZWrite", 0);
+                grid = new Mesh { name = "Workspace grid", vertices = points, colors = colors };
+                grid.SetIndices(indices, MeshTopology.Lines, 0);
+            }
+
+            private void DrawGrid()
+            {
+                if (grid == null || owner.view == null || !owner.attached) return;
+                var parameters = new RenderParams(gridMaterial)
+                    { camera = owner.view, shadowCastingMode = ShadowCastingMode.Off };
+                Graphics.RenderMesh(parameters, grid, 0, owner.navigation.View);
+            }
+
+            private void ReleaseGrid()
+            {
+                if (grid != null) Object.Destroy(grid);
+                if (gridMaterial != null) Object.Destroy(gridMaterial);
+                grid = null;
+                gridMaterial = null;
+            }
+
             private void OpenViewPage()
             {
                 if (!BeginPage()) return;
@@ -37,6 +93,16 @@ namespace ImmPlayer
                 free = Control(rotation, "Free", () => SetUpright(false));
                 level = Control(rotation, "Yaw only", () => SetUpright(true));
                 SetUpright(owner.restrictRotationToYaw);
+
+                var guides = Element(page, "bar");
+                Button floor = null;
+                floor = Control(guides, "Floor grid", () =>
+                {
+                    ToggleGrid();
+                    floor.EnableInClassList("primary", grid != null);
+                });
+                floor.EnableInClassList("primary", grid != null);
+                guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
 
                 void SetUpright(bool upright)
                 {

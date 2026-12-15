@@ -686,6 +686,7 @@ namespace ImmPlayer
                 }
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
                 rangeButton.SetEnabled(owner.IsRootScope);
+                DrawGrid();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!visible) { pointer?.CancelGesture(); ShowTip(null); return; }
                 if (owner.selected != lastSelection)
@@ -719,6 +720,7 @@ namespace ImmPlayer
                 folderRequest++;
                 ClearPosePreview();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
+                ReleaseGrid();
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
