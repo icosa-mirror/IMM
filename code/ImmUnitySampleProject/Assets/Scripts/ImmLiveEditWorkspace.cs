@@ -12,6 +12,8 @@ namespace ImmPlayer
         private TimelinePanel artistPanel;
 
         private bool recallPressed;
+        // An eye toggle is a session mask. It leaves visibility keys and saved content intact.
+        private readonly HashSet<int> workspaceHidden = new();
         private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
 
         private void ShowTimelinePanel()
@@ -52,7 +54,7 @@ namespace ImmPlayer
         // Use the same clock, scope, native seek queue and exposure projection as the inspector.
         private sealed partial class TimelinePanel : IDisposable
         {
-            private const int NameWidth = 252;
+            private const int NameWidth = 296;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
             private readonly GameObject surface;
@@ -186,6 +188,8 @@ namespace ImmPlayer
             {
                 var row = new VisualElement();
                 row.AddToClassList("layer");
+                var eye = Control(row, "", () => ToggleVisibility(((LayerNode)row.userData).Info.Id));
+                eye.generateVisualContent += PaintEye;
                 Control(row, "", () =>
                 {
                     int id = ((LayerNode)row.userData).Info.Id;
@@ -205,16 +209,65 @@ namespace ImmPlayer
                 var (node, depth) = rows[index];
                 row.userData = node;
                 row.EnableInClassList("chosen", node.Info.Id == owner.selected);
-                var fold = (Button)row[0];
+                bool hidden = owner.workspaceHidden.Contains(node.Info.Id);
+                var eye = (Button)row[0];
+                eye.EnableInClassList("muted", hidden);
+                eye.tooltip = hidden ? "Restore animated visibility" : "Hide in this session";
+                eye.SetEnabled(!owner.TimelinePreviewActive);
+                eye.MarkDirtyRepaint();
+                var fold = (Button)row[1];
                 fold.text = folded.Contains(node.Info.Id) ? "+" : "−";
                 fold.style.visibility = node.Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
                 int indent = Math.Min(96, depth * 14);
                 fold.style.marginLeft = 3 + indent;
-                var name = (Button)row[1];
+                var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
-                name.style.width = NameWidth - 46 - indent;
-                row[2].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
-                row[2].MarkDirtyRepaint();
+                name.style.width = NameWidth - 92 - indent;
+                for (var ancestor = node.Parent; ancestor != null && !hidden; ancestor = ancestor.Parent)
+                    hidden = owner.workspaceHidden.Contains(ancestor.Info.Id);
+                name.style.opacity = hidden ? 0.5f : 1;
+                row[3].style.opacity = hidden ? 0.4f : 1;
+                row[3].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[3].MarkDirtyRepaint();
+            }
+
+            private void ToggleVisibility(int id)
+            {
+                if (owner.TimelinePreviewActive) return;
+                if (owner.workspaceHidden.Contains(id))
+                {
+                    if (!owner.document.ClearLayerVisibilityOverride(id)) return;
+                    owner.workspaceHidden.Remove(id);
+                }
+                else
+                {
+                    if (!owner.document.SetLayerVisible(id, false)) return;
+                    owner.workspaceHidden.Add(id);
+                }
+                list.RefreshItems();
+            }
+
+            private static void PaintEye(MeshGenerationContext context)
+            {
+                var eye = context.visualElement;
+                bool hidden = eye.ClassListContains("muted");
+                var center = eye.contentRect.center;
+                var pen = context.painter2D;
+                pen.strokeColor = hidden ? new Color32(255, 184, 107, 255) : new Color32(213, 229, 234, 255);
+                pen.lineWidth = 2;
+                pen.BeginPath();
+                pen.MoveTo(center + new Vector2(-11, 0));
+                pen.BezierCurveTo(center + new Vector2(-5, -9), center + new Vector2(5, -9), center + new Vector2(11, 0));
+                pen.BezierCurveTo(center + new Vector2(5, 9), center + new Vector2(-5, 9), center + new Vector2(-11, 0));
+                pen.Stroke();
+                pen.BeginPath();
+                if (hidden)
+                {
+                    pen.MoveTo(center + new Vector2(-10, 10));
+                    pen.LineTo(center + new Vector2(10, -10));
+                }
+                else pen.Arc(center, 2.5f, 0, 360);
+                pen.Stroke();
             }
 
             private void Select(LayerNode node)
