@@ -875,16 +875,17 @@ jobs:
     secrets: inherit
 
   build-macos:
-    # Queue before runner allocation. Concurrent arm64 requests can expire
-    # unassigned. Unity jobs already queue on the shared Editor license.
+    # Keep releases independent of the ARM runner queue. Intel Xcode can
+    # build both slices and run the same local probes on the Intel slice.
     concurrency:
-      group: imm-hosted-apple-arm64
+      group: ${{ inputs.release && 'imm-release-macos-intel' || 'imm-hosted-apple-arm64' }}
       queue: max
       cancel-in-progress: false
     name: macOS
     if: inputs.mode == 'build'
-    runs-on: macos-15
+    runs-on: ${{ inputs.release && 'macos-15-intel' || 'macos-15' }}
     env:
+      UNIVERSAL_MAC: ${{ inputs.release }}
       GODOT_CPP_REF: godot-4.5-stable
       GODOT_VERSION: 4.7.2-stable
 
@@ -894,8 +895,11 @@ jobs:
       with:
         submodules: recursive
 
-    - name: Install CMake
-      run: brew install cmake
+    - name: Select macOS build tools
+      run: |
+        if [[ "$UNIVERSAL_MAC" != true ]]; then brew install cmake; fi
+        cmake --version
+        xcrun --find lipo
 
     - name: Record macOS Metal build runner preflight
       id: apple_preflight
@@ -903,7 +907,11 @@ jobs:
       run: python3 tests/tools/preflight_runner.py --profile macos-standalone-metal --output build/macos/runner-preflight.json --require-command git
 
     - name: Configure macOS build
-      run: cmake -S code/projects/macos -B build/macos -DIMM_BUILD_VIEWER=ON
+      run: |
+        architectures="$(uname -m)"
+        if [[ "$UNIVERSAL_MAC" == true ]]; then architectures="arm64;x86_64"; fi
+        cmake -S code/projects/macos -B build/macos -DIMM_BUILD_VIEWER=ON \
+          -DCMAKE_OSX_ARCHITECTURES="$architectures"
 
     - name: Build macOS Godot native plugin
       run: cmake --build build/macos --target ImmGodotPlugin --config Release
@@ -974,9 +982,9 @@ jobs:
       uses: actions/cache@v4
       with:
         path: thirdparty/godot-cpp
-        key: godot-cpp-${{ runner.os }}-${{ env.GODOT_CPP_REF }}-${{ hashFiles('code/appImmGodotGDExtension/SConstruct') }}
+        key: godot-cpp-${{ runner.os }}-${{ runner.arch }}-${{ env.UNIVERSAL_MAC }}-${{ env.GODOT_CPP_REF }}-${{ hashFiles('code/appImmGodotGDExtension/SConstruct') }}
         restore-keys: |
-          godot-cpp-${{ runner.os }}-${{ env.GODOT_CPP_REF }}-
+          godot-cpp-${{ runner.os }}-${{ runner.arch }}-${{ env.UNIVERSAL_MAC }}-${{ env.GODOT_CPP_REF }}-
 
     - name: Build macOS Godot GDExtension
       run: |
@@ -985,6 +993,7 @@ jobs:
           git clone --depth 1 --branch "$GODOT_CPP_REF" https://github.com/godotengine/godot-cpp.git thirdparty/godot-cpp
         fi
         arch="$(uname -m)"
+        if [[ "$UNIVERSAL_MAC" == true ]]; then arch=universal; fi
         python3 -m SCons -C thirdparty/godot-cpp platform=macos target=template_release arch="$arch" generate_bindings=yes
         rm -f code/appImmGodotGDExtension/src/*.os
         rm -f code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/release/libimm_godot_extension.dylib
@@ -992,6 +1001,17 @@ jobs:
         rm -f code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/debug/libimm_godot_extension.dylib
         rm -f code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/debug/libImmGodotPlugin.dylib
         python3 -m SCons -C code/appImmGodotGDExtension platform=macos target=template_release arch="$arch" godot_cpp="$GITHUB_WORKSPACE/thirdparty/godot-cpp" imm_godot_lib="$GITHUB_WORKSPACE/build/macos/godot/libImmGodotPlugin.dylib" imm_godot_runtime="$GITHUB_WORKSPACE/build/macos/godot/libImmGodotPlugin.dylib"
+
+    - name: Require both Apple Silicon and Intel release slices
+      if: inputs.release
+      run: |
+        set -euo pipefail
+        for binary in \
+          build/macos/viewer/appImmViewerMetal.app/Contents/MacOS/appImmViewerMetal \
+          code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/release/libimm_godot_extension.dylib \
+          code/ImmGodotSampleProject/addons/imm_viewer/bin/macos/release/libImmGodotPlugin.dylib; do
+          xcrun lipo "$binary" -verify_arch arm64 x86_64
+        done
 
     - name: Sign macOS Godot GDExtension dylibs (if unsigned)
       run: |

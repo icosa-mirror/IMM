@@ -1144,7 +1144,12 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
         return dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", text))
 
     pipeline = jobs("ci-validation.yml")
-    packaging = jobs("build.yml")["package-unity-plugins"]
+    build_jobs = jobs("build.yml")
+    packaging = build_jobs["package-unity-plugins"]
+    for token in ("inputs.release && 'macos-15-intel'", 'architectures="arm64;x86_64"',
+                  "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):
+        if token not in build_jobs["build-macos"]:
+            errors.append(f"Missing universal macOS release build requirement: {token}")
     for required in ("build-ios", "build-macos"):
         if f"      - {required}\n" not in packaging:
             errors.append(f"Unity packages require {required}")
