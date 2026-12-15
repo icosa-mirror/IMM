@@ -52,3 +52,4 @@
 .guide-row { flex-direction: row; align-items: center; flex-grow: 1; border-bottom-width: 1px; border-bottom-color: var(--edge); }
 .guide-key { width: 157px; padding-left: 8px; -unity-font-style: bold; }
 .guide-nav { height: 38px; -unity-text-align: middle-center; color: var(--accent); }
+.timing-note { flex-grow: 1; padding-left: 10px; -unity-text-align: middle-left; white-space: normal; }

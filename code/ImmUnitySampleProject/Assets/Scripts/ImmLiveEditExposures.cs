@@ -97,7 +97,7 @@ namespace ImmPlayer
         {
             private VisualElement exposureBar;
             private Button blank, hold, duplicate, unique, loop, remove, undo, redo;
-            private Label exposure;
+            private Button exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
@@ -176,10 +176,9 @@ namespace ImmPlayer
             private void BuildExposureBar()
             {
                 exposureBar = Element(panel, "bar");
-                exposure = new Label();
+                exposure = Control(exposureBar, "", OpenTiming);
                 exposure.AddToClassList("title");
                 exposure.AddToClassList("file-path");
-                exposureBar.Add(exposure);
                 blank = Control(exposureBar, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
                 hold = Control(exposureBar, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
                 duplicate = Control(exposureBar, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
@@ -274,7 +273,7 @@ namespace ImmPlayer
                 shownSlot = index;
                 exposure.tooltip = "";
                 exposure.text = index < 0 ? "Select an active paint frame" :
-                    $"Slot {index + 1} of {track.Drawings.Length}   /   {(links > 1 ? $"Linked ×{links}" : "Independent")}";
+                    $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   Linked ×{links}" : "")}";
             }
         }
     }
