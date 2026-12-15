@@ -2211,6 +2211,11 @@ extern "C" bool UNITY_INTERFACE_EXPORT ClearLayerVisibilityOverride(int docId, i
     return iPlayer().ClearLayerVisibilityOverride(docId, layerId);
 }
 
+extern "C" bool UNITY_INTERFACE_EXPORT ClearLayerOpacityOverride(int docId, int layerId)
+{
+    return iPlayer().ClearLayerOpacityOverride(docId, layerId);
+}
+
 extern "C" bool UNITY_INTERFACE_EXPORT SetLayerOpacity(int docId, int layerId, float opacity)
 {
     return iPlayer().SetLayerOpacity(docId, layerId, opacity);

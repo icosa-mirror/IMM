@@ -1200,6 +1200,18 @@ namespace ImmPlayer
         return true;
     }
 
+    bool Player::ClearLayerOpacityOverride(int docId, int layerId)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document *doc = (Document *)mDocuments.GetAddress(docId);
+        if (!doc || doc->GetLoadingState() != Document::LoadingState::Loaded)
+            return false;
+        Layer *layer = iFindLayerById(doc->GetSequence(), layerId);
+        if (!layer) return false;
+        layer->SetOpacityOverride(false, layer->GetOpacity());
+        return true;
+    }
+
     bool Player::ClearLayerVisibilityOverride(int docId, int layerId)
     {
         std::lock_guard<std::mutex> guard(mMutex);

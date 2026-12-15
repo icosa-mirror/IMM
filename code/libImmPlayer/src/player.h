@@ -133,6 +133,7 @@ namespace ImmPlayer {
         // layer edits (runtime)
         bool SetLayerVisible(int docId, int layerId, bool visible);
         bool ClearLayerVisibilityOverride(int docId, int layerId);
+        bool ClearLayerOpacityOverride(int docId, int layerId);
         bool SetLayerOpacity(int docId, int layerId, float opacity);
         bool SetLayerTransform(int docId, int layerId, const ImmCore::trans3d & transform);
         bool ClearLayerTransformOverride(int docId, int layerId);
