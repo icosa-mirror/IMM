@@ -27,6 +27,7 @@ namespace ImmPlayer.Authoring
             internal int? SectionEditIndex { get; private set; }
             internal long RevisionBeforeSectionEdit { get; private set; }
             internal bool SectionInsertion { get; private set; }
+            internal int[] SectionIndices { get; private set; }
             internal int[] ReplacedStrokes { get; private set; }
 
             /// <summary>Append a stroke to this drawing's existing ordered stroke list.</summary>
@@ -83,6 +84,50 @@ namespace ImmPlayer.Authoring
                 return new Drawing(previous.Id, revision, strokes, biggestStroke)
                 {
                     SectionEditIndex = index, RevisionBeforeSectionEdit = previous.Revision,
+                };
+            }
+
+            /// <summary>Insert strokes at strictly increasing positions in the resulting drawing.</summary>
+            public static Drawing WithInsertedStrokes(Drawing previous, long revision, int[] indices,
+                ImmLiveDrawingEdits.Stroke[] inserted, float biggestStroke)
+            {
+                if (inserted == null) throw new ArgumentNullException(nameof(inserted));
+                return EditSections(previous, revision, indices, inserted, biggestStroke);
+            }
+
+            /// <summary>Remove strokes at strictly increasing positions in the original drawing.</summary>
+            public static Drawing WithoutStrokes(Drawing previous, long revision, int[] indices, float biggestStroke)
+                => EditSections(previous, revision, indices, null, biggestStroke);
+
+            private static Drawing EditSections(Drawing previous, long revision, int[] indices,
+                ImmLiveDrawingEdits.Stroke[] inserted, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                if (indices == null) throw new ArgumentNullException(nameof(indices));
+                bool insert = inserted != null;
+                int count = previous.Strokes.Length + (insert ? indices.Length : -indices.Length);
+                if (indices.Length == 0 || count <= 0 || (insert && inserted.Length != indices.Length))
+                    throw new ArgumentException("Expected a nonempty edit and resulting drawing.", nameof(indices));
+
+                int length = insert ? count : previous.Strokes.Length;
+                for (int i = 0; i < indices.Length; ++i)
+                    if (indices[i] < 0 || indices[i] >= length || (i > 0 && indices[i - 1] >= indices[i]))
+                        throw new ArgumentOutOfRangeException(nameof(indices));
+
+                var strokes = new ImmLiveDrawingEdits.Stroke[count];
+                int start = 0;
+                for (int i = 0; i <= indices.Length; ++i)
+                {
+                    int end = i == indices.Length ? length : indices[i];
+                    Array.Copy(previous.Strokes, insert ? start - i : start,
+                        strokes, insert ? start : start - i, end - start);
+                    if (insert && i < indices.Length) strokes[end] = inserted[i];
+                    start = end + 1;
+                }
+                return new Drawing(previous.Id, revision, strokes, biggestStroke)
+                {
+                    SectionIndices = (int[])indices.Clone(), SectionInsertion = insert,
+                    RevisionBeforeSectionEdit = previous.Revision,
                 };
             }
 
@@ -528,6 +573,10 @@ namespace ImmPlayer.Authoring
                 next.RevisionBeforeSectionEdit != previous.Revision || next.BiggestStroke != previous.BiggestStroke)
                 return false;
 
+            if (next.SectionIndices != null)
+                return ImmLiveDrawingEdits.TryEditSections(document, _layer, handle, _nativePresented,
+                    next.SectionIndices, next.SectionInsertion ? next.Strokes : null, next.BiggestStroke,
+                    _manager.UsesGammaPaint);
             if (next.ReplacedStrokes != null)
                 return ImmLiveDrawingEdits.TryReplaceStrokes(document, _layer, handle, _nativePresented,
                     next.ReplacedStrokes, next.Strokes, next.BiggestStroke, _manager.UsesGammaPaint);

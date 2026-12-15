@@ -44,6 +44,7 @@ static void checkPreparedStrokeAppend()
     requireRepeat(circle->Set(points, 16, Element::BrushSectionType::Circle, Element::VisibilityType::Always,
         widthScale) && square->Set(points, 16, Element::BrushSectionType::Square,
         Element::VisibilityType::Always, widthScale), "create mixed brush baseline geometry");
+    const std::vector<Element::PointSource> initialPoints(points, points + 16);
     for (auto &point : points)
     {
         point.mPos.y = 1;
@@ -178,32 +179,42 @@ static void checkPreparedStrokeAppend()
         transformed.Deinit();
         reference.Deinit();
 
-        for (uint32_t index : { 0u, count / 2 })
+        for (const auto &indices : std::vector<std::vector<uint32_t>>{{0}, {count / 2}, {0, count}})
         {
+            std::vector<DrawingStatic::StrokeGeometry> section;
+            for (uint32_t index : indices)
+            {
+                section.emplace_back();
+                auto &edit = section.back();
+                edit.mStrokeIndex = index;
+                edit.mBrush = index == 0 ? Element::BrushSectionType::Square : Element::BrushSectionType::Circle;
+                if (index == count) edit.mPoints.assign(points, points + 16);
+                else edit.mPoints = initialPoints;
+            }
             DrawingStatic erased, erasedBaseline, restored;
             requireRepeat(erased.Init(count) && erasedBaseline.Init(count) && restored.Init(count) &&
                 erasedBaseline.StartAdding(widthScale), "initialize section edit fixtures");
             for (uint32_t i = 0; i <= count; ++i)
             {
-                if (i == index) continue;
+                if (i == indices.front() || i == indices.back()) continue;
                 const auto *element = i == 0 ? square.get() : i == count ? tail.get() : circle.get();
                 requireRepeat(erasedBaseline.Add(element, Drawing::ColorSpace::Linear, false),
                     "build erased reference drawing");
             }
             erasedBaseline.StopAdding();
-            requireRepeat(!erased.PrepareStrokeSectionEdit(appended, index, nullptr,
+            requireRepeat(!erased.PrepareStrokeSectionEdit(appended, section, false, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale + 1), "reject section edit when packing scale changes");
             const auto eraseStart = Clock::now();
-            requireRepeat(erased.PrepareStrokeSectionEdit(appended, index, nullptr,
+            requireRepeat(erased.PrepareStrokeSectionEdit(appended, section, false, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale), "erase an indexed stroke");
             const auto restoreStart = Clock::now();
-            requireRepeat(restored.PrepareStrokeSectionEdit(erased, index, index == 0 ? square.get() : circle.get(),
+            requireRepeat(restored.PrepareStrokeSectionEdit(erased, section, true, *scratch,
                 Drawing::ColorSpace::Linear, false, widthScale), "restore an indexed stroke");
             const auto restoreEnd = Clock::now();
             requireSamePackedDrawing(erased, erasedBaseline);
             requireSamePackedDrawing(restored, appended);
             std::printf("[IMM_STROKE_SECTION_CPU_TEST] strokes=%u index=%u erase_ms=%.3f restore_ms=%.3f\n",
-                count + 1, index, std::chrono::duration<double, std::milli>(restoreStart - eraseStart).count(),
+                count + 1, indices.front(), std::chrono::duration<double, std::milli>(restoreStart - eraseStart).count(),
                 std::chrono::duration<double, std::milli>(restoreEnd - restoreStart).count());
             erased.Deinit();
             erasedBaseline.Deinit();
@@ -400,6 +411,25 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == edited, "transformed drawing keeps the same handle");
     checkFrames(split);
     std::puts("[IMM_TRANSFORM_CABI_TEST] pass=1 mixedBrushes=1 hold=1 staleRejected=1");
+
+    const uint32_t sparse[] = {0, 3};
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before duplicate");
+    requireRepeat(ImmAuthoring_DrawingInsertStrokes(doc, layer, edited, colorRevision.presented,
+        duplicate, &geometry) == IMM_AUTHORING_INVALID_ARGUMENT, "reject duplicate insertion targets");
+    requireRepeat(ImmAuthoring_DrawingInsertStrokes(doc, layer, edited, colorRevision.presented,
+        sparse, &geometry) == IMM_AUTHORING_OK, "insert a selection");
+    present();
+    requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, edited, colorRevision.presented,
+        sparse, 2, append.biggestStroke) == IMM_AUTHORING_INVALID_STATE, "reject stale selection erase");
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before erase");
+    requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, edited, colorRevision.presented,
+        duplicate, 2, append.biggestStroke) == IMM_AUTHORING_INVALID_ARGUMENT, "reject repeated erase indices");
+    requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, edited, colorRevision.presented,
+        sparse, 2, append.biggestStroke) == IMM_AUTHORING_OK, "erase a selection");
+    present();
+    requireRepeat(evaluatedDrawing() == edited, "selection edits preserve the paused drawing");
+    checkFrames(split);
+    std::puts("[IMM_BATCH_CABI_TEST] pass=1 hold=1 staleRejected=1");
 
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, held, 4) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingDestroy(doc, layer, edited) == IMM_AUTHORING_OK, "queue undo of split");

@@ -570,23 +570,39 @@ namespace ImmImporter
         return true;
     }
 
-    bool DrawingStatic::PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
-        const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke)
+    bool DrawingStatic::PrepareStrokeSectionEdit(const DrawingStatic &source,
+        const std::vector<StrokeGeometry> &edits, bool inserting, Element &scratch,
+        ColorSpace colorSpace, bool flipped, float biggestStroke)
     {
         const uint32_t oldCount = source.GetNumStrokes();
-        if (this == &source || mGeometry.mNumStrokes != 0 || oldCount == 0 ||
-            biggestStroke != source.mGeometry.mBiggestStroke ||
-            (inserted ? index > oldCount || oldCount >= 65536 : index >= oldCount || oldCount == 1))
+        if (this == &source || mGeometry.mNumStrokes != 0 || !oldCount || edits.empty() ||
+            source.mStrokeRanges.size() != oldCount || biggestStroke != source.mGeometry.mBiggestStroke ||
+            (inserting ? oldCount + edits.size() > 65536 : edits.size() >= oldCount))
             return false;
 
-        const uint32_t brush = inserted ? static_cast<uint32_t>(inserted->GetBrush()) : source.mStrokeRanges[index].brush;
-        if (brush <= static_cast<uint32_t>(Element::BrushSectionType::Point) || brush >= kNumBrushTypes)
-            return false;
-        if (inserted)
+        const auto count = static_cast<uint32_t>(edits.size());
+        const uint32_t newCount = inserting ? oldCount + count : oldCount - count;
+        bool affected[kNumBrushTypes]{};
+        uint64_t points = 0;
+        for (uint32_t i = 0; i < count; ++i)
         {
-            uint64_t points = inserted->GetNumPoints();
-            if (points < 2 || points * sectionsLUT[brush] > kMaxVertsPerBatch)
+            const auto &edit = edits[i];
+            const uint32_t index = edit.mStrokeIndex;
+            if (index >= (inserting ? newCount : oldCount) || (i && index <= edits[i - 1].mStrokeIndex))
                 return false;
+            const uint32_t brush = inserting ? static_cast<uint32_t>(edit.mBrush) : source.mStrokeRanges[index].brush;
+            if (brush <= static_cast<uint32_t>(Element::BrushSectionType::Point) || brush >= kNumBrushTypes)
+                return false;
+            affected[brush] = true;
+            if (inserting)
+            {
+                if (edit.mPoints.size() < 2 || edit.mPoints.size() * sectionsLUT[brush] > kMaxVertsPerBatch)
+                    return false;
+                points += edit.mPoints.size();
+            }
+        }
+        if (inserting)
+        {
             for (const auto &buffer : source.mGeometry.mBuffers)
                 points += buffer.mPoints.GetLength();
             if (points > 1048576)
@@ -594,13 +610,12 @@ namespace ImmImporter
         }
 
         StartAdding(biggestStroke);
-        const uint32_t newCount = inserted ? oldCount + 1 : oldCount - 1;
         try { mStrokeRanges.reserve(newCount); }
         catch (const std::bad_alloc &) { return false; }
 
         for (uint32_t type = 0; type < kNumBrushTypes; ++type)
         {
-            if (type == brush)
+            if (affected[type])
                 continue;
             const auto &old = source.mGeometry.mBuffers[type];
             auto &next = mGeometry.mBuffers[type];
@@ -611,20 +626,25 @@ namespace ImmImporter
             mBuilders[type].mPointsBase = static_cast<uint32_t>(old.mPoints.GetLength());
         }
 
-        for (uint32_t ordinal = 0; ordinal < newCount; ++ordinal)
+        // Walk the longer ordering once. Only inserted strokes need fresh tessellation.
+        uint32_t cursor = 0;
+        for (uint32_t i = 0; i < (inserting ? newCount : oldCount); ++i)
         {
-            if (inserted && ordinal == index)
+            if (cursor < count && edits[cursor].mStrokeIndex == i)
             {
-                if (!Add(inserted, colorSpace, flipped))
+                const auto &edit = edits[cursor++];
+                if (inserting && (!scratch.Set(edit.mPoints.data(), static_cast<int>(edit.mPoints.size()),
+                    edit.mBrush, edit.mVisibility, biggestStroke) || !Add(&scratch, colorSpace, flipped)))
                     return false;
                 continue;
             }
 
-            const uint32_t oldOrdinal = ordinal < index ? ordinal : inserted ? ordinal - 1 : ordinal + 1;
+            const uint32_t oldOrdinal = inserting ? i - cursor : i;
+            const uint32_t ordinal = inserting ? i : i - cursor;
             const auto &stroke = source.mStrokeRanges[oldOrdinal];
-            if (stroke.brush == brush)
+            if (affected[stroke.brush])
             {
-                const auto *vertices = source.mGeometry.mBuffers[brush].mPoints.GetAddress(stroke.start);
+                const auto *vertices = source.mGeometry.mBuffers[stroke.brush].mPoints.GetAddress(stroke.start);
                 if (!iAddStroke(stroke, nullptr, vertices))
                     return false;
             }

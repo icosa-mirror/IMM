@@ -44,10 +44,6 @@ namespace ImmImporter
         // geometry from source and tessellate the appended stroke only.
         bool PrepareStrokeAppend(const DrawingStatic &source, const Element &stroke,
             ColorSpace colorSpace, bool flipped, float biggestStroke);
-        // Stage one indexed erase or insertion at the existing width packing scale.
-        // Erase passes a null element. Insertion supplies a stroke packed for that scale.
-        bool PrepareStrokeSectionEdit(const DrawingStatic &source, uint32_t index,
-            const Element *inserted, ColorSpace colorSpace, bool flipped, float biggestStroke);
         struct StrokeGeometry
         {
             ImmImporter::Element::BrushSectionType mBrush = ImmImporter::Element::BrushSectionType::Point;
@@ -55,6 +51,10 @@ namespace ImmImporter
             std::vector<ImmImporter::Element::PointSource> mPoints;
             uint32_t mStrokeIndex = 0;
         };
+
+        // Increasing indices refer to the final drawing for insertion, the source for erasure.
+        bool PrepareStrokeSectionEdit(const DrawingStatic &source, const std::vector<StrokeGeometry> &edits,
+            bool inserting, Element &scratch, ColorSpace colorSpace, bool flipped, float biggestStroke);
 
         // Same topology only. Repack edited strokes, preserving the existing indices and chunk layout.
         bool PrepareStrokeReplacements(const DrawingStatic &source, const std::vector<StrokeGeometry> &edits,

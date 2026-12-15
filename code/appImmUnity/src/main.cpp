@@ -3301,9 +3301,9 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
     if (geometry->structSize < sizeof(ImmAuthoringDrawingGeometry) ||
         geometry->elementCount == 0 || geometry->elementCount > IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING ||
         geometry->elements == nullptr || geometry->reserved0 != 0 || geometry->reserved1 != 0 ||
-        (mode == ImmPlayer::Document::GeometryEditMode::ReplaceStrokes && !strokeIndices) ||
-        (mode != ImmPlayer::Document::GeometryEditMode::Replace &&
-            mode != ImmPlayer::Document::GeometryEditMode::ReplaceStrokes && geometry->elementCount != 1))
+        ((mode == ImmPlayer::Document::GeometryEditMode::ReplaceStrokes ||
+          mode == ImmPlayer::Document::GeometryEditMode::Insert) && !strokeIndices) ||
+        (mode == ImmPlayer::Document::GeometryEditMode::Append && geometry->elementCount != 1))
         return IMM_AUTHORING_INVALID_ARGUMENT;
     if (geometry->colorSpace < static_cast<int32_t>(ImmImporter::Drawing::ColorSpace::Linear) ||
         geometry->colorSpace > static_cast<int32_t>(ImmImporter::Drawing::ColorSpace::Gamma) ||
@@ -3429,13 +3429,29 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
     float widthScale)
 {
-    if (layerId < 0 || drawingId == 0 || !std::isfinite(widthScale) || widthScale <= 0.0f)
+    return ImmAuthoring_DrawingEraseStrokes(docId, layerId, drawingId, expectedRevision, &strokeIndex, 1, widthScale);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingEraseStrokes(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    const uint32_t *strokeIndices, uint32_t count, float widthScale)
+{
+    if (layerId < 0 || drawingId == 0 || !std::isfinite(widthScale) || widthScale <= 0.0f ||
+        !strokeIndices || !count || count > IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING)
         return IMM_AUTHORING_INVALID_ARGUMENT;
     try
     {
-        return iPlayer().QueueDrawingGeometry(docId, layerId, drawingId, {},
+        std::vector<ImmPlayer::Document::AuthoringElementGeometry> edits(count);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            if (strokeIndices[i] >= IMM_AUTHORING_MAX_ELEMENTS_PER_DRAWING ||
+                (i && strokeIndices[i] <= strokeIndices[i - 1]))
+                return IMM_AUTHORING_INVALID_ARGUMENT;
+            edits[i].mStrokeIndex = strokeIndices[i];
+        }
+        return iPlayer().QueueDrawingGeometry(docId, layerId, drawingId, std::move(edits),
             ImmImporter::Drawing::ColorSpace::Linear, false, widthScale,
-            ImmPlayer::Document::GeometryEditMode::Erase, expectedRevision, strokeIndex);
+            ImmPlayer::Document::GeometryEditMode::Erase, expectedRevision);
     }
     catch (const std::bad_alloc &)
     {
@@ -3447,8 +3463,17 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
     const ImmAuthoringDrawingGeometry *geometry)
 {
+    if (!geometry || geometry->structSize < sizeof(ImmAuthoringDrawingGeometry) || geometry->elementCount != 1)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    return ImmAuthoring_DrawingInsertStrokes(docId, layerId, drawingId, expectedRevision, &strokeIndex, geometry);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingInsertStrokes(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    const uint32_t *strokeIndices, const ImmAuthoringDrawingGeometry *geometry)
+{
     return iQueueAuthoringGeometry(docId, layerId, drawingId, geometry, ImmPlayer::Document::GeometryEditMode::Insert,
-        expectedRevision, strokeIndex);
+        expectedRevision, 0, strokeIndices);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReplaceStrokes(

@@ -449,6 +449,15 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingInsertStroke
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t strokeIndex,
     const ImmAuthoringDrawingGeometry *geometry);
 
+// Atomic section edits use strictly increasing indices. Erase in source order, leaving at
+// least one stroke. Insert in final order, supplying one index per new geometry element.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingEraseStrokes(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    const uint32_t *strokeIndices, uint32_t count, float widthScale);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingInsertStrokes(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    const uint32_t *strokeIndices, const ImmAuthoringDrawingGeometry *geometry);
+
 // Replace selected strokes atomically. Supply one strictly increasing drawing index per
 // geometry element. Brush, point count, winding and width packing must remain compatible.
 // A topology change requires DrawingSetGeometry instead.

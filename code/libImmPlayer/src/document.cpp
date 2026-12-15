@@ -2330,11 +2330,11 @@ namespace ImmPlayer
     {
         if (!mEditing)
             return -4;
-        const bool removesStroke = mode == GeometryEditMode::RemoveAppended || mode == GeometryEditMode::Erase;
-        const bool addsStroke = mode == GeometryEditMode::Append || mode == GeometryEditMode::Insert;
-        if ((removesStroke && !elements.empty()) ||
-            (!removesStroke && (elements.empty() || biggestStroke <= 0.0f)) ||
-            (addsStroke && elements.size() != 1))
+        const bool removeTail = mode == GeometryEditMode::RemoveAppended;
+        const bool appendTail = mode == GeometryEditMode::Append;
+        if ((removeTail && !elements.empty()) ||
+            (!removeTail && (elements.empty() || biggestStroke <= 0.0f)) ||
+            (appendTail && elements.size() != 1))
             return -2;
         const bool incremental = mode != GeometryEditMode::Replace;
         if (incremental && (mTimelinePreview || expectedRevision != mPresentedRevision))
@@ -4031,10 +4031,12 @@ namespace ImmPlayer
         bool geometryBuilt = element != nullptr;
         if (edit.mMode == GeometryEditMode::RemoveAppended)
             geometryBuilt = replacement->PrepareAppendedStrokeRemoval(*activeStatic, edit.mStrokeIndex);
-        if (edit.mMode == GeometryEditMode::Erase)
-            geometryBuilt = replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mStrokeIndex, nullptr,
-                edit.mColorSpace, edit.mFlipped, packingScale);
-        if (edit.mMode == GeometryEditMode::ReplaceStrokes)
+        else if (edit.mMode == GeometryEditMode::Erase || edit.mMode == GeometryEditMode::Insert)
+        {
+            geometryBuilt = geometryBuilt && replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mElements,
+                edit.mMode == GeometryEditMode::Insert, *element, edit.mColorSpace, edit.mFlipped, packingScale);
+        }
+        else if (edit.mMode == GeometryEditMode::ReplaceStrokes)
         {
             geometryBuilt = geometryBuilt && replacement->PrepareStrokeReplacements(*activeStatic,
                 edit.mElements, *element, edit.mColorSpace, edit.mFlipped);
@@ -4049,9 +4051,6 @@ namespace ImmPlayer
                 if (geometryBuilt && edit.mMode == GeometryEditMode::Append)
                     geometryBuilt = replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace,
                         edit.mFlipped, packingScale);
-                else if (geometryBuilt && edit.mMode == GeometryEditMode::Insert)
-                    geometryBuilt = replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mStrokeIndex, element.get(),
-                        edit.mColorSpace, edit.mFlipped, packingScale);
                 else if (geometryBuilt)
                     geometryBuilt = replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped);
                 if (!geometryBuilt)
