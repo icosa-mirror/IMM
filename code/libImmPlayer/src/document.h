@@ -28,6 +28,7 @@ namespace ImmPlayer {
     {
         bool initiallyHidden = false;
         bool suppress360Backdrops = false;
+        bool retainStrokePoints = false;
     };
 
     class Document
@@ -256,6 +257,16 @@ namespace ImmPlayer {
 
         using AuthoringElementGeometry = ImmImporter::DrawingStatic::StrokeGeometry;
 
+        struct StrokeSnapshot
+        {
+            uint32_t strokeCount = 0, pointCount = 0;
+            float biggestStroke = 0;
+            bool flipped = false;
+            ImmImporter::Drawing::ColorSpace colorSpace{};
+            AuthoringElementGeometry geometry;
+        };
+        int ReadStroke(uint32_t layerId, uint64_t drawingId, uint64_t revision,
+            uint32_t index, uint32_t capacity, StrokeSnapshot &out) const;
         bool GetDrawingHandle(uint32_t layerId, uint32_t drawingIndex, uint64_t * drawingIdOut) const;
         bool GetFrameDrawingHandle(uint32_t layerId, uint32_t frameIndex, uint64_t * drawingIdOut) const;
         int32_t QueueDrawingCreation(uint32_t layerId, uint64_t * drawingIdOut);
@@ -594,6 +605,7 @@ namespace ImmPlayer {
         float        mMasterVolume;
         bool         mHidden;
         bool         mSuppress360Backdrops;
+        bool         mRetainStrokePoints = false;
         bool         mWasPaused;
         bool         mHasAudio = false;
         int          mID;

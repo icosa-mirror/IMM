@@ -682,6 +682,7 @@ namespace ImmPlayer
         mState.mPlaybackState = PlaybackState::Waiting;
         mHidden = options.initiallyHidden;
         mSuppress360Backdrops = options.suppress360Backdrops;
+        mRetainStrokePoints = options.retainStrokePoints;
         mWasPaused = false;
         mDocumentToWorld = trans3d::identity();
         mMasterVolume = 1.0f;
@@ -1374,6 +1375,20 @@ namespace ImmPlayer
                     iRejectCommit(revision, -10, 0, mPendingPresentation.mObject);
                 else
                 {
+                    if (mRetainStrokePoints)
+                    {
+                        auto *drawing = static_cast<DrawingStatic *>(mPendingPresentation.mActive);
+                        for (const auto &edit : mPendingPresentation.mStrokeColors)
+                        {
+                            auto &points = (*drawing->mSources)[edit.strokeIndex]->mPoints;
+                            for (size_t i = 0; i < points.size(); ++i)
+                            {
+                                const float *rgba = edit.rgba.data() + 4 * i;
+                                points[i].mCol = vec3(rgba[0], rgba[1], rgba[2]);
+                                points[i].mAlpha = rgba[3];
+                            }
+                        }
+                    }
                     mPreparedRevision = mPresentedRevision = revision;
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
@@ -2168,6 +2183,34 @@ namespace ImmPlayer
                 return &creation;
         }
         return nullptr;
+    }
+
+    int Document::ReadStroke(uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        uint32_t index, uint32_t capacity, StrokeSnapshot &out) const
+    {
+        if (!mRetainStrokePoints) return -3;
+        if (!mEditing || revision != mPresentedRevision) return -4;
+        const auto *entry = iFindDrawingHandle(layerId, drawingId);
+        if (!entry) return -1;
+        auto *paint = (LayerPaint *)entry->mLayer->GetImplementation();
+        auto *drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry->mDrawingIndex));
+        if (!drawing || !drawing->GetLoaded()) return -4;
+        out.strokeCount = drawing->GetNumStrokes();
+        out.biggestStroke = drawing->GetGeometry()->mBiggestStroke;
+        if (index == UINT32_MAX) return 0;
+        if (index >= out.strokeCount) return -1;
+        auto *range = drawing->GetStrokeRange(index);
+        if (!range || !drawing->mSources || drawing->mSources->size() != out.strokeCount) return -3;
+        const auto &source = *(*drawing->mSources)[index];
+        out.colorSpace = range->colorSpace;
+        out.flipped = range->flipped;
+        out.geometry.mBrush = source.mBrush;
+        out.geometry.mVisibility = source.mVisibility;
+        out.pointCount = static_cast<uint32_t>(source.mPoints.size());
+        if (!capacity) return 0;
+        if (capacity < out.pointCount) return -2;
+        out.geometry.mPoints = source.mPoints;
+        return 0;
     }
 
     bool Document::GetDrawingHandle(uint32_t layerId, uint32_t drawingIndex, uint64_t * drawingIdOut) const
@@ -3974,6 +4017,8 @@ namespace ImmPlayer
         if (!edit.mStrokeColors.empty())
         {
             if (edit.mExpectedRevision != mPresentedRevision || activeStatic == nullptr ||
+                (mRetainStrokePoints && (!activeStatic->mSources ||
+                    activeStatic->mSources->size() != activeStatic->GetNumStrokes())) ||
                 hasCreationFrameSequence || hasCreationFrameMapping ||
                 std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU"))
             {
@@ -4058,6 +4103,37 @@ namespace ImmPlayer
                 if (!geometryBuilt)
                     break;
             }
+        }
+        if (geometryBuilt && mRetainStrokePoints)
+        {
+            // Stage sources with the replacement. SwapGeometry publishes both together.
+            try
+            {
+                replacement->mSources.reset(new DrawingStatic::Sources());
+                auto &next = *replacement->mSources;
+                const auto *old = incremental ? activeStatic->mSources.get() : nullptr;
+                const uint32_t count = replacement->GetNumStrokes();
+                next.reserve(count);
+                size_t add = 0, remove = 0, prior = 0;
+                for (uint32_t i = 0; i < count; ++i)
+                {
+                    while (remove < edit.mRemovedStrokes.size() && edit.mRemovedStrokes[remove] == prior)
+                    {
+                        ++prior;
+                        ++remove;
+                    }
+                    if (add < edit.mElements.size() && (!incremental ||
+                        (edit.mMode == GeometryEditMode::Append ? i == count - 1 : edit.mElements[add].mStrokeIndex == i)))
+                    {
+                        next.push_back(std::make_shared<AuthoringElementGeometry>(std::move(edit.mElements[add++])));
+                        if (edit.mMode == GeometryEditMode::ReplaceStrokes) ++prior;
+                    }
+                    else if (old && prior < old->size()) next.push_back((*old)[prior++]);
+                    else { geometryBuilt = false; break; }
+                }
+                if (add != edit.mElements.size()) geometryBuilt = false;
+            }
+            catch (const std::bad_alloc &) { geometryBuilt = false; }
         }
         if (!geometryBuilt)
         {
@@ -4414,7 +4490,7 @@ namespace ImmPlayer
         {
         case ImportType::IMM_disk:
         {
-            if (!ImportFromDisk(&mSequence, log, mFileName.GetS(), colorSpace, renderingTechnique))
+            if (!ImportFromDisk(&mSequence, log, mFileName.GetS(), colorSpace, renderingTechnique, nullptr, mRetainStrokePoints))
             {
                 log->Printf(LT_ERROR, L"Could not load IMM from disk : %s", mFileName.GetS());
                 return false;
@@ -4434,7 +4510,7 @@ namespace ImmPlayer
             if (mMemoryView == nullptr || !mMemoryView->Init(0, false))
                 return false;
             mMemoryView->Set(const_cast<uint8_t*>(mMemoryData), mMemorySize);
-            if (!ImportFromMemory(mMemoryView, &mSequence, log, colorSpace, renderingTechnique))
+            if (!ImportFromMemory(mMemoryView, &mSequence, log, colorSpace, renderingTechnique, nullptr, mRetainStrokePoints))
             {
                 delete mMemoryView;
                 mMemoryView = nullptr;

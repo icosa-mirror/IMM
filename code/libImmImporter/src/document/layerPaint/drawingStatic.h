@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <memory>
 
 #include "libImmCore/src/libBasics/piString.h"
 #include "libImmCore/src/libBasics/piTArray.h"
@@ -51,6 +52,11 @@ namespace ImmImporter
             std::vector<ImmImporter::Element::PointSource> mPoints;
             uint32_t mStrokeIndex = 0;
         };
+
+        // Only documents loaded for editing keep decoded points. Unchanged strokes
+        // share storage while the renderer prepares a replacement drawing.
+        using Sources = std::vector<std::shared_ptr<StrokeGeometry>>;
+        std::unique_ptr<Sources> mSources;
 
         // Increasing indices refer to the final drawing for insertion, the source for erasure.
         bool PrepareStrokeSectionEdit(const DrawingStatic &source, const std::vector<StrokeGeometry> &inserted,

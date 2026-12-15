@@ -125,7 +125,7 @@ namespace ImmImporter
         sequence->GetImportState().continueLoading.store(false);
     }
 
-    static bool iImportStream(piIStream* fp, const wchar_t* filename, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique)
+    static bool iImportStream(piIStream* fp, const wchar_t* filename, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool retainPoints)
     {
         int numChunks = 0;
 
@@ -318,7 +318,7 @@ namespace ImmImporter
             {
                 const bool flipped = (i.mLayer->GetTransformToWorld().mFlip != flip3::N);
                 log->Printf(LT_MESSAGE, L"IMM_IMPORT: ReadDrawing layer=%s drawingId=%u flipped=%d", i.mLayer->GetName().GetS(), i.mDrawingId, flipped ? 1 : 0);
-                if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, fp, log, colorSpace, renderingTechnique, flipped))
+                if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, fp, log, colorSpace, renderingTechnique, flipped, nullptr, retainPoints))
                     log->Printf(LT_ERROR, L"Could not load drawing %d for layer %s",i.mDrawingId, i.mLayer->GetName().GetS());
                 //else
                 //    log->Printf(LT_MESSAGE, L"Loaded drawing %d for layer %s", i.mDrawingId, i.mLayer->GetName().GetS());
@@ -338,7 +338,7 @@ namespace ImmImporter
 
         // Async load assets in order they are needed
         auto pendingAssets = std::make_shared<ImportActivity>(sq);
-        std::thread assetLoadingThread([sortedLayers, fp, filename, sq, log, colorSpace, renderingTechnique, bufferingTime, pendingAssets](void)->bool
+        std::thread assetLoadingThread([sortedLayers, fp, filename, sq, log, colorSpace, renderingTechnique, bufferingTime, pendingAssets, retainPoints](void)->bool
         {
 
             piFile file;
@@ -374,7 +374,7 @@ namespace ImmImporter
             {
                 const bool flipped = (i.mLayer->GetTransformToWorld().mFlip != flip3::N);
                 log->Printf(LT_MESSAGE, L"IMM_IMPORT: Async ReadDrawing layer=%s drawingId=%u flipped=%d", i.mLayer->GetName().GetS(), i.mDrawingId, flipped ? 1 : 0);
-                if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, stream, log, colorSpace, renderingTechnique, flipped))
+                if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, stream, log, colorSpace, renderingTechnique, flipped, nullptr, retainPoints))
                     log->Printf(LT_ERROR, L"Could not load drawing %d for layer %s", i.mDrawingId, i.mLayer->GetName().GetS());
 #ifdef _DEBUG
                 else
@@ -862,7 +862,7 @@ namespace ImmImporter
         return true;
     }
 
-    bool ImportFromDisk(Sequence* sq, piLog* log, const wchar_t* filename, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector)
+    bool ImportFromDisk(Sequence* sq, piLog* log, const wchar_t* filename, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints)
     {
         if (filename == nullptr)
         {
@@ -891,7 +891,7 @@ namespace ImmImporter
         }
         else
         {
-            result = iImportStream(&fstr, filename, sq, log, colorSpace, renderingTechnique);
+            result = iImportStream(&fstr, filename, sq, log, colorSpace, renderingTechnique, retainPoints);
         }
 
         fp.Close();
@@ -899,7 +899,7 @@ namespace ImmImporter
         return result;
     }
 
-    bool ImportFromMemory(piTArray<uint8_t>* data, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector)
+    bool ImportFromMemory(piTArray<uint8_t>* data, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints)
     {
         piIStreamArray* fstr = new piIStreamArray(data);
 
@@ -910,7 +910,7 @@ namespace ImmImporter
         }
         else
         {
-            return iImportStream(fstr, nullptr, sq, log, colorSpace, renderingTechnique);
+            return iImportStream(fstr, nullptr, sq, log, colorSpace, renderingTechnique, retainPoints);
         }
     }
 

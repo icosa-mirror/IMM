@@ -165,6 +165,14 @@ namespace ImmPlayer
         public static extern int LoadFromFile([MarshalAs(UnmanagedType.LPUTF8Str)] string fileName);
 
         [DllImport(DllName)]
+        internal static extern int LoadEditableFromFile(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string fileName, int initiallyHidden, int suppress360Backdrops);
+
+        [DllImport(DllName)]
+        internal static extern int LoadEditableFromMemory(string fileName, int size, IntPtr data,
+            int initiallyHidden, int suppress360Backdrops);
+
+        [DllImport(DllName)]
         public static extern int LoadFromFileWithOptions(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string fileName, int initiallyHidden, int suppress360Backdrops);
 

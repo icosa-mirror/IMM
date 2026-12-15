@@ -152,7 +152,7 @@ namespace ImmImporter
         #endif
 
            
-        bool ReadDrawing(LayerImplementation vme, uint32_t drawingId, piIStream *fp, piLog* log, Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool flipped, IStrokeCollector* collector)
+        bool ReadDrawing(LayerImplementation vme, uint32_t drawingId, piIStream *fp, piLog* log, Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool flipped, IStrokeCollector* collector, bool retainPoints)
         {
             LayerPaint* lp = (LayerPaint*)vme;
             Drawing* dr = lp->GetDrawing(drawingId);
@@ -545,6 +545,27 @@ namespace ImmImporter
 
                     ele.Compute(biggestStroke);
 
+                    if (retainPoints && retainImportedDrawing)
+                    {
+                        auto *drawing = dynamic_cast<DrawingStatic *>(dr);
+                        if (!drawing) return false;
+                        try
+                        {
+                            if (!drawing->mSources) drawing->mSources.reset(new DrawingStatic::Sources());
+                            auto source = std::make_shared<DrawingStatic::StrokeGeometry>();
+                            source->mBrush = ele.GetBrush();
+                            source->mVisibility = ele.GetVisibleMode();
+                            source->mPoints.reserve(ele.GetNumPoints());
+                            for (uint32_t k = 0; k < ele.GetNumPoints(); ++k)
+                            {
+                                const auto &point = ele.GetPoints()[k];
+                                source->mPoints.push_back({point.mPos, point.mNor, point.mDir, point.mCol,
+                                    point.mTra / 255.0f, ele.GetWidth(k, biggestStroke), point.mLen, point.mTim});
+                            }
+                            drawing->mSources->push_back(std::move(source));
+                        }
+                        catch (const std::bad_alloc &) { return false; }
+                    }
                     // Forward to collector if present
                     if (collector)
                     {

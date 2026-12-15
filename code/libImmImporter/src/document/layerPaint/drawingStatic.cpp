@@ -248,6 +248,7 @@ namespace ImmImporter
     bool DrawingStatic::StartAdding(float biggestStroke)
     {
         mStrokeRanges.clear();
+        mSources.reset();
         mAppendHistory.clear();
         mGeometry.mBiggestStroke = biggestStroke;
         for (int i = 0; i < kNumBrushTypes; i++)
@@ -718,6 +719,7 @@ namespace ImmImporter
         // piTArray owns raw allocations and has an intentionally empty destructor. Swapping
         // the aggregate transfers those allocations without copying or freeing either side.
         mStrokeRanges.swap(replacementStatic->mStrokeRanges);
+        mSources.swap(replacementStatic->mSources);
         mAppendHistory.swap(replacementStatic->mAppendHistory);
         std::swap(mGeometry, replacementStatic->mGeometry);
         std::swap(mBBox, replacementStatic->mBBox);

@@ -679,10 +679,22 @@ namespace ImmPlayer
                 return null;
             }
 
-            int docId = options.InitiallyHidden || options.Suppress360Backdrops
-                ? ImmNativePlugin.LoadFromFileWithOptions(filePath,
-                    options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
-                : ImmNativePlugin.LoadFromFile(filePath);
+            int docId;
+            try
+            {
+                docId = options.RetainStrokePoints
+                    ? ImmNativePlugin.LoadEditableFromFile(filePath,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
+                    : options.InitiallyHidden || options.Suppress360Backdrops
+                    ? ImmNativePlugin.LoadFromFileWithOptions(filePath,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
+                    : ImmNativePlugin.LoadFromFile(filePath);
+            }
+            catch (EntryPointNotFoundException) when (options.RetainStrokePoints)
+            {
+                LogError("Stroke readback requires a matching native IMM plugin.");
+                return null;
+            }
             if (docId < 0)
             {
                 LogError($"Failed to load document from: {filePath}");
@@ -717,10 +729,23 @@ namespace ImmPlayer
             IntPtr dataPtr = Marshal.AllocHGlobal(data.Length);
             Marshal.Copy(data, 0, dataPtr, data.Length);
 
-            int docId = options.InitiallyHidden || options.Suppress360Backdrops
-                ? ImmNativePlugin.LoadFromMemoryWithOptions(fileName, data.Length, dataPtr,
-                    options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
-                : ImmNativePlugin.LoadFromMemory(fileName, data.Length, dataPtr);
+            int docId;
+            try
+            {
+                docId = options.RetainStrokePoints
+                    ? ImmNativePlugin.LoadEditableFromMemory(fileName, data.Length, dataPtr,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
+                    : options.InitiallyHidden || options.Suppress360Backdrops
+                    ? ImmNativePlugin.LoadFromMemoryWithOptions(fileName, data.Length, dataPtr,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
+                    : ImmNativePlugin.LoadFromMemory(fileName, data.Length, dataPtr);
+            }
+            catch (EntryPointNotFoundException) when (options.RetainStrokePoints)
+            {
+                Marshal.FreeHGlobal(dataPtr);
+                LogError("Stroke readback requires a matching native IMM plugin.");
+                return null;
+            }
 
             if (docId < 0)
             {

@@ -46,6 +46,68 @@ namespace ImmPlayer.Authoring
             public ulong Target;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeInfo
+        {
+            internal uint Size, Version;
+            public uint StrokeCount, PointCount;
+            public BrushSectionType Brush;
+            public VisibilityType Visibility;
+            public int ColorSpace, Flipped;
+            public float BiggestStroke;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingReadStroke(int document, int layer, ulong drawing,
+            ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points);
+
+        /// <summary>Get the stroke count and packing scale, including for empty drawings.</summary>
+        public static int GetDrawingInfo(int document, int layer, ulong drawing, ulong revision, out StrokeInfo info)
+            => QueryStroke(document, layer, drawing, revision, uint.MaxValue, out info);
+
+        private static int QueryStroke(int document, int layer, ulong drawing, ulong revision, uint index,
+            out StrokeInfo info)
+        {
+            info = new StrokeInfo { Size = (uint)Marshal.SizeOf<StrokeInfo>(), Version = 1 };
+            try
+            {
+                return ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, index, ref info, 0, null);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Copy a stroke from an attached static drawing loaded with RetainStrokePoints.
+        /// A stale presented revision fails without returning any points.</summary>
+        public static int ReadStroke(int document, int layer, ulong drawing, ulong revision, int index,
+            out Stroke stroke, out StrokeInfo info)
+        {
+            stroke = default;
+            info = default;
+            if (index < 0) return InvalidArgument;
+            int result = QueryStroke(document, layer, drawing, revision, (uint)index, out info);
+            if (result != 0) return result;
+            if (info.PointCount > MaxStrokePoints) return Unsupported;
+            var source = new PointNative[info.PointCount];
+            result = ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, (uint)index,
+                ref info, info.PointCount, source);
+            if (result != 0) return result;
+            var points = new PaintPoint[source.Length];
+            for (int i = 0; i < points.Length; ++i)
+            {
+                var p = source[i];
+                points[i] = new PaintPoint
+                {
+                    Position = new UnityEngine.Vector3(p.Px, p.Py, p.Pz),
+                    Normal = new UnityEngine.Vector3(p.Nx, p.Ny, p.Nz),
+                    Direction = new UnityEngine.Vector3(p.Dx, p.Dy, p.Dz),
+                    Color = new UnityEngine.Color(p.R, p.G, p.B, p.A),
+                    Alpha = p.A, Width = p.Width, Length = p.Length, Time = p.Time
+                };
+            }
+            stroke = new Stroke(info.Brush, info.Visibility, points);
+            return 0;
+        }
+
         public readonly struct Stroke
         {
             public readonly BrushSectionType Brush;
@@ -157,14 +219,15 @@ namespace ImmPlayer.Authoring
             int[] indices, Stroke[] strokes, bool fullDrawing)
         {
             if (s_StrokeColorBatchUnavailable) return Unsupported;
-            if (strokes == null || !ValidIndices(indices) || (!fullDrawing && indices.Length != strokes.Length))
+            if (strokes == null || indices == null || indices.Length == 0 || indices.Length > MaxStrokes ||
+                (!fullDrawing && indices.Length != strokes.Length))
                 return InvalidArgument;
             var edits = new StrokeColorEdit[indices.Length];
             int pointCount = 0;
             for (int i = 0; i < indices.Length; ++i)
             {
                 int index = fullDrawing ? indices[i] : i;
-                if (index >= strokes.Length) return InvalidArgument;
+                if ((uint)index >= strokes.Length || (uint)indices[i] >= MaxStrokes) return InvalidArgument;
                 int count = strokes[index].Points?.Length ?? 0;
                 if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - pointCount)
                     return InvalidArgument;

@@ -2175,6 +2175,17 @@ extern "C" int UNITY_INTERFACE_EXPORT LoadFromMemoryWithOptions(char *fileName, 
     return iLoadFromMemory(fileName, size, data, {initiallyHidden != 0, suppress360Backdrops != 0});
 }
 
+extern "C" int UNITY_INTERFACE_EXPORT LoadEditableFromFile(const char *fileName, int initiallyHidden, int suppress360Backdrops)
+{
+    return iLoadFromFile(fileName, {initiallyHidden != 0, suppress360Backdrops != 0, true});
+}
+
+extern "C" int UNITY_INTERFACE_EXPORT LoadEditableFromMemory(char *fileName, int size, void *data,
+    int initiallyHidden, int suppress360Backdrops)
+{
+    return iLoadFromMemory(fileName, size, data, {initiallyHidden != 0, suppress360Backdrops != 0, true});
+}
+
 extern "C" bool UNITY_INTERFACE_EXPORT IsDocumentActive(int id)
 {
     return iPlayer().IsDocumentActive(id);
@@ -3127,6 +3138,34 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Spawn
     spawnAreaOut->reserved1[2] = 0;
     spawnAreaOut->reserved1[3] = 0;
     return IMM_AUTHORING_OK;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReadStroke(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points)
+{
+    if (!info || info->structSize != sizeof(*info) || info->structVersion != 1 ||
+        layerId < 0 || !drawingId || (capacity && !points))
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    const auto state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        ImmPlayer::Document::StrokeSnapshot snapshot;
+        const int result = iPlayer().ReadStroke(docId, layerId, drawingId, expectedRevision, index, capacity, snapshot);
+        if (result) return result;
+        *info = {sizeof(*info), 1, snapshot.strokeCount, snapshot.pointCount,
+            static_cast<int32_t>(snapshot.geometry.mBrush), static_cast<int32_t>(snapshot.geometry.mVisibility),
+            static_cast<int32_t>(snapshot.colorSpace), snapshot.flipped ? 1 : 0, snapshot.biggestStroke};
+        for (const auto &p : snapshot.geometry.mPoints)
+        {
+            *points++ = {p.mPos.x, p.mPos.y, p.mPos.z, p.mNor.x, p.mNor.y, p.mNor.z,
+                p.mDir.x, p.mDir.y, p.mDir.z, p.mCol.x, p.mCol.y, p.mCol.z,
+                p.mAlpha, p.mWidth, p.mLength, p.mTime};
+        }
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingGetHandle(

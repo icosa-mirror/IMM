@@ -404,6 +404,20 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaSet(int32_
     int32_t layerId, const ImmAuthoringSpawnArea * spawnArea);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaGet(int32_t docId,
     int32_t layerId, ImmAuthoringSpawnArea * spawnAreaOut);
+// Available on static paint loaded with source retention. UINT32_MAX queries drawing
+// metadata alone. For a stroke, query with zero capacity then supply pointCount points
+// at the same presented revision. No borrowed pointers escape the player.
+typedef struct ImmAuthoringStrokeInfo
+{
+    uint32_t structSize, structVersion, strokeCount, pointCount;
+    int32_t brush, visibility, colorSpace, flipped;
+    float biggestStroke;
+} ImmAuthoringStrokeInfo;
+
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReadStroke(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points);
+
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingGetHandle(int32_t docId, int32_t layerId,
     int32_t drawingIndex, uint64_t * drawingIdOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingCreate(int32_t docId, int32_t layerId,

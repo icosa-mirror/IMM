@@ -255,7 +255,7 @@ template <typename Wait>
 static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
 {
     auto & player = iPlayer();
-    const int doc = player.Load(fixture);
+    const int doc = player.Load(fixture, {false, false, true});
     requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == IMM_AUTHORING_OK; }),
         "attach to split-hold fixture");
     player.Pause(doc);
@@ -353,6 +353,18 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK &&
         colorRevision.presented > 0, "read the drawing revision before recolor");
     const float colors[] = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1 };
+    ImmAuthoringStrokeInfo readInfo{ sizeof(ImmAuthoringStrokeInfo), 1 };
+    ImmAuthoringPoint readPoints[2]{};
+    const auto readStroke = [&](uint64_t handle, uint64_t revision, uint32_t index, uint32_t capacity) {
+        return ImmAuthoring_DrawingReadStroke(doc, layer, handle, revision, index, &readInfo,
+            capacity, capacity ? readPoints : nullptr);
+    };
+    const auto beforeColor = colorRevision.presented;
+    requireRepeat(readStroke(original, beforeColor, 0, 0) == 0 && readInfo.pointCount >= 2,
+        "read imported stroke metadata");
+    requireRepeat(readStroke(edited, beforeColor, 0, 1) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        readStroke(edited, beforeColor, 0, 2) == 0 && readInfo.strokeCount == 2 &&
+        readPoints[0].r == 1 && readPoints[1].px == 1, "read split drawing points with checked capacity");
     const ImmAuthoringStrokeColorEdit colorEdits[] = { { 1, 2 }, { 0, 2 } };
     const ImmAuthoringStrokeColorEdit invalidEdits[] = { { 1, 2 }, { 2, 2 } };
     requireRepeat(ImmAuthoring_DrawingSetStrokeColorBatch(doc, layer, edited, colorRevision.presented - 1,
@@ -365,6 +377,9 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(evaluatedDrawing() == edited, "recolor preserves the drawing at the paused playhead");
     std::puts("[IMM_COLOR_BATCH_CABI_TEST] pass=1 mixedBrushes=1 staleRejected=1 invalidRangeRejected=1 stableDrawing=1");
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before append");
+    requireRepeat(readStroke(edited, beforeColor, 0, 2) == IMM_AUTHORING_INVALID_STATE &&
+        readStroke(edited, colorRevision.presented, 0, 2) == 0 && readPoints[0].b == 1 &&
+        readPoints[1].r == 0, "read only presented colours at the matching revision");
     ImmAuthoringDrawingGeometry append = geometry;
     append.elementCount = 1;
     append.biggestStroke = .05f; // A host can supply its stroke width, not the stored packing scale.
@@ -457,6 +472,9 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         indices, 1, halves, &geometry) == IMM_AUTHORING_OK, "split one stroke into two");
     present();
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "revision before join");
+    requireRepeat(readStroke(edited, colorRevision.presented, 0, 2) == 0 && readInfo.strokeCount == 3 &&
+        readInfo.brush == strokes[0].brush && readStroke(edited, colorRevision.presented, 2, 2) == 0 &&
+        readInfo.brush == strokes[1].brush, "read split strokes in final drawing order");
     requireRepeat(ImmAuthoring_DrawingSpliceStrokes(doc, layer, edited, colorRevision.presented,
         halves, 2, indices, &append) == IMM_AUTHORING_OK, "join two strokes into one");
     present();
