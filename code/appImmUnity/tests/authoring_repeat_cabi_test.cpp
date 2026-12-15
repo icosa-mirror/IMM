@@ -367,7 +367,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     colorRevision.structVersion = IMM_AUTHORING_STRUCT_VERSION_1;
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK &&
         colorRevision.presented > 0, "read the drawing revision before recolor");
-    const float colors[] = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1 };
+    const float colors[] = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1 };
     ImmAuthoringStrokeInfo readInfo{ sizeof(ImmAuthoringStrokeInfo), 1 };
     ImmAuthoringPoint readPoints[2]{};
     const auto readStroke = [&](uint64_t handle, uint64_t revision, uint32_t index, uint32_t capacity) {
@@ -394,7 +394,19 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == IMM_AUTHORING_OK, "read revision before append");
     requireRepeat(readStroke(edited, beforeColor, 0, 2) == IMM_AUTHORING_INVALID_STATE &&
         readStroke(edited, colorRevision.presented, 0, 2) == 0 && readPoints[0].b == 1 &&
-        readPoints[1].r == 0, "read only presented colours at the matching revision");
+        readPoints[1].r == 1, "read partial stroke colour at the matching revision");
+    const float red[] = { 1, 0, 0, 1, 1, 0, 0, 1 };
+    for (const float *replay : { red, colors + 8 })
+    {
+        requireRepeat(ImmAuthoring_DrawingSetStrokeColorBatch(doc, layer, edited, colorRevision.presented,
+            1, colorEdits + 1, 8, replay) == IMM_AUTHORING_OK, "queue single-stroke colour replay");
+        present();
+        checkFrames(split);
+        requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+            readStroke(edited, colorRevision.presented, 0, 2) == 0 &&
+            readPoints[0].r == replay[0] && readPoints[0].b == replay[2] && readPoints[1].r == 1,
+            "undo and redo partial colour without changing the hold");
+    }
     const uint8_t *saved = nullptr;
     uint64_t savedSize = 0;
     requireRepeat(ImmAuthoring_SavePaintToMemory(doc, beforeColor, &saved, &savedSize) ==
@@ -429,7 +441,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(reopened, &loadedRevision) == 0 &&
         ImmAuthoring_DrawingReadStroke(reopened, layer, handles[2], loadedRevision.presented, 0,
             &readInfo, 2, readPoints) == 0 && readInfo.strokeCount == 2 && readPoints[0].b > 0.99f &&
-            readPoints[1].r < 0.01f && readPoints[1].px > 0.99f, "reopen edited points and colour");
+            readPoints[1].r > 0.99f && readPoints[1].px > 0.99f, "reopen edited points and colour");
     ImmAuthoringKey restored{sizeof(ImmAuthoringKey), 1};
     requireRepeat(ImmAuthoring_KeyGet(reopened, layer, IMM_AUTHORING_ANIM_PROPERTY_OPACITY, 0, &restored) == 0 &&
         restored.floatValue == 0.75f && ImmAuthoring_KeyGet(reopened, layer,
