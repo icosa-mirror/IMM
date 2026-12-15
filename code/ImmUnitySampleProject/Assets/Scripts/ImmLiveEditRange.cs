@@ -41,6 +41,7 @@ namespace ImmPlayer
                     rangeIn = rangeOut = 0;
                     ToggleRange();
                 });
+                Control(rangeBar, "Keys…", OpenRangeKeys);
                 Control(rangeBar, "Done", ToggleRange);
             }
 
