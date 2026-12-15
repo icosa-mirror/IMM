@@ -474,16 +474,22 @@ namespace ImmPlayer
                 if (data.Drawings.Length == 0) return;
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 var painter = context.painter2D;
-                painter.lineWidth = 22;
                 // Visit each visible exposure once, sampling at pixel resolution when zoomed out.
                 for (long tick = start; tick < end;)
                 {
-                    bool visible = owner.TrySampleSequence(node, data, tick, out _, out bool held, out long next);
+                    bool visible = owner.SampleExposure(node, data, tick, out _, out bool held, out long next,
+                        out var phase);
                     long right = Math.Min(end, Math.Max(tick + stride, next));
                     if (visible)
                     {
                         float x = (tick - start) * pixels;
-                        painter.strokeColor = held ? new Color32(62, 133, 132, 255) : new Color32(101, 225, 196, 255);
+                        // Only the authored pass occupies the full height. Playback can
+                        // repeat it or continue displaying its final drawing indefinitely.
+                        bool tail = phase == ExposurePhase.Tail;
+                        painter.lineWidth = tail ? 3 : phase == ExposurePhase.Repeat ? 11 : 22;
+                        painter.strokeColor = tail ? new Color32(75, 129, 134, 255) :
+                            held && data.Drawings.Length > 1 ? new Color32(62, 133, 132, 255) :
+                            new Color32(101, 225, 196, 255);
                         painter.BeginPath();
                         painter.MoveTo(new Vector2(x, 21));
                         painter.LineTo(new Vector2(Math.Max(x + 1, (right - start) * pixels - 1), 21));

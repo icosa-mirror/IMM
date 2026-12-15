@@ -38,9 +38,16 @@ namespace ImmPlayer
             return true;
         }
 
+        private enum ExposurePhase { FirstPass, Repeat, Tail }
+
         private bool TrySampleSequence(LayerNode node, TimelineData data, long tick,
-            out int slot, out bool held, out long nextChange)
+            out int slot, out bool held, out long nextChange) =>
+            SampleExposure(node, data, tick, out slot, out held, out nextChange, out _);
+
+        private bool SampleExposure(LayerNode node, TimelineData data, long tick,
+            out int slot, out bool held, out long nextChange, out ExposurePhase phase)
         {
+            phase = ExposurePhase.FirstPass;
             slot = -1;
             held = false;
             nextChange = long.MaxValue;
@@ -84,7 +91,18 @@ namespace ImmPlayer
                 return true;
             }
             if (!activeVisibility || visibleKey.boolean == 0) return false;
-            if (data.Drawings.Length == 1) { slot = 0; held = true; return true; }
+            if (data.Drawings.Length == 1)
+            {
+                slot = 0;
+                held = true;
+                if (data.FrameRate > 0 && SequenceTicksPerSecond % data.FrameRate == 0)
+                {
+                    long boundary = SequenceTick(visibleKey.seconds) + SequenceTicksPerSecond / data.FrameRate;
+                    if (tick >= boundary) phase = ExposurePhase.Tail;
+                    else nextChange = Math.Min(nextChange, boundary);
+                }
+                return true;
+            }
             if (data.FrameRate == 0 || SequenceTicksPerSecond % data.FrameRate != 0) return false;
 
             long start = SequenceTick(visibleKey.seconds);
@@ -96,7 +114,10 @@ namespace ImmPlayer
             ulong frameNumber = (ulong)(local / ticksPerFrame);
             ulong count = (ulong)data.Drawings.Length;
             uint repeat = activeLoop ? (loopKey.boolean != 0 ? 0u : 1u) : data.Repeat;
-            bool clamped = repeat != 0 && frameNumber / count >= repeat;
+            ulong cycle = frameNumber / count;
+            bool clamped = repeat != 0 && cycle >= repeat;
+            if (clamped) phase = ExposurePhase.Tail;
+            else if (cycle > 0) phase = ExposurePhase.Repeat;
             slot = clamped ? data.Drawings.Length - 1 : (int)(frameNumber % count);
             held = clamped || (frameNumber > 0 && data.Drawings[slot] == data.Drawings[(int)((frameNumber - 1) % count)]);
             if (!clamped)
