@@ -3,7 +3,7 @@
   "sha256": {
     "imm-web-decoder-worker.mjs": "cbe131fc7f6900d2c8da71045ec1a187517a9c228db9b5f9bc1f870101508165",
     "imm-web-decoder.mjs": "590bfda0d84eeedd47c673c47d597d102374122977e639ab72b13557df87ab21",
-    "imm-web-decoder.wasm": "e145c79cf61907d9cc36252c11e6ac8fe7ddfc9a08618620700a8dc101ee394a",
+    "imm-web-decoder.wasm": "324c2ad998a6bb7d54b61164cea16db4873eb6887532508403ba06f8a9b09626",
     "imm-web-paint-packet.mjs": "ca3fbf455aa77d74bc9456ddd597d33c1a039c3edaa0c2afad4b0db17aaa1fff"
   }
 }
