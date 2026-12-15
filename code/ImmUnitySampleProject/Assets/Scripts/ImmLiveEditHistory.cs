@@ -15,8 +15,9 @@ namespace ImmPlayer
             internal uint Repeat;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
+            internal string LayerName;
             internal Color[] Colors = Array.Empty<Color>();
-            internal long Bytes => Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal long Bytes => (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
@@ -65,7 +66,9 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == PaintStrokeProperty)
+            if (property == LayerNameProperty)
+                state.LayerName = N.ReadName(Doc, layer);
+            else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
             else if (property == StrokeColorsProperty)
                 state.Colors = ReadStrokeColors(entry, before.Presented);
@@ -108,6 +111,7 @@ namespace ImmPlayer
 
         private void ClearTimelineHistory(string reason = "")
         {
+            pendingNewLayer = -1;
             timelineUndo.Clear(); timelineRedo.Clear();
             historyRecording = historyReplay = null;
             historyPresented = revisions.Presented;
@@ -116,6 +120,7 @@ namespace ImmPlayer
 
         private void AbandonHistoryRequest()
         {
+            pendingNewLayer = -1;
             historyRecording = historyReplay = null;
         }
 
@@ -128,6 +133,16 @@ namespace ImmPlayer
         private void CompleteTimelineHistory(bool presented)
         {
             if (!presented) { AbandonHistoryRequest(); return; }
+            if (pendingNewLayer >= 0)
+            {
+                // Addition leaves existing layer and drawing handles valid.
+                int id = pendingNewLayer;
+                pendingNewLayer = -1;
+                timelineRedo.Clear();
+                historyPresented = revisions.Presented;
+                artistPanel?.FocusLayer(id);
+                return;
+            }
             if (historyReplay != null)
             {
                 TimelineEdit entry = historyReplay;
@@ -167,7 +182,7 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
-            if (a.Colors.Length != b.Colors.Length) return false;
+            if (a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
             for (int i = 0; i < a.Frames.Length; i++) if (a.Frames[i] != b.Frames[i]) return false;
@@ -228,6 +243,8 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == LayerNameProperty)
+                    return QueueLayerName(entry.Layer, target.LayerName);
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == PaintStrokeProperty)

@@ -18,7 +18,7 @@ namespace ImmPlayer
             private void UpdateToolStick(Vector2 axis, bool available)
             {
                 // Require a return to centre after scrolling, navigation or history.
-                if (!available || files != null) { toolGesture = StickGesture.Consumed; return; }
+                if (!available || page != null) { toolGesture = StickGesture.Consumed; return; }
                 if (axis.sqrMagnitude < 0.2f * 0.2f) toolGesture = StickGesture.Idle;
                 if (toolGesture == StickGesture.Consumed) return;
                 if (toolGesture == StickGesture.Idle)

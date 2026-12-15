@@ -129,6 +129,7 @@ namespace ImmPlayer
                     BuildBrushBar();
                     Control(header, "Reset view", owner.ResetWorkspaceView);
                 }
+                Control(header, "Layer…", OpenLayerPage);
                 Control(header, "Open IMM", () => OpenFiles(false));
                 Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
@@ -207,6 +208,90 @@ namespace ImmPlayer
                 return button;
             }
 
+            private VisualElement page;
+
+            private bool BeginPage()
+            {
+                if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
+                if (pickerOpen) SetPickerVisible(false);
+                if (brushBar != null) brushBar.style.display = DisplayStyle.None;
+                header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
+                    exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
+                panel.style.width = IsSpatial ? 920 : 960;
+                page = new VisualElement();
+                page.style.flexGrow = 1;
+                // Keep the pointer cursor above both views.
+                panel.Insert(0, page);
+                return true;
+            }
+
+            private void ClosePage()
+            {
+                folderRequest++;
+                page.RemoveFromHierarchy();
+                page = null;
+                fileList = null;
+                keyboard = null;
+                inputChanged = null;
+                savingCopy = false;
+                if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
+                header.style.display = list.style.display = DisplayStyle.Flex;
+                LayoutTimeline();
+            }
+
+            private VisualElement keyboard;
+            private string inputText;
+            private bool uppercase;
+            private Action inputChanged;
+
+            private void AddKeyboard(Action changed)
+            {
+                keyboard = new VisualElement();
+                keyboard.style.flexGrow = 1;
+                keyboard.style.justifyContent = Justify.Center;
+                page.Insert(1, keyboard);
+                inputChanged = changed;
+                uppercase = false;
+                BuildKeys();
+            }
+
+            private void BuildKeys()
+            {
+                keyboard.Clear();
+                void Key(VisualElement row, string label, Action action)
+                {
+                    var button = Control(row, label, action);
+                    button.style.flexGrow = 1;
+                    button.style.fontSize = 19;
+                }
+                foreach (string letters in new[] { "1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-_" })
+                {
+                    var row = Element(keyboard, "bar");
+                    foreach (char c in letters)
+                    {
+                        string letter = (uppercase ? char.ToUpperInvariant(c) : c).ToString();
+                        Key(row, letter, () => TypeCharacter(letter));
+                    }
+                }
+                var actions = Element(keyboard, "bar");
+                Key(actions, uppercase ? "abc" : "ABC", () => { uppercase = !uppercase; BuildKeys(); });
+                Key(actions, "Space", () => TypeCharacter(" "));
+                Key(actions, "Backspace", () =>
+                {
+                    if (inputText.Length == 0) return;
+                    int end = inputText.Length - 1;
+                    if (end > 0 && char.IsLowSurrogate(inputText[end])) end--;
+                    inputText = inputText.Substring(0, end);
+                    inputChanged();
+                });
+                Key(actions, "Clear", () => { inputText = ""; inputChanged(); });
+            }
+
+            private void TypeCharacter(string letter)
+            {
+                if (inputText.Length < 120) inputText = $"{inputText}{letter}";
+                inputChanged();
+            }
             private void RefreshRows()
             {
                 rows.Clear();
@@ -464,7 +549,7 @@ namespace ImmPlayer
             {
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
-                panel.style.width = layersOnly && (brushBar == null || brushBar.style.display.value == DisplayStyle.None) ? (IsSpatial ? 780 : 610) : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                panel.style.width = IsSpatial ? 920 : layersOnly ? 610 : 960;
                 list.RefreshItems();
             }
 
@@ -487,9 +572,9 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 pointer?.Update(owner.navigation.Grabbing);
-                if (pointer != null) ShowTip(files == null ? pointer.BrushPose : null);
+                if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
-                if (files != null || pickerOpen) return;
+                if (page != null || pickerOpen) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";

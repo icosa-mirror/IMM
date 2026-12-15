@@ -12,7 +12,7 @@ namespace ImmPlayer
         {
             private void QuickErase(Pose aim)
             {
-                if (files != null || ink.Count != 0) return;
+                if (page != null || ink.Count != 0) return;
                 try
                 {
                     if (!ResolvePaintTarget()) return;
@@ -53,7 +53,7 @@ namespace ImmPlayer
 
             private void PickColor(Pose aim)
             {
-                if (files != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
+                if (page != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
                 try
                 {
                     var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };

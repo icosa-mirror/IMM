@@ -34,7 +34,7 @@ namespace ImmPlayer
 
             private void DrawOnion()
             {
-                if (!owner.onionEnabled || Playing || !Ready || files != null) return;
+                if (!owner.onionEnabled || Playing || !Ready || page != null) return;
                 int slot = CurrentSlot();
                 int layer = owner.selected;
                 if (slot < 0 || owner.workspaceHidden.Contains(layer)) return;

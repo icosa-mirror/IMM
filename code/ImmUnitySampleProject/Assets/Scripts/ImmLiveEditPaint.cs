@@ -113,7 +113,7 @@ namespace ImmPlayer
 
             private bool ResolvePaintTarget()
             {
-                if (files != null) return false;
+                if (page != null) return false;
                 inkSlot = CurrentSlot();
                 if (inkSlot < 0) { Notice("Select a paint layer and frame."); return false; }
                 if (!Ready) { Notice("Finish the current edit before painting."); return false; }

@@ -438,7 +438,10 @@ namespace ImmPlayer
         }
 
         private void RenameSelected() => Submit("Rename", () =>
-        { var bytes = Encoding.UTF8.GetBytes(layerName); return N.ImmAuthoring_LayerSetName(Doc, selected, bytes, (uint)bytes.Length); });
+        {
+            RecordTimelineBefore(selected, LayerNameProperty);
+            return QueueLayerName(selected, layerName);
+        });
 
         private void Refresh()
         {

@@ -26,7 +26,6 @@ namespace ImmPlayer
                 }
             }
 
-            private VisualElement files;
             private ListView fileList;
             private Label location, message;
             private Button up, open;
@@ -37,32 +36,23 @@ namespace ImmPlayer
 
             internal void OpenFiles(bool save)
             {
-                if (files != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
-                if (pickerOpen) SetPickerVisible(false);
-                if (brushBar != null) brushBar.style.display = DisplayStyle.None;
-                header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
-                    exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
-                panel.style.width = IsSpatial ? 920 : 960;
+                if (!BeginPage()) return;
                 savingCopy = save;
-                files = new VisualElement();
-                files.style.flexGrow = 1;
-                // Keep the pointer cursor above both views.
-                panel.Insert(0, files);
-                var top = Element(files, "bar");
+                var top = Element(page, "bar");
                 Control(top, "Locations", () => Browse(null));
                 up = Control(top, "Up", () => Browse(Directory.GetParent(folder)?.FullName));
                 location = new Label { enableRichText = false };
                 location.AddToClassList("title");
                 location.AddToClassList("file-path");
                 top.Add(location);
-                Control(top, "Cancel", CloseFiles);
+                Control(top, "Cancel", ClosePage);
 
                 fileList = new ListView(null, 44, MakeFileRow, BindFileRow) { selectionType = SelectionType.None };
                 fileList.style.flexGrow = 1;
-                files.Add(fileList);
+                page.Add(fileList);
                 var scroll = fileList.Q<ScrollView>();
                 if (pointer != null) pointer.ScrollTarget = scroll;
-                var footer = Element(files, "bar");
+                var footer = Element(page, "bar");
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
                 footer.Add(message);
@@ -75,19 +65,6 @@ namespace ImmPlayer
                 else open = Control(footer, "Open", OpenSelectedFile);
                 open.AddToClassList("primary");
                 Browse(save ? SaveFolder() : owner.lastFolder);
-            }
-
-            private void CloseFiles()
-            {
-                folderRequest++;
-                files.RemoveFromHierarchy();
-                files = null;
-                fileList = null;
-                keyboard = null;
-                savingCopy = false;
-                if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
-                header.style.display = list.style.display = DisplayStyle.Flex;
-                LayoutTimeline();
             }
 
             private VisualElement MakeFileRow()
@@ -114,7 +91,7 @@ namespace ImmPlayer
                 if (entry.IsFolder) { Browse(entry.Path); return; }
                 if (savingCopy)
                 {
-                    copyName = Path.GetFileNameWithoutExtension(entry.Name);
+                    inputText = Path.GetFileNameWithoutExtension(entry.Name);
                     ShowSaveName();
                     return;
                 }
@@ -131,7 +108,7 @@ namespace ImmPlayer
                 if (selectedFile == null || owner.loading || owner.awaitingCommit || owner.pending != 0) return;
                 if (!File.Exists(selectedFile)) { message.text = "File no longer available."; return; }
                 owner.file = selectedFile;
-                CloseFiles();
+                ClosePage();
                 owner.BeginLoad();
             }
 
