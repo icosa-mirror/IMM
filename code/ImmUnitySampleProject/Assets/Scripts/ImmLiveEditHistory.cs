@@ -16,6 +16,7 @@ namespace ImmPlayer
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
             internal string LayerName;
+            internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
             internal long Bytes => (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
@@ -67,7 +68,12 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == LayerNameProperty)
+            if (property == PlacementProperty)
+            {
+                var node = treeNodes[layer];
+                state.Placement = (node.Parent.Info.Id, node.Parent.Children.IndexOf(node));
+            }
+            else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
             else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
@@ -102,6 +108,11 @@ namespace ImmPlayer
 
         private void FocusHistoryEdit(TimelineEdit edit, bool undo)
         {
+            if (edit.Property == PlacementProperty)
+            {
+                artistPanel?.FocusLayer(edit.Layer, "Moved");
+                return;
+            }
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == edit.Layer)
                 PauseAndSeekTimeline(time.Value);
@@ -193,7 +204,7 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
-            if (a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
+            if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
             for (int i = 0; i < a.Frames.Length; i++) if (a.Frames[i] != b.Frames[i]) return false;
@@ -254,6 +265,8 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == PlacementProperty)
+                    return N.ImmAuthoring_LayerReparent(Doc, entry.Layer, target.Placement.parent, target.Placement.index);
                 if (entry.Property == LayerNameProperty)
                     return QueueLayerName(entry.Layer, target.LayerName);
                 if (entry.Property == StrokeColorsProperty)

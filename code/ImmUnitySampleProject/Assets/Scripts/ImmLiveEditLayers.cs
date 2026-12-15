@@ -46,6 +46,8 @@ namespace ImmPlayer
                 paint = Control(top, "New paint", () => ChooseAction(LayerAction.Paint));
                 group = Control(top, "New group", () => ChooseAction(LayerAction.Group));
                 rename = Control(top, "Rename", () => ChooseAction(LayerAction.Rename));
+                Control(top, "Move…", () => OpenMovePage(selected))
+                    .SetEnabled(selected.Parent != null && selected != owner.ScopeNode);
                 context = new Label { enableRichText = false };
                 context.AddToClassList("file-path");
                 top.Add(context);
@@ -107,7 +109,7 @@ namespace ImmPlayer
                 return $"{stem} {number}";
             }
 
-            internal void FocusLayer(int id)
+            internal void FocusLayer(int id, string action = "Added")
             {
                 if (!owner.treeNodes.TryGetValue(id, out var node)) return;
                 for (var ancestor = node.Parent; ancestor != null; ancestor = ancestor.Parent)
@@ -116,7 +118,7 @@ namespace ImmPlayer
                 RefreshRows();
                 int index = rows.FindIndex(row => row.node.Info.Id == id);
                 if (index >= 0) list.ScrollToItem(index);
-                Notice($"Added {node.Info.Name}");
+                Notice($"{action} {node.Info.Name}");
             }
         }
     }
