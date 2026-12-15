@@ -74,7 +74,83 @@ namespace ImmPlayer
                     return owner.QueuePaintStroke(edit, edit.Before, true);
                 });
             }
-            private bool multiMove, wasSelected;
+            private bool multiMove, wasSelected, sweepMode, subtractSweep;
+            private (Stroke stroke, Bounds bounds)[] sweepStrokes;
+            private Vector3 previousTip;
+
+            private void SweepInput(Pose aim, bool start)
+            {
+                if (start)
+                {
+                    CancelPaint();
+                    if (!ResolvePaintTarget()) return;
+                    if (!SelectionCurrent()) ClearSelection();
+                    selectionLayer = inkLayer;
+                    selectionSlot = inkSlot;
+                    selectionRevision = inkRevision;
+                    subtractSweep = pointer.Alternate;
+                    previousTip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out selectionDrawing));
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, inkLayer, selectionDrawing,
+                        inkRevision, out var info));
+                    sweepStrokes = new (Stroke, Bounds)[info.StrokeCount];
+                    for (int i = 0; i < sweepStrokes.Length; ++i)
+                    {
+                        if (selection.ContainsKey(i) != subtractSweep) continue;
+                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, selectionDrawing,
+                            inkRevision, i, out var stroke, out _));
+                        var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
+                        float width = 0;
+                        foreach (var point in stroke.Points)
+                        {
+                            bounds.Encapsulate(point.Position);
+                            width = Mathf.Max(width, point.Width);
+                        }
+                        bounds.Expand(2 * (inkWidth + 1.415f * width));
+                        sweepStrokes[i] = (stroke, bounds);
+                    }
+                    movedGhost ??= new StrokeGhost();
+                }
+                if (sweepStrokes == null) return;
+                if (!Ready || !SelectionCurrent()) { CancelPaint(); return; }
+                var tip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
+                var path = new Bounds(previousTip, Vector3.zero);
+                path.Encapsulate(tip);
+                bool changed = false;
+                for (int i = 0; i < sweepStrokes.Length; ++i)
+                {
+                    var (stroke, bounds) = sweepStrokes[i];
+                    if (!bounds.Intersects(path) || selection.ContainsKey(i) != subtractSweep) continue;
+                    if (!TouchesPath(stroke, previousTip, tip, inkWidth)) continue;
+                    if (subtractSweep) selection.Remove(i);
+                    else selection.Add(i, stroke);
+                    changed = true;
+                }
+                previousTip = tip;
+                if (changed) UpdateSelectionMesh();
+            }
+
+            private static bool TouchesPath(Stroke stroke, Vector3 from, Vector3 to, float radius)
+            {
+                // Test the closest point along the sweep so fast motion cannot skip a thin line.
+                Vector3 travel = to - from;
+                float length = travel.sqrMagnitude;
+                for (int j = 1; j < stroke.Points.Length; j++)
+                {
+                    var a = stroke.Points[j - 1];
+                    var b = stroke.Points[j];
+                    Vector3 edge = b.Position - a.Position;
+                    Vector3 offset = a.Position - from;
+                    float along = Vector3.Dot(edge, travel);
+                    float projection = Vector3.Dot(offset, travel);
+                    float det = length * edge.sqrMagnitude - along * along;
+                    float t = det > 0 ? Mathf.Clamp01((along * projection - length * Vector3.Dot(offset, edge)) / det) : 0;
+                    float s = length > 0 ? Mathf.Clamp01((projection + t * along) / length) : 0;
+                    if (DistanceSquared(from + s * travel, a, b, stroke.Brush, out _) <= radius * radius)
+                        return true;
+                }
+                return false;
+            }
 
             private void BeginSelection()
             {

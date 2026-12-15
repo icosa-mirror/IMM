@@ -125,6 +125,7 @@ namespace ImmPlayer
             {
                 ClearPosePreview();
                 grabbedStroke = default;
+                sweepStrokes = null;
                 adjustedPoints = null;
                 colourStrength = null;
                 ink.Clear();
@@ -286,7 +287,8 @@ namespace ImmPlayer
                     }
                     if (owner.paintTool == PaintTool.Move)
                     {
-                        MoveStrokeInput(aim, pressure, start);
+                        if (sweepMode) SweepInput(aim, start);
+                        else MoveStrokeInput(aim, pressure, start);
                         return;
                     }
                     if (start)
