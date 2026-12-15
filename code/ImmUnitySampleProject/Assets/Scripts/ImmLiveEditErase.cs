@@ -18,41 +18,20 @@ namespace ImmPlayer
                     if (!ResolvePaintTarget()) return;
                     int doc = owner.Doc;
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(doc, inkLayer, inkSlot, out ulong drawing));
-                    N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, inkLayer, drawing, inkRevision, out var info));
-                    Vector3 tip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
-                    float reach = worldToInk.MultiplyVector(Vector3.right * 0.01f).magnitude;
-                    float best = reach * reach;
-                    int hit = -1;
-                    Stroke target = default;
-                    ImmLiveDrawingEdits.StrokeInfo source = default;
-
-                    // Sample only on the button edge. Prefer the most recent mark on a tie.
-                    for (int i = (int)info.StrokeCount - 1; i >= 0 && best > 0; i--)
-                    {
-                        N.Check(ImmLiveDrawingEdits.ReadStroke(doc, inkLayer, drawing, inkRevision,
-                            i, out var stroke, out var metadata));
-                        for (int j = 1; j < stroke.Points.Length; j++)
-                        {
-                            float distance = DistanceSquared(tip, stroke.Points[j - 1], stroke.Points[j], stroke.Brush);
-                            if (distance >= best) continue;
-                            hit = i;
-                            target = stroke;
-                            source = metadata;
-                            best = distance;
-                        }
-                    }
-                    if (hit < 0) { Notice("No stroke near the tip on this layer."); return; }
+                    var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
+                    FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), false, ref hit);
+                    if (!hit.Found) { Notice("No stroke near the tip on this layer."); return; }
 
                     owner.Submit("Erase stroke", () =>
                     {
-                        owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing, hit);
+                        owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing, hit.Index);
                         var entry = owner.historyRecording;
                         if (entry.Before.Revision != inkRevision)
                             throw new System.InvalidOperationException("Drawing changed before erase.");
-                        entry.Stroke = target;
+                        entry.Stroke = hit.Stroke;
                         entry.Erased = true;
-                        entry.Gamma = source.ColorSpace != 0;
-                        entry.Flipped = source.Flipped != 0;
+                        entry.Gamma = hit.Source.ColorSpace != 0;
+                        entry.Flipped = hit.Source.Flipped != 0;
                         return owner.QueuePaintStroke(entry, entry.Before, true);
                     });
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
@@ -60,12 +39,82 @@ namespace ImmPlayer
                 catch (System.Exception error) { Notice(error.Message); }
             }
 
-            private static float DistanceSquared(Vector3 tip, PaintPoint a, PaintPoint b, BrushSectionType shape)
+            private const float PickRadius = 0.01f;
+
+            private struct StrokeHit
+            {
+                internal bool Found;
+                internal float DistanceSquared;
+                internal int Index;
+                internal Stroke Stroke;
+                internal ImmLiveDrawingEdits.StrokeInfo Source;
+                internal Color Color;
+            }
+
+            private void PickColor(Pose aim)
+            {
+                if (files != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
+                try
+                {
+                    var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
+                    long time = SequenceTick(owner.timelinePlayTime);
+                    ulong revision = owner.HistoryRevisions().Presented;
+                    foreach (var pair in owner.timelineData)
+                    {
+                        int layer = pair.Key;
+                        var data = pair.Value;
+                        if (data.Drawings.Length == 0 || owner.workspaceHidden.Contains(layer) ||
+                            !owner.treeNodes.TryGetValue(layer, out var node) ||
+                            !owner.TrySampleSequence(node, data, time, out int slot, out _, out _)) continue;
+                        var state = owner.document.GetLayerDiagnostics(layer);
+                        if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
+                            !TryWorldToInk(layer, out var inverse)) continue;
+                        FindStroke(layer, data.Drawings[slot], revision, inverse, TipPosition(aim), true, ref hit);
+                        if (hit.DistanceSquared == 0) break;
+                    }
+                    if (!hit.Found) { Notice("No paint colour near the tip."); return; }
+                    var color = hit.Color.gamma;
+                    color.a = 1;
+                    SetInk(color);
+                    Notice($"Picked #{ColorUtility.ToHtmlStringRGB(color)}");
+                }
+                catch (System.Exception error) { Notice(error.Message); }
+            }
+
+            private void FindStroke(int layer, ulong drawing, ulong revision, Matrix4x4 inverse,
+                Vector3 position, bool picking, ref StrokeHit hit)
+            {
+                int doc = owner.Doc;
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
+                Vector3 tip = inverse.MultiplyPoint3x4(position);
+                float scaleSquared = inverse.MultiplyVector(Vector3.right).sqrMagnitude;
+                // Compare in metres across layers. Prefer newer strokes within a layer on a tie.
+                for (int i = (int)info.StrokeCount - 1; i >= 0 && hit.DistanceSquared > 0; i--)
+                {
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
+                        i, out var stroke, out var metadata));
+                    for (int j = 1; j < stroke.Points.Length; j++)
+                    {
+                        var a = stroke.Points[j - 1];
+                        var b = stroke.Points[j];
+                        float distance = DistanceSquared(tip, a, b, stroke.Brush, out float t) / scaleSquared;
+                        if (distance >= hit.DistanceSquared || (picking && Mathf.Lerp(a.Alpha, b.Alpha, t) <= 0)) continue;
+                        hit.Found = true;
+                        hit.Index = i;
+                        hit.Stroke = stroke;
+                        hit.Source = metadata;
+                        hit.DistanceSquared = distance;
+                        hit.Color = Color.Lerp(a.Color, b.Color, t);
+                    }
+                }
+            }
+
+            private static float DistanceSquared(Vector3 tip, PaintPoint a, PaintPoint b, BrushSectionType shape, out float t)
             {
                 Vector3 segment = b.Position - a.Position;
                 float length = segment.sqrMagnitude;
-                if (length == 0) return float.PositiveInfinity;
-                float t = Mathf.Clamp01(Vector3.Dot(tip - a.Position, segment) / length);
+                if (length == 0) { t = 0; return float.PositiveInfinity; }
+                t = Mathf.Clamp01(Vector3.Dot(tip - a.Position, segment) / length);
                 Vector3 delta = tip - (a.Position + t * segment);
                 float width = Mathf.Lerp(a.Width, b.Width, t);
                 Vector3 tangent = segment.normalized;

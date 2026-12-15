@@ -41,7 +41,9 @@ namespace ImmPlayer
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
         internal Action<Pose> Erase;
-        private bool primaryHeld;
+        internal Action<Pose> Pick;
+        // A button that just recalled the panel must be released before picking.
+        private bool primaryHeld, secondaryHeld = true;
         internal System.Action<Vector2, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
@@ -49,7 +51,7 @@ namespace ImmPlayer
         internal void CancelGesture()
         {
             ToolStick?.Invoke(default, false);
-            primaryHeld = true;
+            primaryHeld = secondaryHeld = true;
             if (drawing) CancelPaint?.Invoke();
             drawing = false;
             PointerExit();
@@ -135,8 +137,9 @@ namespace ImmPlayer
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
             bool available = !overPanel && !trigger && !pressed && !drawing;
-            RouteErase(aim, primary, available);
-            ToolStick?.Invoke(stick, available && !primary);
+            device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
+            RouteButtons(aim, primary, secondary, available);
+            ToolStick?.Invoke(stick, available && !primary && !secondary);
             bool start = trigger && !pressed && !overPanel;
             if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
@@ -152,11 +155,15 @@ namespace ImmPlayer
             PointAt(point, trigger, stick.y);
         }
 
-        private void RouteErase(Pose aim, bool primary, bool available)
+        private void RouteButtons(Pose aim, bool primary, bool secondary, bool available)
         {
-            bool down = primary && !primaryHeld;
+            bool erase = primary && !primaryHeld && !secondary;
+            bool pick = secondary && !secondaryHeld && !primary;
             primaryHeld = primary;
-            if (down && available) Erase?.Invoke(aim);
+            secondaryHeld = secondary;
+            if (!available) return;
+            if (erase) Erase?.Invoke(aim);
+            if (pick) Pick?.Invoke(aim);
         }
 
         internal void PointerExit()

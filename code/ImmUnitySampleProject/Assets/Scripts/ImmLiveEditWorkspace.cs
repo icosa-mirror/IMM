@@ -48,7 +48,7 @@ namespace ImmPlayer
                 if (view != null) navigation.Update(document, view.transform.parent, restrictRotationToYaw);
                 var hand = InputDevices.GetDeviceAtXRNode(ToolHand);
                 hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
-                if (recall && !recallPressed && !loading && pending == 0 && !awaitingCommit &&
+                if (recall && !recallPressed && (artistPanel == null || !visible) && !loading && pending == 0 && !awaitingCommit &&
                     (IsRootScope || TimelinePreviewActive))
                 {
                     visible = true;
@@ -172,7 +172,7 @@ namespace ImmPlayer
                 {
                     owner.document.SetTransform(owner.navigation.View);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
-                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, Erase = QuickErase };
+                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, Erase = QuickErase, Pick = PickColor };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);

@@ -123,17 +123,23 @@ namespace ImmPlayer
                 { Notice("Show the layer before painting."); return false; }
                 if (Playing) owner.document.Pause();
                 inkRevision = owner.HistoryRevisions().Presented;
+                if (!TryWorldToInk(inkLayer, out worldToInk)) { Notice("Layer scale is zero."); return false; }
+                inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                return true;
+            }
+
+            private bool TryWorldToInk(int layerId, out Matrix4x4 inverse)
+            {
                 var pose = N.Pivot.Empty;
-                N.Check(N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, inkLayer, ref pose));
+                N.Check(N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, layerId, ref pose));
                 Vector3 scale = Vector3.one * pose.scale;
                 if (pose.flip >= 1 && pose.flip <= 3) scale[pose.flip - 1] *= -1;
                 var layer = Matrix4x4.TRS(new Vector3(pose.tx, pose.ty, pose.tz),
                     new Quaternion(pose.qx, pose.qy, pose.qz, pose.qw), scale);
                 // The Unity binding applies a Z reflection at document placement.
                 var placement = owner.navigation.View * Matrix4x4.Scale(new Vector3(1, 1, -1)) * layer;
-                if (placement.determinant == 0) { Notice("Layer scale is zero."); return false; }
-                worldToInk = placement.inverse;
-                inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                if (placement.determinant == 0) { inverse = default; return false; }
+                inverse = placement.inverse;
                 return true;
             }
 
