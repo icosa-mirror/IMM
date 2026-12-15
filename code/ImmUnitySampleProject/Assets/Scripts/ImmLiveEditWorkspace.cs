@@ -727,6 +727,7 @@ namespace ImmPlayer
                 ClearPosePreview();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
+                FinishOpacityRecording(false);
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();

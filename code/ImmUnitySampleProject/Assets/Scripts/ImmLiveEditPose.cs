@@ -111,7 +111,7 @@ namespace ImmPlayer
             private void ClearPosePreview()
             {
                 if (poseLayer < 0) return;
-                if (recordingPose) StopPoseRecording();
+                if (recordingPose) StopRecording();
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
                 poseLayer = -1;
                 poseChanged = posePending = false;

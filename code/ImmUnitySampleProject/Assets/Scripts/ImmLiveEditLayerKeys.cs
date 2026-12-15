@@ -28,7 +28,7 @@ namespace ImmPlayer
             private void ToggleKeys()
             {
                 editingKeys = !editingKeys;
-                if (!editingKeys) ArmPose(false);
+                if (!editingKeys) ArmRecording(false);
                 if (editingKeys && Playing) owner.document.Pause();
                 keyMode.text = editingKeys ? "Frames" : "Keys";
                 previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
@@ -54,12 +54,11 @@ namespace ImmPlayer
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
                 keyTools.Add(poseHint);
-                recordPose = Control(keyTools, "Record", () => ArmPose(!recordArmed));
+                recordButton = Control(keyTools, "Record", () => ArmRecording(!recordArmed));
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
                 // Leave room for a controller ray to hit either endpoint inside the track.
-                BrushSlider(keyTools, value => SetFade(Mathf.Round(Mathf.InverseLerp(0.04f, 0.96f, value) * 100) / 100),
-                    out fadeFill, out fadeLabel);
+                BrushSlider(keyTools, DragOpacity, out fadeFill, out fadeLabel, FinishOpacityRecording);
                 fadeFill.parent.style.flexBasis = 116;
                 curve = Control(keyTools, "Linear", () =>
                 {
@@ -75,13 +74,13 @@ namespace ImmPlayer
             private void SelectKeyTrack(KeyChannel next)
             {
                 channel = next;
-                if (next != KeyChannel.Transform) ArmPose(false);
+                ArmRecording(false);
                 keyTick = -1;
                 opacityMode.EnableInClassList("primary", channel == KeyChannel.Opacity);
                 visibilityMode.EnableInClassList("primary", channel == KeyChannel.Visibility);
                 poseMode.EnableInClassList("primary", channel == KeyChannel.Transform);
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
-                recordPose.style.display = IsSpatial && channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
+                recordButton.style.display = IsSpatial && channel != KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
                 fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
@@ -103,6 +102,7 @@ namespace ImmPlayer
 
             private void UpdateKeyBar(TimelineData track)
             {
+                if (opacityLayer >= 0) return;
                 bool ready = Ready && owner.timelineClockValid && track != null && !Playing;
                 keyTools.SetEnabled(ready);
                 if (!ready)
@@ -134,7 +134,7 @@ namespace ImmPlayer
                     SetVisibleValue(keyed ? found && key.boolean != 0 : track.CanonicalVisible);
                     return;
                 }
-                recordPose.SetEnabled(writable && owner.IsRootScope);
+                recordButton.SetEnabled(writable && owner.IsRootScope);
                 curve.SetEnabled(writable);
                 fadeFill.parent.SetEnabled(writable);
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;

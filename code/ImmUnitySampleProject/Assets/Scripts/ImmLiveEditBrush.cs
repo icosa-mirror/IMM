@@ -79,7 +79,7 @@ namespace ImmPlayer
             }
 
             private static void BrushSlider(VisualElement row, System.Action<float> change,
-                out VisualElement fill, out Label label)
+                out VisualElement fill, out Label label, System.Action<bool> finish = null)
             {
                 var track = Element(row, "control");
                 track.style.flexGrow = 1;
@@ -93,7 +93,7 @@ namespace ImmPlayer
                 label.style.unityTextAlign = TextAnchor.MiddleCenter;
                 label.style.flexGrow = 1;
                 track.Add(label);
-                BindDrag(track, value => change(Mathf.Clamp01(value)));
+                BindDrag(track, (value, _) => change(Mathf.Clamp01(value)), finish);
             }
 
             private void BuildBrushBar()
