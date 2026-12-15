@@ -1,6 +1,10 @@
 Shader "Hidden/IMM/StrokePreview"
 {
-    Properties { _Cull ("Cull", Float) = 0 }
+    Properties
+    {
+        _Cull ("Cull", Float) = 0
+        _ZWrite ("Write depth", Float) = 1
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -8,7 +12,7 @@ Shader "Hidden/IMM/StrokePreview"
         {
             Blend SrcAlpha OneMinusSrcAlpha
             Cull [_Cull]
-            ZWrite On
+            ZWrite [_ZWrite]
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag

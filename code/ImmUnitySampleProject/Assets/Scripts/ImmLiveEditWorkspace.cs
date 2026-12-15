@@ -144,6 +144,8 @@ namespace ImmPlayer
                 earlier = Control(transport, "Earlier", () => SetWindow(owner.timelineStart - shownRange, shownRange));
                 later = Control(transport, "Later", () => SetWindow(owner.timelineStart + shownRange, shownRange));
                 Control(transport, "Fit", () => SetWindow(0, fullRange));
+                onion = Control(transport, "Onion skin", ToggleOnion);
+                onion.EnableInClassList("primary", owner.onionEnabled);
 
                 zoomBar = Element(panel, "bar");
                 zoomBar.AddToClassList("zoom");
@@ -485,6 +487,7 @@ namespace ImmPlayer
                 }
                 pointer?.Update(owner.navigation.Grabbing);
                 if (pointer != null) ShowTip(files == null ? pointer.BrushPose : null);
+                DrawOnion();
                 if (files != null || pickerOpen) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateExposureBar();
@@ -508,6 +511,7 @@ namespace ImmPlayer
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
                 DisposePicker();
+                ReleaseOnion();
                 if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
                 if (surface != null)
                 {

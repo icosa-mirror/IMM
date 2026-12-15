@@ -47,15 +47,8 @@ namespace ImmPlayer
                 placement.determinant < 0 ? CullMode.Front : CullMode.Back));
             if (brush == shape) return;
             shape = brush;
-            sides = flat ? 2 : brush == BrushSectionType.Square ? 4 : 7;
+            sides = FillSection(brush, section);
             indicesPerStep = (flat ? 1 : sides) * 6;
-            for (int i = 0; i < sides; i++)
-            {
-                float angle = 2 * Mathf.PI * i / sides;
-                section[i] = flat ? new Vector2(i == 0 ? -1 : 1, 0) :
-                    sides == 4 ? new Vector2(i == 1 || i == 2 ? 1 : -1, i < 2 ? -1 : 1) :
-                    new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * (brush == BrushSectionType.Ellipse ? 0.3f : 1));
-            }
             mesh.Clear();
             mesh.SetVertexBufferParams(MaxPoints * sides,
                 new VertexAttributeDescriptor(VertexAttribute.Position),
@@ -77,6 +70,35 @@ namespace ImmPlayer
             mesh.subMeshCount = 1;
         }
 
+        internal static int FillSection(BrushSectionType brush, Vector2[] section)
+        {
+            bool flat = brush == BrushSectionType.Segment;
+            int sides = flat ? 2 : brush == BrushSectionType.Square ? 4 : 7;
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = 2 * Mathf.PI * i / sides;
+                section[i] = flat ? new Vector2(i == 0 ? -1 : 1, 0) :
+                    sides == 4 ? new Vector2(i == 1 || i == 2 ? 1 : -1, i < 2 ? -1 : 1) :
+                    new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * (brush == BrushSectionType.Ellipse ? 0.3f : 1));
+            }
+            return sides;
+        }
+
+        internal static void Basis(IReadOnlyList<PaintPoint> points, int i,
+            out Vector3 tangent, out Vector3 u, out Vector3 v)
+        {
+            int count = points.Count;
+            var point = points[i];
+            Vector3 back = i == 0 ? Vector3.zero : (point.Position - points[i - 1].Position).normalized;
+            Vector3 forward = i == count - 1 ? Vector3.zero : (points[i + 1].Position - point.Position).normalized;
+            tangent = (back + forward).normalized;
+            if (tangent == Vector3.zero) tangent = back;
+            u = Vector3.Cross(point.Normal, tangent).normalized;
+            if (u == Vector3.zero)
+                u = Vector3.Cross(Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right, tangent).normalized;
+            v = Vector3.Cross(tangent, u).normalized;
+        }
+
         internal const int MaxPoints = 8192;
 
         internal void Append(List<PaintPoint> points)
@@ -87,14 +109,7 @@ namespace ImmPlayer
             for (int i = count - 2; i < count; i++)
             {
                 var point = points[i];
-                Vector3 back = i == 0 ? Vector3.zero : (point.Position - points[i - 1].Position).normalized;
-                Vector3 forward = i == count - 1 ? Vector3.zero : (points[i + 1].Position - point.Position).normalized;
-                Vector3 tangent = (back + forward).normalized;
-                if (tangent == Vector3.zero) tangent = back;
-                Vector3 u = Vector3.Cross(point.Normal, tangent).normalized;
-                if (u == Vector3.zero)
-                    u = Vector3.Cross(Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right, tangent).normalized;
-                Vector3 v = Vector3.Cross(tangent, u).normalized;
+                Basis(points, i, out var tangent, out var u, out var v);
                 point.Direction = tangent;
                 point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
                 // Keep the controller normal until the final tangent is known.
