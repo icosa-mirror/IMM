@@ -12,6 +12,7 @@ namespace ImmPlayer
         private TimelinePanel artistPanel;
 
         private bool recallPressed;
+        private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
 
         private void ShowTimelinePanel()
         {
@@ -33,7 +34,7 @@ namespace ImmPlayer
                 // A small document can attach before the OpenXR session starts.
                 if (startInWorkspace && artistPanel != null && !artistPanel.IsSpatial && view != null)
                     Run(ShowTimelinePanel);
-                var hand = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+                var hand = InputDevices.GetDeviceAtXRNode(ToolHand);
                 hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
                 if (recall && !recallPressed && !loading && pending == 0 && !awaitingCommit &&
                     (IsRootScope || TimelinePreviewActive))
@@ -85,7 +86,7 @@ namespace ImmPlayer
                     document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
                     document.worldSpaceSize = new Vector2(920, 460);
                     // World-space UI Toolkit uses 100 points per metre before transform scaling.
-                    surface.transform.localScale = Vector3.one * 0.1f;
+                    surface.transform.localScale = Vector3.one * 0.05f;
                 }
                 else
                 {
@@ -140,7 +141,7 @@ namespace ImmPlayer
                 list = new ListView(rows, 42, MakeRow, BindRow) { selectionType = SelectionType.None };
                 list.style.flexGrow = 1;
                 var scrollView = list.Q<ScrollView>();
-                if (spatial) pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView);
+                if (spatial) pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand);
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
                 needle = Element(panel, "needle");

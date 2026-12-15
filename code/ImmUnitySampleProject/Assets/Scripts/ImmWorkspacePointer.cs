@@ -13,41 +13,49 @@ namespace ImmPlayer
         private readonly VisualElement panel;
         private readonly ScrollView scrollView;
 
-        internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView)
+        private readonly XRNode toolHand, panelHand;
+        private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
+        private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
+        private Pose mount;
+
+        internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView,
+            XRNode toolHand)
         {
             this.rig = rig;
             this.surface = surface;
             this.panel = panel;
             this.scrollView = scrollView;
+            this.toolHand = toolHand;
+            panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
+            float inward = toolHand == XRNode.RightHand ? 1 : -1;
+            mount = new Pose(new Vector3(inward * 0.14f, 0.15f, 0.12f), Quaternion.Euler(12, -12 * inward, 0));
             panel.style.visibility = Visibility.Hidden;
         }
 
         internal void Update()
         {
-            if (waitingForHead) PlaceInFrontOfHead();
-            if (!waitingForHead) UpdatePointer();
+            if (!TryAim(InputDevices.GetDeviceAtXRNode(panelHand), out var hand))
+            {
+                PointerExit();
+                panel.style.visibility = Visibility.Hidden;
+                return;
+            }
+
+            panel.style.visibility = Visibility.Visible;
+            Pose pose = mount.GetTransformedBy(hand);
+            surface.SetPositionAndRotation(pose.position, pose.rotation);
+            UpdatePointer(hand);
         }
 
-        private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
-        private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
-        private bool waitingForHead = true;
-
-        private void PlaceInFrontOfHead()
+        private bool TryAim(InputDevice device, out Pose pose)
         {
-            // Loading can complete before the tracked pose driver has moved the camera.
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.CenterEye);
-            if (!head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked ||
-                !head.TryGetFeatureValue(CommonUsages.centerEyePosition, out Vector3 position) ||
-                !head.TryGetFeatureValue(CommonUsages.centerEyeRotation, out Quaternion rotation)) return;
-            if (rig != null)
-            {
-                position = rig.TransformPoint(position);
-                rotation = rig.rotation * rotation;
-            }
-            surface.SetPositionAndRotation(position + rotation * new Vector3(0, -0.18f, 0.9f),
-                rotation * Quaternion.Euler(12, 0, 0));
-            waitingForHead = false;
-            panel.style.visibility = Visibility.Visible;
+            pose = Pose.identity;
+            if (!device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked ||
+                !device.TryGetFeatureValue(AimPosition, out Vector3 position) ||
+                !device.TryGetFeatureValue(AimRotation, out Quaternion rotation)) return false;
+            pose = new Pose(position, rotation);
+            if (rig != null) pose = pose.GetTransformedBy(rig);
+            return true;
         }
 
         private VisualElement cursor, hovered, drag;
@@ -57,11 +65,10 @@ namespace ImmPlayer
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer()
+        private void UpdatePointer(Pose hand)
         {
-            var device = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-            if (!device.TryGetFeatureValue(AimPosition, out Vector3 origin) ||
-                !device.TryGetFeatureValue(AimRotation, out Quaternion rotation) ||
+            var device = InputDevices.GetDeviceAtXRNode(toolHand);
+            if (!TryAim(device, out var aim) ||
                 !device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
             {
                 PointerExit();
@@ -69,15 +76,15 @@ namespace ImmPlayer
                 return;
             }
 
-            if (rig != null)
-            {
-                origin = rig.TransformPoint(origin);
-                rotation = rig.rotation * rotation;
-            }
+            Vector3 origin = aim.position;
+            Quaternion rotation = aim.rotation;
             device.TryGetFeatureValue(CommonUsages.gripButton, out bool grip);
             if (grip && gripping)
             {
+                // Grip adjusts the mount relative to the supporting hand, even when both hands move.
                 surface.SetPositionAndRotation(origin + rotation * grabOffset, rotation * grabRotation);
+                Quaternion toHand = Quaternion.Inverse(hand.rotation);
+                mount = new Pose(toHand * (surface.position - hand.position), toHand * surface.rotation);
                 pressed = trigger;
                 return;
             }

@@ -17,6 +17,8 @@ namespace ImmPlayer
         private const string Prefix = "[IMM_LIVE_PANEL]";
         [SerializeField, Tooltip("Start the editing workspace when entering Play mode.")]
         private bool startInWorkspace;
+        [SerializeField, Tooltip("Point with the left controller and carry the workspace on the right hand.")]
+        private bool leftHanded;
         [SerializeField, Tooltip("Optional IMM file path. Leave empty to start with a blank paint drawing.")]
         private string startupFile = "";
 
