@@ -64,13 +64,19 @@ namespace ImmPlayer
                     layerInHand = Matrix4x4.TRS(hand.position, hand.rotation, Vector3.one).inverse *
                         worldToParent.inverse * local;
                     poseLayer = owner.selected;
+                    if (recordArmed) BeginPoseRecording(local);
                     return;
                 }
-                if (poseLayer < 0) return;
-                if (!Posing || !Ready || Playing || owner.selected != poseLayer ||
-                    keyTick != SequenceTick(owner.timelinePlayTime))
+                if (poseLayer < 0 || posePending) return;
+                if (!Posing || !Ready || owner.selected != poseLayer || SelectionLocked ||
+                    (!recordingPose && (Playing || keyTick != SequenceTick(owner.timelinePlayTime))))
                 {
                     ClearPosePreview();
+                    return;
+                }
+                if (recordingPose && (pressure <= 0 || owner.timelineClock.local < lastRecordTick))
+                {
+                    FinishPoseRecording();
                     return;
                 }
                 if (pressure <= 0)
@@ -84,19 +90,28 @@ namespace ImmPlayer
                     return;
                 }
                 if (!poseChanged && poseFactor == 1 && (hand.position - startingHand.position).sqrMagnitude < 0.002f * 0.002f &&
-                    Quaternion.Angle(hand.rotation, startingHand.rotation) < 0.5f) return;
+                    Quaternion.Angle(hand.rotation, startingHand.rotation) < 0.5f)
+                {
+                    if (recordingPose) SamplePose(previewLocal);
+                    return;
+                }
+                if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
+                    !TryWorldToInk(parent.Info.Id, out worldToParent))
+                    throw new InvalidOperationException("Parent scale reached zero.");
                 previewLocal = worldToParent * Matrix4x4.TRS(hand.position, hand.rotation,
                     Vector3.one * poseFactor) * layerInHand;
                 // The binding appends a Z reflection to the supplied layer matrix.
                 if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
                     throw new InvalidOperationException("Could not preview this layer.");
                 poseChanged = true;
+                if (recordingPose) { SamplePose(previewLocal); return; }
                 poseHint.text = poseFactor == 1 ? "Release to key" : $"Scale {originalScale * poseFactor:0.###}×";
             }
 
             private void ClearPosePreview()
             {
                 if (poseLayer < 0) return;
+                if (recordingPose) StopPoseRecording();
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
                 poseLayer = -1;
                 poseChanged = posePending = false;
