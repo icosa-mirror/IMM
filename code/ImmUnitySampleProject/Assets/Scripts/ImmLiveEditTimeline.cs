@@ -101,6 +101,10 @@ namespace ImmPlayer
 #endif
             GUI.enabled = !loading && pending == 0 && !awaitingCommit;
             if (GUILayout.Button("Load / Reload", GUILayout.Width(100))) BeginLoad();
+            GUI.enabled = canSavePaint && attached && !loading && pending == 0 && !awaitingCommit;
+            if (GUILayout.Button(new GUIContent("Save Copy", canSavePaint
+                ? "Save strokes, exposures and paint repeats to a new IMM file. Other edits block saving."
+                : "A matching native IMM plugin is required."), GUILayout.Width(80))) Run(SavePaintCopy);
             GUI.enabled = document != null || loading;
             if (GUILayout.Button("Unload", GUILayout.Width(60))) Unload();
             GUI.enabled = document != null && !loading && pending == 0 && !awaitingCommit;

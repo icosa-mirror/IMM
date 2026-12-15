@@ -29,6 +29,8 @@ namespace ImmPlayer
         private string awaitingCommitLabel;
         private float commitDeadline;
         private bool attached, loading, visible = true, pivotSupported, keyVisible = true;
+        private string loadedPath;
+        private bool canSavePaint;
         private string file = "", status = "Load a real IMM file to begin.", layerName = "";
         private string seek = "0", keyTime = "0", frame = "0", repeat = "1", parent = "0", childIndex = "0";
         private string markerSize = "1";
@@ -84,7 +86,7 @@ namespace ImmPlayer
                 example.UnloadDocument();
                 example.enabled = false;
             }
-            Log("Native live editing enabled; edits affect memory only. Reload restores the source file.");
+            Log("Live edits stay in memory until you save a copy. Reload restores the source file.");
         }
 
         private void Update()
@@ -497,6 +499,28 @@ namespace ImmPlayer
             }
         }
 
+        private void SavePaintCopy()
+        {
+            string name = $"{Path.GetFileNameWithoutExtension(loadedPath)}-edited";
+#if UNITY_EDITOR
+            string path = UnityEditor.EditorUtility.SaveFilePanel("Save paint copy as a new file",
+                Path.GetDirectoryName(loadedPath), name, "imm");
+            if (string.IsNullOrEmpty(path)) return;
+#else
+            string path = Path.Combine(Application.persistentDataPath, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.imm");
+#endif
+            if (File.Exists(path)) { Log("Choose a new filename for the copy."); return; }
+            ReadRevisions();
+            int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, path);
+            if (result == -3)
+            {
+                Log("Cannot save this copy. Only static paint strokes, frame mappings and paint repeats are supported.");
+                return;
+            }
+            N.Check(result);
+            Log($"Saved paint copy to {path}");
+        }
+
         private void BeginLoad()
         {
             Run(() => { string path = Path.GetFullPath(file); if (!File.Exists(path)) throw new FileNotFoundException("IMM file not found", path);
@@ -520,7 +544,12 @@ namespace ImmPlayer
                 Log($"Renderer is not ready for loading ({SystemInfo.graphicsDeviceType}). Check the supported backend in the Editor log.");
                 yield break;
             }
-            Run(() => document = manager.LoadDocument(path));
+            Run(() =>
+            {
+                canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
+                document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
+                loadedPath = path;
+            });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }
             document.Show(); document.Resume();
             while (document != null)
@@ -567,7 +596,7 @@ namespace ImmPlayer
             treeRoots.Clear(); treeNodes.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;
             viewpoints = Array.Empty<int>(); selectedViewpoint = -1;
-            Log("Unloaded. Reload restores the original file; no edits were saved.");
+            Log("Unloaded. Reload opens the selected file.");
         }
 
         private void FrameScene()
