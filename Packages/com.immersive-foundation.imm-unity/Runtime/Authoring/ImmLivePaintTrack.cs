@@ -27,6 +27,7 @@ namespace ImmPlayer.Authoring
             internal int? SectionEditIndex { get; private set; }
             internal long RevisionBeforeSectionEdit { get; private set; }
             internal bool SectionInsertion { get; private set; }
+            internal int[] ReplacedStrokes { get; private set; }
 
             /// <summary>Append a stroke to this drawing's existing ordered stroke list.</summary>
             public static Drawing WithAppendedStroke(Drawing previous, long revision,
@@ -128,6 +129,37 @@ namespace ImmPlayer.Authoring
                 return colorOnly
                     ? new Drawing(previous, revision, indices, strokes)
                     : new Drawing(previous.Id, revision, strokes, previous.BiggestStroke);
+            }
+
+            /// <summary>Replace a selection in one revision. Changed topology or width scale requires a full rebuild.</summary>
+            public static Drawing WithTransformedStrokes(Drawing previous, long revision,
+                IReadOnlyDictionary<int, ImmLiveDrawingEdits.Stroke> replacements, float biggestStroke)
+            {
+                if (previous == null) throw new ArgumentNullException(nameof(previous));
+                if (replacements == null) throw new ArgumentNullException(nameof(replacements));
+                if (replacements.Count == 0) throw new ArgumentException("Specify at least one stroke.", nameof(replacements));
+                var strokes = (ImmLiveDrawingEdits.Stroke[])previous.Strokes.Clone();
+                var indices = new int[replacements.Count];
+                int count = 0;
+                bool compatible = previous.BiggestStroke == biggestStroke;
+                foreach (var pair in replacements)
+                {
+                    int index = pair.Key;
+                    if (index < 0 || index >= strokes.Length) throw new ArgumentOutOfRangeException(nameof(replacements));
+                    var old = strokes[index];
+                    compatible &= old.Brush == pair.Value.Brush && old.Visibility == pair.Value.Visibility &&
+                        old.Points != null && pair.Value.Points != null && old.Points.Length == pair.Value.Points.Length;
+                    strokes[index] = pair.Value;
+                    indices[count++] = index;
+                }
+                var drawing = new Drawing(previous.Id, revision, strokes, biggestStroke);
+                if (compatible)
+                {
+                    Array.Sort(indices);
+                    drawing.ReplacedStrokes = indices;
+                    drawing.RevisionBeforeSectionEdit = previous.Revision;
+                }
+                return drawing;
             }
 
             private static bool SameGeometry(ImmLiveDrawingEdits.Stroke old, ImmLiveDrawingEdits.Stroke replacement)
@@ -492,10 +524,14 @@ namespace ImmPlayer.Authoring
 
         private bool TryQueueSectionEdit(int document, ulong handle, Drawing previous, Drawing next)
         {
-            if (_disableSectionEdits || next.SectionEditIndex is not int index ||
+            if (_disableSectionEdits ||
                 next.RevisionBeforeSectionEdit != previous.Revision || next.BiggestStroke != previous.BiggestStroke)
                 return false;
 
+            if (next.ReplacedStrokes != null)
+                return ImmLiveDrawingEdits.TryReplaceStrokes(document, _layer, handle, _nativePresented,
+                    next.ReplacedStrokes, next.Strokes, next.BiggestStroke, _manager.UsesGammaPaint);
+            if (next.SectionEditIndex is not int index) return false;
             return next.SectionInsertion
                 ? ImmLiveDrawingEdits.TryInsertStroke(document, _layer, handle, _nativePresented, index,
                     next.Strokes[index], next.BiggestStroke, _manager.UsesGammaPaint)

@@ -277,11 +277,31 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        internal static bool TryReplaceStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, float biggestStroke, bool gamma)
+        {
+            if (s_ReplacementsUnavailable) return false;
+            var selected = new Stroke[indices.Length];
+            for (int i = 0; i < indices.Length; ++i) selected[i] = strokes[indices[i]];
+            try
+            {
+                return QueueDrawingGeometry(document, layer, drawing, selected, biggestStroke, gamma, false,
+                    revision, replacementIndices: indices) == 0;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_ReplacementsUnavailable = true;
+                return false;
+            }
+        }
+
+        private static bool s_ReplacementsUnavailable;
         private static bool s_TailEditsUnavailable;
         private static bool s_SectionEditsUnavailable;
 
         private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
-            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null)
+            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null,
+            int[] replacementIndices = null)
         {
             if (strokes == null || strokes.Length == 0 || strokes.Length > MaxStrokes)
                 return InvalidArgument;
@@ -319,6 +339,9 @@ namespace ImmPlayer.Authoring
                     Count = (uint)elements.Length, Elements = elementPin.AddrOfPinnedObject(),
                     BiggestStroke = biggestStroke, ColorSpace = gamma ? 1 : 0, Flipped = flipped ? 1 : 0
                 };
+                if (replacementIndices != null)
+                    return ImmAuthoring_DrawingReplaceStrokes(document, layer, drawing, expectedRevision.Value,
+                        replacementIndices, ref geometry);
                 if (insertionIndex.HasValue)
                     return ImmAuthoring_DrawingInsertStroke(document, layer, drawing, expectedRevision.Value,
                         (uint)insertionIndex.Value, ref geometry);
@@ -354,5 +377,8 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern int ImmAuthoring_DrawingInsertStroke(int document, int layer, ulong drawing,
             ulong revision, uint index, ref Geometry geometry);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingReplaceStrokes(int document, int layer, ulong drawing,
+            ulong revision, [In] int[] indices, ref Geometry geometry);
     }
 }
