@@ -16,7 +16,7 @@ namespace ImmPlayer
         private readonly XRNode toolHand, panelHand;
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
         private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
-        private Pose mount;
+        private readonly Pose mount;
         private readonly ImmWorkspaceControllers controllers;
 
         internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView,
@@ -35,7 +35,7 @@ namespace ImmPlayer
 
         internal void Dispose() => controllers.Dispose();
 
-        internal void Update()
+        internal void Update(bool navigating)
         {
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
             bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out Pose hand, out _);
@@ -50,7 +50,12 @@ namespace ImmPlayer
             panel.style.visibility = Visibility.Visible;
             Pose pose = mount.GetTransformedBy(hand);
             surface.SetPositionAndRotation(pose.position, pose.rotation);
-            if (pointing) UpdatePointer(hand, device, aim);
+            if (navigating)
+            {
+                PointerExit();
+                device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
+            }
+            else if (pointing) UpdatePointer(device, aim);
             else { PointerExit(); pressed = false; }
         }
 
@@ -77,13 +82,11 @@ namespace ImmPlayer
         }
 
         private VisualElement cursor, hovered, drag;
-        private bool pressed, gripping;
-        private Vector3 grabOffset;
-        private Quaternion grabRotation;
+        private bool pressed;
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer(Pose hand, InputDevice device, Pose aim)
+        private void UpdatePointer(InputDevice device, Pose aim)
         {
             if (!device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
             {
@@ -94,31 +97,11 @@ namespace ImmPlayer
 
             Vector3 origin = aim.position;
             Quaternion rotation = aim.rotation;
-            device.TryGetFeatureValue(CommonUsages.gripButton, out bool grip);
-            if (grip && gripping)
-            {
-                // Grip adjusts the mount relative to the supporting hand, even when both hands move.
-                surface.SetPositionAndRotation(origin + rotation * grabOffset, rotation * grabRotation);
-                Quaternion toHand = Quaternion.Inverse(hand.rotation);
-                mount = new Pose(toHand * (surface.position - hand.position), toHand * surface.rotation);
-                pressed = trigger;
-                return;
-            }
-            gripping = false;
             var ray = new Ray(origin, rotation * Vector3.forward);
             var plane = new Plane(surface.forward, surface.position);
             if (!plane.Raycast(ray, out float distance)) { PointerExit(); pressed = trigger; return; }
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             Vector3 point = surface.InverseTransformPoint(ray.GetPoint(distance));
-            if (grip && !pressed && Inside(panel, point))
-            {
-                PointerExit();
-                gripping = true;
-                Quaternion inverse = Quaternion.Inverse(rotation);
-                grabOffset = inverse * (surface.position - origin);
-                grabRotation = inverse * surface.rotation;
-                return;
-            }
             if (Inside(panel, point)) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick.y);
@@ -129,7 +112,6 @@ namespace ImmPlayer
             controllers.HideRay();
             hovered?.RemoveFromClassList("aim");
             hovered = drag = null;
-            gripping = false;
             if (cursor != null) cursor.style.display = DisplayStyle.None;
         }
 

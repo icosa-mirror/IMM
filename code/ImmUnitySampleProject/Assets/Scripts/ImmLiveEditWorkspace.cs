@@ -11,7 +11,16 @@ namespace ImmPlayer
     {
         private TimelinePanel artistPanel;
 
+        [SerializeField, Tooltip("Keep the horizon level when using the grips to navigate.")]
+        private bool restrictRotationToYaw;
+        private ImmWorkspaceNavigation navigation = new();
         private bool recallPressed;
+
+        private void ResetWorkspaceView()
+        {
+            navigation = new ImmWorkspaceNavigation();
+            document.SetTransform(navigation.View);
+        }
         // An eye toggle is a session mask. It leaves visibility keys and saved content intact.
         private readonly HashSet<int> workspaceHidden = new();
         private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
@@ -36,6 +45,7 @@ namespace ImmPlayer
                 // A small document can attach before the OpenXR session starts.
                 if (startInWorkspace && artistPanel != null && !artistPanel.IsSpatial && view != null)
                     Run(ShowTimelinePanel);
+                if (view != null) navigation.Update(document, view.transform.parent, restrictRotationToYaw);
                 var hand = InputDevices.GetDeviceAtXRNode(ToolHand);
                 hand.TryGetFeatureValue(CommonUsages.secondaryButton, out bool recall);
                 if (recall && !recallPressed && !loading && pending == 0 && !awaitingCommit &&
@@ -114,6 +124,7 @@ namespace ImmPlayer
                 title = new Label("LAYERS");
                 title.AddToClassList("title");
                 header.Add(title);
+                if (spatial) Control(header, "Reset view", owner.ResetWorkspaceView);
                 Control(header, "Open IMM", OpenFiles);
                 mode = Control(header, "Layers only", ToggleMode);
                 Control(header, "Inspector", owner.CloseTimelinePanel);
@@ -439,7 +450,7 @@ namespace ImmPlayer
             {
                 zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
-                panel.style.width = layersOnly ? 500 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
+                panel.style.width = layersOnly ? 610 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
             }
 
@@ -461,7 +472,7 @@ namespace ImmPlayer
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
-                pointer?.Update();
+                pointer?.Update(owner.navigation.Grabbing);
                 if (files != null) return;
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 string caption = Playing ? "Pause" : "Play";

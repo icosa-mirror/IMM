@@ -629,6 +629,7 @@ namespace ImmPlayer
         private int retiring = -1;
         private void Unload()
         {
+            navigation = new ImmWorkspaceNavigation();
             RestorePreviewCamera();
             ReleaseTimelineCapture();
             ClearTimelineHistory();

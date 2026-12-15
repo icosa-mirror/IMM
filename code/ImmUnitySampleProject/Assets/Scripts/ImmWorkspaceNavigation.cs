@@ -1,0 +1,84 @@
+using UnityEngine;
+using UnityEngine.XR;
+
+namespace ImmPlayer
+{
+    // Grip gestures change only the viewing transform. Rebase at every hand
+    // transition so adding, losing or releasing a controller never moves the scene.
+    internal sealed class ImmWorkspaceNavigation
+    {
+        private int held;
+        private Pose previous;
+        private float previousSpan;
+        private Vector3 position;
+        private Quaternion rotation = Quaternion.identity;
+        private float scale = 1;
+
+        internal bool Grabbing => held != 0;
+        internal Matrix4x4 View => Matrix4x4.TRS(position, rotation, Vector3.one * scale);
+
+        private static bool ReadGrip(XRNode node, Transform rig, out Pose pose, out float stick)
+        {
+            var device = InputDevices.GetDeviceAtXRNode(node);
+            pose = Pose.identity;
+            stick = 0;
+            if (!device.TryGetFeatureValue(CommonUsages.gripButton, out bool down) || !down ||
+                !device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || !tracked ||
+                !device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p) ||
+                !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) return false;
+            pose = new Pose(p, q);
+            if (rig != null) pose = pose.GetTransformedBy(rig);
+            if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) stick = axis.y;
+            return true;
+        }
+
+        internal void Update(ImmDocument document, Transform rig, bool upright)
+        {
+            bool left = ReadGrip(XRNode.LeftHand, rig, out Pose a, out float leftStick);
+            bool right = ReadGrip(XRNode.RightHand, rig, out Pose b, out float rightStick);
+            if (Apply(left, a, right, b, left ? leftStick : rightStick, Time.unscaledDeltaTime, upright))
+                document.SetTransform(View);
+        }
+
+        internal bool Apply(bool left, Pose a, bool right, Pose b, float stick, float dt, bool upright)
+        {
+            int hands = (left ? 1 : 0) | (right ? 2 : 0);
+            if (hands == 0) { held = 0; return false; }
+            Pose current = left ? a : b;
+            float span = 1;
+            if (hands == 3)
+            {
+                Vector3 across = b.position - a.position;
+                span = across.magnitude;
+                if (span < 0.04f) { held = 0; return false; }
+                across /= span;
+                Vector3 up = upright ? Vector3.up : (a.up + b.up).normalized;
+                Vector3 forward = Vector3.Cross(across, up);
+                if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
+                current = new Pose((a.position + b.position) * 0.5f, Quaternion.LookRotation(forward, up));
+            }
+            if (upright)
+            {
+                Vector3 forward = Vector3.ProjectOnPlane(current.forward, Vector3.up);
+                if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
+                current.rotation = Quaternion.LookRotation(forward);
+            }
+
+            bool continuing = held == hands;
+            if (continuing)
+            {
+                float amount = Mathf.Sign(stick) * Mathf.InverseLerp(0.2f, 1, Mathf.Abs(stick));
+                float factor = hands == 3 ? span / previousSpan : Mathf.Pow(2, amount * Mathf.Min(dt, 0.1f) * 2);
+                float nextScale = Mathf.Clamp(scale * factor, 0.001f, 1000);
+                Quaternion turn = current.rotation * Quaternion.Inverse(previous.rotation);
+                position = current.position + turn * ((position - previous.position) * (nextScale / scale));
+                rotation = (turn * rotation).normalized;
+                scale = nextScale;
+            }
+            held = hands;
+            previous = current;
+            previousSpan = span;
+            return continuing;
+        }
+    }
+}
