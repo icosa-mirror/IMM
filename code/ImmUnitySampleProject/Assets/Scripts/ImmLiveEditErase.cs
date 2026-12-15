@@ -19,24 +19,29 @@ namespace ImmPlayer
                 {
                     if (!TryGrabStroke(aim, radius, out ulong drawing, out var hit)) return;
 
-                    owner.Submit(recolour ? "Recolour stroke" : "Erase stroke", () =>
-                    {
-                        int property = recolour ? StrokeColorsProperty : PaintStrokeProperty;
-                        owner.RecordTimelineBefore(inkLayer, property, drawing, hit.Index);
-                        var entry = owner.historyRecording;
-                        if (entry.Before.Revision != inkRevision)
-                            throw new System.InvalidOperationException("Drawing changed before editing the stroke.");
-                        if (recolour)
-                            return owner.RecolourPoints(entry, owner.brushColor.linear, 0, entry.Before.Colors.Length - 1);
-                        entry.Stroke = hit.Stroke;
-                        entry.Erased = true;
-                        entry.Gamma = hit.Source.ColorSpace != 0;
-                        entry.Flipped = hit.Source.Flipped != 0;
-                        return owner.QueuePaintStroke(entry, entry.Before, true);
-                    });
+                    CommitWholeStroke(drawing, hit, recolour);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (System.Exception error) { Notice(error.Message); }
+            }
+
+            private void CommitWholeStroke(ulong drawing, StrokeHit hit, bool recolour)
+            {
+                owner.Submit(recolour ? "Recolour stroke" : "Erase stroke", () =>
+                {
+                    int property = recolour ? StrokeColorsProperty : PaintStrokeProperty;
+                    owner.RecordTimelineBefore(inkLayer, property, drawing, hit.Index);
+                    var entry = owner.historyRecording;
+                    if (entry.Before.Revision != inkRevision)
+                        throw new System.InvalidOperationException("Drawing changed before editing the stroke.");
+                    if (recolour)
+                        return owner.RecolourPoints(entry, owner.brushColor.linear, 0, entry.Before.Colors.Length - 1);
+                    entry.Stroke = hit.Stroke;
+                    entry.Erased = true;
+                    entry.Gamma = hit.Source.ColorSpace != 0;
+                    entry.Flipped = hit.Source.Flipped != 0;
+                    return owner.QueuePaintStroke(entry, entry.Before, true);
+                });
             }
 
             private bool TryGrabStroke(Pose aim, float radius, out ulong drawing, out StrokeHit hit)

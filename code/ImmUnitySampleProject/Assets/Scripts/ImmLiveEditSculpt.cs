@@ -12,9 +12,15 @@ namespace ImmPlayer
             private bool thinning, sculptChanged, nudgeStroke;
             private Vector3 lastSculptTip;
 
-            private void CommitLocalColour()
+            private void CommitLocalColour(bool erase)
             {
-                owner.Submit("Recolour points", () =>
+                if (erase && !restoring && !System.Array.Exists(adjustedPoints, point => point.Alpha > 0))
+                {
+                    CommitWholeStroke(grabbedDrawing, grabbedStroke, false);
+                    return;
+                }
+                string label = erase ? restoring ? "Restore opacity" : "Erase points" : "Recolour points";
+                owner.Submit(label, () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, StrokeColorsProperty, grabbedDrawing, grabbedStroke.Index);
                     var edit = owner.historyRecording;
@@ -30,23 +36,25 @@ namespace ImmPlayer
                 });
             }
 
-            private bool recolourLocal;
+            private bool recolourLocal, eraseLocal, restoring;
             private float[] colourStrength;
             private Color pigment;
 
             private void SculptInput(Pose hand, float pressure, bool start, PaintTool tool)
             {
                 bool nudge = tool == PaintTool.Move;
-                bool recolour = tool == PaintTool.Recolour;
+                bool erase = tool == PaintTool.Erase;
+                bool colourEdit = erase || tool == PaintTool.Recolour;
                 if (start)
                 {
                     CancelPaint();
                     if (!TryGrabStroke(hand, owner.brushWidth, out grabbedDrawing, out grabbedStroke)) return;
                     adjustedPoints = (PaintPoint[])grabbedStroke.Stroke.Points.Clone();
-                    if (recolour)
+                    if (colourEdit)
                     {
                         colourStrength = new float[adjustedPoints.Length];
                         pigment = owner.brushColor.linear;
+                        restoring = erase && pointer.Alternate;
                     }
                     thinning = pointer.Alternate;
                     sculptChanged = false;
@@ -66,9 +74,9 @@ namespace ImmPlayer
                 {
                     if (sculptChanged)
                     {
-                        if (recolour)
+                        if (colourEdit)
                         {
-                            CommitLocalColour();
+                            CommitLocalColour(erase);
                             return;
                         }
                         if (nudge)
@@ -101,11 +109,22 @@ namespace ImmPlayer
                     float reach = radius + source.Width;
                     float falloff = 1 - (offset - delta * t).sqrMagnitude / (reach * reach);
                     if (falloff <= 0) continue;
-                    if (recolour)
+                    if (colourEdit)
                     {
-                        float strength = pressure * Mathf.SmoothStep(0, 1, falloff);
+                        // Give the eraser a solid centre so an ordinary off-axis
+                        // pass can fully clear points, with a soft outer edge.
+                        float blend = erase ? falloff / 0.75f : falloff;
+                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
                         if (strength <= colourStrength[i]) continue;
                         colourStrength[i] = strength;
+                        if (erase)
+                        {
+                            float alpha = Mathf.Lerp(source.Alpha, restoring ? 1 : 0, strength);
+                            if (alpha == adjustedPoints[i].Alpha) continue;
+                            adjustedPoints[i].Alpha = alpha;
+                            changed = true;
+                            continue;
+                        }
                         Color mixed = Color.Lerp(source.Color, pigment, strength);
                         if (mixed == adjustedPoints[i].Color) continue;
                         adjustedPoints[i].Color = mixed;
@@ -127,7 +146,7 @@ namespace ImmPlayer
                 lastSculptTip = tip;
                 if (changed)
                 {
-                    movedGhost.SetStroke(adjusted, recolour);
+                    movedGhost.SetStroke(adjusted, colourEdit, erase && !restoring ? original.Points : null);
                     sculptChanged = true;
                 }
                 if (sculptChanged) movedGhost.Render(worldToInk.inverse, owner.view);

@@ -193,10 +193,14 @@ namespace ImmPlayer
 
                 void SetColourMode(bool local)
                 {
-                    recolourLocal = local;
+                    bool erase = owner.paintTool == PaintTool.Erase;
+                    if (erase) eraseLocal = local;
+                    else recolourLocal = local;
                     full.EnableInClassList("primary", !local);
                     localColour.EnableInClassList("primary", local);
-                    caption.text = local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
+                    caption.text = erase
+                        ? local ? "Erase locally / Panel trigger restores opacity" : "Tap to delete a stroke"
+                        : local ? "Sweep to mix colour with pressure" : "Tap to recolour a stroke";
                 }
 
                 void SetMovement(bool local)
@@ -222,8 +226,9 @@ namespace ImmPlayer
                         "Tap a stroke on the selected layer";
                     movement.style.display = tool == PaintTool.Move ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Move) SetMovement(nudgeStroke);
-                    colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    colourModes.style.display = tool == PaintTool.Recolour || tool == PaintTool.Erase ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(recolourLocal);
+                    if (tool == PaintTool.Erase) SetColourMode(eraseLocal);
                     SetWidth(owner.brushWidth);
                 }
             }

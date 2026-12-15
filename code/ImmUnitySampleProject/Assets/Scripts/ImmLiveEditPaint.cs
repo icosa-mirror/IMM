@@ -269,7 +269,8 @@ namespace ImmPlayer
                         return;
                     }
                     if (owner.paintTool == PaintTool.Thickness || (owner.paintTool == PaintTool.Move && nudgeStroke) ||
-                        (owner.paintTool == PaintTool.Recolour && recolourLocal))
+                        (owner.paintTool == PaintTool.Recolour && recolourLocal) ||
+                        (owner.paintTool == PaintTool.Erase && eraseLocal))
                     {
                         SculptInput(aim, pressure, start, owner.paintTool);
                         return;
