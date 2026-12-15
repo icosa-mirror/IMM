@@ -10,9 +10,10 @@ namespace ImmExporter{
     bool Drawing::Init(uint32_t numElements, bool flipped)
     {
 
-        mNumElements = numElements;
+        if (mElements) Destroy();
         if (numElements >= 1)
             mElements = new Element[numElements];
+        mNumElements = numElements;
 
         mFlipped = flipped;
         return true;
@@ -24,8 +25,9 @@ namespace ImmExporter{
         {
             mElements[i].Destroy();
         }
-        //if(mElements != nullptr)
-        //    delete mElements;
+        delete[] mElements;
+        mElements = nullptr;
+        mNumElements = 0;
     }
 
     Element* Drawing::GetElement(uint32_t eleIndex) const

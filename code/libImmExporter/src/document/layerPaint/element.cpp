@@ -31,7 +31,9 @@ bool Element::Init(uint32_t numPoints, BrushSectionType brushType, VisibilityTyp
 
 void Element::Destroy()
 {
-    delete mPoints;
+    delete[] mPoints;
+    mPoints = nullptr;
+    mNumPoints = 0;
 }
 
 Point* Element::GetPoint(uint64_t pointIndex) const
