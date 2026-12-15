@@ -58,7 +58,10 @@ namespace ImmPlayer
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
             private readonly GameObject surface;
-            private readonly VisualElement panel, header, ruler, needle, transport;
+            private readonly VisualElement panel, header, ruler, needle, transport, zoomBar, zoomSlider;
+            private readonly Button earlier, later;
+            private const double MinRange = 1.0 / 60;
+            private double fullRange;
             private readonly Label title, clock;
             private readonly Button play, mode;
             private readonly ListView list;
@@ -123,10 +126,19 @@ namespace ImmPlayer
                 clock = new Label();
                 clock.AddToClassList("title");
                 transport.Add(clock);
-                Control(transport, "Earlier", () => Window(-1, 1));
-                Control(transport, "Later", () => Window(1, 1));
-                Control(transport, "−", () => Window(0, 2));
-                Control(transport, "+", () => Window(0, 0.5));
+                earlier = Control(transport, "Earlier", () => SetWindow(owner.timelineStart - shownRange, shownRange));
+                later = Control(transport, "Later", () => SetWindow(owner.timelineStart + shownRange, shownRange));
+                Control(transport, "Fit", () => SetWindow(0, fullRange));
+
+                zoomBar = Element(panel, "bar");
+                zoomBar.AddToClassList("zoom");
+                zoomBar.style.width = NameWidth;
+                zoomBar.Add(new Label("Zoom"));
+                Control(zoomBar, "−", () => Zoom(shownRange * 2));
+                zoomSlider = Element(zoomBar, "scale");
+                zoomSlider.generateVisualContent += PaintZoom;
+                BindDrag(zoomSlider, value => Zoom(fullRange * Math.Pow(MinRange / fullRange, Mathf.Clamp01(value))));
+                Control(zoomBar, "+", () => Zoom(shownRange / 2));
 
                 ruler = Element(panel, "ruler");
                 ruler.style.marginLeft = NameWidth;
@@ -150,7 +162,8 @@ namespace ImmPlayer
                 needle.style.bottom = 10;
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
-                Window(0, 1);
+                fullRange = MeasureTimeline();
+                SetWindow(owner.timelineStart, owner.timelineRange);
             }
 
             private static VisualElement Element(VisualElement parent, string style)
@@ -310,11 +323,15 @@ namespace ImmPlayer
 
             private void BindScrub(VisualElement target)
             {
-                Action<float> scrub = fraction =>
+                BindDrag(target, fraction =>
                 {
                     if (target != ruler) Select((LayerNode)target.parent.userData);
                     Seek(owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange);
-                };
+                });
+            }
+
+            private static void BindDrag(VisualElement target, Action<float> scrub)
+            {
                 target.userData = scrub;
                 target.RegisterCallback<PointerDownEvent>(e =>
                 {
@@ -353,17 +370,63 @@ namespace ImmPlayer
                 else owner.document.Resume();
             }
 
-            private void Window(int direction, double scale)
+            private double MeasureTimeline()
             {
-                double range = Math.Clamp(owner.timelineRange * scale, 0.125, 3600);
-                double anchor = Math.Clamp((owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange, 0, 1);
-                owner.timelineStart = Math.Max(0, owner.timelineStart + direction * range + (owner.timelineRange - range) * anchor);
+                double duration = owner.timelineClockValid ? owner.timelineClock.duration / (double)SequenceTicksPerSecond : 0;
+                if (duration > 0) return Math.Max(MinRange, duration);
+                // A timeline without an explicit duration can loop indefinitely.
+                // Fit one pass of its drawings and include the last key on each track.
+                foreach (var data in owner.timelineData.Values)
+                {
+                    if (data.FrameRate > 0)
+                        duration = Math.Max(duration, data.Offset + data.Frames / (double)data.FrameRate);
+                    foreach (var keys in data.Keys.Values)
+                        if (keys.Length > 0) duration = Math.Max(duration, keys[keys.Length - 1].seconds);
+                }
+                return Math.Max(5, duration);
+            }
+
+            private void Zoom(double range)
+            {
+                range = Math.Clamp(range, MinRange, fullRange);
+                double anchor = (owner.timelinePlayTime - shownStart) / shownRange;
+                if (anchor < 0 || anchor > 1) anchor = 0.5;
+                SetWindow(shownStart + (shownRange - range) * anchor, range);
+            }
+
+            private void SetWindow(double start, double range)
+            {
+                range = Math.Clamp(range, MinRange, fullRange);
+                start = Math.Clamp(start, 0, fullRange - range);
+                owner.timelineStart = start;
                 owner.timelineRange = range;
-                shownStart = owner.timelineStart;
+                if (start == shownStart && range == shownRange) return;
+                shownStart = start;
                 shownRange = range;
+                earlier.SetEnabled(start > 0);
+                later.SetEnabled(start < fullRange - range);
+                zoomSlider.MarkDirtyRepaint();
                 for (int i = 0; i < ticks.Length; i++)
                     ticks[i].text = $"{owner.timelineStart + range * i / (ticks.Length - 1):0.###}s";
                 list.RefreshItems();
+            }
+
+            private void PaintZoom(MeshGenerationContext context)
+            {
+                var bounds = zoomSlider.contentRect;
+                if (!(bounds.width > 20) || shownRange <= 0) return;
+                var pen = context.painter2D;
+                float t = fullRange <= MinRange ? 0 : (float)(Math.Log(fullRange / shownRange) / Math.Log(fullRange / MinRange));
+                pen.lineWidth = 4;
+                pen.strokeColor = new Color32(82, 108, 124, 255);
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(8, bounds.center.y));
+                pen.LineTo(new Vector2(bounds.width - 8, bounds.center.y));
+                pen.Stroke();
+                pen.fillColor = new Color32(101, 225, 196, 255);
+                pen.BeginPath();
+                pen.Arc(new Vector2(Mathf.Lerp(8, bounds.width - 8, t), bounds.center.y), 8, 0, 360);
+                pen.Fill();
             }
 
             private void ToggleMode()
@@ -374,7 +437,7 @@ namespace ImmPlayer
 
             private void LayoutTimeline()
             {
-                ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
                 panel.style.width = layersOnly ? 500 : settings.renderMode == PanelRenderMode.WorldSpace ? 920 : 960;
                 list.RefreshItems();
@@ -385,10 +448,11 @@ namespace ImmPlayer
                 if (fitOnFirstClock && owner.timelineClockValid)
                 {
                     fitOnFirstClock = false;
-                    double duration = owner.timelineClock.duration / (double)SequenceTicksPerSecond;
-                    if (duration > 0 && duration < owner.timelineRange) owner.timelineRange = Math.Max(0.125, duration);
+                    fullRange = MeasureTimeline();
+                    zoomSlider.MarkDirtyRepaint();
+                    SetWindow(owner.timelineStart, owner.timelineRange);
                 }
-                if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) Window(0, 1);
+                if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!visible) { pointer?.PointerExit(); return; }
                 if (owner.selected != lastSelection)

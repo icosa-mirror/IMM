@@ -33,6 +33,8 @@
 .name:hover, .name.aim { background-color: rgb(55, 76, 92); }
 .file-path { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px; }
 .track { flex-grow: 1; height: 100%; overflow: hidden; }
+.zoom { position: absolute; left: 10px; top: 98px; height: 36px; }
+.scale { height: 36px; flex-grow: 1; }
 .ruler { background-color: rgb(16, 23, 32); flex-direction: row; align-items: center; justify-content: space-between; }
 .tick { font-size: 14px; color: rgb(174, 194, 207); }
 .needle { position: absolute; width: 2px; background-color: rgb(255, 184, 107); }
