@@ -175,6 +175,11 @@ namespace ImmExporter
             "Quill.SpawnArea"
         };
 
+        const char *LayerTypeName(Layer::Type type)
+        {
+            return kLayerTypeStrs[static_cast<int>(type)];
+        }
+
 
         static bool iExportLayer(piOStream *fp, Layer* la, piArray *delayed, bool *outWasExported, uint32_t fps)
         {
@@ -206,7 +211,7 @@ namespace ImmExporter
             fp->WriteUInt64(piTick::CastInt(la->GetDuration()));
             fp->WriteUInt32(la->GetMaxRepeatCount());
             iWriteString(fp, &la->GetName());
-            iWriteString(fp, kLayerTypeStrs[static_cast<int>(lt)]);
+            iWriteString(fp, LayerTypeName(lt));
             const uint64_t assetIDOffset = iWriteForward32(fp, 0xffffffff);
 
             // --- timeline -------------

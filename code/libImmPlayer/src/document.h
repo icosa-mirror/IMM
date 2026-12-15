@@ -278,6 +278,20 @@ namespace ImmPlayer {
                 std::vector<uint64_t> descriptors;
                 std::vector<ImmImporter::Layer::AnimKey> keys;
             };
+            struct Node
+            {
+                ImmImporter::Layer::Type type;
+                uint64_t descriptor, timeline, duration;
+                uint32_t children, repeat, asset, paint = UINT32_MAX;
+                uint32_t firstTrack, trackCount, fps = 0;
+                bool isTimeline, writeSpawn = false, floor = false, screenshot = false;
+                float opacity;
+                ImmCore::trans3d transform, pivot;
+                std::wstring name;
+                ImmImporter::LayerSpawnArea::Volume volume{};
+            };
+            std::vector<Node> nodes; // preorder, including the root
+            std::wstring initialSpawn;
             std::vector<Track> tracks;
             std::vector<uint8_t> source;
             std::vector<Layer> layers;
@@ -633,7 +647,7 @@ namespace ImmPlayer {
         bool         mHidden;
         bool         mSuppress360Backdrops;
         bool         mRetainStrokePoints = false;
-        bool         mHasUnsavableEdits = false;
+        bool         mSceneEdited = false;
         std::vector<uint8_t> mEditableFile;
         bool         mWasPaused;
         bool         mHasAudio = false;

@@ -681,7 +681,7 @@ namespace ImmPlayer
         mHidden = options.initiallyHidden;
         mSuppress360Backdrops = options.suppress360Backdrops;
         mRetainStrokePoints = options.retainStrokePoints;
-        mHasUnsavableEdits = false;
+        mSceneEdited = false;
         mWasPaused = false;
         mDocumentToWorld = trans3d::identity();
         mMasterVolume = 1.0f;
@@ -1441,7 +1441,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    mSceneEdited = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu %lsLayer=%llu",
@@ -1511,7 +1511,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    mSceneEdited = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu deletedGroupLayer=%llu subtreeLayers=%u retiredDrawings=%u",
@@ -1575,7 +1575,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    mSceneEdited = true;
                     mPresentedRevision = revision;
                     if (spawnCreation)
                         log->Printf(LT_MESSAGE,
@@ -1605,6 +1605,7 @@ namespace ImmPlayer
                 }
                 else
                 {
+                    layer->mEditedSpawn = true;
                     spawnArea->SetCanonical(mPendingPresentation.mSpawnAreaVolume,
                         mPendingPresentation.mSpawnAreaTracking);
                     layer->SetCanonicalTransform(mPendingPresentation.mSpawnAreaTransform);
@@ -1612,7 +1613,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    mSceneEdited = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu spawnAreaLayer=%llu",
@@ -1636,7 +1637,7 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    mHasUnsavableEdits = true;
+                    mSceneEdited = true;
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu initialSpawnAreaLayer=%llu",
@@ -1797,7 +1798,7 @@ namespace ImmPlayer
                     }
                     if (rename || mPendingPresentation.mSetLayerVisibility || mPendingPresentation.mSetLayerOpacity ||
                         mPendingPresentation.mSetLayerTransform || mPendingPresentation.mSetLayerPivot)
-                        mHasUnsavableEdits = true;
+                        mSceneEdited = true;
                     // Preserve the normal path's base-value semantics. Preview
                     // additionally resamples keyed values in its own clock and
                     // records exactly what main state must reconcile on exit.
@@ -2205,12 +2206,17 @@ namespace ImmPlayer
 
     int Document::CapturePaintSave(uint64_t revision, PaintSave &out)
     {
-        if (!mRetainStrokePoints || mHasUnsavableEdits) return -3;
+        if (!mRetainStrokePoints) return -3;
         if (!mEditing || mPresentedRevision != revision || HasUnpublishedEdits() ||
             IsLoadingAsync(&mSequence) || !mMemoryData || !mMemorySize) return -4;
 
         // Capture under the player lock. No player-owned pointers survive encoding.
         out.source.assign(mMemoryData, mMemoryData + mMemorySize);
+        if (mSceneEdited)
+        {
+            const auto *initial = mSequence.GetInitialSpawnAreaBaseline();
+            if (initial) out.initialSpawn = initial->GetFullName()->GetS();
+        }
         std::vector<Layer *> pending{mSequence.GetRoot()};
         while (!pending.empty())
         {
@@ -2219,8 +2225,38 @@ namespace ImmPlayer
             if (!layer) return -4;
             if (layer->GetType() == Layer::Type::Group)
             {
-                for (uint32_t i = 0; i < layer->GetNumChildren(); ++i)
-                    pending.push_back(layer->GetChild(i));
+                for (uint32_t i = layer->GetNumChildren(); i > 0; --i)
+                    pending.push_back(layer->GetChild(i - 1));
+            }
+            if (mSceneEdited)
+            {
+                // Layerdes has no base visibility bit. A visibility key cannot
+                // safely stand in for it when a separate animated track exists.
+                if (!layer->GetCanonicalVisible()) return -3;
+                out.nodes.emplace_back();
+                auto &node = out.nodes.back();
+                node.type = layer->GetType();
+                node.children = node.type == Layer::Type::Group ? layer->GetNumChildren() : 0;
+                node.descriptor = layer->mSourceDescriptor;
+                node.timeline = layer->mSourceTimeline;
+                node.asset = layer->GetAssetID();
+                node.transform = layer->GetCanonicalTransform();
+                node.pivot = layer->GetPivot();
+                node.opacity = layer->GetCanonicalOpacity();
+                node.isTimeline = layer->GetIsTimeline();
+                node.duration = piTick::CastInt(layer->GetDuration());
+                node.repeat = layer->GetMaxRepeatCount();
+                node.name = layer->GetName().GetS();
+                node.firstTrack = static_cast<uint32_t>(out.tracks.size());
+                if (node.type == Layer::Type::SpawnArea)
+                {
+                    const auto *spawn = (const LayerSpawnArea *)layer->GetImplementation();
+                    if (!spawn) return -4;
+                    node.writeSpawn = !node.descriptor || layer->mEditedSpawn;
+                    node.volume = spawn->GetVolume();
+                    node.floor = spawn->GetTracking() == LayerSpawnArea::TrackingLevel::Floor;
+                    node.screenshot = spawn->HasDeclaredScreenshot();
+                }
             }
             for (uint32_t i = 0; i < static_cast<uint32_t>(Layer::AnimProperty::MAX); ++i)
             {
@@ -2231,22 +2267,29 @@ namespace ImmPlayer
                 track.timeline = layer->mSourceTimeline;
                 track.start = track.timeline + layer->mTrackOffsets[i];
                 track.end = track.timeline + layer->mTrackOffsets[i + 1];
-                if (track.end <= track.start) return -3;
+                if (track.timeline && track.end <= track.start) return -3;
                 if (!layer->CopyAnimKeys(track.property, track.keys)) return -5;
                 for (auto *parent = layer; parent; parent = parent->GetParent())
                     track.descriptors.push_back(parent->mSourceDescriptor);
             }
+            if (mSceneEdited)
+                out.nodes.back().trackCount = static_cast<uint32_t>(out.tracks.size()) - out.nodes.back().firstTrack;
             if (layer->GetType() != Layer::Type::Paint) continue;
             auto *paint = dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
-            if (!paint || !paint->mSourceHeader || layer->GetAssetID() == UINT32_MAX) return -3;
-            const auto *asset = mSequence.GetAsset(layer->GetAssetID());
-            if (!asset) return -4;
+            if (!paint || (!paint->mSourceHeader && !mSceneEdited)) return -3;
+            const auto *asset = layer->GetAssetID() == UINT32_MAX ? nullptr : mSequence.GetAsset(layer->GetAssetID());
+            if (!asset && paint->mSourceHeader) return -4;
+            if (mSceneEdited)
+            {
+                out.nodes.back().paint = static_cast<uint32_t>(out.layers.size());
+                out.nodes.back().fps = paint->GetFrameRate();
+            }
             out.layers.emplace_back();
             auto &copy = out.layers.back();
             copy.header = paint->mSourceHeader;
             copy.asset = layer->GetAssetID();
-            copy.offset = asset->mFileOffset;
-            copy.size = asset->mSize;
+            copy.offset = asset ? asset->mFileOffset : 0;
+            copy.size = asset ? asset->mSize : 0;
             copy.repeat = paint->GetMaxRepeatCount();
             if (paint->GetNumFrames())
             {

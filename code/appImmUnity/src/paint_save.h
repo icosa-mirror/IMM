@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include "libImmCore/src/libBasics/piStr.h"
+#include "libImmExporter/src/toImmersive/toImmersiveLayer.h"
 #include <cstring>
 #include "libImmExporter/src/toImmersive/toImmersiveUtils.h"
 #include "libImmCore/src/libBasics/piStreamArrayO.h"
@@ -161,6 +163,57 @@ namespace ImmPaintSave
         return IMM_AUTHORING_OK;
     }
 
+    inline int encodePaint(const Snapshot::Layer &paint, const Bytes &src, Bytes &out)
+    {
+        if (paint.offset > src.size() || paint.size > src.size() - paint.offset)
+            return IMM_AUTHORING_VALIDATION_FAILED;
+        const auto cursor = paint.offset + paint.size;
+        // Some producers leave extra bytes after the final drawing. Retain the
+        // complete resource when the mapping and all drawing identities match.
+        const auto frameBytes = paint.frames.size() * sizeof(uint32_t);
+        if (paint.header && paint.header <= src.size() && src.size() - paint.header >= 20 &&
+            read<uint32_t>(src, paint.header + 12) == paint.drawings.size() &&
+            read<uint32_t>(src, paint.header + 16) == paint.frames.size() && frameBytes <= paint.size &&
+            (!frameBytes || !std::memcmp(src.data() + paint.offset, paint.frames.data(), frameBytes)))
+        {
+            auto next = paint.offset + frameBytes;
+            bool unchanged = true;
+            for (const auto &drawing : paint.drawings)
+            {
+                if (!drawing.size || drawing.offset != next || drawing.size > cursor - next)
+                {
+                    unchanged = false;
+                    break;
+                }
+                next += drawing.size;
+            }
+            if (unchanged)
+            {
+                out.insert(out.end(), src.begin() + paint.offset, src.begin() + cursor);
+                return IMM_AUTHORING_OK;
+            }
+        }
+        for (auto frame : paint.frames)
+        {
+            if (frame >= paint.drawings.size()) return IMM_AUTHORING_VALIDATION_FAILED;
+            out.resize(out.size() + 4);
+            put(out, out.size() - 4, frame);
+        }
+        for (const auto &drawing : paint.drawings)
+        {
+            if (drawing.size)
+            {
+                if (drawing.offset < paint.offset || drawing.offset > cursor || drawing.size > cursor - drawing.offset)
+                    return IMM_AUTHORING_VALIDATION_FAILED;
+                out.insert(out.end(), src.begin() + drawing.offset, src.begin() + drawing.offset + drawing.size);
+            }
+            else if (!encodeDrawing(drawing, out)) return IMM_AUTHORING_VALIDATION_FAILED;
+        }
+        return IMM_AUTHORING_OK;
+    }
+
+    #include "scene_save.inl"
+
     inline int encode(Snapshot &snapshot, Bytes &out)
     {
         auto &src = snapshot.source;
@@ -206,6 +259,8 @@ namespace ImmPaintSave
             assets.push_back({entry, offset, size});
         }
         out.reserve(src.size());
+        if (!snapshot.nodes.empty())
+            return writeScene(snapshot, assets, sequence, sequenceEnd, table, tableEnd, resource, end, out);
         for (const auto &layer : snapshot.layers)
         {
             if (layer.asset >= count || layer.header < sequence || layer.header > sequenceEnd ||
@@ -236,23 +291,8 @@ namespace ImmPaintSave
                 out.insert(out.end(), src.begin() + asset.offset, src.begin() + cursor);
             else
             {
-                const auto &paint = *asset.paint;
-                for (auto frame : paint.frames)
-                {
-                    if (frame >= paint.drawings.size()) return IMM_AUTHORING_VALIDATION_FAILED;
-                    out.resize(out.size() + 4);
-                    put(out, out.size() - 4, frame);
-                }
-                for (const auto &drawing : paint.drawings)
-                {
-                    if (drawing.size)
-                    {
-                        if (drawing.offset < asset.offset || drawing.offset > cursor || drawing.size > cursor - drawing.offset)
-                            return IMM_AUTHORING_VALIDATION_FAILED;
-                        out.insert(out.end(), src.begin() + drawing.offset, src.begin() + drawing.offset + drawing.size);
-                    }
-                    else if (!encodeDrawing(drawing, out)) return IMM_AUTHORING_VALIDATION_FAILED;
-                }
+                const int status = encodePaint(*asset.paint, src, out);
+                if (status) return status;
             }
             const auto entry = newResource - (resource - asset.entry);
             put(out, entry, start);

@@ -407,8 +407,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaGet(int32_
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSaveVersion(void);
 
 // Capture an attached, idle static paint document at the presented revision.
-// Supports static paint, exposures, paint repeats and v2 timeline keys. Other presented
-// changes fail with UNSUPPORTED. The caller owns the buffer until ReleasePaintSave.
+// Save API v1 supports static paint, exposures, repeats and v2 timeline keys.
+// Save API v2 also persists layer hierarchy, names, transforms, pivots, opacity
+// and spawn areas. A hidden base layer has no independent field in Layerdes and
+// fails with UNSUPPORTED. The caller owns the buffer until ReleasePaintSave.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
     int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleasePaintSave(const uint8_t *bytes);

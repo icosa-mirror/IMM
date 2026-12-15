@@ -16,6 +16,7 @@ namespace ImmExporter
 			uint64_t mTableOffset;
 		};
 
+        const char *LayerTypeName(Layer::Type type);
 		bool ExportLayer(ImmCore::piOStream *fp, Layer* la, ImmCore::piArray *delayed, uint32_t fps);
 	}
 
