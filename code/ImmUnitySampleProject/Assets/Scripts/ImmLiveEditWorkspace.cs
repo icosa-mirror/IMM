@@ -409,11 +409,17 @@ namespace ImmPlayer
 
             private void PaintTrack(MeshGenerationContext context, LayerNode node)
             {
-                if (node == null || !owner.timelineData.TryGetValue(node.Info.Id, out var data) || data.Drawings.Length == 0) return;
+                if (node == null || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return;
                 float width = context.visualElement.contentRect.width;
                 if (!(width > 0)) return;
                 long start = SequenceTick(owner.timelineStart), end = SequenceTick(owner.timelineStart + owner.timelineRange);
                 float pixels = width / (end - start);
+                if (editingOpacity)
+                {
+                    PaintOpacityKeys(context.painter2D, data, start, end, pixels);
+                    return;
+                }
+                if (data.Drawings.Length == 0) return;
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 var painter = context.painter2D;
                 painter.lineWidth = 22;

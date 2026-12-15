@@ -157,6 +157,7 @@ namespace ImmPlayer
                     }
                     else
                     {
+                        if (editingOpacity) return;
                         if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
                         FrameAction action = axis.y > 0
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
@@ -176,15 +177,18 @@ namespace ImmPlayer
             private void BuildExposureBar()
             {
                 exposureBar = Element(panel, "bar");
-                exposure = Control(exposureBar, "", OpenTiming);
+                BuildOpacityBar();
+                frameTools = Element(exposureBar, "bar");
+                frameTools.style.flexGrow = 1;
+                exposure = Control(frameTools, "", OpenTiming);
                 exposure.AddToClassList("title");
                 exposure.AddToClassList("file-path");
-                blank = Control(exposureBar, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
-                hold = Control(exposureBar, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
-                duplicate = Control(exposureBar, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
-                unique = Control(exposureBar, "Make unique", () => EditFrame(owner.MakeFrameUnique));
-                remove = Control(exposureBar, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
-                loop = Control(exposureBar, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
+                blank = Control(frameTools, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
+                hold = Control(frameTools, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
+                duplicate = Control(frameTools, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
+                unique = Control(frameTools, "Make unique", () => EditFrame(owner.MakeFrameUnique));
+                remove = Control(frameTools, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
+                loop = Control(frameTools, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -255,6 +259,9 @@ namespace ImmPlayer
                 bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
                 previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
                 nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
+                undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
+                redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
+                if (editingOpacity) { UpdateOpacityBar(track); return; }
                 blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);
@@ -264,16 +271,14 @@ namespace ImmPlayer
                 bool looping = index >= 0 && (SequenceKeyAt(track, 7, SequenceTick(owner.timelinePlayTime),
                     out var key, out _) ? key.boolean != 0 : track.Repeat == 0);
                 loop.EnableInClassList("primary", looping);
-                undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
-                redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
 
                 if (noticeUntil > Time.unscaledTime) return;
                 if (!changed && shownSlot == index && noticeUntil == 0 && !string.IsNullOrEmpty(exposure.text)) return;
                 noticeUntil = 0;
                 shownSlot = index;
                 exposure.tooltip = "";
-                exposure.text = index < 0 ? "Select an active paint frame" :
-                    $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   Linked ×{links}" : "")}";
+                exposure.text = index < 0 ? "Select a paint frame" :
+                    $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";
             }
         }
     }
