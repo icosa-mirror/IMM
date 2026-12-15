@@ -50,11 +50,13 @@ namespace ImmPlayer
                 if (start)
                 {
                     ClearPosePreview();
-                    if (SelectionLocked || !Ready || Playing || keyTick < 0 || !owner.CanEditTimelineChannel(owner.selected, KeyProperty))
+                    if (SelectionLocked || !Ready || Playing ||
+                        (placeLayer == null && (keyTick < 0 || !owner.CanEditTimelineChannel(owner.selected, KeyProperty))))
                         return;
                     if (owner.document.GetLayerDiagnostics(owner.selected)?.IsWorldVisible != true)
                     {
-                        poseHint.text = "Layer hidden";
+                        if (placeLayer != null) placementHint.text = "Show the layer before placing it.";
+                        else poseHint.text = "Layer hidden";
                         return;
                     }
                     var local = ReadLocalPose(owner.selected, out worldToParent);
@@ -68,8 +70,8 @@ namespace ImmPlayer
                     return;
                 }
                 if (poseLayer < 0 || posePending) return;
-                if (!Posing || !Ready || owner.selected != poseLayer || SelectionLocked ||
-                    (!recordingPose && (Playing || keyTick != SequenceTick(owner.timelinePlayTime))))
+                if ((!Posing && placeLayer == null) || !Ready || owner.selected != poseLayer || SelectionLocked ||
+                    (!recordingPose && (Playing || (placeLayer == null && keyTick != SequenceTick(owner.timelinePlayTime)))))
                 {
                     ClearPosePreview();
                     return;
@@ -83,7 +85,8 @@ namespace ImmPlayer
                 {
                     if (poseChanged)
                     {
-                        EditLayerKey(false, previewLocal);
+                        if (placeLayer != null) placeLayer(previewLocal);
+                        else EditLayerKey(false, previewLocal);
                         // Keep the override until native playback presents the authored pose.
                         posePending = owner.pending != 0 || owner.awaitingCommit;
                     }
@@ -105,6 +108,11 @@ namespace ImmPlayer
                     throw new InvalidOperationException("Could not preview this layer.");
                 poseChanged = true;
                 if (recordingPose) { SamplePose(previewLocal); return; }
+                if (placeLayer != null)
+                {
+                    placementHint.text = $"Release to apply    /    Scale {originalScale * poseFactor:0.###}×";
+                    return;
+                }
                 poseHint.text = poseFactor == 1 ? "Release to key" : $"Scale {originalScale * poseFactor:0.###}×";
             }
 

@@ -12,12 +12,18 @@ namespace ImmPlayer
         private int QueueBaseProperties(int layer, N.Properties current, N.Properties changed)
         {
             changed.mask = current.opacity != changed.opacity ? 2u : 0u;
-            if (current.scale != changed.scale || current.flip != changed.flip) changed.mask |= 4;
+            if (current.scale != changed.scale || current.flip != changed.flip ||
+                current.tx != changed.tx || current.ty != changed.ty || current.tz != changed.tz ||
+                current.qx != changed.qx || current.qy != changed.qy ||
+                current.qz != changed.qz || current.qw != changed.qw) changed.mask |= 4;
             return N.ImmAuthoring_LayerSetProperties(Doc, layer, ref changed);
         }
 
         private sealed partial class TimelinePanel
         {
+            private Action<Matrix4x4> placeLayer;
+            private Label placementHint;
+
             private void OpenLayerInspector()
             {
                 int layer = owner.selected;
@@ -59,7 +65,25 @@ namespace ImmPlayer
                     "Apply changes the base layer without adding animation keys.");
                 note.AddToClassList("timing-note");
                 page.Add(note);
+                placementHint = note;
+                string instructions = note.text;
                 var footer = Element(page, "bar");
+                Button place = null;
+                place = Control(footer, "Place with controller", () =>
+                {
+                    bool armed = placeLayer == null;
+                    if (armed)
+                    {
+                        ArmRecording(false);
+                        placeLayer = Place;
+                    }
+                    else placeLayer = null;
+                    place.EnableInClassList("primary", armed);
+                    alphaRow.SetEnabled(!armed && !opacityKeys);
+                    sizeRow.SetEnabled(!armed);
+                    mirrorRow.SetEnabled(!armed);
+                    note.text = armed ? "Aim away from the panel. Hold the trigger to move, use the stick to scale and release to apply." : instructions;
+                });
                 var space = new VisualElement();
                 space.style.flexGrow = 1;
                 footer.Add(space);
@@ -106,8 +130,26 @@ namespace ImmPlayer
                     size.text = $"Scale    {values.scale * 100:0.##}%";
                     for (int i = 0; i < mirrors.Length; i++)
                         mirrors[i].EnableInClassList("primary", values.flip == i);
-                    apply.SetEnabled(editable && (values.opacity != original.opacity ||
-                        values.scale != original.scale || values.flip != original.flip));
+                    bool changed = values.opacity != original.opacity || values.scale != original.scale ||
+                        values.flip != original.flip;
+                    apply.SetEnabled(editable && changed);
+                    place.SetEnabled(editable && !transformKeys && !changed);
+                }
+
+                void Place(Matrix4x4 local)
+                {
+                    var pose = new N.Key();
+                    SetPoseKey(ref pose, local);
+                    values.tx = pose.tx;
+                    values.ty = pose.ty;
+                    values.tz = pose.tz;
+                    values.qx = pose.qx;
+                    values.qy = pose.qy;
+                    values.qz = pose.qz;
+                    values.qw = pose.qw;
+                    values.scale = pose.scale;
+                    values.flip = pose.flip;
+                    Apply();
                 }
 
                 void Apply()

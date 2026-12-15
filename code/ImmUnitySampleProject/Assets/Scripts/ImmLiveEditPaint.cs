@@ -272,7 +272,7 @@ namespace ImmPlayer
             {
                 try
                 {
-                    if (Posing || poseLayer >= 0)
+                    if (Posing || placeLayer != null || poseLayer >= 0)
                     {
                         PoseInput(aim, pressure, start);
                         return;

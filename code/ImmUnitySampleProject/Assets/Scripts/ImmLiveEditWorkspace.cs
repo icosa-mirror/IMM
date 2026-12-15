@@ -242,6 +242,8 @@ namespace ImmPlayer
             private void ClosePage()
             {
                 folderRequest++;
+                placeLayer = null;
+                placementHint = null;
                 helpOpen = false;
                 page.RemoveFromHierarchy();
                 page = null;
