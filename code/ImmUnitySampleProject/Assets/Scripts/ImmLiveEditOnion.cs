@@ -94,20 +94,11 @@ namespace ImmPlayer
                 var vertices = new List<Vector3>();
                 var colors = new List<Color32>();
                 var indices = new List<int>();
-                ulong current = frames[slot], previous = 0;
-                for (int i = slot - 1; i >= 0; i--)
-                {
-                    if (frames[i] == current) continue;
-                    previous = frames[i];
-                    AddDrawing(previous, new Color(1, 0.13f, 0.09f));
-                    break;
-                }
-                for (int i = slot + 1; i < frames.Length; i++)
-                {
-                    if (frames[i] == current) continue;
-                    if (frames[i] != previous) AddDrawing(frames[i], new Color(0.06f, 0.54f, 1));
-                    break;
-                }
+                int previous = AdjacentDrawing(frames, slot, -1);
+                int next = AdjacentDrawing(frames, slot, 1);
+                if (previous >= 0) AddDrawing(frames[previous], new Color(1, 0.13f, 0.09f));
+                if (next >= 0 && (previous < 0 || frames[previous] != frames[next]))
+                    AddDrawing(frames[next], new Color(0.06f, 0.54f, 1));
                 mesh.Clear();
                 if (vertices.Count == 0) return;
                 mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;

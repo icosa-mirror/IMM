@@ -10,6 +10,13 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private static int AdjacentDrawing(ulong[] frames, int slot, int direction)
+        {
+            for (int i = slot + direction; i >= 0 && i < frames.Length; i += direction)
+                if (frames[i] != frames[slot]) return i;
+            return -1;
+        }
+
         private void FocusEditedSlot(int layer, int slot)
         {
             if (slot < 0 || artistPanel == null || selected != layer ||
@@ -94,6 +101,19 @@ namespace ImmPlayer
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
+            private int firstChange, lastChange;
+
+            private void StepDrawing(int direction)
+            {
+                int slot = CurrentSlot();
+                if (!Ready || slot < 0) return;
+                var frames = owner.timelineData[owner.selected].Drawings;
+                int target = AdjacentDrawing(frames, slot, direction);
+                if (target < 0) return;
+                // Land on the first exposure, even when stepping back over a long hold.
+                while (target > 0 && frames[target - 1] == frames[target]) target--;
+                owner.Run(() => owner.FocusEditedSlot(owner.selected, target));
+            }
             private float noticeUntil;
 
             private bool frameStickHeld = true, frameClickHeld = true;
@@ -217,6 +237,11 @@ namespace ImmPlayer
                     noticeUntil = 0;
                     paintTrack = track;
                     usage.Clear();
+                    if (track != null && track.Drawings.Length > 0)
+                    {
+                        firstChange = AdjacentDrawing(track.Drawings, 0, 1);
+                        lastChange = AdjacentDrawing(track.Drawings, track.Drawings.Length - 1, -1);
+                    }
                     if (track != null)
                         foreach (ulong drawing in track.Drawings)
                         {
@@ -229,6 +254,8 @@ namespace ImmPlayer
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool editable = ready && index >= 0 && owner.PreviewCanEditSelected;
+                previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
+                nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);

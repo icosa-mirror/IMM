@@ -69,7 +69,7 @@ namespace ImmPlayer
             private readonly PanelSettings settings;
             private readonly GameObject surface;
             private readonly VisualElement panel, header, ruler, needle, transport, zoomBar, zoomSlider;
-            private readonly Button earlier, later;
+            private readonly Button earlier, later, previousDrawing, nextDrawing;
             private const double MinRange = 1.0 / 60;
             private double fullRange;
             private readonly Label title, clock;
@@ -137,10 +137,12 @@ namespace ImmPlayer
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
                 Control(transport, "Start", () => Seek(0));
+                previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
                 play.AddToClassList("primary");
                 Control(transport, "+1f", () => Step(1));
+                nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
                 clock = new Label();
                 clock.AddToClassList("title");
                 transport.Add(clock);
@@ -585,7 +587,7 @@ namespace ImmPlayer
                 if (frame != lastFrame)
                 {
                     lastFrame = frame;
-                    clock.text = $"{owner.timelinePlayTime:0.000} s     Frame {frame}";
+                    clock.text = $"{owner.timelinePlayTime:0.000} s   F{frame}";
                 }
                 double fraction = (owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange;
                 needle.style.display = fraction >= 0 && fraction <= 1 ? DisplayStyle.Flex : DisplayStyle.None;
