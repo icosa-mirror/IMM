@@ -9,6 +9,7 @@ namespace ImmPlayer
     {
         private const int LayerNameProperty = -5;
         private int pendingNewLayer = -1;
+        private Action<int> onLayerCreated;
 
         private int QueueLayerName(int layer, string name)
         {
@@ -16,14 +17,18 @@ namespace ImmPlayer
             return N.ImmAuthoring_LayerSetName(Doc, layer, bytes, (uint)bytes.Length);
         }
 
-        private void AddWorkspaceLayer(int parentId, int type, string name)
+        private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null)
         {
             Submit("Create layer", () =>
             {
                 if (HistoryRevisions().Presented != historyPresented) ClearTimelineHistory();
                 var bytes = Encoding.UTF8.GetBytes(name);
                 int result = N.ImmAuthoring_LayerCreate(Doc, parentId, type, bytes, (uint)bytes.Length, out int id);
-                if (result == 0) pendingNewLayer = id;
+                if (result == 0)
+                {
+                    pendingNewLayer = id;
+                    onLayerCreated = created;
+                }
                 return result;
             });
         }

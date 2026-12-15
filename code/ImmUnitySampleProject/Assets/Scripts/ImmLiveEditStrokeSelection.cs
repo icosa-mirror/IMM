@@ -178,6 +178,7 @@ namespace ImmPlayer
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
                 copySelection?.SetEnabled(false);
+                copyToLayer?.SetEnabled(false);
                 repeatCopy?.SetEnabled(false);
             }
 
@@ -190,6 +191,7 @@ namespace ImmPlayer
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
                 copySelection.SetEnabled(true);
+                copyToLayer.SetEnabled(true);
             }
 
             internal void SelectPresentedStrokes(TimelineEdit edit)
@@ -226,7 +228,7 @@ namespace ImmPlayer
                     movedGhost.Render(inverse.inverse, owner.view);
             }
 
-            private Button copySelection, pasteSelection, repeatCopy;
+            private Button copySelection, pasteSelection, repeatCopy, copyToLayer;
             private Matrix4x4 copyTransform;
 
             private void RepeatCopy()
@@ -250,15 +252,45 @@ namespace ImmPlayer
                 Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
             }
 
+            private void CopySelectionToLayer()
+            {
+                if (!Ready || !SelectionCurrent() || selection.Count == 0 ||
+                    !owner.treeNodes.TryGetValue(selectionLayer, out var node) || node.Parent == null ||
+                    Locked(node.Parent) || !TryWorldToInk(selectionLayer, out var inverse)) return;
+                var strokes = new Stroke[selection.Count];
+                selection.Values.CopyTo(strokes, 0);
+                var toDocument = owner.navigation.View.inverse * inverse.inverse;
+                owner.AddWorkspaceLayer(node.Parent.Info.Id, 1, NextLayerName(node.Parent, "Selection"), id =>
+                {
+                    if (owner.selected != id || !ResolvePaintTarget())
+                    {
+                        Notice("New layer is empty. Copy the selection again when ready.");
+                        return;
+                    }
+                    try
+                    {
+                        var local = worldToInk * owner.navigation.View * toDocument;
+                        PasteStrokes(strokes, local);
+                        if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+                    }
+                    catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }
+                });
+            }
+
             private void PasteSelection()
             {
                 if (clipboard == null || !ResolvePaintTarget()) return;
-                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out var drawing));
                 // Within one animated layer, preserve its local coordinates. Across
                 // layers, preserve canvas placement even after grip navigation.
                 var local = clipboardLayer == inkLayer ? Matrix4x4.identity :
                     worldToInk * owner.navigation.View * clipboardToDocument;
-                AppendSelection("Paste", drawing, clipboard, local, local.MultiplyVector(Vector3.right).magnitude);
+                PasteStrokes(clipboard, local);
+            }
+
+            private void PasteStrokes(Stroke[] strokes, Matrix4x4 local)
+            {
+                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out var drawing));
+                AppendSelection("Paste", drawing, strokes, local, local.MultiplyVector(Vector3.right).magnitude);
             }
 
             private void AppendSelection(string action, ulong drawing, IList<Stroke> source,

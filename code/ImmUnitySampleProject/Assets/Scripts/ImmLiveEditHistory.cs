@@ -156,6 +156,7 @@ namespace ImmPlayer
         private void ClearTimelineHistory(string reason = "")
         {
             pendingNewLayer = -1;
+            onLayerCreated = null;
             timelineUndo.Clear(); timelineRedo.Clear();
             historyRecording = historyReplay = null;
             historyPresented = revisions.Presented;
@@ -165,6 +166,7 @@ namespace ImmPlayer
         private void AbandonHistoryRequest()
         {
             pendingNewLayer = -1;
+            onLayerCreated = null;
             historyRecording = historyReplay = null;
         }
 
@@ -184,7 +186,10 @@ namespace ImmPlayer
                 pendingNewLayer = -1;
                 timelineRedo.Clear();
                 historyPresented = revisions.Presented;
+                var created = onLayerCreated;
+                onLayerCreated = null;
                 artistPanel?.FocusLayer(id);
+                created?.Invoke(id);
                 return;
             }
             if (historyReplay != null)
