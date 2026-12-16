@@ -399,7 +399,33 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
         readStroke(edited, colorRevision.presented, UINT32_MAX, 0) == 0 && readInfo.strokeCount == 0,
         "published blank drawing retains its handle");
-    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, edited, &geometry) == 0, "restore erased geometry");
+    const auto queueAnimation = [&]() {
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, edited, &geometry) == 0 &&
+            ImmAuthoring_DrawingSetGeometry(doc, layer, blankDrawing, &geometry) == 0, "queue two animated drawings");
+    };
+    queueAnimation();
+    uint64_t rejectedAnimation = 0;
+    requireRepeat(ImmAuthoring_Commit(doc, &rejectedAnimation) == 0, "seal animated stroke");
+    _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "1");
+    requireRepeat(wait([&]() {
+        ImmAuthoringCommitStatus status{};
+        status.structSize = sizeof(status); status.structVersion = 1;
+        return ImmAuthoring_GetCommitStatus(doc, rejectedAnimation, &status) == 0 &&
+            status.state == IMM_AUTHORING_COMMIT_REJECTED;
+    }), "animated stroke fails before publication");
+    _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "");
+    for (auto id : { edited, blankDrawing })
+        requireRepeat(readStroke(id, colorRevision.presented, UINT32_MAX, 0) == 0 &&
+            readInfo.strokeCount == 0, "failed animated stroke leaves both frames intact");
+    queueAnimation();
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0, "animated stroke revision");
+    for (auto id : { edited, blankDrawing })
+        requireRepeat(readStroke(id, colorRevision.presented, UINT32_MAX, 0) == 0 &&
+            readInfo.strokeCount == 2, "animated drawings visible at the same revision");
+    requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, blankDrawing, colorRevision.presented,
+        eraseAll, 2, geometry.biggestStroke) == IMM_AUTHORING_OK, "restore empty drawing");
+    std::puts("[IMM_ANIMATED_BRUSH] simultaneous=1 rollback=1");
     present();
     checkFrames(split);
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0, "read restored revision");

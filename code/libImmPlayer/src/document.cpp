@@ -1397,6 +1397,7 @@ namespace ImmPlayer
             const uint64_t revision = mPendingPresentation.mRevision;
             AuthoringCommitStatus * status = iFindCommitStatus(revision);
             if ((mPendingPresentation.mIsCreation || mPendingPresentation.mIsDeletion ||
+                !mPendingPresentation.mDrawingUpdates.empty() ||
                 (mPendingPresentation.mReplacement != nullptr && !mPendingPresentation.mIsLayerCreation)) &&
                 IsLoadingAsync(&mSequence))
             {
@@ -2023,6 +2024,48 @@ namespace ImmPlayer
                         static_cast<unsigned long long>(presentedDrawing));
                 }
             }
+            else if (!mPendingPresentation.mDrawingUpdates.empty())
+            {
+                auto & pending = mPendingPresentation;
+                const uint32_t count = static_cast<uint32_t>(pending.mDrawingUpdates.size());
+                while (pending.mStagedUpdates < count)
+                {
+                    const auto index = pending.mStagedUpdates;
+                    auto & update = pending.mDrawingUpdates[index];
+                    bool staged = layerPaintRender && layerPaintRender->PrepareDrawingReplacementInCPU(
+                        update.replacement, &update.token, log);
+                    if (staged) ++pending.mStagedUpdates;
+                    if (!staged || !layerPaintRender->PrepareDrawingReplacementInGPU(renderer, update.token, log))
+                    {
+                        iRejectCommit(revision, -10, index, pending.mObject);
+                        iDiscardPendingPresentation(layerPaintRender, renderer, log);
+                        return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                    }
+                }
+                if (!pending.mGPUPrepared)
+                {
+                    pending.mGPUPrepared = true;
+                    if (status) iSetCommitState(status, AuthoringCommitState::Prepared);
+                    mPreparedRevision = revision;
+                }
+                if (std::getenv("IMM_LIVE_EDIT_HOLD_GPU_PREPARED") != nullptr)
+                    return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                if (!layerPaintRender || !layerPaintRender->PresentDrawingBatch(
+                    pending.mDrawingUpdates.data(), count, revision, log))
+                {
+                    iRejectCommit(revision, -10, 0, pending.mObject);
+                    iDiscardPendingPresentation(layerPaintRender, renderer, log);
+                }
+                else
+                {
+                    for (auto & retired : pending.mBatchGeometry) retired.release();
+                    pending = PendingPresentation{};
+                    if (status) iSetCommitState(status, AuthoringCommitState::Presented);
+                    mPresentedRevision = revision;
+                    log->Printf(LT_MESSAGE, L"[IMM_LIVE_EDIT] presented revision=%llu drawings=%u",
+                        static_cast<unsigned long long>(revision), count);
+                }
+            }
             else if (layerPaintRender == nullptr ||
                 (!mPendingPresentation.mGPUPrepared &&
                     !layerPaintRender->PrepareDrawingReplacementInGPU(
@@ -2620,10 +2663,15 @@ namespace ImmPlayer
             !mOpenLayerReparents.empty())
             return -7;
 
-        // This first vertical slice intentionally permits one replacement per batch. It keeps
-        // failure atomic until replacement layer bundles support multi-command preparation.
+        // Consecutive frame edits may share one publication. Creation, colour-only
+        // uploads, duplicate destinations and mixed layers still require separate commits.
         if (!mOpenGeometryEdits.empty())
-            return -7;
+        {
+            if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.front().mStrokeColors.empty() ||
+                mOpenGeometryEdits.front().mLayerId != layerId) return -7;
+            for (const auto & prior : mOpenGeometryEdits)
+                if (prior.mDrawingId == drawingId) return -7;
+        }
 
         GeometryEdit edit;
         edit.mLayerId = layerId;
@@ -3337,6 +3385,107 @@ namespace ImmPlayer
         {
             return -5;
         }
+    }
+
+    int32_t Document::iBuildGeometry(GeometryEdit & edit, DrawingStatic * activeStatic,
+        bool remapping, std::unique_ptr<DrawingStatic> & replacement)
+    {
+        const bool incremental = edit.mMode != GeometryEditMode::Replace;
+        if (incremental && (activeStatic == nullptr || edit.mExpectedRevision != mPresentedRevision ||
+            remapping ||
+            std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU")))
+        {
+            return -4;
+        }
+        float packingScale = edit.mBiggestStroke;
+        if (incremental && edit.mMode != GeometryEditMode::RemoveAppended)
+        {
+            // Imported IMM drawings use a scale derived from stroke bounds. Reuse the
+            // existing scale so the cached vertices and the new stroke decode together.
+            packingScale = activeStatic->GetGeometry()->mBiggestStroke;
+            if (!(edit.mBiggestStroke <= packingScale))
+            {
+                return -6;
+            }
+        }
+
+        replacement.reset(new (std::nothrow) DrawingStatic());
+        if (!replacement || !replacement->Init(static_cast<uint32_t>(edit.mElements.size())) ||
+            (!incremental && !replacement->StartAdding(edit.mBiggestStroke)))
+        {
+            return -5;
+        }
+
+        std::unique_ptr<Element> element(new (std::nothrow) Element());
+        bool geometryBuilt = element != nullptr;
+        if (edit.mMode == GeometryEditMode::RemoveAppended)
+            geometryBuilt = replacement->PrepareAppendedStrokeRemoval(*activeStatic, edit.mStrokeIndex);
+        else if (edit.mMode == GeometryEditMode::Section)
+        {
+            geometryBuilt = geometryBuilt && replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mElements,
+                edit.mRemovedStrokes, *element, edit.mColorSpace, edit.mFlipped, packingScale);
+        }
+        else if (edit.mMode == GeometryEditMode::ReplaceStrokes)
+        {
+            geometryBuilt = geometryBuilt && replacement->PrepareStrokeReplacements(*activeStatic,
+                edit.mElements, *element, edit.mColorSpace, edit.mFlipped);
+        }
+        else
+        {
+            for (const AuthoringElementGeometry & source : edit.mElements)
+            {
+                geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
+                    static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
+                    packingScale);
+                if (geometryBuilt && edit.mMode == GeometryEditMode::Append)
+                    geometryBuilt = replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace,
+                        edit.mFlipped, packingScale);
+                else if (geometryBuilt)
+                    geometryBuilt = replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped);
+                if (!geometryBuilt)
+                    break;
+            }
+        }
+        if (geometryBuilt && mRetainStrokePoints)
+        {
+            // Stage sources with the replacement. SwapGeometry publishes both together.
+            try
+            {
+                replacement->mSources.reset(new DrawingStatic::Sources());
+                auto &next = *replacement->mSources;
+                const auto *old = incremental ? activeStatic->mSources.get() : nullptr;
+                const uint32_t count = replacement->GetNumStrokes();
+                next.reserve(count);
+                size_t add = 0, remove = 0, prior = 0;
+                for (uint32_t i = 0; i < count; ++i)
+                {
+                    while (remove < edit.mRemovedStrokes.size() && edit.mRemovedStrokes[remove] == prior)
+                    {
+                        ++prior;
+                        ++remove;
+                    }
+                    if (add < edit.mElements.size() && (!incremental ||
+                        (edit.mMode == GeometryEditMode::Append ? i == count - 1 : edit.mElements[add].mStrokeIndex == i)))
+                    {
+                        next.push_back(std::make_shared<AuthoringElementGeometry>(std::move(edit.mElements[add++])));
+                        if (edit.mMode == GeometryEditMode::ReplaceStrokes) ++prior;
+                    }
+                    else if (old && prior < old->size()) next.push_back((*old)[prior++]);
+                    else { geometryBuilt = false; break; }
+                }
+                if (add != edit.mElements.size()) geometryBuilt = false;
+            }
+            catch (const std::bad_alloc &) { geometryBuilt = false; }
+        }
+        if (!geometryBuilt)
+        {
+            replacement->Deinit();
+            return -5;
+        }
+        if (!incremental) replacement->StopAdding();
+        replacement->SetLoaded(activeStatic != nullptr ? activeStatic->GetLoaded() : true);
+
+        return 0;
     }
 
     void Document::iPrepareAuthoringCommit(LayerRendererPaint * layerPaintRender, piLog * log)
@@ -4176,11 +4325,40 @@ namespace ImmPlayer
             !batch.mDrawingDeletions.empty() ||
             (!batch.mFrameMappings.empty() && !hasCreationFrameMapping) ||
             (!batch.mFrameSequences.empty() && !hasCreationFrameSequence) ||
-            batch.mGeometryEdits.size() != 1 ||
+            batch.mGeometryEdits.empty() ||
             batch.mDrawingCreations.size() > 1 ||
             layerPaintRender == nullptr)
         {
             iRejectCommit(batch.mRevision, -3, 0, 0);
+            return;
+        }
+
+        if (batch.mGeometryEdits.size() > 1)
+        {
+            PendingPresentation staged;
+            staged.mRevision = batch.mRevision;
+            staged.mObject = batch.mGeometryEdits.front().mDrawingId;
+            if (status) status->mObject = staged.mObject;
+            try
+            {
+                staged.mDrawingUpdates.reserve(batch.mGeometryEdits.size());
+                staged.mBatchGeometry.reserve(batch.mGeometryEdits.size());
+            }
+            catch (const std::bad_alloc &) { iRejectCommit(batch.mRevision, -5, 0, staged.mObject); return; }
+            for (auto & edit : batch.mGeometryEdits)
+            {
+                auto * entry = iFindDrawingHandle(edit.mLayerId, edit.mDrawingId);
+                auto * paint = entry ? (LayerPaint *)entry->mLayer->GetImplementation() : nullptr;
+                auto * active = paint ? dynamic_cast<DrawingStatic *>(paint->GetDrawing(static_cast<int>(entry->mDrawingIndex))) : nullptr;
+                const uint32_t index = static_cast<uint32_t>(staged.mDrawingUpdates.size());
+                if (!active) { iRejectCommit(batch.mRevision, -1, index, edit.mDrawingId); return; }
+                std::unique_ptr<DrawingStatic> replacement;
+                int32_t result = iBuildGeometry(edit, active, false, replacement);
+                if (result != 0) { iRejectCommit(batch.mRevision, result, index, edit.mDrawingId); return; }
+                staged.mDrawingUpdates.push_back({ active, replacement.get(), 0 });
+                staged.mBatchGeometry.emplace_back(replacement.release());
+            }
+            mPendingPresentation = std::move(staged);
             return;
         }
 
@@ -4248,104 +4426,10 @@ namespace ImmPlayer
             }
         }
 
-        const bool incremental = edit.mMode != GeometryEditMode::Replace;
-        if (incremental && (activeStatic == nullptr || edit.mExpectedRevision != mPresentedRevision ||
-            hasCreationFrameSequence || hasCreationFrameMapping ||
-            std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU")))
-        {
-            iRejectCommit(batch.mRevision, -4, 0, edit.mDrawingId);
-            return;
-        }
-        float packingScale = edit.mBiggestStroke;
-        if (incremental && edit.mMode != GeometryEditMode::RemoveAppended)
-        {
-            // Imported IMM drawings use a scale derived from stroke bounds. Reuse the
-            // existing scale so the cached vertices and the new stroke decode together.
-            packingScale = activeStatic->GetGeometry()->mBiggestStroke;
-            if (!(edit.mBiggestStroke <= packingScale))
-            {
-                iRejectCommit(batch.mRevision, -6, 0, edit.mDrawingId);
-                return;
-            }
-        }
-
-        std::unique_ptr<DrawingStatic> replacement(new (std::nothrow) DrawingStatic());
-        if (!replacement || !replacement->Init(static_cast<uint32_t>(edit.mElements.size())) ||
-            (!incremental && !replacement->StartAdding(edit.mBiggestStroke)))
-        {
-            iRejectCommit(batch.mRevision, -5, 0, edit.mDrawingId);
-            return;
-        }
-
-        std::unique_ptr<Element> element(new (std::nothrow) Element());
-        bool geometryBuilt = element != nullptr;
-        if (edit.mMode == GeometryEditMode::RemoveAppended)
-            geometryBuilt = replacement->PrepareAppendedStrokeRemoval(*activeStatic, edit.mStrokeIndex);
-        else if (edit.mMode == GeometryEditMode::Section)
-        {
-            geometryBuilt = geometryBuilt && replacement->PrepareStrokeSectionEdit(*activeStatic, edit.mElements,
-                edit.mRemovedStrokes, *element, edit.mColorSpace, edit.mFlipped, packingScale);
-        }
-        else if (edit.mMode == GeometryEditMode::ReplaceStrokes)
-        {
-            geometryBuilt = geometryBuilt && replacement->PrepareStrokeReplacements(*activeStatic,
-                edit.mElements, *element, edit.mColorSpace, edit.mFlipped);
-        }
-        else
-        {
-            for (const AuthoringElementGeometry & source : edit.mElements)
-            {
-                geometryBuilt = geometryBuilt && element->Set(source.mPoints.data(),
-                    static_cast<int>(source.mPoints.size()), source.mBrush, source.mVisibility,
-                    packingScale);
-                if (geometryBuilt && edit.mMode == GeometryEditMode::Append)
-                    geometryBuilt = replacement->PrepareStrokeAppend(*activeStatic, *element, edit.mColorSpace,
-                        edit.mFlipped, packingScale);
-                else if (geometryBuilt)
-                    geometryBuilt = replacement->Add(element.get(), edit.mColorSpace, edit.mFlipped);
-                if (!geometryBuilt)
-                    break;
-            }
-        }
-        if (geometryBuilt && mRetainStrokePoints)
-        {
-            // Stage sources with the replacement. SwapGeometry publishes both together.
-            try
-            {
-                replacement->mSources.reset(new DrawingStatic::Sources());
-                auto &next = *replacement->mSources;
-                const auto *old = incremental ? activeStatic->mSources.get() : nullptr;
-                const uint32_t count = replacement->GetNumStrokes();
-                next.reserve(count);
-                size_t add = 0, remove = 0, prior = 0;
-                for (uint32_t i = 0; i < count; ++i)
-                {
-                    while (remove < edit.mRemovedStrokes.size() && edit.mRemovedStrokes[remove] == prior)
-                    {
-                        ++prior;
-                        ++remove;
-                    }
-                    if (add < edit.mElements.size() && (!incremental ||
-                        (edit.mMode == GeometryEditMode::Append ? i == count - 1 : edit.mElements[add].mStrokeIndex == i)))
-                    {
-                        next.push_back(std::make_shared<AuthoringElementGeometry>(std::move(edit.mElements[add++])));
-                        if (edit.mMode == GeometryEditMode::ReplaceStrokes) ++prior;
-                    }
-                    else if (old && prior < old->size()) next.push_back((*old)[prior++]);
-                    else { geometryBuilt = false; break; }
-                }
-                if (add != edit.mElements.size()) geometryBuilt = false;
-            }
-            catch (const std::bad_alloc &) { geometryBuilt = false; }
-        }
-        if (!geometryBuilt)
-        {
-            replacement->Deinit();
-            iRejectCommit(batch.mRevision, -5, 0, edit.mDrawingId);
-            return;
-        }
-        if (!incremental) replacement->StopAdding();
-        replacement->SetLoaded(activeStatic != nullptr ? activeStatic->GetLoaded() : true);
+        std::unique_ptr<DrawingStatic> replacement;
+        const int32_t build = iBuildGeometry(edit, activeStatic,
+            hasCreationFrameSequence || hasCreationFrameMapping, replacement);
+        if (build != 0) { iRejectCommit(batch.mRevision, build, 0, edit.mDrawingId); return; }
 
         if (creation != nullptr)
         {
@@ -4416,7 +4500,7 @@ namespace ImmPlayer
             (mOpenFrameMappings.size() == 1 && creationTargetsGeometry &&
                 mOpenFrameMappings[0].mLayerId == mOpenDrawingCreations[0].mLayerId &&
                 mOpenFrameMappings[0].mDrawingId == mOpenDrawingCreations[0].mDrawingId);
-        const bool hasGeometryEdit = mOpenGeometryEdits.size() == 1 &&
+        const bool hasGeometryEdit = !mOpenGeometryEdits.empty() &&
             mOpenDrawingDeletions.empty() && mOpenLayerPropertyEdits.empty() &&
             mOpenAnimationKeyEdits.empty() && mOpenInitialSpawnAreaEdits.empty() &&
             mOpenSpawnAreaEdits.empty() &&
@@ -4537,7 +4621,11 @@ namespace ImmPlayer
             return;
         if (mPendingPresentation.mHasPaintCreationRendererToken && layerPaintRender != nullptr)
             layerPaintRender->CancelDrawingReplacement(renderer, mPendingPresentation.mRendererToken, log);
-        if (layerPaintRender != nullptr && mPendingPresentation.mStrokeColors.empty() &&
+        if (layerPaintRender)
+            for (uint32_t i = 0; i < mPendingPresentation.mStagedUpdates; ++i)
+                layerPaintRender->CancelDrawingReplacement(renderer, mPendingPresentation.mDrawingUpdates[i].token, log);
+        if (layerPaintRender != nullptr && mPendingPresentation.mDrawingUpdates.empty() &&
+            mPendingPresentation.mStrokeColors.empty() &&
             (!mPendingPresentation.mHasFrameSequence || mPendingPresentation.mIsCreation) &&
             !mPendingPresentation.mIsFrameMapping &&
             !mPendingPresentation.mIsDeletion && !mPendingPresentation.mIsLayerPropertyEdit &&

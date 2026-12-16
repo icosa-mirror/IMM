@@ -613,6 +613,13 @@ namespace ImmPlayer {
             ImmImporter::Drawing * mActive = nullptr;
             std::vector<StrokeColorEdit> mStrokeColors;
             std::unique_ptr<ImmImporter::Drawing> mReplacement;
+            struct DiscardGeometry
+            {
+                void operator()(ImmImporter::DrawingStatic * drawing) const { drawing->Deinit(); delete drawing; }
+            };
+            std::vector<std::unique_ptr<ImmImporter::DrawingStatic, DiscardGeometry>> mBatchGeometry;
+            std::vector<LayerRendererPaint::DrawingUpdate> mDrawingUpdates;
+            uint32_t mStagedUpdates = 0;
             uint64_t mRendererToken = 0;
             bool mGPUPrepared = false;
         };
@@ -634,6 +641,8 @@ namespace ImmPlayer {
         int32_t iPrepareFrameSequence(const FrameSequence & sequence, const DrawingCreation * creation,
             uint64_t deletedDrawing, std::unique_ptr<ImmImporter::LayerPaintStatic::PreparedFrameTable> & table,
             ImmImporter::Layer ** layerOut);
+        int32_t iBuildGeometry(GeometryEdit & edit, ImmImporter::DrawingStatic * activeStatic,
+            bool remapping, std::unique_ptr<ImmImporter::DrawingStatic> & replacement);
         void iPrepareAuthoringCommit(LayerRendererPaint * layerPaintRender, ImmCore::piLog * log);
         void iDiscardPendingPresentation(LayerRendererPaint * layerPaintRender,
             ImmCore::piRenderer * renderer, ImmCore::piLog * log);

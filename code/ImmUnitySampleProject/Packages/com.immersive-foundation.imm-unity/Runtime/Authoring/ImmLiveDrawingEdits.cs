@@ -8,6 +8,9 @@ namespace ImmPlayer.Authoring
     /// <summary>
     /// Edits the live player document identified by ImmDocument.DocumentId. Methods return
     /// native ImmAuthoringResult codes (zero on success). One writer owns the pending batch.
+    /// Geometry edits on distinct existing drawings in one paint layer can share a commit.
+    /// Queue one geometry edit per drawing at the same presented revision. Creation and
+    /// colour-only batches remain separate.
     /// Queue edits, then Commit once. On a queueing failure, DiscardPending before retrying.
     /// Poll GetCommitStatus until Presented or Rejected before recording undo or issuing more edits.
     /// Drawing handles belong to a paint layer and expire when editing detaches or the document unloads.

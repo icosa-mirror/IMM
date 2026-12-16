@@ -31,6 +31,8 @@ namespace ImmPlayer
 		bool PresentDrawingReplacement(ImmImporter::Drawing * active,
 			ImmImporter::Drawing * replacement, uint64_t token, uint64_t revision,
 			ImmCore::piLog * log) override;
+        bool PresentDrawingBatch(const DrawingUpdate * updates, uint32_t count, uint64_t revision,
+            ImmCore::piLog * log) override;
         bool PresentStrokeColors(ImmCore::piRenderer *renderer, ImmImporter::Drawing *drawing,
             const std::vector<StrokeColorEdit> &edits, uint64_t revision, ImmCore::piLog *log) override;
 

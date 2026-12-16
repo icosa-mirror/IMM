@@ -616,56 +616,61 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
     bool LayerRendererPaintStatic::PresentDrawingReplacement(Drawing * active,
         Drawing * replacement, uint64_t token, uint64_t revision, piLog * log)
     {
+        const DrawingUpdate update{ active, replacement, token };
+        return PresentDrawingBatch(&update, 1, revision, log);
+    }
+
+    bool LayerRendererPaintStatic::PresentDrawingBatch(const DrawingUpdate * updates, uint32_t count,
+        uint64_t revision, piLog * log)
+    {
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-        if (std::getenv("IMM_LIVE_EDIT_FAIL_PRESENT") != nullptr)
+        if (!count || !updates || std::getenv("IMM_LIVE_EDIT_FAIL_PRESENT") != nullptr) return false;
+
+        // Validate the entire stroke before touching any frame. The common single-drawing
+        // case needs no scratch allocation. Document queues each destination only once.
+        Drawing * single = nullptr;
+        std::unique_ptr<Drawing *[]> many(count > 1 ? new (std::nothrow) Drawing *[count] : nullptr);
+        Drawing ** retiring = count == 1 ? &single : many.get();
+        if (!retiring) return false;
+        for (uint32_t i = 0; i < count; ++i)
         {
-            log->Printf(LT_ERROR, L"[IMM_LIVE_EDIT] injected presentation failure token=%llu",
-                static_cast<unsigned long long>(token));
-            return false;
+            const auto & update = updates[i];
+            if (!dynamic_cast<DrawingStatic *>(update.active) || !dynamic_cast<DrawingStatic *>(update.replacement) ||
+                update.token >= mLayerInfo.GetMaxLength() || !mLayerInfo.IsUsed(update.token)) return false;
+            auto * info = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(update.token);
+            if (!info || !info->mUploaded) return false;
+            retiring[i] = update.active;
         }
-        DrawingStatic * activeStatic = dynamic_cast<DrawingStatic *>(active);
-        DrawingStatic * replacementStatic = dynamic_cast<DrawingStatic *>(replacement);
-        if (activeStatic == nullptr || replacementStatic == nullptr ||
-            token >= mLayerInfo.GetMaxLength() || !mLayerInfo.IsUsed(token))
-            return false;
+        if (!PrepareDrawingsDeletion(retiring, count, log)) return false;
 
-        const int oldToken = activeStatic->GetGpuId();
-        if (oldToken < 0 || !mLayerInfo.IsUsed(static_cast<uint64_t>(oldToken)))
+        // SwapGeometry on two DrawingStatic instances cannot fail. All retirement
+        // entries have capacity and the pool stays locked for the entire publication.
+        for (uint32_t i = 0; i < count; ++i)
         {
-            log->Printf(LT_ERROR, L"Live edit: active drawing has no renderer slot");
-            return false;
+            auto * activeStatic = static_cast<DrawingStatic *>(updates[i].active);
+            auto * replacementStatic = static_cast<DrawingStatic *>(updates[i].replacement);
+            const uint64_t token = updates[i].token;
+            const int oldToken = activeStatic->GetGpuId();
+            auto * replacementInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(token);
+            auto * oldInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(static_cast<uint64_t>(oldToken));
+            activeStatic->SwapGeometry(replacementStatic);
+            replacementInfo->mGeometry = activeStatic->GetGeometry();
+            oldInfo->mGeometry = replacementStatic->GetGeometry();
+            activeStatic->SetGpuId(static_cast<int>(token));
+            activeStatic->SetAuthoringRevision(revision);
+            replacementStatic->SetGpuId(oldToken);
+
+            // Ownership transfers only after model geometry and renderer identity have both moved.
+            // The old slot cannot be selected after this swap. Retire its CPU wrappers at the next
+            // render boundary; each graphics backend owns the lifetime of already-submitted GPU
+            // resources (Vulkan's deferred-destroy queue is fence/ring based, while Metal, D3D,
+            // and OpenGL retain or defer resources referenced by submitted commands).
+            mRetiredDrawings.push_back(RetiredDrawing{
+                replacementStatic, static_cast<uint64_t>(oldToken),
+                mRetirementFrame + 1 });
+            log->Printf(LT_MESSAGE, L"[IMM_LIVE_EDIT] renderer swap activeToken=%llu retiredToken=%d",
+                static_cast<unsigned long long>(token), oldToken);
         }
-
-        iSLayerDrawInfoStatic * replacementInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(token);
-        iSLayerDrawInfoStatic * oldInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(static_cast<uint64_t>(oldToken));
-        if (replacementInfo == nullptr || oldInfo == nullptr || !replacementInfo->mUploaded)
-            return false;
-
-        // Reserve retirement before mutating either drawing. A failed allocation
-        // must leave the active model and renderer identity unchanged.
-        Drawing * retiring[] = { active };
-        if (!PrepareDrawingsDeletion(retiring, 1, log))
-            return false;
-
-        if (!activeStatic->SwapGeometry(replacementStatic))
-            return false;
-
-        replacementInfo->mGeometry = activeStatic->GetGeometry();
-        oldInfo->mGeometry = replacementStatic->GetGeometry();
-        activeStatic->SetGpuId(static_cast<int>(token));
-        activeStatic->SetAuthoringRevision(revision);
-        replacementStatic->SetGpuId(oldToken);
-
-        // Ownership transfers only after model geometry and renderer identity have both moved.
-        // The old slot cannot be selected after this swap. Retire its CPU wrappers at the next
-        // render boundary; each graphics backend owns the lifetime of already-submitted GPU
-        // resources (Vulkan's deferred-destroy queue is fence/ring based, while Metal, D3D,
-        // and OpenGL retain or defer resources referenced by submitted commands).
-        mRetiredDrawings.push_back(RetiredDrawing{
-            replacementStatic, static_cast<uint64_t>(oldToken),
-            mRetirementFrame + 1 });
-        log->Printf(LT_MESSAGE, L"[IMM_LIVE_EDIT] renderer swap activeToken=%llu retiredToken=%d",
-            static_cast<unsigned long long>(token), oldToken);
         return true;
     }
 

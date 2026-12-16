@@ -57,6 +57,16 @@ namespace ImmPlayer
 			return false;
 		}
 
+        struct DrawingUpdate
+        {
+            ImmImporter::Drawing * active = nullptr;
+            ImmImporter::Drawing * replacement = nullptr;
+            uint64_t token = 0;
+        };
+        virtual bool PresentDrawingBatch(const DrawingUpdate *, uint32_t, uint64_t, ImmCore::piLog *)
+        {
+            return false;
+        }
 		virtual bool PresentDrawingReplacement(ImmImporter::Drawing * active,
 			ImmImporter::Drawing * replacement, uint64_t token, uint64_t revision,
 			ImmCore::piLog * log)

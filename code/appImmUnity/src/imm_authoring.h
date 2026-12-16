@@ -463,6 +463,9 @@ typedef struct ImmAuthoringStrokeColorEdit
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetStrokeColorBatch(int32_t docId,
     int32_t layerId, uint64_t drawingId, uint64_t expectedRevision, uint32_t editCount,
     const ImmAuthoringStrokeColorEdit *edits, uint32_t rgbaCount, const float *rgba);
+// A commit can update distinct existing static drawings on one paint layer atomically.
+// Queue at most one geometry operation per drawing. Creation and colour-only edits
+// remain separate. Use the same presented revision for all incremental operations.
 // A newly reserved drawing accepts zero elements with a positive packing scale.
 // For a published drawing use revision-checked erase instead.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingSetGeometry(int32_t docId, int32_t layerId,
