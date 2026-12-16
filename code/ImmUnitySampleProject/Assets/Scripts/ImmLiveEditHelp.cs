@@ -38,11 +38,20 @@ namespace ImmPlayer
                 Row(tool, posing ? "Grip" : "Trigger", posing ? "Move and rotate layer" : action);
                 Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
-                Row(tool, "Grip", autoTransform ? "Target layer under hand" : "Transform active layer or view");
+                if (posing || selection.Count > 0)
+                {
+                    Row(tool, "Stick click", "Show / hide gimbal");
+                    Row(tool, "Grip handle", "Move on axis, plane or ring");
+                    Row(tool, "Trigger", "Move pivot / snap ring drag");
+                }
+                else Row(tool, "Grip", autoTransform ? "Target layer under hand" : "Transform active layer or view");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / redo or repeat copy");
-                Row(tool, "Timeline key", "Trigger selects / grip moves");
-                Row(tool, "Stick over UI", "Fine-tune colour / scroll");
+                if (!posing && selection.Count == 0)
+                {
+                    Row(tool, "Timeline key", "Trigger selects / grip moves");
+                    Row(tool, "Stick over UI", "Fine-tune colour / scroll");
+                }
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
                 Row(support, left ? "B" : "Y", "Hide / show panel");

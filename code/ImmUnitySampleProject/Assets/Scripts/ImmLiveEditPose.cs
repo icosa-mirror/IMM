@@ -98,10 +98,8 @@ namespace ImmPlayer
                 key.flip = local.determinant < 0 ? 1 : 0;
             }
 
-            internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
+            private bool RouteObjectGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
-                if (layerGrip == null && selectionGrip == null && pointer != null &&
-                    pointer.RouteKeyGrip(owner.leftHanded ? left : right)) return true;
                 if (temporaryTarget && layerGrip == null && !left && !right) SetTransformTarget(-1);
                 if (!Posing && layerGrip == null)
                 {
@@ -163,8 +161,10 @@ namespace ImmPlayer
                         if (temporaryTarget) SetTransformTarget(-1);
                         return true;
                     }
-                    layerGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
-                    if (!poseChanged && layerGrip.View == Matrix4x4.identity)
+                    if (gimbal.Active == ImmTransformGimbal.Handle.None)
+                        layerGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? layerGrip.View : gimbalMotion;
+                    if (!poseChanged && motion == Matrix4x4.identity)
                     {
                         if (recordingPose) SamplePose(previewLocal);
                         return true;
@@ -172,7 +172,7 @@ namespace ImmPlayer
                     if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
                         !TryWorldToInk(parent.Info.Id, out worldToParent))
                         throw new InvalidOperationException("Parent scale reached zero.");
-                    previewLocal = worldToParent * layerGrip.View * startWorld;
+                    previewLocal = worldToParent * motion * startWorld;
                     // The native binding appends a Z reflection.
                     if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
                         throw new InvalidOperationException("Could not preview this layer.");

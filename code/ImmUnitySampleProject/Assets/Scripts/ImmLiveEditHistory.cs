@@ -14,6 +14,7 @@ namespace ImmPlayer
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
             internal bool IsSequence;
+            internal N.Pivot Pivot;
             internal long DurationTicks;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
@@ -35,6 +36,7 @@ namespace ImmPlayer
             internal int[] StrokeIndices;
             internal int? SelectionSlot;
             internal Matrix4x4? CopyTransform;
+            internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal TimelineState Before, After;
@@ -78,7 +80,8 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == ClipProperty) state.Keys = ReadClipKeys(layer);
+            if (property == PivotProperty) state.Pivot = ReadPivot(layer);
+            else if (property == ClipProperty) state.Keys = ReadClipKeys(layer);
             else if (property == PlacementProperty)
             {
                 var node = treeNodes[layer];
@@ -214,6 +217,8 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
+                if (entry.PreviousSelectionPivot.HasValue || (!replayIsUndo && entry.SelectionPivot.HasValue))
+                    artistPanel?.SelectPresentedStrokes(entry, replayIsUndo, revisions.Presented);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
                 return;
             }
@@ -247,6 +252,7 @@ namespace ImmPlayer
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
+            if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
@@ -311,6 +317,11 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == PivotProperty)
+                {
+                    var pivot = target.Pivot;
+                    return N.ImmAuthoring_LayerSetPivot(Doc, entry.Layer, ref pivot);
+                }
                 if (entry.Property == ClipProperty) return QueueClip(entry.Layer, current.Keys, target.Keys);
                 if (entry.Property == PlacementProperty)
                     return N.ImmAuthoring_LayerReparent(Doc, entry.Layer, target.Placement.parent, target.Placement.index);

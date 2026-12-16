@@ -63,7 +63,7 @@ namespace ImmPlayer
                     if ((!left && !right) || selection.Count == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || grabbedStroke.Found || ink.Count > 0 ||
                         !TryWorldToInk(selectionLayer, out selectionInverse)) return false;
-                    if (!(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
+                    if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = new ImmWorkspaceNavigation();
                     copyStroke = pointer.Alternate;
                 }
@@ -74,11 +74,13 @@ namespace ImmPlayer
                 }
                 if (left || right)
                 {
-                    selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
-                    selectionGhost.Render(selectionGrip.View * selectionInverse.inverse, owner.view);
+                    if (gimbal.Active == ImmTransformGimbal.Handle.None)
+                        selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    var preview = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
+                    selectionGhost.Render(preview * selectionInverse.inverse, owner.view);
                     return true;
                 }
-                var motion = selectionGrip.View;
+                var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
                 selectionGrip = null;
                 if (motion != Matrix4x4.identity && ResolvePaintTarget())
                     MoveSelection(selectionInverse * motion * selectionInverse.inverse);

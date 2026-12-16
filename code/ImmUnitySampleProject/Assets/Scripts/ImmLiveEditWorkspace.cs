@@ -203,7 +203,8 @@ namespace ImmPlayer
                 {
                     owner.document.SetTransform(owner.navigation.View);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
-                        { Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickFromStroke };
+                        { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
+                          Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickFromStroke };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
@@ -791,6 +792,7 @@ namespace ImmPlayer
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 DrawSelection();
+                DrawGimbal();
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
@@ -822,6 +824,7 @@ namespace ImmPlayer
                 preview?.Dispose();
                 movedGhost?.Dispose();
                 selectionGhost?.Dispose();
+                gimbal.Dispose();
                 DisposePicker();
                 ReleaseOnion();
                 if (outlineMesh != null) UnityEngine.Object.Destroy(outlineMesh);

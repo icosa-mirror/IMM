@@ -50,9 +50,16 @@ namespace ImmPlayer
         internal System.Action<Vector2, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
+        internal Pose? ToolAim { get; private set; }
+        internal bool ToolTrigger { get; private set; }
+        internal Func<Pose, bool, bool> PivotInput;
+        internal Action CancelPivot, ToggleGimbal;
+        private bool pivotCaptured, gimbalClick;
 
         internal void CancelGesture()
         {
+            if (pivotCaptured) CancelPivot?.Invoke();
+            pivotCaptured = false;
             ToolStick?.Invoke(default, false);
             primaryHeld = secondaryHeld = true;
             if (drawing) CancelPaint?.Invoke();
@@ -95,7 +102,12 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
             device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            ToolAim = pointing ? aim : null;
+            ToolTrigger = toolDown;
             bool idle = mounted && !navigating && !toolDown && !pressed && !drawing;
+            device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool toolClick);
+            if (toolClick && !gimbalClick && idle && !onPage) ToggleGimbal?.Invoke();
+            gimbalClick = toolClick;
             panelDevice.TryGetFeatureValue(CommonUsages.secondaryButton, out bool hide);
             panelDevice.TryGetFeatureValue(CommonUsages.menuButton, out bool menu);
             device.TryGetFeatureValue(CommonUsages.menuButton, out bool toolMenu);
@@ -206,6 +218,17 @@ namespace ImmPlayer
                 return;
             }
             bool start = trigger && !pressed && !overPanel;
+            if (pivotCaptured || start)
+            {
+                bool captured = PivotInput?.Invoke(aim, trigger) == true;
+                if (pivotCaptured || captured)
+                {
+                    pivotCaptured = trigger && captured;
+                    pressed = trigger;
+                    PointerExit();
+                    return;
+                }
+            }
             if (drawing || (!overPanel && (!trigger || start))) BrushPose = aim;
             if (drawing || start)
             {

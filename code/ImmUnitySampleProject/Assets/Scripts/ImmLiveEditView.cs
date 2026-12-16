@@ -146,6 +146,7 @@ namespace ImmPlayer
                 });
                 automatic.EnableInClassList("primary", autoTransform);
 
+                if (IsSpatial) BuildGimbalSettings(page);
                 var guides = Element(page, "bar");
                 Button floor = null;
                 floor = Control(guides, "Floor grid", () =>

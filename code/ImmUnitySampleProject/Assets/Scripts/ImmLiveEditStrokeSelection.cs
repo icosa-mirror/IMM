@@ -171,6 +171,7 @@ namespace ImmPlayer
             {
                 if (selection.Count == 0) { ClearSelection(); return; }
                 repeatCopy.SetEnabled(false);
+                CentreSelectionPivot();
                 selectionGhost.SetSelection(selection.Values);
                 clearSelection.text = $"Clear ({selection.Count})";
                 clearSelection.SetEnabled(true);
@@ -179,21 +180,23 @@ namespace ImmPlayer
                 copyToLayer.SetEnabled(true);
             }
 
-            internal void SelectPresentedStrokes(TimelineEdit edit)
+            internal void SelectPresentedStrokes(TimelineEdit edit, bool undo = false, ulong? revision = null)
             {
                 if (owner.selected != edit.Layer ||
                     CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
-                var strokes = edit.StrokeBatch ?? edit.After.MovedStrokes;
+                var strokes = undo ? edit.Before.MovedStrokes : edit.StrokeBatch ?? edit.After.MovedStrokes;
                 if (strokes.Length != edit.StrokeIndices.Length) return;
                 selectionLayer = edit.Layer;
                 selectionSlot = edit.SelectionSlot.Value;
-                selectionRevision = edit.After.Revision;
+                selectionRevision = revision ?? edit.After.Revision;
                 selectionDrawing = edit.Drawing;
                 selection.Clear();
                 for (int i = 0; i < strokes.Length; ++i)
                     selection.Add(edit.StrokeIndices[i], strokes[i]);
                 selectionGhost ??= new StrokeGhost();
                 UpdateSelectionMesh();
+                if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot)
+                    selectionPivot = pivot;
                 if (edit.CopyTransform.HasValue)
                 {
                     copyTransform = edit.CopyTransform.Value;
@@ -291,7 +294,11 @@ namespace ImmPlayer
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
                     edit.SelectionSlot = inkSlot;
-                    if (repeat) edit.CopyTransform = local;
+                    if (repeat)
+                    {
+                        edit.CopyTransform = local;
+                        edit.SelectionPivot = PlacePivot(local, selectionPivot);
+                    }
                     edit.StrokeIndices = new int[source.Count];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
@@ -336,6 +343,8 @@ namespace ImmPlayer
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("Drawing changed while moving the selection.");
                     edit.SelectionSlot = selectionSlot;
+                    edit.PreviousSelectionPivot = selectionPivot;
+                    edit.SelectionPivot = PlacePivot(local, selectionPivot);
                     var moved = Array.ConvertAll(edit.Before.MovedStrokes, stroke => TransformStroke(stroke, local, scale));
                     return owner.ReplaceMovedStrokes(edit, edit.Before, moved);
                 });
