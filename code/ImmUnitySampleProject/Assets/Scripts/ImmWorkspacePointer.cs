@@ -44,6 +44,7 @@ namespace ImmPlayer
         internal Action<Pose> Pick;
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
+        internal Func<bool> Selecting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
@@ -113,7 +114,7 @@ namespace ImmPlayer
             device.TryGetFeatureValue(CommonUsages.menuButton, out bool toolMenu);
             panelDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool select);
             PanelButtons(hide, menu || toolMenu, select, idle, onPage);
-            FrameStick?.Invoke(axis, click, Alternate, idle && !hide && !menu && !toolMenu);
+            FrameStick?.Invoke(axis, click, Alternate, (idle || (drawing && mounted && !navigating && Selecting?.Invoke() == true)) && !hide && !menu && !toolMenu);
             if (!mounted && !pointing)
             {
                 CancelGesture();

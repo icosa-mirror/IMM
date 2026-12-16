@@ -33,7 +33,8 @@ namespace ImmPlayer
             {
                 var bounds = new Bounds();
                 bool first = true;
-                foreach (var stroke in selection.Values)
+                foreach (var hits in selectedDrawings.Values)
+                foreach (var stroke in hits.Values)
                     foreach (var point in stroke.Points)
                     {
                         if (first) bounds = new Bounds(point.Position, Vector3.zero);
@@ -63,7 +64,7 @@ namespace ImmPlayer
                     return false;
                 if (selection.Count != 0)
                 {
-                    if (!SelectionCurrent() || !TryWorldToInk(selectionLayer, out inverse)) return false;
+                    if (Playing || sweeping || !SelectionCurrent() || !TryWorldToInk(selectionLayer, out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
                     return true;
                 }

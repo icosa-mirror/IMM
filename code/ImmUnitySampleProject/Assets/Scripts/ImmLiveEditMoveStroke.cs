@@ -60,7 +60,7 @@ namespace ImmPlayer
             {
                 if (selectionGrip == null)
                 {
-                    if ((!left && !right) || selection.Count == 0 || !Ready || page != null ||
+                    if ((!left && !right) || Playing || sweeping || selection.Count == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || grabbedStroke.Found || ink.Count > 0 ||
                         !TryWorldToInk(selectionLayer, out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;

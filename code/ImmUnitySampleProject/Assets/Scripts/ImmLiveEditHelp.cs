@@ -36,7 +36,7 @@ namespace ImmPlayer
                 string activeTool = owner.paintTool.ToString();
                 title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
                 Row(tool, posing ? "Grip" : "Trigger", posing ? "Move and rotate layer" : action);
-                Row(tool, left ? "X" : "A", selection.Count > 0 ? "Delete selected strokes" : "Erase stroke near tip");
+                Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour near tip");
                 if (posing || selection.Count > 0)
                 {

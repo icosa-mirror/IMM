@@ -221,7 +221,7 @@ namespace ImmPlayer
                     }
                     else
                     {
-                        if (editingKeys || rangeOpen) return;
+                        if (sweeping || editingKeys || rangeOpen) return;
                         if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
                         FrameAction action = axis.y > 0
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)

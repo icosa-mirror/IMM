@@ -43,12 +43,18 @@ namespace ImmPlayer
                     pass.Indices = new int[pass.Strokes.Length];
                     for (int j = 0; j < pass.Indices.Length; ++j) pass.Indices[j] = count + j;
                 }
-                if (count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
+                if (!edit.Erased && count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
                     throw new InvalidOperationException("The animated drawing changed.");
                 bool gamma = info.ColorSpace != 0, flipped = info.Flipped != 0;
                 if (erase)
                     N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
                         pass.Indices, info.BiggestStroke));
+                else if (edit.Erased && count == 0)
+                {
+                    var original = edit.Before.Drawings[i];
+                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, pass.Drawing, pass.Strokes,
+                        original.BiggestStroke, original.ColorSpace != 0, original.Flipped != 0));
+                }
                 else if (count > 0 && pass.Width <= info.BiggestStroke)
                     N.Check(ImmLiveDrawingEdits.InsertStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
                         pass.Indices, pass.Strokes, info.BiggestStroke, gamma, flipped));

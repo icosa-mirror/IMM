@@ -11,7 +11,11 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private readonly SortedList<int, Stroke> selection = new();
+            // Linked exposures share a handle. Only the visible drawing gets a ghost.
+            private readonly Dictionary<ulong, SortedList<int, Stroke>> selectedDrawings = new();
+            private SortedList<int, Stroke> selection = new();
+            private bool sweeping;
+            private int selectedCount;
             private int selectionLayer, selectionSlot;
             private ulong selectionRevision;
             private Button clearSelection, deleteSelection;
@@ -56,24 +60,38 @@ namespace ImmPlayer
 
             private void DeleteSelectedStrokes()
             {
-                if (!Ready || !SelectionCurrent() || selection.Count == 0) return;
-                owner.Submit($"Delete {selection.Count} strokes", () =>
+                if (!Ready || !SelectionCurrent() || selectedCount == 0) return;
+                if (Playing) owner.document.Pause();
+                owner.Submit($"Delete {selectedCount} strokes", () =>
                 {
-                    owner.RecordTimelineBefore(selectionLayer, PaintStrokeProperty, selectionDrawing);
-                    var edit = owner.historyRecording;
-                    if (edit.Before.Revision != selectionRevision)
-                        throw new InvalidOperationException("Drawing changed before deleting the selection.");
+                    var edit = RecordSelectedDrawings(AnimatedPaintProperty);
                     edit.Erased = true;
-                    edit.Gamma = edit.Before.Geometry.ColorSpace != 0;
-                    edit.Flipped = edit.Before.Geometry.Flipped != 0;
-                    edit.StrokeIndices = new int[selection.Count];
-                    edit.StrokeBatch = new Stroke[selection.Count];
-                    selection.Keys.CopyTo(edit.StrokeIndices, 0);
-                    selection.Values.CopyTo(edit.StrokeBatch, 0);
-                    foreach (var stroke in edit.StrokeBatch) edit.BatchBytes += stroke.Points.LongLength * 80;
-                    return owner.QueuePaintStroke(edit, edit.Before, true);
+                    foreach (var pass in edit.Passes)
+                        foreach (var stroke in pass.Strokes) edit.BatchBytes += stroke.Points.LongLength * 80;
+                    return owner.QueuePass(edit, edit.Before, true);
                 });
             }
+
+            private TimelineEdit RecordSelectedDrawings(int property)
+            {
+                var passes = new DrawingPass[selectedDrawings.Count];
+                int i = 0;
+                foreach (var pair in selectedDrawings)
+                {
+                    var hits = pair.Value;
+                    var pass = new DrawingPass { Drawing = pair.Key, Indices = new int[hits.Count],
+                        Strokes = new Stroke[hits.Count] };
+                    hits.Keys.CopyTo(pass.Indices, 0);
+                    hits.Values.CopyTo(pass.Strokes, 0);
+                    passes[i++] = pass;
+                }
+                owner.RecordTimelineBefore(selectionLayer, property, passes: passes);
+                var edit = owner.historyRecording;
+                if (edit.Before.Revision != selectionRevision)
+                    throw new InvalidOperationException("The selected drawings changed.");
+                return edit;
+            }
+
             private bool subtractSweep;
             private (Stroke stroke, Bounds bounds)[] sweepStrokes;
             private Vector3 previousTip;
@@ -83,20 +101,33 @@ namespace ImmPlayer
                 if (start)
                 {
                     CancelPaint();
-                    if (!ResolvePaintTarget()) return;
+                    if (!ResolvePaintTarget(running: true)) return;
                     if (!SelectionCurrent() || pointer.AlternatePressure < 0.15f) ClearSelection();
                     selectionLayer = inkLayer;
-                    selectionSlot = inkSlot;
                     selectionRevision = inkRevision;
                     subtractSweep = pointer.AlternatePressure >= 0.85f;
+                    sweeping = true;
+                }
+                if (!sweeping) return;
+                if (!SelectionCurrent()) { CancelPaint(); return; }
+                // Seeking is asynchronous. Resume at the tip on the new drawing,
+                // without connecting the two frames with a phantom sweep.
+                if (!Ready || !SyncSelectionDrawing())
+                {
+                    sweepStrokes = null;
+                    return;
+                }
+                if (!TryWorldToInk(selectionLayer, out worldToInk)) return;
+                inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                if (sweepStrokes == null)
+                {
                     previousTip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
-                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out selectionDrawing));
                     ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, inkLayer, selectionDrawing,
                         inkRevision, out var info));
                     sweepStrokes = new (Stroke, Bounds)[info.StrokeCount];
                     for (int i = 0; i < sweepStrokes.Length; ++i)
                     {
-                        if (selection.ContainsKey(i) != subtractSweep) continue;
+
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, selectionDrawing,
                             inkRevision, i, out var stroke, out _));
                         var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
@@ -106,16 +137,15 @@ namespace ImmPlayer
                             bounds.Encapsulate(point.Position);
                             width = Mathf.Max(width, point.Width);
                         }
-                        bounds.Expand(2 * (inkWidth + 1.415f * width));
+                        bounds.Expand(2 * 1.415f * width);
                         sweepStrokes[i] = (stroke, bounds);
                     }
                     selectionGhost ??= new StrokeGhost();
                 }
-                if (sweepStrokes == null) return;
-                if (!Ready || !SelectionCurrent()) { CancelPaint(); return; }
                 var tip = worldToInk.MultiplyPoint3x4(TipPosition(aim));
                 var path = new Bounds(previousTip, Vector3.zero);
                 path.Encapsulate(tip);
+                path.Expand(2 * inkWidth);
                 bool changed = false;
                 for (int i = 0; i < sweepStrokes.Length; ++i)
                 {
@@ -154,10 +184,29 @@ namespace ImmPlayer
 
             private bool SelectionCurrent() =>
                 owner.selected == selectionLayer && owner.revisions.Presented == selectionRevision &&
-                !Playing && !SelectionLocked && CurrentSlot() == selectionSlot;
+                !SelectionLocked && !owner.workspaceHidden.Contains(selectionLayer);
+
+            private bool SyncSelectionDrawing()
+            {
+                int slot = CurrentSlot();
+                if (slot < 0) return false;
+                ulong drawing = owner.timelineData[selectionLayer].Drawings[slot];
+                selectionSlot = slot;
+                if (drawing == selectionDrawing) return true;
+                selectionDrawing = drawing;
+                selection = selectedDrawings.TryGetValue(drawing, out var hits) ? hits : new();
+                sweepStrokes = null;
+                repeatCopy.SetEnabled(false);
+                copySelection.SetEnabled(selectedDrawings.Count == 1 && selection.Count > 0);
+                copyToLayer.SetEnabled(selectedDrawings.Count == 1 && selection.Count > 0);
+                if (selection.Count > 0) selectionGhost.SetSelection(selection.Values);
+                return true;
+            }
 
             private void ClearSelection()
             {
+                selectedDrawings.Clear();
+                selectedCount = 0;
                 selection.Clear();
                 clearSelection.text = "Clear";
                 clearSelection.SetEnabled(false);
@@ -169,15 +218,19 @@ namespace ImmPlayer
 
             private void UpdateSelectionMesh()
             {
-                if (selection.Count == 0) { ClearSelection(); return; }
+                if (selection.Count == 0) selectedDrawings.Remove(selectionDrawing);
+                else selectedDrawings[selectionDrawing] = selection;
+                selectedCount = 0;
+                foreach (var hits in selectedDrawings.Values) selectedCount += hits.Count;
+                if (selectedCount == 0) { ClearSelection(); return; }
                 repeatCopy.SetEnabled(false);
                 CentreSelectionPivot();
-                selectionGhost.SetSelection(selection.Values);
-                clearSelection.text = $"Clear ({selection.Count})";
+                if (selection.Count > 0) selectionGhost.SetSelection(selection.Values);
+                clearSelection.text = $"Clear ({selectedCount})";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
-                copySelection.SetEnabled(true);
-                copyToLayer.SetEnabled(true);
+                copySelection.SetEnabled(selectedDrawings.Count == 1 && selection.Count > 0);
+                copyToLayer.SetEnabled(selectedDrawings.Count == 1 && selection.Count > 0);
             }
 
             internal void SelectPresentedStrokes(TimelineEdit edit, bool undo = false, ulong? revision = null)
@@ -186,6 +239,7 @@ namespace ImmPlayer
                     CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
                 var strokes = undo ? edit.Before.MovedStrokes : edit.StrokeBatch ?? edit.After.MovedStrokes;
                 if (strokes.Length != edit.StrokeIndices.Length) return;
+                ClearSelection();
                 selectionLayer = edit.Layer;
                 selectionSlot = edit.SelectionSlot.Value;
                 selectionRevision = revision ?? edit.After.Revision;
@@ -206,12 +260,13 @@ namespace ImmPlayer
 
             private void DrawSelection()
             {
-                if (selection.Count == 0 || grabbedStroke.Found || selectionGrip != null) return;
-                if (!SelectionCurrent() || owner.workspaceHidden.Contains(selectionLayer))
+                if (selectedCount == 0 || grabbedStroke.Found || selectionGrip != null) return;
+                if (!SelectionCurrent())
                 {
                     ClearSelection();
                     return;
                 }
+                if (!Ready || !SyncSelectionDrawing() || selection.Count == 0) return;
                 if (page == null && TryWorldToInk(selectionLayer, out var inverse))
                     selectionGhost.Render(inverse.inverse, owner.view);
             }

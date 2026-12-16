@@ -13,7 +13,7 @@ namespace ImmPlayer
             private void QuickErase(Pose aim)
             {
                 if (page != null || ink.Count != 0) return;
-                if (selection.Count > 0)
+                if (selectedCount > 0)
                 {
                     DeleteSelectedStrokes();
                     return;
@@ -113,7 +113,7 @@ namespace ImmPlayer
                 // Compare in metres across layers. Prefer newer strokes within a layer on a tie.
                 for (int i = (int)info.StrokeCount - 1; i >= 0 && hit.DistanceSquared > 0; i--)
                 {
-                    if (!picking && selection.Count > 0 && SelectionCurrent() && !selection.ContainsKey(i)) continue;
+                    if (!picking && selectedCount > 0 && SelectionCurrent() && !selection.ContainsKey(i)) continue;
                     N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
                         i, out var stroke, out var metadata));
                     for (int j = 1; j < stroke.Points.Length; j++)

@@ -234,7 +234,7 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
-            if (recorded.Property == AnimatedPaintProperty)
+            if (recorded.Property == AnimatedPaintProperty && !recorded.Erased)
                 RememberInk(recorded.Passes[0].Strokes[0].Points[0].Color.gamma);
             if (recorded.Property == PaintStrokeProperty && !recorded.Erased && recorded.StrokeBatch == null)
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
@@ -325,7 +325,7 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
-                if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo);
+                if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo != entry.Erased);
                 if (entry.Property == PivotProperty)
                 {
                     var pivot = target.Pivot;

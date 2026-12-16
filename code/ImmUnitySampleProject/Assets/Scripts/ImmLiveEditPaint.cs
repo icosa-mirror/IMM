@@ -164,6 +164,7 @@ namespace ImmPlayer
             {
                 ClearPosePreview();
                 grabbedStroke = default;
+                sweeping = false;
                 sweepStrokes = null;
                 adjustedPoints = null;
                 colourStrength = null;
