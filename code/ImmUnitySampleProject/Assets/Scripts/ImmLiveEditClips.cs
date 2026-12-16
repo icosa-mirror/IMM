@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+using N = ImmPlayer.ImmLiveEditNative;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private const int ClipProperty = -10;
+        private static readonly int[] ClipChannels = { 0, 8, 7, 1, 9, 5 };
+        private enum ClipHandle { Start, Body, End }
+
+        // Clip times are in the parent timeline. An open end has no authored stop key.
+        private readonly struct ClipSpan
+        {
+            internal readonly long Start, End;
+            internal ClipSpan(long start, long end) { Start = start; End = end; }
+            internal bool Contains(long tick) => tick >= Start && tick < End;
+        }
+
+        private static bool ActiveClip(TimelineData data, long tick, out ClipSpan span, out long next)
+        {
+            bool found = SequenceKeyAt(data, 0, tick, out var key, out next);
+            span = new ClipSpan(found ? SequenceTick(key.seconds) : 0, next);
+            return found ? key.boolean != 0 : next == long.MaxValue && data.CanonicalVisible;
+        }
+
+        private N.Key[] ReadClipKeys(int layer)
+        {
+            var keys = new List<N.Key>();
+            foreach (int property in ClipChannels)
+            {
+                N.Check(N.ImmAuthoring_KeyGetCount(Doc, layer, property, out uint count));
+                for (uint i = 0; i < count; i++)
+                {
+                    var key = new N.Key { size = 80, version = 1 };
+                    N.Check(N.ImmAuthoring_KeyGet(Doc, layer, property, i, ref key));
+                    keys.Add(key);
+                }
+            }
+            return keys.ToArray();
+        }
+
+        private static N.Key Boundary(long tick, bool visible) => new N.Key
+        {
+            size = 80, version = 1, property = 0, boolean = visible ? 1 : 0,
+            seconds = tick / (double)SequenceTicksPerSecond
+        };
+
+        private static N.Key[] PlanClip(N.Key[] original, ClipSpan from, ClipSpan to, ClipHandle handle, bool playback)
+        {
+            var result = new List<N.Key>();
+            long delta = to.Start - from.Start;
+            bool previousActive = false;
+            long nextStart = long.MaxValue, previousEnd = 0;
+            foreach (var key in original)
+            {
+                long tick = SequenceTick(key.seconds);
+                if (key.property != 0) continue;
+                if (tick < from.Start)
+                {
+                    if (previousActive && key.boolean == 0) previousEnd = tick;
+                    previousActive = key.boolean != 0;
+                }
+                if (tick >= from.End && key.boolean != 0) nextStart = Math.Min(tick, nextStart);
+                if (tick >= from.End && tick < to.End && key.boolean != 0)
+                    throw new InvalidOperationException("Clips cannot overlap.");
+                if (tick == from.Start || tick == from.End && key.boolean == 0 || to.Contains(tick) || tick == to.End && key.boolean == 0)
+                    continue;
+                result.Add(key);
+            }
+            if (to.Start < previousEnd || previousActive && to.Start < from.Start)
+                throw new InvalidOperationException("The previous clip ends here.");
+            if (previousActive && to.Start > from.Start) result.Add(Boundary(from.Start, false));
+            result.Add(Boundary(to.Start, true));
+            if (to.End != long.MaxValue && to.End != nextStart)
+                result.Add(Boundary(to.End, false));
+
+            foreach (int property in ClipChannels)
+            {
+                if (property == 0) continue;
+                var track = new SortedDictionary<long, N.Key>();
+                foreach (var source in original)
+                {
+                    if (source.property != property) continue;
+                    var key = source;
+                    long tick = SequenceTick(key.seconds);
+                    if (handle == ClipHandle.Body && from.Contains(tick))
+                    {
+                        tick = checked(tick + delta);
+                        key.seconds = tick / (double)SequenceTicksPerSecond;
+                    }
+                    else if (handle == ClipHandle.Body && to.Contains(tick))
+                        throw new InvalidOperationException("The destination contains animation keys.");
+                    if (property == 8 && playback && handle == ClipHandle.Start && from.Contains(tick))
+                    {
+                        if (tick <= to.Start || tick == from.Start) continue;
+                        key.ticks = checked((uint)(key.ticks + delta));
+                    }
+                    if (track.ContainsKey(tick)) throw new InvalidOperationException("That time already has a key.");
+                    track.Add(tick, key);
+                }
+                if (property == 8 && playback && handle == ClipHandle.Start)
+                {
+                    var offset = Boundary(to.Start, false);
+                    offset.property = 8;
+                    long current = 0;
+                    foreach (var key in original)
+                        if (key.property == 8 && SequenceTick(key.seconds) <= Math.Max(to.Start, from.Start))
+                            current = key.ticks;
+                    if (current + delta < 0) throw new InvalidOperationException("The clip is at the start of its content.");
+                    offset.ticks = checked((uint)(current + delta));
+                    track[to.Start] = offset;
+                    // A later clip must keep its original inherited offset.
+                    if (nextStart != long.MaxValue && !track.ContainsKey(nextStart))
+                    {
+                        offset.seconds = nextStart / (double)SequenceTicksPerSecond;
+                        offset.ticks = 0;
+                        foreach (var key in original)
+                            if (key.property == 8 && SequenceTick(key.seconds) < nextStart) offset.ticks = key.ticks;
+                        track[nextStart] = offset;
+                    }
+                }
+                result.AddRange(track.Values);
+            }
+            return result.ToArray();
+        }
+
+        private bool queuedClipTracks;
+
+        private int QueueClip(int layer, N.Key[] before, N.Key[] after)
+        {
+            // Diff per channel, visibility first. Do not re-author unchanged imported keys.
+            foreach (int property in ClipChannels)
+            {
+                var oldKeys = new Dictionary<long, N.Key>();
+                var newKeys = new Dictionary<long, N.Key>();
+                foreach (var key in before) if (key.property == property) oldKeys.Add(SequenceTick(key.seconds), key);
+                foreach (var key in after) if (key.property == property) newKeys.Add(SequenceTick(key.seconds), key);
+                foreach (var pair in oldKeys)
+                    if (!newKeys.ContainsKey(pair.Key))
+                    {
+                        queuedClipTracks |= property != 0;
+                        N.Check(N.ImmAuthoring_KeyRemove(Doc, layer, property, pair.Value.seconds));
+                    }
+                foreach (var pair in newKeys)
+                {
+                    var key = pair.Value;
+                    if (!oldKeys.TryGetValue(pair.Key, out var old) || !SameTimelineKey(key, old))
+                    {
+                        queuedClipTracks |= property != 0;
+                        N.Check(N.ImmAuthoring_KeySet(Doc, layer, ref key));
+                    }
+                }
+            }
+            return 0;
+        }
+
+        private sealed partial class TimelinePanel
+        {
+            private int clipLayer = -1;
+            private long clipStart;
+            private VisualElement clipTrack;
+            private ClipSpan originalClip, proposedClip;
+            private ClipHandle clipHandle;
+            private long clipGrabTick, clipOrigin;
+            private ulong clipRevision;
+            private TimelineData clipData;
+
+            private long TrackTime(float fraction) =>
+                SequenceTick(owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange);
+
+            private void PickClip(LayerNode node, float fraction)
+            {
+                clipLayer = -1;
+                if (node.Info.Id != owner.timelineScope &&
+                    owner.timelineData.TryGetValue(node.Info.Id, out var data) &&
+                    owner.MapToParentTime(node.Parent, TrackTime(fraction), out long tick, out _, out bool frozen) &&
+                    !frozen && ActiveClip(data, tick, out var span, out _))
+                {
+                    clipLayer = node.Info.Id;
+                    clipStart = span.Start;
+                }
+                list.Query<VisualElement>().ForEach(element =>
+                {
+                    if (element.userData is ImmWorkspacePointer.Slider) element.MarkDirtyRepaint();
+                });
+            }
+
+            private bool GrabClip(VisualElement track, LayerNode node, float fraction)
+            {
+                if (!Ready || clipLayer != node.Info.Id || owner.selected != clipLayer || Locked(node) ||
+                    !owner.CanEditTimelineChannel(clipLayer, 0) ||
+                    !owner.timelineData.TryGetValue(clipLayer, out var data)) return false;
+                long root = TrackTime(fraction);
+                if (!owner.MapToParentTime(node.Parent, root, out long local, out _, out bool frozen) || frozen ||
+                    !ActiveClip(data, clipStart, out var span, out _) || span.Start != clipStart) return false;
+                clipOrigin = root - local;
+                long right = span.End == long.MaxValue ? TrackTime(1) - clipOrigin : span.End;
+                long tolerance = Math.Max(1, (long)(owner.timelineRange * SequenceTicksPerSecond * 10 / Math.Max(1, track.layout.width)));
+                tolerance = Math.Min(tolerance, Math.Max(1, (right - span.Start) / 3));
+                if (local < span.Start - tolerance || local > right && local - right > tolerance) return false;
+                clipHandle = Math.Abs(local - span.Start) <= tolerance ? ClipHandle.Start :
+                    Math.Abs(local - right) <= tolerance ? ClipHandle.End : ClipHandle.Body;
+                if (Playing) owner.document.Pause();
+                originalClip = proposedClip = span;
+                clipRevision = owner.revisions.Presented;
+                clipTrack = track;
+                clipGrabTick = root;
+                clipData = data;
+                return true;
+            }
+
+            private void DragClip(float fraction)
+            {
+                long delta = TrackTime(fraction) - clipGrabTick;
+                var span = originalClip;
+                long anchor = clipHandle == ClipHandle.End ?
+                    (span.End == long.MaxValue ? clipGrabTick - clipOrigin : span.End) : span.Start;
+                double time = owner.SnapTime(Math.Max(0, (anchor + (double)delta) / SequenceTicksPerSecond));
+                long tick = SequenceTick(time);
+                long min = owner.snapKeys ? Math.Max(1, SequenceTicksPerSecond / owner.timelineFrameRate) : 1;
+                // Ignore sub-pixel hand jitter, particularly on an open end.
+                if (Math.Abs(delta) * clipTrack.layout.width < 2 * owner.timelineRange * SequenceTicksPerSecond)
+                    proposedClip = span;
+                else if (clipHandle == ClipHandle.End)
+                    proposedClip = new ClipSpan(span.Start, Math.Max(span.Start + min, tick));
+                else if (clipHandle == ClipHandle.Start)
+                    proposedClip = new ClipSpan(Math.Min(Math.Max(0, span.End - min), tick), span.End);
+                else
+                    proposedClip = new ClipSpan(tick, span.End == long.MaxValue ? span.End : span.End - span.Start + tick);
+                long target = clipHandle == ClipHandle.End ? proposedClip.End : proposedClip.Start;
+                if (target != long.MaxValue)
+                    clock.text = $"{(clipHandle == ClipHandle.Body ? "Move" : "Trim")} to F{FrameAt((target + clipOrigin) / (double)SequenceTicksPerSecond)}";
+                clipTrack.MarkDirtyRepaint();
+            }
+
+            private void FinishClip(VisualElement track, bool commit)
+            {
+                if (track != clipTrack) return;
+                clipTrack = null;
+                lastFrame = -1;
+                track.MarkDirtyRepaint();
+                int layer = clipLayer;
+                if (!commit || !Ready || editingKeys || owner.selected != layer ||
+                    track.parent?.userData is not LayerNode row || row.Info.Id != layer ||
+                    !owner.treeNodes.TryGetValue(layer, out var node) || Locked(node) ||
+                    !owner.timelineData.TryGetValue(layer, out var data) || data != clipData ||
+                    originalClip.Start == proposedClip.Start && originalClip.End == proposedClip.End) return;
+                owner.Submit(clipHandle == ClipHandle.Body ? "Move clip" : "Trim clip", () =>
+                {
+                    owner.RecordTimelineBefore(layer, ClipProperty);
+                    var before = owner.historyRecording.Before;
+                    if (before.Revision != clipRevision) throw new InvalidOperationException("The timeline changed during the drag.");
+                    var after = PlanClip(before.Keys, originalClip, proposedClip, clipHandle,
+                        data.IsTimeline || data.Drawings.Length > 1);
+                    return owner.QueueClip(layer, before.Keys, after);
+                });
+                if (owner.pending != 0 || owner.awaitingCommit) clipStart = proposedClip.Start;
+            }
+
+            private void PaintClips(Painter2D pen, LayerNode node, TimelineData data, long start, long end, float pixels)
+            {
+                if (node.Info.Id == owner.timelineScope) return;
+                float width = (end - start) * pixels;
+                long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
+                for (long root = start; root < end;)
+                {
+                    bool parent = owner.MapToParentTime(node.Parent, root, out long local, out long change, out bool frozen);
+                    bool active = ActiveClip(data, local, out var span, out long next);
+                    if (parent && !frozen) change = Math.Min(change, ProjectChange(root, local, next));
+                    long right = Math.Min(end, Math.Max(root + stride, change));
+                    if (parent && active)
+                    {
+                        float leftX = (root - start) * pixels, rightX = (right - start) * pixels;
+                        if (node.Info.Type == ImmDocument.LayerType.Group)
+                            PaintGroupTrack(pen, data, leftX, rightX, local - span.Start, pixels);
+                        bool selected = owner.selected == clipLayer && node.Info.Id == clipLayer && span.Start == clipStart;
+                        pen.strokeColor = selected ? new Color32(255, 208, 123, 255) : new Color32(104, 153, 197, 255);
+                        pen.lineWidth = selected ? 3 : 1;
+                        pen.BeginPath();
+                        pen.MoveTo(new Vector2(leftX, 7));
+                        pen.LineTo(new Vector2(rightX, 7));
+                        pen.MoveTo(new Vector2(leftX, 35));
+                        pen.LineTo(new Vector2(rightX, 35));
+                        if (local == span.Start)
+                        {
+                            pen.MoveTo(new Vector2(leftX + 1, 7));
+                            pen.LineTo(new Vector2(leftX + 1, 35));
+                        }
+                        if (right - root == span.End - local || selected && span.End == long.MaxValue && right == end)
+                        {
+                            pen.MoveTo(new Vector2(rightX - 1, 7));
+                            pen.LineTo(new Vector2(rightX - 1, 35));
+                        }
+                        pen.Stroke();
+                    }
+                    root = right;
+                }
+                if (clipTrack == null || clipLayer != node.Info.Id) return;
+                float x = Mathf.Clamp((proposedClip.Start + clipOrigin - start) * pixels, 0, width);
+                float y = proposedClip.End == long.MaxValue ? width :
+                    Mathf.Clamp((proposedClip.End + clipOrigin - start) * pixels, 0, width);
+                pen.strokeColor = new Color32(255, 212, 127, 220);
+                pen.lineWidth = 7;
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(x, 21));
+                pen.LineTo(new Vector2(y, 21));
+                pen.Stroke();
+            }
+        }
+    }
+}

@@ -506,11 +506,7 @@ namespace ImmPlayer
                     PaintLayerKeys(context.painter2D, data, start, end, pixels);
                     return;
                 }
-                if (node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group)
-                {
-                    PaintGroupTrack(context.painter2D, data, width, start, pixels);
-                    return;
-                }
+                PaintClips(context.painter2D, node, data, start, end, pixels);
                 if (data.Drawings.Length == 0) return;
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 var painter = context.painter2D;
@@ -539,18 +535,18 @@ namespace ImmPlayer
                 }
             }
 
-            private static void PaintGroupTrack(Painter2D pen, TimelineData data, float width, long start, float pixels)
+            private static void PaintGroupTrack(Painter2D pen, TimelineData data, float left, float width, long start, float pixels)
             {
                 pen.lineWidth = 20;
                 pen.strokeColor = data.IsTimeline ? new Color32(52, 113, 156, 255) : new Color32(61, 80, 104, 255);
                 pen.BeginPath();
-                pen.MoveTo(new Vector2(0, 21));
+                pen.MoveTo(new Vector2(left, 21));
                 pen.LineTo(new Vector2(width, 21));
                 pen.Stroke();
                 pen.strokeColor = new Color32(146, 190, 218, 255);
                 pen.lineWidth = 2;
                 pen.BeginPath();
-                for (float x = 4; x + 6 < width; x += 16)
+                for (float x = left + 4; x + 6 < width; x += 16)
                 {
                     pen.MoveTo(new Vector2(x, 14));
                     pen.LineTo(new Vector2(x + 6, data.IsTimeline ? 21 : 28));
@@ -558,8 +554,8 @@ namespace ImmPlayer
                 }
                 pen.Stroke();
                 if (!data.IsTimeline || data.Duration <= 0) return;
-                float end = (SequenceTick(data.Duration) - start) * pixels;
-                if (end < 0 || end > width) return;
+                float end = left + (SequenceTick(data.Duration) - start) * pixels;
+                if (end < left || end > width) return;
                 pen.strokeColor = new Color32(255, 184, 107, 255);
                 pen.BeginPath();
                 pen.MoveTo(new Vector2(end, 9));
@@ -575,19 +571,29 @@ namespace ImmPlayer
                     {
                         var node = (LayerNode)target.parent.userData;
                         if (node == null) return;
-                        if (start) Select(node);
+                        if (clipTrack == target) { DragClip(fraction); return; }
+                        if (start)
+                        {
+                            Select(node);
+                            if (!editingKeys) PickClip(node, fraction);
+                        }
                         if (editingKeys && DragLayerKey(target, node, fraction, start)) return;
                     }
                     double seconds = owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange;
                     // A painted exposure owns its entire cell, including its right half.
                     if (owner.snapKeys) seconds = FrameAt(seconds) / (double)owner.timelineFrameRate;
                     Seek(seconds);
-                }, commit => FinishLayerKeyDrag(target, commit));
+                }, commit =>
+                {
+                    FinishClip(target, commit);
+                    FinishLayerKeyDrag(target, commit);
+                });
                 if (target == ruler) return;
                 ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
                 {
-                    if (!editingKeys || target.parent?.userData is not LayerNode node ||
-                        !DragLayerKey(target, node, fraction, true)) return false;
+                    if (target.parent?.userData is not LayerNode node) return false;
+                    if (!editingKeys) return GrabClip(target, node, fraction);
+                    if (!DragLayerKey(target, node, fraction, true)) return false;
                     Select(node);
                     return true;
                 };
@@ -780,7 +786,7 @@ namespace ImmPlayer
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();
                 long frame = FrameAt(owner.timelinePlayTime);
-                if (frame != lastFrame && draggedTrack == null)
+                if (frame != lastFrame && draggedTrack == null && clipTrack == null)
                 {
                     lastFrame = frame;
                     clock.text = $"{owner.timelinePlayTime:0.000} s   F{frame}";

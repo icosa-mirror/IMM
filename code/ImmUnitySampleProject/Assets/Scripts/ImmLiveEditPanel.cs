@@ -373,6 +373,7 @@ namespace ImmPlayer
         {
             if (!attached || pending != 0 || awaitingCommit || !PreviewCanEditSelected) return;
             historyRecording = null;
+            queuedClipTracks = false;
             try
             {
                 N.Check(queue());
@@ -393,7 +394,17 @@ namespace ImmPlayer
         private void TryPublishQueuedCommit()
         {
             if (!awaitingCommit || document == null) return;
-            int result = ImmLiveDrawingEdits.Commit(Doc, out ulong revision);
+            ulong revision;
+            int result;
+            try
+            {
+                result = queuedClipTracks ? ImmLiveDrawingEdits.CommitClip(Doc, out revision) :
+                    ImmLiveDrawingEdits.Commit(Doc, out revision);
+            }
+            catch (EntryPointNotFoundException) when (queuedClipTracks)
+            {
+                throw new InvalidOperationException("Moving multiple tracks requires a plugin with clip editing support.");
+            }
             if (result == -7 && Time.unscaledTime < commitDeadline) return;
             awaitingCommit = false;
             if (result != 0)

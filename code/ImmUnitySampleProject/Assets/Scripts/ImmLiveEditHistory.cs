@@ -78,7 +78,8 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == PlacementProperty)
+            if (property == ClipProperty) state.Keys = ReadClipKeys(layer);
+            else if (property == PlacementProperty)
             {
                 var node = treeNodes[layer];
                 state.Placement = (node.Parent.Info.Id, node.Parent.Children.IndexOf(node));
@@ -310,6 +311,7 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == ClipProperty) return QueueClip(entry.Layer, current.Keys, target.Keys);
                 if (entry.Property == PlacementProperty)
                     return N.ImmAuthoring_LayerReparent(Doc, entry.Layer, target.Placement.parent, target.Placement.index);
                 if (entry.Property == BaseLayerProperty)
