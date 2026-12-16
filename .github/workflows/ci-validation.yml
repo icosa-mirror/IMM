@@ -102,6 +102,21 @@ jobs:
       evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
     secrets: inherit
 
+  quest-apk:
+    name: Quest APK
+    needs: build
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'build')
+    uses: ./.github/workflows/ci-engine.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+    with:
+      evidence_scope: quest
+    secrets: inherit
+
   engine:
     name: Engine
     needs: build

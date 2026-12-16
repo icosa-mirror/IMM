@@ -519,9 +519,7 @@ def verify_self_hosted_hardware_contract(path: Path, workflow_rel: str, errors: 
         hardware_gated = "inputs.hardware" in body
         if self_hosted and not hardware_gated:
             errors.append(f"{workflow_rel} self-hosted job {job_name} must require inputs.hardware")
-        # A hosted APK producer has no purpose without its hardware-only consumer.
-        hardware_only_builder = workflow_rel == ".github/workflows/ci-engine.yml" and job_name == "unity-android-quest-player-build"
-        if hardware_gated and not self_hosted and not hardware_only_builder:
+        if hardware_gated and not self_hosted:
             errors.append(f"{workflow_rel} hosted job {job_name} must not require inputs.hardware")
 
 
@@ -785,9 +783,10 @@ def verify_android_parallel_validation_contract(path: Path, workflow_rel: str, e
     if workflow_rel == ".github/workflows/ci-engine.yml":
         quest = bodies.get("unity-android-quest-player-build", "")
         consumer = bodies.get("unity-android-openxr-quest-vr", "")
-        gate = re.search(r"^    if: (.+)$", consumer, re.MULTILINE)
-        if not gate or f"    if: {gate.group(1)}\n" not in quest:
-            errors.append("Android Quest player build must have the same hardware gate as its consumer")
+        if "inputs.evidence_scope == 'quest'" not in quest or "CI_ENABLE_VR_CHECKS" in quest:
+            errors.append("Quest APK production must run independently of VR checks")
+        if "vars.CI_ENABLE_VR_CHECKS == 'true'" not in consumer:
+            errors.append("Quest hardware validation must require VR checks")
         if "needs: unity-android-quest-player-build" not in consumer or "name: Intermediate-UnityQuestPlayer" not in consumer:
             errors.append("Quest hardware validation must consume its independent same-commit player build")
         cache_bodies = [quest]
@@ -1145,6 +1144,11 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
 
     pipeline = jobs("ci-validation.yml")
     build_jobs = jobs("build.yml")
+    apk = pipeline.get("quest-apk", "")
+    for token in ("needs: build", "github.event_name == 'push'", "refs/heads/main", "refs/heads/develop",
+                  "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest"):
+        if token not in apk:
+            errors.append(f"Quest APK push workflow missing {token}")
     packaging = build_jobs["package-unity-plugins"]
     for token in ("inputs.release && 'macos-15-intel'", 'architectures="arm64;x86_64"',
                   "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):
