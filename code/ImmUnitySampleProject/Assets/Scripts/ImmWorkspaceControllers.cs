@@ -13,7 +13,7 @@ namespace ImmPlayer
         {
             left = CreateHand("left", out leftShell);
             right = CreateHand("right", out rightShell);
-            mint = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = new Color32(101, 225, 196, 255) };
+            mint = new Material(Resources.Load<Material>("ImmToolUnlit")) { color = new Color32(101, 225, 196, 255) };
             ray = new GameObject("Pointer").transform;
             ray.SetParent(root.transform, false);
             ray.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
@@ -28,10 +28,11 @@ namespace ImmPlayer
             string path = $"WorkspaceControllers/{hand}";
             var body = Object.Instantiate(Resources.Load<GameObject>(path), root.transform, false);
             body.name = $"{hand} controller";
-            shell = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            body.SetActive(false);
+            shell = new Material(Resources.Load<Material>("ImmControllerShell"));
             shell.SetTexture("_BaseMap", Resources.Load<Texture2D>($"{path}-color"));
             shell.SetFloat("_Smoothness", 0.35f);
-            var renderer = body.GetComponentInChildren<MeshRenderer>();
+            var renderer = body.GetComponentInChildren<MeshRenderer>(true);
             renderer.sharedMaterial = shell;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return body.transform;

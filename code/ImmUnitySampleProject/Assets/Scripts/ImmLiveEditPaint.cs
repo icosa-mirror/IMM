@@ -111,7 +111,7 @@ namespace ImmPlayer
                 }
                 outlineMesh = new Mesh { name = "Stroke tool radius", vertices = points };
                 outlineMesh.SetIndices(lines, MeshTopology.Lines, 0);
-                outlineMaterial = new Material(InkMaterial.shader) { color = new Color(0.28f, 1, 0.87f) };
+                outlineMaterial = new Material(InkMaterial) { color = new Color(0.28f, 1, 0.87f) };
                 coreTip = new GameObject("Tool inner radius").transform;
                 coreTip.SetParent(tipObject.transform, false);
                 coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
@@ -158,7 +158,7 @@ namespace ImmPlayer
             }
 
             private Material InkMaterial => inkMaterial ??= new Material(
-                Shader.Find("Universal Render Pipeline/Unlit")) { color = owner.brushColor };
+                Resources.Load<Material>("ImmToolUnlit")) { color = owner.brushColor };
 
             private void CancelPaint()
             {

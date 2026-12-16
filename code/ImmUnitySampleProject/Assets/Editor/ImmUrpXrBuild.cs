@@ -95,11 +95,22 @@ namespace ImmPlayer.Editor
             }
         }
 
+        private static void RequireWorkspaceMaterial(string name, string expectedShader)
+        {
+            string path = $"Assets/Resources/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null || material.shader == null || material.shader.name != expectedShader)
+                throw new BuildFailedException($"[IMM_WORKSPACE_XR] {path} must reference {expectedShader}.");
+        }
+
         public void OnProcessScene(Scene scene, BuildReport report)
         {
             if (!BuildAutomation.BuildingUrpXrSample) return;
             if (scene.path == BuildAutomation.EditorScene)
             {
+                // Runtime-created controllers and tools need serialized shader references in the player.
+                RequireWorkspaceMaterial("ImmControllerShell", "Universal Render Pipeline/Lit");
+                RequireWorkspaceMaterial("ImmToolUnlit", "Universal Render Pipeline/Unlit");
                 // The editor scene already contains the tracked rig and its own XR bootstrap.
                 var roots = scene.GetRootGameObjects();
                 if (!roots.Any(r => r.GetComponentInChildren<ImmLiveEditPanel>() != null) ||
