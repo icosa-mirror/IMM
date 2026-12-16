@@ -375,12 +375,38 @@ namespace ImmPlayer
                     bool parent = owner.MapToParentTime(node.Parent, root, out long local, out long change, out bool frozen);
                     bool active = ActiveClip(data, local, out var span, out long next);
                     if (parent && !frozen) change = Math.Min(change, ProjectChange(root, local, next));
+                    long phase = 0;
+                    bool group = node.Info.Type == ImmDocument.LayerType.Group;
+                    if (parent && active && group && data.IsTimeline)
+                    {
+                        // Use the same clock as the child drawings so dividers follow
+                        // offsets, repeated cycles and the held tail of finite playback.
+                        owner.MapToParentTime(node, root, out phase, out long cycleEnd, out frozen);
+                        change = Math.Min(change, cycleEnd);
+                    }
                     long right = Math.Min(end, Math.Max(root + stride, change));
                     if (parent && active)
                     {
                         float leftX = (root - start) * pixels, rightX = (right - start) * pixels;
-                        if (node.Info.Type == ImmDocument.LayerType.Group)
-                            PaintGroupTrack(pen, data, leftX, rightX, local - span.Start, pixels);
+                        if (group)
+                            PaintGroupTrack(pen, data, leftX, rightX, phase, pixels, frozen);
+                        else if (data.Drawings.Length == 0)
+                        {
+                            pen.strokeColor = node.Info.Type switch
+                            {
+                                ImmDocument.LayerType.Picture => new Color32(123, 102, 170, 255),
+                                ImmDocument.LayerType.Sound => new Color32(160, 112, 76, 255),
+                                ImmDocument.LayerType.Model => new Color32(72, 126, 165, 255),
+                                ImmDocument.LayerType.SpawnArea => new Color32(152, 89, 112, 255),
+                                ImmDocument.LayerType.Paint => new Color32(46, 94, 93, 255),
+                                _ => new Color32(87, 99, 121, 255)
+                            };
+                            pen.lineWidth = 20;
+                            pen.BeginPath();
+                            pen.MoveTo(new Vector2(leftX, 21));
+                            pen.LineTo(new Vector2(rightX, 21));
+                            pen.Stroke();
+                        }
                         bool selected = owner.selected == clipLayer && node.Info.Id == clipLayer && span.Start == clipStart;
                         pen.strokeColor = selected ? new Color32(255, 208, 123, 255) : new Color32(104, 153, 197, 255);
                         pen.lineWidth = selected ? 3 : 1;

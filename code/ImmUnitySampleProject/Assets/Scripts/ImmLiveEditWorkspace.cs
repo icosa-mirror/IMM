@@ -512,10 +512,15 @@ namespace ImmPlayer
                     PaintLayerKeys(context.painter2D, data, start, end, pixels);
                     return;
                 }
+                if (data.Drawings.Length > 0)
+                    PaintExposures(context.painter2D, node, data, start, end, pixels);
                 PaintClips(context.painter2D, node, data, start, end, pixels);
-                if (data.Drawings.Length == 0) return;
+            }
+
+            private void PaintExposures(Painter2D painter, LayerNode node, TimelineData data,
+                long start, long end, float pixels)
+            {
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
-                var painter = context.painter2D;
                 // Visit each visible exposure once, sampling at pixel resolution when zoomed out.
                 for (long tick = start; tick < end;)
                 {
@@ -541,14 +546,16 @@ namespace ImmPlayer
                 }
             }
 
-            private static void PaintGroupTrack(Painter2D pen, TimelineData data, float left, float width, long start, float pixels)
+            private static void PaintGroupTrack(Painter2D pen, TimelineData data, float left, float width,
+                long start, float pixels, bool frozen)
             {
-                pen.lineWidth = 20;
+                pen.lineWidth = frozen ? 3 : 20;
                 pen.strokeColor = data.IsTimeline ? new Color32(52, 113, 156, 255) : new Color32(61, 80, 104, 255);
                 pen.BeginPath();
                 pen.MoveTo(new Vector2(left, 21));
                 pen.LineTo(new Vector2(width, 21));
                 pen.Stroke();
+                if (frozen) return;
                 pen.strokeColor = new Color32(146, 190, 218, 255);
                 pen.lineWidth = 2;
                 pen.BeginPath();
