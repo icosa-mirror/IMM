@@ -19,6 +19,32 @@ namespace ImmPlayer.Editor
     {
         public int callbackOrder => 0;
 
+        public static void BuildAndroidOpenXRQuestPlayers()
+        {
+            BuildAndroidOpenXRQuestPlayer();
+            BuildAndroidEditorPlayer();
+        }
+
+        public static void BuildAndroidEditorPlayer()
+        {
+            var android = NamedBuildTarget.Android;
+            string identifier = PlayerSettings.GetApplicationIdentifier(android);
+            string product = PlayerSettings.productName;
+            try
+            {
+                PlayerSettings.SetApplicationIdentifier(android, "org.icosa.imm.editor");
+                PlayerSettings.productName = "IMM Editor";
+                Build(BuildTarget.Android, GraphicsDeviceType.Vulkan, "-immQuestEditorPath",
+                    "../build/unity-editor/android-openxr/ImmUnityEditor.apk", editorUI: true);
+            }
+            finally
+            {
+                PlayerSettings.productName = product;
+                PlayerSettings.SetApplicationIdentifier(android, identifier);
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         public static void BuildAndroidOpenXRQuestPlayer() => Build(BuildTarget.Android, GraphicsDeviceType.Vulkan,
             "-immQuestPlayerPath", "../build/unity-smoke/android-openxr-quest-player/ImmUnityQuestVulkan.apk");
 
@@ -31,7 +57,7 @@ namespace ImmPlayer.Editor
             BuildWindowsOpenXRPlayer();
         }
 
-        private static void Build(BuildTarget target, GraphicsDeviceType api, string argument, string fallback)
+        private static void Build(BuildTarget target, GraphicsDeviceType api, string argument, string fallback, bool editorUI = false)
         {
             var group = BuildPipeline.GetBuildTargetGroup(target);
             var general = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(group);
@@ -56,8 +82,8 @@ namespace ImmPlayer.Editor
                 int index = Array.IndexOf(arguments, argument);
                 string output = index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : fallback;
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[IMM_URP_XR_BUILD] api={api} scene={ImmUrpSampleSetup.ScenePath} stereo=SinglePassInstanced xrStartup=scene");
-                BuildAutomation.BuildUrpPlayer(target, api, Path.GetFullPath(output), useXr: true);
+                Debug.Log($"[IMM_URP_XR_BUILD] api={api} scene={(editorUI ? BuildAutomation.EditorScene : ImmUrpSampleSetup.ScenePath)} stereo=SinglePassInstanced xrStartup=scene");
+                BuildAutomation.BuildUrpPlayer(target, api, Path.GetFullPath(output), useXr: true, editorUI: editorUI);
             }
             finally
             {
@@ -72,6 +98,17 @@ namespace ImmPlayer.Editor
         public void OnProcessScene(Scene scene, BuildReport report)
         {
             if (!BuildAutomation.BuildingUrpXrSample) return;
+            if (scene.path == BuildAutomation.EditorScene)
+            {
+                // The editor scene already contains the tracked rig and its own XR bootstrap.
+                var roots = scene.GetRootGameObjects();
+                if (!roots.Any(r => r.GetComponentInChildren<ImmLiveEditPanel>() != null) ||
+                    !roots.Any(r => r.GetComponentInChildren<TrackedPoseDriver>() != null) ||
+                    !roots.Any(r => r.GetComponentInChildren<XrSceneBootstrap>() != null))
+                    throw new InvalidOperationException("Editor UI requires a live edit panel and tracked OpenXR rig.");
+                BuildAutomation.UrpXrSceneProcessed = true;
+                return;
+            }
             var sample = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<ImmUrpSample>(true)).Single();
             var camera = sample.DocumentCamera;
             if (camera == null) throw new InvalidOperationException("The URP XR sample camera is missing.");

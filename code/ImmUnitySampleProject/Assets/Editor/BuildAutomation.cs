@@ -415,10 +415,12 @@ namespace ImmPlayer.Editor
             BuildUrpPlayer(BuildTarget.StandaloneWindows64, GraphicsDeviceType.Direct3D12, outputPath);
         }
 
+        internal const string EditorScene = "Assets/Scenes/Editor UI.unity";
         internal static bool BuildingUrpXrSample { get; private set; }
         internal static bool UrpXrSceneProcessed { get; set; }
 
-        internal static void BuildUrpPlayer(BuildTarget target, GraphicsDeviceType api, string outputPath, bool useXr = false)
+        internal static void BuildUrpPlayer(BuildTarget target, GraphicsDeviceType api, string outputPath,
+            bool useXr = false, bool editorUI = false)
         {
             var previousPipeline = GraphicsSettings.defaultRenderPipeline;
             var previousQualityPipeline = QualitySettings.renderPipeline;
@@ -434,18 +436,21 @@ namespace ImmPlayer.Editor
             bool ownsContentAssets = false;
             try
             {
-                string contentSource = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../exampleImmFiles/urp-content"));
-                if (!Directory.Exists(contentSource))
-                    throw new DirectoryNotFoundException($"URP content fixtures are missing: {contentSource}");
-                if (Directory.Exists(contentAssets) || File.Exists($"{contentAssets}.meta"))
-                    throw new InvalidOperationException($"Refusing to replace existing URP build inputs: {contentAssets}");
-                Directory.CreateDirectory(contentAssets);
-                ownsContentAssets = true;
-                foreach (string source in Directory.GetFiles(contentSource, "*.imm"))
-                    File.Copy(source, Path.Combine(contentAssets, Path.GetFileName(source)));
-                // CI reserves manifest.json for evidence manifests, including nested player files.
-                File.Copy(Path.Combine(contentSource, "manifest.json"), Path.Combine(contentAssets, "content-fixtures.json"));
-                AssetDatabase.Refresh();
+                if (!editorUI)
+                {
+                    string contentSource = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../exampleImmFiles/urp-content"));
+                    if (!Directory.Exists(contentSource))
+                        throw new DirectoryNotFoundException($"URP content fixtures are missing: {contentSource}");
+                    if (Directory.Exists(contentAssets) || File.Exists($"{contentAssets}.meta"))
+                        throw new InvalidOperationException($"Refusing to replace existing URP build inputs: {contentAssets}");
+                    Directory.CreateDirectory(contentAssets);
+                    ownsContentAssets = true;
+                    foreach (string source in Directory.GetFiles(contentSource, "*.imm"))
+                        File.Copy(source, Path.Combine(contentAssets, Path.GetFileName(source)));
+                    // CI reserves manifest.json for evidence manifests, including nested player files.
+                    File.Copy(Path.Combine(contentSource, "manifest.json"), Path.Combine(contentAssets, "content-fixtures.json"));
+                    AssetDatabase.Refresh();
+                }
                 BuildingUrpXrSample = useXr;
                 UrpXrSceneProcessed = false;
                 var pipeline = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(ImmUrpSampleSetup.PipelinePath);
@@ -469,10 +474,10 @@ namespace ImmPlayer.Editor
                 PlayerSettings.SetUseDefaultGraphicsAPIs(target, false);
                 PlayerSettings.SetGraphicsAPIs(target, new[] { api });
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
-                BuildPlayer(target, outputPath, BuildOptions.Development,
-                    $"{target} {api} URP {(useXr ? "OpenXR single-pass" : "mono")} smoke player",
+                BuildPlayer(target, outputPath, editorUI ? BuildOptions.None : BuildOptions.Development,
+                    editorUI ? "Quest Editor UI" : $"{target} {api} URP {(useXr ? "OpenXR single-pass" : "mono")} smoke player",
                     extraScriptingDefines: target == BuildTarget.Android && !useXr ? new[] { "IMM_UNITY_ANDROID_URP_CI" } : null,
-                    scenes: new[] { ImmUrpSampleSetup.ScenePath });
+                    scenes: new[] { editorUI ? EditorScene : ImmUrpSampleSetup.ScenePath });
                 if (useXr && !UrpXrSceneProcessed)
                     throw new InvalidOperationException("The URP OpenXR build did not process its tracked sample scene.");
             }
