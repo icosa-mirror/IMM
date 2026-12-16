@@ -110,10 +110,13 @@ namespace ImmPlayer
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
                 Vector3 tip = inverse.MultiplyPoint3x4(position);
                 float scaleSquared = inverse.MultiplyVector(Vector3.right).sqrMagnitude;
+                System.Collections.Generic.SortedList<int, ImmLiveDrawingEdits.Stroke> mask = null;
+                if (!picking && selectedCount > 0 && SelectionCurrent() &&
+                    !selectedDrawings.TryGetValue(drawing, out mask)) return;
                 // Compare in metres across layers. Prefer newer strokes within a layer on a tie.
                 for (int i = (int)info.StrokeCount - 1; i >= 0 && hit.DistanceSquared > 0; i--)
                 {
-                    if (!picking && selectedCount > 0 && SelectionCurrent() && !selection.ContainsKey(i)) continue;
+                    if (mask != null && !mask.ContainsKey(i)) continue;
                     N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
                         i, out var stroke, out var metadata));
                     for (int j = 1; j < stroke.Points.Length; j++)

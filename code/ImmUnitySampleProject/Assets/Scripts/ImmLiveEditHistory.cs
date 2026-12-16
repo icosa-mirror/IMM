@@ -97,6 +97,22 @@ namespace ImmPlayer
             }
             else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
+            else if (property == MoveStrokeProperty && entry.Passes != null)
+            {
+                ReadPassInfo(entry, state);
+                int count = 0;
+                foreach (var pass in entry.Passes) count += pass.Indices.Length;
+                state.MovedStrokes = new ImmLiveDrawingEdits.Stroke[count];
+                int offset = 0;
+                foreach (var pass in entry.Passes)
+                foreach (int index in pass.Indices)
+                {
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer, pass.Drawing, before.Presented,
+                        index, out var stroke, out _));
+                    state.MovedStrokes[offset++] = stroke;
+                    state.MovedBytes += stroke.Points.LongLength * 80;
+                }
+            }
             else if (property == MoveStrokeProperty)
             {
                 var indices = entry.StrokeIndices ??= new[] { entry.StrokeIndex };

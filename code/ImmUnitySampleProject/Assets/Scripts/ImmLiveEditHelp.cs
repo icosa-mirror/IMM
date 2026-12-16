@@ -66,7 +66,9 @@ namespace ImmPlayer
                 else Row(support, "Hold trigger", modifier);
                 Row(support, "Trigger + grip", "Duplicate a timeline key");
 
-                var nav = new Label(posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
+                var nav = new Label(owner.paintTool == PaintTool.Selection && !posing
+                    ? "Hold the selection trigger while stepping or playing to select across frames."
+                    : posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
                     "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
                 nav.AddToClassList("guide-nav");
                 page.Add(nav);

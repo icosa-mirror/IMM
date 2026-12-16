@@ -79,10 +79,13 @@ namespace ImmPlayer
                 foreach (var pair in selectedDrawings)
                 {
                     var hits = pair.Value;
-                    var pass = new DrawingPass { Drawing = pair.Key, Indices = new int[hits.Count],
-                        Strokes = new Stroke[hits.Count] };
+                    var pass = new DrawingPass { Drawing = pair.Key, Indices = new int[hits.Count] };
                     hits.Keys.CopyTo(pass.Indices, 0);
-                    hits.Values.CopyTo(pass.Strokes, 0);
+                    if (property != MoveStrokeProperty)
+                    {
+                        pass.Strokes = new Stroke[hits.Count];
+                        hits.Values.CopyTo(pass.Strokes, 0);
+                    }
                     passes[i++] = pass;
                 }
                 owner.RecordTimelineBefore(selectionLayer, property, passes: passes);
@@ -127,7 +130,6 @@ namespace ImmPlayer
                     sweepStrokes = new (Stroke, Bounds)[info.StrokeCount];
                     for (int i = 0; i < sweepStrokes.Length; ++i)
                     {
-
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, selectionDrawing,
                             inkRevision, i, out var stroke, out _));
                         var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
@@ -235,6 +237,31 @@ namespace ImmPlayer
 
             internal void SelectPresentedStrokes(TimelineEdit edit, bool undo = false, ulong? revision = null)
             {
+                if (edit.Passes != null)
+                {
+                    if (owner.selected != edit.Layer || SelectionLocked) return;
+                    ClearSelection();
+                    selectionLayer = edit.Layer;
+                    selectionRevision = revision ?? edit.After.Revision;
+                    var moved = (undo ? edit.Before : edit.After).MovedStrokes;
+                    int offset = 0;
+                    foreach (var pass in edit.Passes)
+                    {
+                        var hits = new SortedList<int, Stroke>(pass.Indices.Length);
+                        for (int i = 0; i < pass.Indices.Length; i++)
+                            hits.Add(pass.Indices[i], pass.Strokes == null ? moved[offset++] : pass.Strokes[i]);
+                        selectedDrawings.Add(pass.Drawing, hits);
+                    }
+                    selectionGhost ??= new StrokeGhost();
+                    selectionSlot = CurrentSlot();
+                    selectionDrawing = selectionSlot < 0 ? edit.Passes[0].Drawing :
+                        owner.timelineData[selectionLayer].Drawings[selectionSlot];
+                    selection = selectedDrawings.TryGetValue(selectionDrawing, out var visible) ? visible : new();
+                    UpdateSelectionMesh();
+                    if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose restored)
+                        selectionPivot = restored;
+                    return;
+                }
                 if (owner.selected != edit.Layer ||
                     CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
                 var strokes = undo ? edit.Before.MovedStrokes : edit.StrokeBatch ?? edit.After.MovedStrokes;
@@ -244,7 +271,6 @@ namespace ImmPlayer
                 selectionSlot = edit.SelectionSlot.Value;
                 selectionRevision = revision ?? edit.After.Revision;
                 selectionDrawing = edit.Drawing;
-                selection.Clear();
                 for (int i = 0; i < strokes.Length; ++i)
                     selection.Add(edit.StrokeIndices[i], strokes[i]);
                 selectionGhost ??= new StrokeGhost();
@@ -384,19 +410,30 @@ namespace ImmPlayer
             {
                 if (!SelectionCurrent() || selection.Count == 0) return;
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
-                var indices = new int[selection.Count];
-                selection.Keys.CopyTo(indices, 0);
-                if (copyStroke)
+                if (copyStroke && selectedDrawings.Count == 1)
                 {
                     AppendSelection("Copy", selectionDrawing, selection.Values, local, scale, repeat: true);
                     return;
                 }
-                owner.Submit($"Move {indices.Length} strokes", () =>
+                owner.Submit($"{(copyStroke ? "Copy" : "Move")} {selectedCount} strokes", () =>
                 {
-                    owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, selectionDrawing, indices: indices);
-                    var edit = owner.historyRecording;
-                    if (edit.Before.Revision != selectionRevision)
-                        throw new InvalidOperationException("Drawing changed while moving the selection.");
+                    var edit = RecordSelectedDrawings(copyStroke ? AnimatedPaintProperty : MoveStrokeProperty);
+                    if (copyStroke)
+                    {
+                        foreach (var pass in edit.Passes)
+                        {
+                            pass.Indices = null; // QueuePass allocates the append indices per drawing.
+                            pass.Strokes = Array.ConvertAll(pass.Strokes, stroke => TransformStroke(stroke, local, scale));
+                            foreach (var stroke in pass.Strokes)
+                            {
+                                edit.BatchBytes += stroke.Points.LongLength * 80;
+                                foreach (var point in stroke.Points) pass.Width = Mathf.Max(pass.Width, point.Width);
+                            }
+                        }
+                        edit.SelectionSlot = selectionSlot;
+                        edit.SelectionPivot = PlacePivot(local, selectionPivot);
+                        return owner.QueuePass(edit, edit.Before, false);
+                    }
                     edit.SelectionSlot = selectionSlot;
                     edit.PreviousSelectionPivot = selectionPivot;
                     edit.SelectionPivot = PlacePivot(local, selectionPivot);

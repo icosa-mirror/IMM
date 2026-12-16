@@ -64,7 +64,7 @@ namespace ImmPlayer
                     return false;
                 if (selection.Count != 0)
                 {
-                    if (Playing || sweeping || !SelectionCurrent() || !TryWorldToInk(selectionLayer, out inverse)) return false;
+                    if (sweeping || !SelectionCurrent() || !TryWorldToInk(selectionLayer, out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
                     return true;
                 }

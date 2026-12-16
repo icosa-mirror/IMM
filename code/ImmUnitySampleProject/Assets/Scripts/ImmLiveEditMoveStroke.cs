@@ -22,7 +22,26 @@ namespace ImmPlayer
 
         private int ReplaceMovedStrokes(TimelineEdit edit, TimelineState state, Stroke[] replacements)
         {
-            var info = state.Geometry;
+            if (edit.Passes == null)
+                return ReplaceDrawingStrokes(edit.Layer, edit.Drawing, state.Revision, state.Geometry,
+                    edit.StrokeIndices, replacements);
+
+            int offset = 0;
+            for (int i = 0; i < edit.Passes.Length; ++i)
+            {
+                var pass = edit.Passes[i];
+                var batch = new Stroke[pass.Indices.Length];
+                Array.Copy(replacements, offset, batch, 0, batch.Length);
+                offset += batch.Length;
+                ImmLiveEditNative.Check(ReplaceDrawingStrokes(edit.Layer, pass.Drawing, state.Revision,
+                    state.Drawings[i], pass.Indices, batch));
+            }
+            return 0;
+        }
+
+        private int ReplaceDrawingStrokes(int layer, ulong drawing, ulong revision,
+            ImmLiveDrawingEdits.StrokeInfo info, int[] indices, Stroke[] replacements)
+        {
             float scale = info.BiggestStroke;
             foreach (var replacement in replacements)
                 foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
@@ -33,16 +52,16 @@ namespace ImmPlayer
                 int next = 0;
                 for (int i = 0; i < strokes.Length; i++)
                 {
-                    if (next < edit.StrokeIndices.Length && i == edit.StrokeIndices[next])
+                    if (next < indices.Length && i == indices[next])
                         strokes[i] = replacements[next++];
-                    else ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(Doc, edit.Layer,
-                        edit.Drawing, state.Revision, i, out strokes[i], out _));
+                    else ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer,
+                        drawing, revision, i, out strokes[i], out _));
                 }
-                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, edit.Drawing,
+                return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, layer, drawing,
                     strokes, scale, info.ColorSpace != 0, info.Flipped != 0);
             }
-            return ImmLiveDrawingEdits.ReplaceStrokes(Doc, edit.Layer, edit.Drawing, state.Revision,
-                edit.StrokeIndices, replacements, info.BiggestStroke,
+            return ImmLiveDrawingEdits.ReplaceStrokes(Doc, layer, drawing, revision,
+                indices, replacements, info.BiggestStroke,
                 info.ColorSpace != 0, info.Flipped != 0);
         }
 
