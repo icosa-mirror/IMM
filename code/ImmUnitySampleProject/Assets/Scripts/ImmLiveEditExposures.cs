@@ -25,12 +25,13 @@ namespace ImmPlayer
             frame = slot.ToString(CultureInfo.InvariantCulture);
             long now = SequenceTick(timelinePlayTime);
             bool alreadyVisible = TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot;
-            if (SequenceKeyAt(data, 0, now, out var start, out _))
+            if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
+                SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
-                long offset = SequenceKeyAt(data, 8, now, out var key, out _) ? key.ticks : 0;
+                long offset = SequenceKeyAt(data, 8, localNow, out var key, out _) ? key.ticks : 0;
                 long step = SequenceTicksPerSecond / data.FrameRate;
                 long period = step * data.Drawings.Length;
-                long target = SequenceTick(start.seconds) + (slot * step + period - offset % period) % period;
+                long target = now - localNow + SequenceTick(start.seconds) + (slot * step + period - offset % period) % period;
                 if (TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
                 {
                     if (now != target) PauseAndSeekTimeline(target / (double)SequenceTicksPerSecond);
@@ -43,7 +44,8 @@ namespace ImmPlayer
         private void TogglePaintLoop()
         {
             var data = timelineData[selected];
-            long tick = SequenceTick(timelinePlayTime);
+            if (!treeNodes.TryGetValue(selected, out var node) ||
+                !MapToParentTime(node.Parent, SequenceTick(timelinePlayTime), out long tick, out _, out _)) return;
             if (SequenceKeyAt(data, 7, tick, out var key, out _))
             {
                 if (!CanEditTimelineKey(selected, key)) { Log("This loop key is read-only."); return; }
@@ -94,8 +96,51 @@ namespace ImmPlayer
             return copy;
         }
 
+        private const int GroupTimingProperty = -9;
+
         private sealed partial class TimelinePanel
         {
+            private VisualElement groupTools;
+            private Button sequenceToggle, sequenceLoop;
+            private Label sequenceStatus;
+
+            private void EditSequence(bool changeLoop)
+            {
+                int layer = owner.selected;
+                if (!Ready || SelectionLocked || !owner.timelineClockValid ||
+                    !owner.treeNodes.TryGetValue(layer, out var node) || node.Parent == null ||
+                    node.Info.Type != ImmDocument.LayerType.Group ||
+                    !owner.timelineData.TryGetValue(layer, out var data)) return;
+                if (Playing) owner.document.Pause();
+                bool enabled = changeLoop || !data.IsTimeline;
+                bool loop = changeLoop && data.IsTimeline && !(data.Duration > 0 && data.Repeat == 0);
+                long duration = 0;
+                if (loop && !owner.MapToParentTime(node.Parent, owner.timelineClock.local, out duration, out _, out _))
+                { Notice("Move the playhead into the parent sequence"); return; }
+                if (loop && duration <= 0) { Notice("Move the playhead to the loop end"); return; }
+                string action = changeLoop ? loop ? "Set sequence loop" : "Clear sequence loop" :
+                    enabled ? "Convert to sequence" : "Convert to group";
+                owner.Submit(action, () =>
+                {
+                    owner.RecordTimelineBefore(layer, GroupTimingProperty);
+                    return ImmLiveDrawingEdits.SetGroupTimeline(owner.Doc, layer, enabled, duration, loop ? 0u : 1u);
+                });
+                if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+            }
+
+            private void UpdateGroupTools(TimelineData data, bool editable)
+            {
+                bool looping = data.Duration > 0 && data.Repeat == 0;
+                sequenceToggle.SetEnabled(editable);
+                sequenceToggle.EnableInClassList("primary", data.IsTimeline);
+                sequenceLoop.style.display = data.IsTimeline ? DisplayStyle.Flex : DisplayStyle.None;
+                sequenceLoop.SetEnabled(editable);
+                sequenceLoop.EnableInClassList("primary", looping);
+                sequenceStatus.text = !data.IsTimeline ? "Group" : looping ?
+                    $"Loop every {data.Duration:0.###} s" : data.Duration > 0 ?
+                    $"{data.Duration:0.###} s × {data.Repeat}" : "Set loop end at the playhead";
+            }
+
             private VisualElement exposureBar;
             private Button blank, hold, duplicate, unique, loop, remove, undo, redo;
             private Button exposure;
@@ -208,6 +253,14 @@ namespace ImmPlayer
                 unique = Control(frameTools, "Make unique", () => EditFrame(owner.MakeFrameUnique));
                 remove = Control(frameTools, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
                 loop = Control(frameTools, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
+                groupTools = Element(exposureBar, "bar");
+                groupTools.style.flexGrow = 1;
+                groupTools.style.display = DisplayStyle.None;
+                sequenceToggle = Control(groupTools, "Sequence", () => EditSequence(false));
+                sequenceLoop = Control(groupTools, "Loop", () => EditSequence(true));
+                sequenceStatus = new Label();
+                sequenceStatus.AddToClassList("title");
+                groupTools.Add(sequenceStatus);
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -278,7 +331,18 @@ namespace ImmPlayer
                 bool editable = ready && !locked && index >= 0 && owner.PreviewCanEditSelected;
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
+                bool group = track != null && owner.treeNodes.TryGetValue(owner.selected, out var node) &&
+                    node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group;
+                groupTools.style.display = group && !editingKeys && !rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                frameTools.style.display = group || editingKeys || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 if (editingKeys) { UpdateKeyBar(track); return; }
+                if (group)
+                {
+                    previousDrawing.SetEnabled(false);
+                    nextDrawing.SetEnabled(false);
+                    if (!rangeOpen) UpdateGroupTools(track, ready && !locked && owner.timelineClockValid);
+                    return;
+                }
                 previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
                 nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 blank.SetEnabled(editable);
@@ -287,8 +351,12 @@ namespace ImmPlayer
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 remove.SetEnabled(editable && track.Drawings.Length > 1);
                 loop.SetEnabled(editable && track.Drawings.Length > 1);
-                bool looping = index >= 0 && (SequenceKeyAt(track, 7, SequenceTick(owner.timelinePlayTime),
-                    out var key, out _) ? key.boolean != 0 : track.Repeat == 0);
+                bool looping = index >= 0 && track.Repeat == 0;
+                if (index >= 0 && track.Keys.TryGetValue(7, out var loopKeys) && loopKeys.Length > 0 &&
+                    owner.treeNodes.TryGetValue(owner.selected, out var paint) &&
+                    owner.MapToParentTime(paint.Parent, SequenceTick(owner.timelinePlayTime), out long tick, out _, out _) &&
+                    SequenceKeyAt(track, 7, tick, out var key, out _))
+                    looping = key.boolean != 0;
                 loop.EnableInClassList("primary", looping);
 
                 if (!changed && shownSlot == index && !string.IsNullOrEmpty(exposure.text)) return;

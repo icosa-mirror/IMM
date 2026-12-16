@@ -51,38 +51,77 @@ namespace ImmPlayer
             slot = -1;
             held = false;
             nextChange = long.MaxValue;
-            if (node == null || data == null || tick < 0 || data.Drawings.Length == 0 || !InTimelineScope(node)) return false;
-            if (!timelineData.TryGetValue(timelineScope, out TimelineData scope)) return false;
-            if (scope.Duration > 0)
-            {
-                long duration = SequenceTick(scope.Duration);
-                if (tick > duration) return false;
-                if (duration < long.MaxValue) nextChange = duration + 1;
-            }
+            if (node == null || data == null || tick < 0 || data.Drawings.Length == 0) return false;
+            if (!MapToParentTime(node.Parent, tick, out long localTick, out nextChange, out bool frozen)) return false;
+            bool result = SampleDrawing(data, localTick, out slot, out held, out long nextLocal, out phase);
+            if (!frozen) nextChange = Math.Min(nextChange, ProjectChange(tick, localTick, nextLocal));
+            else { held = true; phase = ExposurePhase.Tail; }
+            return result;
+        }
 
-            bool visible = true, foundScope = false;
-            for (LayerNode ancestor = node; ancestor != null; ancestor = ancestor.Parent)
-            {
-                bool boundary = ancestor.Info.Id == timelineScope;
-                // A nested container's keys belong to its parent composition.
-                // Ordinary document-root visibility still masks the root scope.
-                if (boundary && !IsRootScope) { foundScope = true; break; }
-                TimelineData state = data;
-                if (ancestor != node && !timelineData.TryGetValue(ancestor.Info.Id, out state)) return false;
-                bool hasVisibility = state.Keys.TryGetValue(0, out N.Key[] visibility) && visibility.Length > 0;
-                bool active = SequenceKeyAt(state, 0, tick, out N.Key key, out long next);
-                nextChange = Math.Min(nextChange, next);
-                visible &= hasVisibility ? active && key.boolean != 0 : state.CanonicalVisible;
-                if (boundary) { foundScope = true; break; }
-            }
-            if (!foundScope) return false;
+        private static long ProjectChange(long root, long local, long next)
+        {
+            if (next == long.MaxValue || next <= local || next - local > long.MaxValue - root) return long.MaxValue;
+            return root + (next - local);
+        }
 
+        // Walk from the active timeline down to the drawing. Each sequence starts
+        // a local clock. Report the next change in the original ruler coordinates.
+        private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen)
+        {
+            tick = root;
+            next = long.MaxValue;
+            frozen = false;
+            if (node == null || !timelineData.TryGetValue(node.Info.Id, out var data)) return false;
+            bool boundary = node.Info.Id == timelineScope;
+            if (boundary)
+            {
+                long end = SequenceTick(data.Duration);
+                if (end > 0 && tick > end) return false;
+                if (end > 0 && end < long.MaxValue) next = end + 1;
+                if (!IsRootScope) return true;
+            }
+            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen)) return false;
+
+            bool active = SequenceKeyAt(data, 0, tick, out var visibility, out long change);
+            if (!frozen) next = Math.Min(next, ProjectChange(root, tick, change));
+            bool keyed = data.Keys.TryGetValue(0, out var keys) && keys.Length != 0;
+            if (keyed ? !active || visibility.boolean == 0 : !data.CanonicalVisible) return false;
+            if (boundary || !data.IsTimeline) return true;
+
+            long offset = SequenceKeyAt(data, 8, tick, out var offsetKey, out long nextOffset) ? offsetKey.ticks : 0;
+            uint repeat = SequenceKeyAt(data, 7, tick, out var loop, out long nextLoop)
+                ? loop.boolean != 0 ? 0u : 1u : data.Repeat;
+            if (!frozen) next = Math.Min(next, ProjectChange(root, tick, Math.Min(nextOffset, nextLoop)));
+            long elapsed = tick - SequenceTick(visibility.seconds);
+            if (offset < 0 || elapsed > long.MaxValue - offset) return false;
+            tick = elapsed + offset;
+            long duration = SequenceTick(data.Duration);
+            if (duration == 0) return true;
+            if (repeat != 0 && tick / duration >= repeat)
+            {
+                tick = duration;
+                frozen = true;
+                return true;
+            }
+            tick %= duration;
+            if (!frozen) next = Math.Min(next, ProjectChange(root, tick, duration));
+            return true;
+        }
+
+        private static bool SampleDrawing(TimelineData data, long tick, out int slot, out bool held,
+            out long nextChange, out ExposurePhase phase)
+        {
+            phase = ExposurePhase.FirstPass;
+            slot = -1;
+            held = false;
+            nextChange = long.MaxValue;
             bool activeVisibility = SequenceKeyAt(data, 0, tick, out N.Key visibleKey, out long visibilityNext);
             bool hasPaintVisibility = data.Keys.TryGetValue(0, out N.Key[] paintVisibility) && paintVisibility.Length > 0;
             bool activeOffset = SequenceKeyAt(data, 8, tick, out N.Key offsetKey, out long offsetNext);
             bool activeLoop = SequenceKeyAt(data, 7, tick, out N.Key loopKey, out long loopNext);
             nextChange = Math.Min(nextChange, Math.Min(visibilityNext, Math.Min(offsetNext, loopNext)));
-            if (!visible) return false;
+            if (hasPaintVisibility ? !activeVisibility || visibleKey.boolean == 0 : !data.CanonicalVisible) return false;
             if (!hasPaintVisibility)
             {
                 // Native keyless paint retains local time zero; Offset cannot

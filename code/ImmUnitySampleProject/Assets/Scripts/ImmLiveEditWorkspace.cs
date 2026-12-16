@@ -506,6 +506,11 @@ namespace ImmPlayer
                     PaintLayerKeys(context.painter2D, data, start, end, pixels);
                     return;
                 }
+                if (node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group)
+                {
+                    PaintGroupTrack(context.painter2D, data, width, start, pixels);
+                    return;
+                }
                 if (data.Drawings.Length == 0) return;
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 var painter = context.painter2D;
@@ -532,6 +537,34 @@ namespace ImmPlayer
                     }
                     tick = right;
                 }
+            }
+
+            private static void PaintGroupTrack(Painter2D pen, TimelineData data, float width, long start, float pixels)
+            {
+                pen.lineWidth = 20;
+                pen.strokeColor = data.IsTimeline ? new Color32(52, 113, 156, 255) : new Color32(61, 80, 104, 255);
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(0, 21));
+                pen.LineTo(new Vector2(width, 21));
+                pen.Stroke();
+                pen.strokeColor = new Color32(146, 190, 218, 255);
+                pen.lineWidth = 2;
+                pen.BeginPath();
+                for (float x = 4; x + 6 < width; x += 16)
+                {
+                    pen.MoveTo(new Vector2(x, 14));
+                    pen.LineTo(new Vector2(x + 6, data.IsTimeline ? 21 : 28));
+                    if (data.IsTimeline) pen.LineTo(new Vector2(x, 28));
+                }
+                pen.Stroke();
+                if (!data.IsTimeline || data.Duration <= 0) return;
+                float end = (SequenceTick(data.Duration) - start) * pixels;
+                if (end < 0 || end > width) return;
+                pen.strokeColor = new Color32(255, 184, 107, 255);
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(end, 9));
+                pen.LineTo(new Vector2(end, 33));
+                pen.Stroke();
             }
 
             private void BindScrub(VisualElement target)

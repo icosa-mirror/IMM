@@ -13,6 +13,8 @@ namespace ImmPlayer
             internal N.Key[] Keys = Array.Empty<N.Key>();
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
+            internal bool IsSequence;
+            internal long DurationTicks;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
             internal ImmLiveDrawingEdits.Stroke[] MovedStrokes = Array.Empty<ImmLiveDrawingEdits.Stroke>();
@@ -109,6 +111,13 @@ namespace ImmPlayer
                 state.Frames = new ulong[checked((int)count)];
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
+            }
+            else if (property == GroupTimingProperty)
+            {
+                N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, layer, out int enabled, out double duration,
+                    out _, out _, out _, out state.Repeat));
+                state.IsSequence = enabled != 0;
+                state.DurationTicks = SequenceTick(duration);
             }
             else if (property == -2)
             {
@@ -240,6 +249,7 @@ namespace ImmPlayer
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
             for (int i = 0; i < a.Colors.Length; i++) if (!a.Colors[i].Equals(b.Colors[i])) return false;
+            if (a.IsSequence != b.IsSequence || a.DurationTicks != b.DurationTicks) return false;
             if (a.Geometry.StrokeCount != b.Geometry.StrokeCount || a.Repeat != b.Repeat || a.Frames.Length != b.Frames.Length || a.Keys.Length != b.Keys.Length) return false;
             for (int i = 0; i < a.Frames.Length; i++) if (a.Frames[i] != b.Frames[i]) return false;
             for (int i = 0; i < a.Keys.Length; i++)
@@ -314,6 +324,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == GroupTimingProperty)
+                    return ImmLiveDrawingEdits.SetGroupTimeline(Doc, entry.Layer, target.IsSequence, target.DurationTicks, target.Repeat);
                 if (entry.Property == -2) return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, entry.Layer, target.Repeat);
                 foreach (var key in removeKeys)
                     N.Check(N.ImmAuthoring_KeyRemove(Doc, entry.Layer, entry.Property, key.seconds));
