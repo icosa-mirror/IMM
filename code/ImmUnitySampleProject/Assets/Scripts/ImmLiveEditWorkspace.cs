@@ -75,7 +75,7 @@ namespace ImmPlayer
         // Use the same clock, scope, native seek queue and exposure projection as the inspector.
         private sealed partial class TimelinePanel : IDisposable
         {
-            private const int NameWidth = 296;
+            private const int NameWidth = 342;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
             private readonly GameObject surface;
@@ -357,6 +357,9 @@ namespace ImmPlayer
                 padlock.generateVisualContent += PaintLock;
                 var transform = Control(row, "", () => ToggleTransform((LayerNode)row.userData));
                 transform.generateVisualContent += PaintTransform;
+                var boundary = Control(row, "", () => SetClipBoundary((LayerNode)row.userData));
+                boundary.name = "clipBoundary";
+                boundary.style.width = 40;
                 var track = Element(row, "track");
                 track.generateVisualContent += context => PaintTrack(context, (LayerNode)row.userData);
                 BindScrub(track);
@@ -381,7 +384,7 @@ namespace ImmPlayer
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
-                name.style.width = NameWidth - 184 - indent;
+                name.style.width = NameWidth - (layersOnly ? 184 : 230) - indent;
                 bool inherited = Locked(node.Parent);
                 var padlock = row[3];
                 padlock.SetEnabled(!inherited);
@@ -396,9 +399,12 @@ namespace ImmPlayer
                 transform.EnableInClassList("primary", node.Info.Id == transformLayer);
                 transform.tooltip = node.Info.Id == transformLayer ? "Navigate scene" : "Transform layer with grips";
                 transform.MarkDirtyRepaint();
-                row[5].style.opacity = hidden ? 0.4f : 1;
-                row[5].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
-                row[5].MarkDirtyRepaint();
+                var boundary = (Button)row[5];
+                boundary.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                UpdateClipButton(boundary);
+                row[6].style.opacity = hidden ? 0.4f : 1;
+                row[6].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[6].MarkDirtyRepaint();
             }
 
             private bool Locked(LayerNode node)
@@ -781,6 +787,7 @@ namespace ImmPlayer
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
+                UpdateClipButtons();
                 UpdateExposureBar();
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;

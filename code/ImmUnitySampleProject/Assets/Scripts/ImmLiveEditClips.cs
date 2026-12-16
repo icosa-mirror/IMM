@@ -128,6 +128,54 @@ namespace ImmPlayer
             return result.ToArray();
         }
 
+        private static N.Key[] AddClipBoundary(N.Key[] before, long tick, bool start, bool playback)
+        {
+            var result = new List<N.Key>(before.Length + 3);
+            long nextClip = long.MaxValue;
+            bool keyed = false;
+            foreach (var key in before)
+            {
+                long time = SequenceTick(key.seconds);
+                if (key.property == 0)
+                {
+                    keyed = true;
+                    if (time == tick) continue;
+                    if (time > tick && key.boolean != 0) nextClip = Math.Min(time, nextClip);
+                }
+                result.Add(key);
+            }
+            // A keyless visible layer has an implicit start. Preserve it when adding its first stop.
+            if (!start && !keyed) result.Add(Boundary(0, true));
+            result.Add(Boundary(tick, start));
+            if (start && playback)
+            {
+                // A reused animation starts at its first drawing, even after a trimmed clip.
+                // Respect any explicit offset at this tick or later in the gap.
+                N.Key inherited = default;
+                bool restore = nextClip != long.MaxValue;
+                foreach (var key in before)
+                {
+                    if (key.property != 8) continue;
+                    long time = SequenceTick(key.seconds);
+                    if (time == tick) return result.ToArray();
+                    if (time < tick) inherited = key;
+                    else if (time <= nextClip) restore = false;
+                }
+                if (inherited.ticks != 0)
+                {
+                    var reset = Boundary(tick, false);
+                    reset.property = 8;
+                    result.Add(reset);
+                    if (restore)
+                    {
+                        inherited.seconds = nextClip / (double)SequenceTicksPerSecond;
+                        result.Add(inherited);
+                    }
+                }
+            }
+            return result.ToArray();
+        }
+
         private bool queuedClipTracks;
 
         private int QueueClip(int layer, N.Key[] before, N.Key[] after)
@@ -160,6 +208,62 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
+            private enum ClipAction { None, Start, End }
+
+            private ClipAction ClipAtPlayhead(LayerNode node, out long local)
+            {
+                local = 0;
+                if (node == null || node.Info.Id == owner.timelineScope || !owner.timelineClockValid ||
+                    !Ready || Playing || Locked(node) || !owner.CanEditTimelineChannel(node.Info.Id, 0) ||
+                    !owner.timelineData.TryGetValue(node.Info.Id, out var data) ||
+                    !owner.MapToParentTime(node.Parent, SequenceTick(owner.timelinePlayTime),
+                        out local, out _, out bool frozen) || frozen) return ClipAction.None;
+                if (!ActiveClip(data, local, out var span, out _)) return ClipAction.Start;
+                return span.Start < local && span.End == long.MaxValue ? ClipAction.End : ClipAction.None;
+            }
+
+            private void UpdateClipButton(Button button)
+            {
+                if (button.parent?.userData is not LayerNode node) return;
+                var action = ClipAtPlayhead(node, out _);
+                button.text = action == ClipAction.Start ? "[" : "]";
+                button.tooltip = action == ClipAction.Start ? "Start clip at playhead" : "End clip at playhead";
+                button.SetEnabled(action != ClipAction.None);
+            }
+
+            private long lastClipTick = -1;
+            private void UpdateClipButtons()
+            {
+                // Only paused, settled playheads can create a boundary.
+                long tick = Ready && owner.timelineClockValid && !Playing ? SequenceTick(owner.timelinePlayTime) : -1;
+                if (tick == lastClipTick) return;
+                lastClipTick = tick;
+                list.Query<Button>("clipBoundary").ForEach(UpdateClipButton);
+            }
+
+            private void SetClipBoundary(LayerNode node)
+            {
+                var action = ClipAtPlayhead(node, out long tick);
+                if (action == ClipAction.None) return;
+                Select(node);
+                int layer = node.Info.Id;
+                bool start = action == ClipAction.Start;
+                var data = owner.timelineData[layer];
+                owner.Submit(start ? "Start clip" : "End clip", () =>
+                {
+                    owner.RecordTimelineBefore(layer, ClipProperty);
+                    var before = owner.historyRecording.Before;
+                    if (before.Revision != owner.revisions.Presented)
+                        throw new InvalidOperationException("The timeline changed before the clip edit.");
+                    var after = AddClipBoundary(before.Keys, tick, start, data.IsTimeline || data.Drawings.Length > 1);
+                    return owner.QueueClip(layer, before.Keys, after);
+                });
+                if (owner.pending == 0 && !owner.awaitingCommit) return;
+                clipLayer = layer;
+                clipStart = start ? tick : -1;
+                if (!start && ActiveClip(data, tick, out var span, out _)) clipStart = span.Start;
+            }
+
             private int clipLayer = -1;
             private long clipStart;
             private VisualElement clipTrack;
