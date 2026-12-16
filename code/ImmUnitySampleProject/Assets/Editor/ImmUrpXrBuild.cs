@@ -125,9 +125,6 @@ namespace ImmPlayer.Editor
             if (!BuildAutomation.BuildingUrpXrSample) return;
             if (scene.path == BuildAutomation.EditorScene)
             {
-                if (GraphicsSettings.defaultRenderPipeline is not UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset ||
-                    QualitySettings.renderPipeline != GraphicsSettings.defaultRenderPipeline)
-                    throw new BuildFailedException("[IMM_WORKSPACE_XR] Editor UI requires URP for both XR views.");
                 // Runtime-created controllers and tools need serialized shader references in the player.
                 RequireWorkspaceMaterial("ImmControllerShell", "Universal Render Pipeline/Lit");
                 RequireWorkspaceMaterial("ImmToolUnlit", "Universal Render Pipeline/Unlit");

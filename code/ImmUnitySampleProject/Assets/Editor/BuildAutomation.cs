@@ -815,6 +815,15 @@ namespace ImmPlayer.Editor
                 // Legacy smoke players use Built-in. URP callers supply their pipeline explicitly.
                 GraphicsSettings.defaultRenderPipeline = pipeline;
                 QualitySettings.renderPipeline = pipeline;
+                if (selectedScenes.Contains(EditorScene))
+                {
+                    // Check the effective setting before Unity starts serializing scenes.
+                    var effective = QualitySettings.renderPipeline != null
+                        ? QualitySettings.renderPipeline : GraphicsSettings.defaultRenderPipeline;
+                    if (effective == null || AssetDatabase.GetAssetPath(effective) != ImmUrpSampleSetup.PipelinePath)
+                        throw new InvalidOperationException($"[IMM_WORKSPACE_XR] Expected {ImmUrpSampleSetup.PipelinePath}, got {effective}.");
+                    UnityEngine.Debug.Log($"[IMM_WORKSPACE_XR] Editor UI pipeline={effective.name}");
+                }
                 report = BuildPipeline.BuildPlayer(buildOptions);
             }
             finally
