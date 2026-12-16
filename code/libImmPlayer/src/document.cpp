@@ -1792,7 +1792,9 @@ namespace ImmPlayer
                 }
                 if (rename && std::getenv("IMM_LIVE_EDIT_HOLD_LAYER_RENAME") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
-                if ((rename || mPendingPresentation.mSetLayerPivot) && IsLoadingAsync(&mSequence))
+                if ((mPendingPresentation.mSetGroupTiming && mTimelinePreview) ||
+                    ((rename || mPendingPresentation.mSetLayerPivot || mPendingPresentation.mSetGroupTiming) &&
+                        IsLoadingAsync(&mSequence)))
                 {
                     iRejectCommit(revision, -7, 0, layerId);
                     mPendingPresentation = PendingPresentation{};
@@ -1801,7 +1803,7 @@ namespace ImmPlayer
                 if (mPendingPresentation.mSetPaintRepeat &&
                     std::getenv("IMM_LIVE_EDIT_HOLD_PAINT_PLAYBACK_KEYS") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
-                if ((mPendingPresentation.mSetPaintRepeat || rename || mPendingPresentation.mSetLayerPivot) &&
+                if ((mPendingPresentation.mSetGroupTiming || mPendingPresentation.mSetPaintRepeat || rename || mPendingPresentation.mSetLayerPivot) &&
                     std::getenv("IMM_LIVE_EDIT_FAIL_PRESENT") != nullptr)
                 {
                     iRejectCommit(revision, -10, 0, layerId);
@@ -1848,6 +1850,18 @@ namespace ImmPlayer
                         auto * paint = static_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
                         paint->SetMaxRepeatCount(mPendingPresentation.mPaintRepeat);
                         edited |= PreviewPaintPlayback;
+                        ++mEvaluationRevision;
+                    }
+                    if (mPendingPresentation.mSetGroupTiming)
+                    {
+                        const auto & timing = mPendingPresentation.mGroupTiming;
+                        layer->SetIsTimeline(timing.enabled);
+                        layer->SetDuration(piTick(timing.durationTicks));
+                        layer->SetMaxRepeatCount(timing.repeat);
+                        iRefreshPlaybackSubtree(layer, mLastCPUTime, log,
+                            mPlayerManager.GetIsPaused() || !mPlayerManager.GetIsPlaying(), nullptr);
+                        if (iSubtreeHasSpawnArea(layer)) mSequence.SetSpawnAreaNeedsUpdate(true);
+                        mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
                     if (rename || mPendingPresentation.mSetLayerVisibility || mPendingPresentation.mSetLayerOpacity ||
@@ -2717,7 +2731,7 @@ namespace ImmPlayer
     int32_t Document::QueueLayerProperties(uint32_t layerId,
         bool setVisibility, bool visible, bool setOpacity, float opacity,
         bool setTransform, const trans3d & transform, bool setPaintRepeat, uint32_t paintRepeat,
-        const wchar_t * newName, const trans3d * newPivot)
+        const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing)
     {
         if (!mEditing)
             return -4;
@@ -2732,8 +2746,14 @@ namespace ImmPlayer
         Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
         if (layer == nullptr)
             return -1;
-        if (!setVisibility && !setOpacity && !setTransform && !setPaintRepeat && newName == nullptr && newPivot == nullptr)
+        if (!setVisibility && !setOpacity && !setTransform && !setPaintRepeat && newName == nullptr && newPivot == nullptr && timing == nullptr)
             return -2;
+        if (timing)
+        {
+            if (layer->GetParent() == nullptr || layer->GetType() != Layer::Type::Group) return -3;
+            if (mTimelinePreview || IsLoadingAsync(&mSequence)) return -7;
+            if (timing->durationTicks < 0) return -2;
+        }
         if (setVisibility)
         {
             const int32_t result = iValidateVisibility(&mSequence, layer);
@@ -2792,6 +2812,7 @@ namespace ImmPlayer
         if (setOpacity) { edit.mSetOpacity = true; edit.mOpacity = opacity; }
         if (setTransform) { edit.mSetTransform = true; edit.mTransform = transform; }
         if (setPaintRepeat) { edit.mSetPaintRepeat = true; edit.mPaintRepeat = paintRepeat; }
+        if (timing) { edit.mSetGroupTiming = true; edit.mGroupTiming = *timing; }
         if (newName != nullptr) edit.mName = newName;
         if (newPivot != nullptr) { edit.mSetPivot = true; edit.mPivot = *newPivot; }
         if (mOpenLayerPropertyEdits.empty()) mOpenLayerPropertyEdits.push_back(std::move(edit));
@@ -4018,7 +4039,7 @@ namespace ImmPlayer
                 iRejectCommit(batch.mRevision, -3, 0, edit.mLayerId);
                 return;
             }
-            if ((edit.mSetPaintRepeat || !edit.mName.empty() || edit.mSetPivot) && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
+            if ((edit.mSetGroupTiming || edit.mSetPaintRepeat || !edit.mName.empty() || edit.mSetPivot) && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
             {
                 iRejectCommit(batch.mRevision, -10, 0, edit.mLayerId);
                 return;
@@ -4041,6 +4062,8 @@ namespace ImmPlayer
             mPendingPresentation.mLayerTransform = edit.mTransform;
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;
             mPendingPresentation.mLayerPivot = edit.mPivot;
+            mPendingPresentation.mSetGroupTiming = edit.mSetGroupTiming;
+            mPendingPresentation.mGroupTiming = edit.mGroupTiming;
             mPendingPresentation.mSetPaintRepeat = edit.mSetPaintRepeat;
             mPendingPresentation.mPaintRepeat = edit.mPaintRepeat;
             mPendingPresentation.mLayer = layer;

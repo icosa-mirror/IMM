@@ -323,11 +323,17 @@ namespace ImmPlayer {
         int32_t QueueFrameMapping(uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
+        struct GroupTiming
+        {
+            bool enabled = false;
+            int64_t durationTicks = 0;
+            uint32_t repeat = 1;
+        };
         int32_t QueueLayerProperties(uint32_t layerId, bool setVisibility, bool visible,
             bool setOpacity, float opacity, bool setTransform,
             const ImmCore::trans3d & transform, bool setPaintRepeat = false,
             uint32_t paintRepeat = 0, const wchar_t * newName = nullptr,
-            const ImmCore::trans3d * newPivot = nullptr);
+            const ImmCore::trans3d * newPivot = nullptr, const GroupTiming * timing = nullptr);
         int32_t GetAnimationKeyEditability(uint32_t layerId, ImmImporter::Layer::AnimProperty property);
         int32_t QueueAnimationKey(uint32_t layerId, ImmImporter::Layer::AnimProperty property,
             ImmCore::piTick time, const ImmImporter::Layer::AnimValue & value,
@@ -439,6 +445,8 @@ namespace ImmPlayer {
             float mOpacity = 1.0f;
             bool mSetTransform = false;
             ImmCore::trans3d mTransform = ImmCore::trans3d::identity();
+            bool mSetGroupTiming = false;
+            GroupTiming mGroupTiming;
             bool mSetPaintRepeat = false;
             uint32_t mPaintRepeat = 0;
             std::wstring mName;
@@ -585,6 +593,8 @@ namespace ImmPlayer {
             ImmCore::trans3d mLayerTransform = ImmCore::trans3d::identity();
             bool mSetLayerPivot = false;
             ImmCore::trans3d mLayerPivot = ImmCore::trans3d::identity();
+            bool mSetGroupTiming = false;
+            GroupTiming mGroupTiming;
             bool mSetPaintRepeat = false;
             uint32_t mPaintRepeat = 0;
             ImmImporter::Layer * mLayer = nullptr;

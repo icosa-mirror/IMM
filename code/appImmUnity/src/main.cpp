@@ -2645,6 +2645,18 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Paint
     return iPlayer().GetPaintMaxRepeatCount(docId, static_cast<uint32_t>(layerId), countOut);
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GroupSetTimeline(
+    int32_t docId, int32_t layerId, int32_t enabled, int64_t durationTicks, uint32_t repeat)
+{
+    if (layerId < 0 || (enabled != 0 && enabled != 1) || durationTicks < 0)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        return iPlayer().QueueGroupTiming(docId, static_cast<uint32_t>(layerId), enabled != 0, durationTicks, repeat);
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerGetTimeline(
     int32_t docId, int32_t layerId, int32_t * isTimelineOut, double * durationSecondsOut,
     double * startOffsetSecondsOut, uint32_t * paintFrameRateOut,

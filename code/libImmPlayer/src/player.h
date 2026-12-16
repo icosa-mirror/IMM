@@ -176,6 +176,7 @@ namespace ImmPlayer {
             bool setTransform, const ImmCore::trans3d & transform);
         int32_t QueuePaintMaxRepeatCount(int docId, uint32_t layerId, uint32_t count);
         int32_t GetPaintMaxRepeatCount(int docId, uint32_t layerId, uint32_t * count);
+        int32_t QueueGroupTiming(int docId, uint32_t layerId, bool enabled, int64_t durationTicks, uint32_t repeat);
         int32_t QueueLayerName(int docId, uint32_t layerId, std::wstring name);
         int32_t GetLayerName(int docId, uint32_t layerId, std::wstring & name);
         int32_t QueueLayerPivot(int docId, uint32_t layerId, const ImmCore::trans3d & pivot);

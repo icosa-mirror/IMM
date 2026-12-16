@@ -358,6 +358,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSetMaxRepeatCo
     int32_t layerId, uint32_t count);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintGetMaxRepeatCount(int32_t docId,
     int32_t layerId, uint32_t * countOut);
+// Non-root groups only. Duration uses 12600 ticks per second. Zero repeat loops indefinitely.
+// Queued as one property edit. Get the canonical settings with ImmAuthoring_LayerGetTimeline.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GroupSetTimeline(int32_t docId,
+    int32_t layerId, int32_t enabled, int64_t durationTicks, uint32_t repeat);
 // Read-only evaluated timing. Offset is the currently evaluated Offset key in
 // parent-timeline seconds; repeat counts remain canonical (zero means infinite).
 // Non-paint layers return zero paint frame rate/frame count.

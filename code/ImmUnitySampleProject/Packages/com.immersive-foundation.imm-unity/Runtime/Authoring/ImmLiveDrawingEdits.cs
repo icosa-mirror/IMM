@@ -32,6 +32,19 @@ namespace ImmPlayer.Authoring
             try { return ImmAuthoring_SetPlaybackRange(document, startTicks, endTicks); }
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GroupSetTimeline(int document, int layer, int enabled, long durationTicks, uint repeat);
+
+        /// <summary>Queue a non-root group's sequence settings for the next commit.
+        /// Duration uses 12600 ticks per second. A positive duration and repeat zero loop indefinitely.</summary>
+        public static int SetGroupTimeline(int document, int layer, bool enabled, long durationTicks, uint repeat)
+        {
+            if (durationTicks < 0 || layer < 0) return InvalidArgument;
+            try { return ImmAuthoring_GroupSetTimeline(document, layer, enabled ? 1 : 0, durationTicks, repeat); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;

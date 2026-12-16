@@ -810,6 +810,20 @@ namespace ImmPlayer
             layerId, setVisibility, visible, setOpacity, opacity, setTransform, transform);
     }
 
+    int32_t Player::QueueGroupTiming(int docId, uint32_t layerId, bool enabled, int64_t durationTicks, uint32_t repeat)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId))
+            return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        Document::GroupTiming timing;
+        timing.enabled = enabled;
+        timing.durationTicks = durationTicks;
+        timing.repeat = repeat;
+        return doc->QueueLayerProperties(layerId, false, false, false, 1.0f,
+            false, ImmCore::trans3d::identity(), false, 0, nullptr, nullptr, &timing);
+    }
+
     int32_t Player::QueueLayerName(int docId, uint32_t layerId, std::wstring name)
     {
         if (name.empty() || name.find(L'\0') != std::wstring::npos) return -2;

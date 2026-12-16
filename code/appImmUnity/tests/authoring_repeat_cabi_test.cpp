@@ -1811,6 +1811,24 @@ int wmain(int argc, wchar_t ** argv)
     requireRepeat(ImmAuthoring_TimelinePreviewControl(clockDoc, actionBoundaryId, 4, 0) == IMM_AUTHORING_OK,
         "exit Action publication preview");
     std::puts("[IMM_ACTION_PUBLICATION_CABI_TEST] rootChapters=1 targetValidation=1 newPastConsumed=1 retimeFutureArmed=1 holdPreserved=1 explicitSeekRelease=1 mainFrozen=1");
+    requireRepeat(ImmAuthoring_GroupSetTimeline(clockDoc, clockRootId, 1, 100, 0) == IMM_AUTHORING_UNSUPPORTED &&
+        ImmAuthoring_GroupSetTimeline(clockDoc, previewPaintId, 1, 100, 0) == IMM_AUTHORING_UNSUPPORTED &&
+        ImmAuthoring_GroupSetTimeline(clockDoc, finiteId, 1, -1, 0) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject invalid group timeline targets and duration");
+    const auto beforeGroupEdit = readClock(clockRootId);
+    requireRepeat(ImmAuthoring_GroupSetTimeline(clockDoc, finiteId, 0, 0, 1) == IMM_AUTHORING_OK,
+        "queue conversion to ordinary group");
+    presentPreviewEdit();
+    ImmAuthoringTimelineClock disabledClock{};
+    requireRepeat(ImmAuthoring_TimelineGetClock(clockDoc, finiteId, &disabledClock, sizeof(disabledClock)) ==
+        IMM_AUTHORING_UNSUPPORTED, "ordinary group no longer owns a clock");
+    requireRepeat(ImmAuthoring_GroupSetTimeline(clockDoc, finiteId, 1, 3150, 0) == IMM_AUTHORING_OK,
+        "queue looping group timeline");
+    presentPreviewEdit();
+    const auto afterGroupEdit = readClock(finiteId);
+    requireRepeat(afterGroupEdit.durationTicks == 3150 && afterGroupEdit.canonicalRepeat == 0 &&
+        readClock(clockRootId).localTicks == beforeGroupEdit.localTicks, "group loop preserves main clock");
+    std::puts("[IMM_GROUP_TIMING] converted=1 loop=1 rootPreserved=1");
     // Execution history, not key-time sorting, determines the effective default.
     void * defaultSequence = ImmExporter_CreateSequence(1, 0, 0, 0, 0, 30, 0, 0, 0, 0);
     requireRepeat(defaultSequence && ImmExporter_SetRootLayerProperties(defaultSequence, 1, 1, &identity, &identity,
