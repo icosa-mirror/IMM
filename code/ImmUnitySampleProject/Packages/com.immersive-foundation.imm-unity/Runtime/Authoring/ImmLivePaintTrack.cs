@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace ImmPlayer.Authoring
 {
-    /// <summary>A single paint track whose frame clock and editable stroke data belong to the host.
+    /// <summary>One generated paint document whose frame clock and editable stroke data belong to the host.
     /// Call all instance methods on the Unity main thread. The host owns camera registration.</summary>
     public sealed class ImmLivePaintTrack : IDisposable
     {
@@ -262,15 +262,20 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        private sealed class Track
+        /// <summary>One host track in timeline order. Keep its ID stable across edits.
+        /// Drawing IDs are local to this layer. Do not mutate the supplied arrays.</summary>
+        public sealed class Layer
         {
+            internal readonly int Id;
+            internal string Name => FormattableString.Invariant($"Paint{Id}");
             internal readonly Dictionary<long, Drawing> Drawings;
             internal readonly long[] Frames;
 
-            internal Track(Drawing[] drawings, long[] frames)
+            public Layer(int id, Drawing[] drawings, long[] frames)
             {
+                Id = id;
                 Drawings = drawings.ToDictionary(d => d.Id);
-                Frames = frames;
+                Frames = frames ?? throw new ArgumentNullException(nameof(frames));
                 if (frames.Length == 0 || frames.Any(id => !Drawings.ContainsKey(id)))
                     throw new ArgumentException("A paint track requires frames referencing its drawings.");
             }
@@ -279,18 +284,26 @@ namespace ImmPlayer.Authoring
         private readonly ImmPlayerManager _manager;
         private readonly uint _fps;
         private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
-        private readonly Dictionary<long, ulong> _handles = new Dictionary<long, ulong>();
-        private Track _target, _installing, _presented, _committing;
+        // Native layer IDs and drawing handles expire together on document unload.
+        private sealed class Binding
+        {
+            internal readonly int NativeId;
+            internal readonly Dictionary<long, ulong> Handles = new Dictionary<long, ulong>();
+
+            internal Binding(int id) => NativeId = id;
+        }
+
+        private Binding[] _bindings;
+        private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
         private ImmDocument _document;
-        private int _layer = -1;
         private ulong _commit, _seek, _nativePresented;
         private bool _committingColors, _disableStrokeColors;
         private bool _committingTailEdit, _disableTailEdits;
         private bool _committingSectionEdit, _disableSectionEdits;
         // Match DrawingStatic's bounded history of incremental appends.
         private const int MaxAppendUndoDepth = 16;
-        private (long Drawing, int Count) _tailUndo, _pendingTailUndo;
+        private (int Layer, long Drawing, int Count) _tailUndo, _pendingTailUndo;
         private int _seekFrame = -1, _evaluatedFrame = -1;
         private Matrix4x4 _matrix;
         private bool _visible, _disposed;
@@ -306,13 +319,35 @@ namespace ImmPlayer.Authoring
 
         /// <summary>The caller must leave all supplied arrays unmodified and change a drawing's
         /// revision whenever its contents change. Multiple frames can use the same drawing ID.</summary>
-        public void SetTrack(Drawing[] drawings, long[] frames)
+        public void SetTrack(Drawing[] drawings, long[] frames) =>
+            SetTracks(new Layer(0, drawings, frames));
+
+        /// <summary>Supply all compatible tracks in display order, in a shared coordinate system.
+        /// The host renders its canvases until TryPresent succeeds for the whole document.</summary>
+        public void SetTracks(params Layer[] layers)
         {
             if (_disposed) throw new ObjectDisposedException(nameof(ImmLivePaintTrack));
-            var target = new Track(drawings, frames ?? throw new ArgumentNullException(nameof(frames)));
+            ValidateLayers(layers);
             Hide();
-            _target = target;
+            _target = (Layer[])layers.Clone();
             Error = null;
+        }
+
+        internal static void ValidateLayers(Layer[] layers)
+        {
+            if (layers == null) throw new ArgumentNullException(nameof(layers));
+            var ids = new HashSet<int>();
+            if (layers.Length == 0 || layers.Any(layer => layer == null ||
+                !ids.Add(layer.Id) || layer.Frames.Length != layers[0].Frames.Length))
+                throw new ArgumentException("Supply one or more unique paint tracks of equal duration.", nameof(layers));
+        }
+
+        internal static bool SameExposure(Layer[] layers, int previous, int frame)
+        {
+            if (previous < 0) return false;
+            foreach (var layer in layers)
+                if (layer.Frames[previous] != layer.Frames[frame]) return false;
+            return true;
         }
 
         /// <summary>Progress native loading and pending edits, including when the editor owns the canvas.</summary>
@@ -344,7 +379,11 @@ namespace ImmPlayer.Authoring
                     if (status.State == ImmLiveDrawingEdits.CommitState.Rejected)
                     {
                         if (!_committingColors && !_committingTailEdit && !_committingSectionEdit)
-                            throw new InvalidOperationException($"IMM rejected paint edit {_commit} ({status.Result}).");
+                        {
+                            // Rebuild from the host snapshot, including any newer edits.
+                            Unload();
+                            return;
+                        }
                         _disableStrokeColors |= _committingColors;
                         _disableTailEdits |= _committingTailEdit;
                         _disableSectionEdits |= _committingSectionEdit;
@@ -374,11 +413,11 @@ namespace ImmPlayer.Authoring
         {
             Pump();
             if (_disposed || _target == null || _presented != _target || Error != null ||
-                frame < 0 || frame >= _target.Frames.Length || _seek != 0)
+                frame < 0 || frame >= _target[0].Frames.Length || _seek != 0)
                 return false;
 
-            // Held exposures in this single static paint layer share the evaluated drawing.
-            if (_evaluatedFrame >= 0 && _presented.Frames[_evaluatedFrame] == _presented.Frames[frame])
+            // A hold on one layer must not freeze another layer that advances.
+            if (SameExposure(_presented, _evaluatedFrame, frame))
                 return true;
 
             try
@@ -413,7 +452,10 @@ namespace ImmPlayer.Authoring
                     _matrix = documentToWorld;
                 }
                 if (!_visible)
-                    _visible = _document.SetLayerOpacity(_layer, 1f);
+                {
+                    SetOpacity(1f);
+                    _visible = true;
+                }
                 return _visible;
             }
             catch (Exception ex)
@@ -426,8 +468,23 @@ namespace ImmPlayer.Authoring
         public void Hide()
         {
             if (!_visible) return;
-            _document.SetLayerOpacity(_layer, 0f);
             _visible = false;
+            try
+            {
+                SetOpacity(0f);
+            }
+            catch (Exception ex)
+            {
+                // Unload if any layer could still be visible over the host's fallback.
+                Fail(ex);
+            }
+        }
+
+        private void SetOpacity(float opacity)
+        {
+            foreach (var binding in _bindings)
+                if (!_document.SetLayerOpacity(binding.NativeId, opacity))
+                    throw new InvalidOperationException($"Could not set opacity on paint layer {binding.NativeId}.");
         }
 
         private void Install()
@@ -437,7 +494,7 @@ namespace ImmPlayer.Authoring
                 if (_compile == null)
                 {
                     _installing = _target;
-                    Track source = _installing;
+                    Layer[] source = _installing;
                     var cancellation = _lifetime.Token;
                     _compile = Task.Run(() => Compile(source, _fps, cancellation), cancellation);
                 }
@@ -455,11 +512,12 @@ namespace ImmPlayer.Authoring
             if (state.Loading == ImmDocument.LoadingState.Failed)
                 throw new InvalidOperationException("IMM paint track loading failed.");
             if (state.Loading != ImmDocument.LoadingState.Loaded || !_document.IsSequenceReady()) return;
-            if (_layer < 0)
+            if (_bindings == null)
             {
-                _layer = _document.GetLayersManaged().First(l => l.Type == ImmDocument.LayerType.Paint).Id;
-                if (!_document.SetLayerOpacity(_layer, 0f))
-                    throw new InvalidOperationException("IMM could not hide the pending paint layer.");
+                var paint = _document.GetLayersManaged().Where(l => l.Type == ImmDocument.LayerType.Paint)
+                    .ToDictionary(l => l.Name, l => l.Id);
+                _bindings = _installing.Select(layer => new Binding(paint[layer.Name])).ToArray();
+                SetOpacity(0f);
             }
             // Show and Pause each occupy the player's document command slot. Wait for each
             // state change; use opacity thereafter so hiding paint does not stop frame evaluation.
@@ -475,39 +533,47 @@ namespace ImmPlayer.Authoring
             }
             int doc = _document.DocumentId;
             Check(ImmLiveDrawingEdits.Attach(doc));
-            for (int i = 0; i < _installing.Frames.Length; i++)
+            for (int i = 0; i < _installing.Length; i++)
             {
-                long id = _installing.Frames[i];
-                if (_handles.ContainsKey(id)) continue;
-                Check(ImmLiveDrawingEdits.GetFrameDrawing(doc, _layer, i, out ulong handle));
-                _handles.Add(id, handle);
+                var binding = _bindings[i];
+                var frames = _installing[i].Frames;
+                for (int frame = 0; frame < frames.Length; frame++)
+                {
+                    long id = frames[frame];
+                    if (binding.Handles.ContainsKey(id)) continue;
+                    Check(ImmLiveDrawingEdits.GetFrameDrawing(doc, binding.NativeId, frame, out ulong handle));
+                    binding.Handles.Add(id, handle);
+                }
             }
             _presented = _installing;
             _installing = null;
         }
 
-        private static byte[] Compile(Track track, uint fps, CancellationToken token)
+        internal static byte[] Compile(Layer[] layers, uint fps, CancellationToken token)
         {
             var create = ImmAuthoringDocument.Create(ExportSequenceType.Animated, fps, Color.black);
             using (var graph = Value(create))
             {
-                long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default("Paint")));
-                var ids = new Dictionary<long, long>();
-                foreach (long id in track.Frames)
+                foreach (var track in layers)
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (!ids.TryGetValue(id, out long drawing))
+                    long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(track.Name)));
+                    var ids = new Dictionary<long, long>();
+                    foreach (long id in track.Frames)
                     {
-                        drawing = Value(graph.CreateDrawing(layer));
-                        ids.Add(id, drawing);
-                        foreach (var stroke in track.Drawings[id].Strokes)
+                        token.ThrowIfCancellationRequested();
+                        if (!ids.TryGetValue(id, out long drawing))
                         {
-                            token.ThrowIfCancellationRequested();
-                            Value(graph.CreateStroke(drawing, stroke.Brush, stroke.Visibility, stroke.Points));
+                            drawing = Value(graph.CreateDrawing(layer));
+                            ids.Add(id, drawing);
+                            foreach (var stroke in track.Drawings[id].Strokes)
+                            {
+                                token.ThrowIfCancellationRequested();
+                                Value(graph.CreateStroke(drawing, stroke.Brush, stroke.Visibility, stroke.Points));
+                            }
                         }
+                        var frame = graph.AppendFrame(layer, drawing);
+                        if (!frame.Succeeded) throw new InvalidOperationException(frame.Message);
                     }
-                    var frame = graph.AppendFrame(layer, drawing);
-                    if (!frame.Succeeded) throw new InvalidOperationException(frame.Message);
                 }
                 var result = ImmAuthoringCompiler.ExportToMemory(graph, cancellationToken: token);
                 if (!result.Succeeded) throw new InvalidOperationException(result.Message);
@@ -523,102 +589,200 @@ namespace ImmPlayer.Authoring
 
         private void UpdateTrack()
         {
-            // The native batch supports one edited/new drawing or one deletion. A new drawing
-            // can be published together with its frame references. Recompile other combinations.
-            Drawing[] changed = _target.Drawings.Values.Where(d => !_handles.ContainsKey(d.Id) ||
-                !_presented.Drawings.TryGetValue(d.Id, out var old) || old.Revision != d.Revision).ToArray();
-            long[] removed = _handles.Keys.Where(id => !_target.Drawings.ContainsKey(id)).ToArray();
-            bool remap = !_presented.Frames.SequenceEqual(_target.Frames);
-            bool create = changed.Length == 1 && !_handles.ContainsKey(changed[0].Id);
-            if (changed.Length + removed.Length > 1 || changed.Length == 1 &&
-                (changed[0].Strokes.Length == 0 || remap && !create))
+            if (_target.Length != _presented.Length)
             {
                 Unload();
                 return;
             }
-            if (changed.Length == 0 && removed.Length == 0 && !remap)
+
+            // Decide whether the entire gesture can be submitted before queueing anything.
+            var edits = new List<(int Index, Drawing Drawing)>();
+            int structural = -1;
+            long? removed = null;
+            bool remap = false;
+            for (int i = 0; i < _target.Length; i++)
+            {
+                var before = _presented[i];
+                var after = _target[i];
+                if (before.Id != after.Id)
+                {
+                    Unload();
+                    return;
+                }
+                if (before == after) continue;
+
+                var handles = _bindings[i].Handles;
+                foreach (var drawing in after.Drawings.Values)
+                {
+                    if (!handles.ContainsKey(drawing.Id) ||
+                        !before.Drawings.TryGetValue(drawing.Id, out var old) || old.Revision != drawing.Revision)
+                        edits.Add((i, drawing));
+                }
+                if (!before.Frames.SequenceEqual(after.Frames))
+                {
+                    if (structural >= 0)
+                    {
+                        Unload();
+                        return;
+                    }
+                    structural = i;
+                    remap = true;
+                }
+                foreach (var id in handles.Keys)
+                {
+                    if (after.Drawings.ContainsKey(id)) continue;
+                    if (removed.HasValue || (structural >= 0 && structural != i))
+                    {
+                        Unload();
+                        return;
+                    }
+                    structural = i;
+                    removed = id;
+                }
+            }
+
+            if (edits.Count == 0 && structural < 0)
             {
                 _presented = _target;
                 return;
             }
+            if (edits.Count > 1)
+            {
+                // Only full geometry replacements of distinct existing drawings can share
+                // a native batch. Never publish part of a structural edit.
+                if (structural >= 0 || edits.Any(e => e.Drawing.Strokes.Length == 0 ||
+                    !_bindings[e.Index].Handles.ContainsKey(e.Drawing.Id)))
+                {
+                    Unload();
+                    return;
+                }
+                QueueGeometryBatch(edits);
+                return;
+            }
 
+            int index = edits.Count == 0 ? structural : edits[0].Index;
+            var change = edits.Count == 0 ? null : edits[0].Drawing;
+            var binding = _bindings[index];
+            bool create = change != null && !binding.Handles.ContainsKey(change.Id);
+            if (change != null && (change.Strokes.Length == 0 || removed.HasValue ||
+                (remap && (!create || index != structural))))
+            {
+                Unload();
+                return;
+            }
+            QueueLayerEdit(binding, _presented[index], _target[index], change, create, removed, remap);
+        }
+
+        private void QueueGeometryBatch(List<(int Index, Drawing Drawing)> edits)
+        {
+            int doc = _document.DocumentId;
+            _pendingTailUndo = default;
+            foreach (var (index, drawing) in edits)
+            {
+                var binding = _bindings[index];
+                int result = ImmLiveDrawingEdits.SetDrawingGeometry(doc, binding.NativeId,
+                    binding.Handles[drawing.Id], drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint);
+                if (result != 0)
+                {
+                    ImmLiveDrawingEdits.DiscardPending(doc);
+                    Unload();
+                    return;
+                }
+            }
+            CommitOrRebuild(doc);
+        }
+
+        private void CommitOrRebuild(int doc)
+        {
+            if (ImmLiveDrawingEdits.Commit(doc, out _commit) != 0)
+            {
+                ImmLiveDrawingEdits.DiscardPending(doc);
+                Unload();
+                return;
+            }
+            _committing = _target;
+        }
+
+        private void QueueLayerEdit(Binding binding, Layer before, Layer after, Drawing drawing,
+            bool create, long? removed, bool remap)
+        {
+            int layer = binding.NativeId;
+            var handles = binding.Handles;
             int doc = _document.DocumentId;
             _pendingTailUndo = _tailUndo;
-            if (changed.Length != 0)
+            if (drawing != null)
             {
-                var drawing = changed[0];
                 if (create)
                 {
-                    Check(ImmLiveDrawingEdits.CreateDrawing(doc, _layer, out ulong handle));
-                    _handles.Add(drawing.Id, handle);
+                    Check(ImmLiveDrawingEdits.CreateDrawing(doc, layer, out ulong handle));
+                    handles.Add(drawing.Id, handle);
                 }
-                ulong handleToEdit = _handles[drawing.Id];
+                ulong handleToEdit = handles[drawing.Id];
                 int[] strokes = drawing.RecoloredStrokes;
                 _committingColors = !_disableStrokeColors && !create && !remap && strokes != null &&
-                    _presented.Drawings[drawing.Id].Revision == drawing.RevisionBeforeRecolor &&
+                    before.Drawings[drawing.Id].Revision == drawing.RevisionBeforeRecolor &&
                     (strokes.Length == 1
-                        ? ImmLiveDrawingEdits.TrySetStrokeColors(doc, _layer, handleToEdit, _nativePresented,
+                        ? ImmLiveDrawingEdits.TrySetStrokeColors(doc, layer, handleToEdit, _nativePresented,
                             strokes[0], drawing.Strokes[strokes[0]].Points)
-                        : ImmLiveDrawingEdits.TrySetStrokeColorBatch(doc, _layer, handleToEdit, _nativePresented,
+                        : ImmLiveDrawingEdits.TrySetStrokeColorBatch(doc, layer, handleToEdit, _nativePresented,
                             strokes, drawing.Strokes));
                 if (!_committingColors)
                 {
                     _committingTailEdit = !create && !remap &&
-                        TryQueueTailEdit(doc, handleToEdit, _presented.Drawings[drawing.Id], drawing);
+                        TryQueueTailEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
                     _committingSectionEdit = !create && !remap && !_committingTailEdit &&
-                        TryQueueSectionEdit(doc, handleToEdit, _presented.Drawings[drawing.Id], drawing);
+                        TryQueueSectionEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
                     if (!_committingTailEdit && !_committingSectionEdit)
-                        Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, _layer, handleToEdit,
+                        Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, layer, handleToEdit,
                             drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
 
                     if (_committingTailEdit && drawing.TailChange == TailEdit.Append)
                     {
-                        int previousCount = _tailUndo.Drawing == drawing.Id ? _tailUndo.Count : 0;
-                        _pendingTailUndo = (drawing.Id, Math.Min(previousCount + 1, MaxAppendUndoDepth));
+                        int previousCount = _tailUndo.Layer == layer && _tailUndo.Drawing == drawing.Id ? _tailUndo.Count : 0;
+                        _pendingTailUndo = (layer, drawing.Id, Math.Min(previousCount + 1, MaxAppendUndoDepth));
                     }
-                    else if (_tailUndo.Drawing == drawing.Id)
+                    else if (_tailUndo.Layer == layer && _tailUndo.Drawing == drawing.Id)
                     {
-                        _pendingTailUndo = _committingTailEdit ? (drawing.Id, _tailUndo.Count - 1) : default;
+                        _pendingTailUndo = _committingTailEdit ? (layer, drawing.Id, _tailUndo.Count - 1) : default;
                     }
                 }
             }
             if (remap)
-                Check(ImmLiveDrawingEdits.SetFrameSequence(doc, _layer, _target.Frames.Select(id => _handles[id]).ToArray()));
-            if (removed.Length != 0)
+                Check(ImmLiveDrawingEdits.SetFrameSequence(doc, layer, after.Frames.Select(id => handles[id]).ToArray()));
+            if (removed.HasValue)
             {
-                Check(ImmLiveDrawingEdits.DestroyDrawing(doc, _layer, _handles[removed[0]]));
-                _handles.Remove(removed[0]);
-                if (_pendingTailUndo.Drawing == removed[0]) _pendingTailUndo = default;
+                Check(ImmLiveDrawingEdits.DestroyDrawing(doc, layer, handles[removed.Value]));
+                handles.Remove(removed.Value);
+                if (_pendingTailUndo.Layer == layer && _pendingTailUndo.Drawing == removed.Value) _pendingTailUndo = default;
             }
-            Check(ImmLiveDrawingEdits.Commit(doc, out _commit));
-            _committing = _target;
+            CommitOrRebuild(doc);
             // Replacing geometry preserves the selected drawing handle. Structural edits
             // can change what the last seek selected and must be evaluated again.
-            if (remap || create || removed.Length != 0) _evaluatedFrame = -1;
+            if (remap || create || removed.HasValue) _evaluatedFrame = -1;
         }
 
-        private bool TryQueueSectionEdit(int document, ulong handle, Drawing previous, Drawing next)
+        private bool TryQueueSectionEdit(int document, int layer, ulong handle, Drawing previous, Drawing next)
         {
             if (_disableSectionEdits ||
                 next.RevisionBeforeSectionEdit != previous.Revision || next.BiggestStroke != previous.BiggestStroke)
                 return false;
 
             if (next.SectionIndices != null)
-                return ImmLiveDrawingEdits.TryEditSections(document, _layer, handle, _nativePresented,
+                return ImmLiveDrawingEdits.TryEditSections(document, layer, handle, _nativePresented,
                     next.SectionIndices, next.SectionInsertion ? next.Strokes : null, next.BiggestStroke,
                     _manager.UsesGammaPaint, next.SpliceRemovals);
             if (next.ReplacedStrokes != null)
-                return ImmLiveDrawingEdits.TryReplaceStrokes(document, _layer, handle, _nativePresented,
+                return ImmLiveDrawingEdits.TryReplaceStrokes(document, layer, handle, _nativePresented,
                     next.ReplacedStrokes, next.Strokes, next.BiggestStroke, _manager.UsesGammaPaint);
             if (next.SectionEditIndex is not int index) return false;
             return next.SectionInsertion
-                ? ImmLiveDrawingEdits.TryInsertStroke(document, _layer, handle, _nativePresented, index,
+                ? ImmLiveDrawingEdits.TryInsertStroke(document, layer, handle, _nativePresented, index,
                     next.Strokes[index], next.BiggestStroke, _manager.UsesGammaPaint)
-                : ImmLiveDrawingEdits.TryEraseStroke(document, _layer, handle, _nativePresented, index,
+                : ImmLiveDrawingEdits.TryEraseStroke(document, layer, handle, _nativePresented, index,
                     next.BiggestStroke);
         }
 
-        private bool TryQueueTailEdit(int document, ulong handle, Drawing previous, Drawing next)
+        private bool TryQueueTailEdit(int document, int layer, ulong handle, Drawing previous, Drawing next)
         {
             if (_disableTailEdits || next.RevisionBeforeTailChange != previous.Revision ||
                 next.BiggestStroke != previous.BiggestStroke)
@@ -627,10 +791,10 @@ namespace ImmPlayer.Authoring
             switch (next.TailChange)
             {
                 case TailEdit.Append:
-                    return ImmLiveDrawingEdits.TryAppendStroke(document, _layer, handle, _nativePresented,
+                    return ImmLiveDrawingEdits.TryAppendStroke(document, layer, handle, _nativePresented,
                         next.Strokes[next.Strokes.Length - 1], next.BiggestStroke, _manager.UsesGammaPaint);
-                case TailEdit.Remove when _tailUndo.Drawing == next.Id && _tailUndo.Count > 0:
-                    return ImmLiveDrawingEdits.TryRemoveAppendedStroke(document, _layer, handle, _nativePresented,
+                case TailEdit.Remove when _tailUndo.Layer == layer && _tailUndo.Drawing == next.Id && _tailUndo.Count > 0:
+                    return ImmLiveDrawingEdits.TryRemoveAppendedStroke(document, layer, handle, _nativePresented,
                         next.Strokes.Length);
                 default:
                     return false;
@@ -656,8 +820,8 @@ namespace ImmPlayer.Authoring
                 _manager.UnloadDocument(_document);
             _document = null;
             _presented = _installing = _committing = null;
-            _handles.Clear();
-            _layer = _evaluatedFrame = -1;
+            _bindings = null;
+            _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
             _committingTailEdit = _disableTailEdits = false;
