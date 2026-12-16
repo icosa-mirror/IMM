@@ -242,6 +242,11 @@ namespace ImmPlayer.Authoring
         [DllImport(Library, EntryPoint = "ImmAuthoring_Commit")]
         public static extern int Commit(int document, out ulong revision);
 
+        /// <summary>Publish a visibility edit and its associated timing and pose keys on one layer atomically.
+        /// Queue visibility first. Action keys require a separate normal commit.</summary>
+        [DllImport(Library, EntryPoint = "ImmAuthoring_CommitClip")]
+        public static extern int CommitClip(int document, out ulong revision);
+
         public static int GetCommitStatus(int document, ulong revision, out CommitStatus status)
         {
             status = new CommitStatus { Size = (uint)Marshal.SizeOf<CommitStatus>(), Version = 1 };

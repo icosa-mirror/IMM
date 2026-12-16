@@ -362,7 +362,7 @@ namespace ImmPlayer {
         bool HasPendingEdits(void) const { return !mSealedBatches.empty() || mPendingPresentation.mRevision != 0; }
 
         // Publish queued edits. The revision advances once the queues have been applied.
-        uint64_t CommitEdits(int32_t * resultOut = nullptr);
+        uint64_t CommitEdits(int32_t * resultOut = nullptr, bool clip = false);
 
     private:
         bool mEditing = false;
@@ -526,6 +526,7 @@ namespace ImmPlayer {
             std::vector<DrawingDeletion> mDrawingDeletions;
             std::vector<LayerPropertyEdit> mLayerPropertyEdits;
             std::vector<AnimationKeyEdit> mAnimationKeyEdits;
+            bool mClip = false;
             std::vector<InitialSpawnAreaEdit> mInitialSpawnAreaEdits;
             std::vector<SpawnAreaEdit> mSpawnAreaEdits;
             std::vector<LayerCreation> mLayerCreations;
@@ -584,7 +585,12 @@ namespace ImmPlayer {
             std::unique_ptr<ImmImporter::Layer> mCreatedLayer;
             ImmImporter::Layer::AnimProperty mAnimationProperty =
                 ImmImporter::Layer::AnimProperty::Visibility;
-            std::vector<ImmImporter::Layer::AnimKey> mAnimationKeys;
+            struct AnimationTracks
+            {
+                uint32_t mask = 0;
+                std::vector<ImmImporter::Layer::AnimKey> keys[static_cast<unsigned>(ImmImporter::Layer::AnimProperty::MAX)];
+                bool Has(ImmImporter::Layer::AnimProperty p) const { return (mask & (1u << static_cast<unsigned>(p))) != 0; }
+            } mTracks;
             bool mSetLayerVisibility = false;
             bool mLayerVisible = false;
             bool mSetLayerOpacity = false;

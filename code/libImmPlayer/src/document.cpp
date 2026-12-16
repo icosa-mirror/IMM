@@ -1704,14 +1704,20 @@ namespace ImmPlayer
                 Layer * layer = mPendingPresentation.mLayer;
                 const uint64_t layerId = mPendingPresentation.mObject;
                 const Layer::AnimProperty property = mPendingPresentation.mAnimationProperty;
-                const int32_t targetResult = iValidateAnimationKeyTarget(&mSequence, layer, property);
-                if (targetResult != 0)
+                auto & tracks = mPendingPresentation.mTracks;
+                for (unsigned i = 0; i < static_cast<unsigned>(Layer::AnimProperty::MAX); ++i)
                 {
-                    iRejectCommit(revision, targetResult, 0, layerId);
-                    mPendingPresentation = PendingPresentation{};
-                    return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                    const auto channel = static_cast<Layer::AnimProperty>(i);
+                    if (!tracks.Has(channel)) continue;
+                    const int32_t result = iValidateAnimationKeyTarget(&mSequence, layer, channel);
+                    if (result != 0)
+                    {
+                        iRejectCommit(revision, result, 0, layerId);
+                        mPendingPresentation = PendingPresentation{};
+                        return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                    }
                 }
-                const bool playbackKey = property == Layer::AnimProperty::Loop || property == Layer::AnimProperty::Offset;
+                const bool playbackKey = tracks.Has(Layer::AnimProperty::Loop) || tracks.Has(Layer::AnimProperty::Offset);
                 if (playbackKey && std::getenv("IMM_LIVE_EDIT_HOLD_PAINT_PLAYBACK_KEYS") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
                 if (playbackKey && std::getenv("IMM_LIVE_EDIT_FAIL_PRESENT") != nullptr)
@@ -1728,9 +1734,13 @@ namespace ImmPlayer
                 else
                 {
                     if (property == Layer::AnimProperty::Action)
-                        iReconcileActionPublication(layer, mPendingPresentation.mAnimationKeys);
-                    layer->ReplaceAnimKeys(
-                        property, std::move(mPendingPresentation.mAnimationKeys));
+                        iReconcileActionPublication(layer, tracks.keys[static_cast<unsigned>(property)]);
+                    for (unsigned i = 0; i < static_cast<unsigned>(Layer::AnimProperty::MAX); ++i)
+                    {
+                        const auto channel = static_cast<Layer::AnimProperty>(i);
+                        if (tracks.Has(channel)) layer->ReplaceAnimKeys(channel, std::move(tracks.keys[i]));
+                    }
+                    layer->mEditedTracks |= tracks.mask;
                     if (property == Layer::AnimProperty::Action)
                     {
                         if (!mTimelinePreview) mSequence.ReconcileDefaultActionKeys();
@@ -1754,10 +1764,16 @@ namespace ImmPlayer
                     }
                     if (property == Layer::AnimProperty::Visibility)
                     {
-                        iRefreshTimelineEdit(layer, PreviewVisibility, mLastCPUTime, log);
+                        uint32_t fields = PreviewVisibility;
+                        if (tracks.Has(Layer::AnimProperty::DrawInTime)) fields |= PreviewDrawInTime;
+                        if (tracks.Has(Layer::AnimProperty::Transform)) fields |= PreviewTransform;
+                        if (tracks.Has(Layer::AnimProperty::Opacity)) fields |= PreviewOpacity;
+                        if (playbackKey) fields |= layer->GetType() == Layer::Type::Paint ?
+                            PreviewPaintPlayback : PreviewTimelinePlayback;
+                        iRefreshTimelineEdit(layer, fields, mLastCPUTime, log);
                         ++mEvaluationRevision;
                     }
-                    if (playbackKey)
+                    else if (playbackKey)
                     {
                         iRefreshTimelineEdit(layer, layer->GetType() == Layer::Type::Paint ?
                             PreviewPaintPlayback : PreviewTimelinePlayback, mLastCPUTime, log);
@@ -1766,7 +1782,6 @@ namespace ImmPlayer
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
-                    layer->mEditedTracks |= 1u << static_cast<uint32_t>(property);
                     mPresentedRevision = revision;
                     log->Printf(LT_MESSAGE,
                         L"[IMM_LIVE_EDIT] presented revision=%llu layer=%llu animationProperty=%d",
@@ -3845,78 +3860,44 @@ namespace ImmPlayer
             batch.mGeometryEdits.empty() && batch.mDrawingCreations.empty())
         {
             const AnimationKeyEdit & edit = batch.mAnimationKeyEdits[0];
-            // A key move is an ordered remove/set on one detached track.
-            // Mixed tracks cannot share this single-vector publication boundary.
-            for (const AnimationKeyEdit & candidate : batch.mAnimationKeyEdits)
-            {
-                if (candidate.mLayerId != edit.mLayerId || candidate.mProperty != edit.mProperty)
-                {
-                    iRejectCommit(batch.mRevision, -3, 0, candidate.mLayerId);
-                    return;
-                }
-            }
             Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), edit.mLayerId);
-            std::vector<Layer::AnimKey> keys;
-            if (layer == nullptr)
-            {
-                iRejectCommit(batch.mRevision, -1, 0, edit.mLayerId);
-                return;
-            }
+            if (!layer) { iRejectCommit(batch.mRevision, -1, 0, edit.mLayerId); return; }
+            // Prepare detached replacements. A clip has visibility first and can carry
+            // other channels on the same layer. Ordinary retimes remain single-track.
+            PendingPresentation::AnimationTracks tracks;
             const bool actionKey = edit.mProperty == Layer::AnimProperty::Action;
-            if (actionKey)
+            for (const auto & candidate : batch.mAnimationKeyEdits)
             {
-                for (const auto & candidate : batch.mAnimationKeyEdits)
+                const auto property = candidate.mProperty;
+                if (candidate.mLayerId != edit.mLayerId ||
+                    (property != edit.mProperty && (!batch.mClip || property == Layer::AnimProperty::Action)))
+                { iRejectCommit(batch.mRevision, -3, 0, candidate.mLayerId); return; }
+                if (actionKey)
                 {
                     const int32_t result = iValidateTimelineAction(layer, mSequence.GetRoot(),
                         candidate.mRemove ? nullptr : &candidate.mValue);
-                    if (result != 0 || candidate.mInterpolation != Layer::InterpolationType::None)
-                    { iRejectCommit(batch.mRevision, result != 0 ? result : -2, 0, edit.mLayerId); return; }
+                    if (result != 0) { iRejectCommit(batch.mRevision, result, 0, edit.mLayerId); return; }
                 }
-            }
-            const int32_t targetResult = iValidateAnimationKeyTarget(&mSequence, layer, edit.mProperty);
-            if (targetResult != 0)
-            {
-                iRejectCommit(batch.mRevision, targetResult, 0, edit.mLayerId);
-                return;
-            }
-            const bool playbackKey = edit.mProperty == Layer::AnimProperty::Loop || edit.mProperty == Layer::AnimProperty::Offset;
-            if (playbackKey && edit.mInterpolation != Layer::InterpolationType::None)
-            {
-                iRejectCommit(batch.mRevision, -2, 0, edit.mLayerId);
-                return;
-            }
-            if (playbackKey && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
-            {
-                iRejectCommit(batch.mRevision, -10, 0, edit.mLayerId);
-                return;
-            }
-            if (!layer->CopyAnimKeys(edit.mProperty, keys))
-            {
-                iRejectCommit(batch.mRevision, -5, 0, edit.mLayerId);
-                return;
-            }
-            for (const AnimationKeyEdit & candidate : batch.mAnimationKeyEdits)
-            {
-                if (playbackKey && candidate.mInterpolation != Layer::InterpolationType::None)
+                const bool playback = property == Layer::AnimProperty::Loop || property == Layer::AnimProperty::Offset;
+                if ((playback || actionKey) && candidate.mInterpolation != Layer::InterpolationType::None)
+                { iRejectCommit(batch.mRevision, -2, 0, edit.mLayerId); return; }
+                const auto index = static_cast<unsigned>(property);
+                if (!tracks.Has(property))
                 {
-                    iRejectCommit(batch.mRevision, -2, 0, candidate.mLayerId);
-                    return;
+                    const int32_t result = iValidateAnimationKeyTarget(&mSequence, layer, property);
+                    if (result != 0) { iRejectCommit(batch.mRevision, result, 0, edit.mLayerId); return; }
+                    if (playback && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
+                    { iRejectCommit(batch.mRevision, -10, 0, edit.mLayerId); return; }
+                    if (!layer->CopyAnimKeys(property, tracks.keys[index]))
+                    { iRejectCommit(batch.mRevision, -5, 0, edit.mLayerId); return; }
+                    tracks.mask |= 1u << index;
                 }
-                if (candidate.mRemove)
-                {
-                    if (!Layer::RemoveAnimKey(keys, candidate.mTime))
-                    {
-                        iRejectCommit(batch.mRevision, -1, 0, candidate.mLayerId);
-                        return;
-                    }
-                }
-                else if (!Layer::SetAnimKey(
-                    keys, candidate.mTime, candidate.mValue, candidate.mInterpolation))
-                {
-                    iRejectCommit(batch.mRevision, -5, 0, candidate.mLayerId);
-                    return;
-                }
+                auto & track = tracks.keys[index];
+                if (candidate.mRemove ? !Layer::RemoveAnimKey(track, candidate.mTime) :
+                    !Layer::SetAnimKey(track, candidate.mTime, candidate.mValue, candidate.mInterpolation))
+                { iRejectCommit(batch.mRevision, candidate.mRemove ? -1 : -5, 0, edit.mLayerId); return; }
             }
+            const auto & keys = tracks.keys[static_cast<unsigned>(edit.mProperty)];
             if (actionKey && layer->GetType() == Layer::Type::SpawnArea)
             {
                 size_t nextTrack = 0, allDefaults = 0, scopedDefaults = 0;
@@ -3985,7 +3966,7 @@ namespace ImmPlayer
             mPendingPresentation.mObject = edit.mLayerId;
             mPendingPresentation.mIsAnimationKeyEdit = true;
             mPendingPresentation.mAnimationProperty = edit.mProperty;
-            mPendingPresentation.mAnimationKeys = std::move(keys);
+            mPendingPresentation.mTracks = std::move(tracks);
             mPendingPresentation.mLayer = layer;
             return;
         }
@@ -4403,7 +4384,7 @@ namespace ImmPlayer
         mPendingPresentation.mRendererToken = rendererToken;
     }
 
-    uint64_t Document::CommitEdits(int32_t * resultOut)
+    uint64_t Document::CommitEdits(int32_t * resultOut, bool clip)
     {
         if (mTimelinePreview)
         {
@@ -4461,6 +4442,9 @@ namespace ImmPlayer
             mOpenAnimationKeyEdits.empty() && mOpenInitialSpawnAreaEdits.empty() &&
             mOpenSpawnAreaEdits.empty() && mOpenLayerCreations.empty() &&
             mOpenLayerDeletions.empty() && mOpenLayerReparents.empty();
+        if (clip && (mOpenAnimationKeyEdits.empty() ||
+            mOpenAnimationKeyEdits.front().mProperty != Layer::AnimProperty::Visibility))
+        { if (resultOut) *resultOut = -3; return 0; }
         const bool hasAnimationKeyEdit = !mOpenAnimationKeyEdits.empty() &&
             mOpenLayerPropertyEdits.empty() && mOpenDrawingDeletions.empty() &&
             mOpenFrameMappings.empty() && mOpenGeometryEdits.empty() &&
@@ -4531,6 +4515,7 @@ namespace ImmPlayer
         batch.mFrameSequences.swap(mOpenFrameSequences);
         batch.mDrawingDeletions.swap(mOpenDrawingDeletions);
         batch.mLayerPropertyEdits.swap(mOpenLayerPropertyEdits);
+        batch.mClip = clip;
         batch.mAnimationKeyEdits.swap(mOpenAnimationKeyEdits);
         batch.mInitialSpawnAreaEdits.swap(mOpenInitialSpawnAreaEdits);
         batch.mSpawnAreaEdits.swap(mOpenSpawnAreaEdits);
