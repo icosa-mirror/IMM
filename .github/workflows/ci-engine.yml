@@ -2209,11 +2209,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Android Quest Player Build
-    # Push and build-only runs use the dedicated caller. Full manual runs
-    # produce the same APKs here so headset tests can depend on this job.
-    if: >-
-      inputs.evidence_scope == 'quest' ||
-      (github.event_name == 'workflow_dispatch' && inputs.evidence_scope != 'apple')
+    if: inputs.evidence_scope == 'quest'
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
@@ -2230,7 +2226,7 @@ jobs:
       - name: Download same-commit Android Unity native plugin
         uses: actions/download-artifact@v4
         with:
-          name: ImmPlayerPlugin-Unity
+          name: Internal-ImmViewerPlugin-Android
           path: artifacts/unity-android-vulkan/native-plugin
 
       - name: Stage same-commit Android Unity native plugin
@@ -2239,7 +2235,7 @@ jobs:
           set -euo pipefail
           plugin="$(find artifacts/unity-android-vulkan/native-plugin -name libImmUnityPlugin.so -type f | head -n 1)"
           if [ -z "$plugin" ]; then
-            echo "Same-commit Android Unity native plugin was not present in ImmPlayerPlugin-Unity"
+            echo "Same-commit Android Unity native plugin was not present in Internal-ImmViewerPlugin-Android"
             exit 1
           fi
           destination="code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/Android/libs/arm64-v8a/libImmUnityPlugin.so"
@@ -2431,7 +2427,7 @@ jobs:
   unity-android-openxr-quest-vr:
     name: Unity Quest URP OpenXR VR
     if: inputs.hardware && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_VR_CHECKS == 'true'
-    needs: unity-android-quest-player-build
+    # The calling Engine job waits for Build, including its Quest APK job.
     runs-on: [self-hosted, quest, openxr]
     timeout-minutes: 15
     steps:

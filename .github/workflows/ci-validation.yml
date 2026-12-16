@@ -47,9 +47,17 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       actions: write
+      checks: write
       contents: write
     with:
       mode: build
+      build_quest_apk: >-
+        ${{ (github.event_name == 'push' && (
+          contains(github.event.head_commit.message, '[CI BUILD]') ||
+          contains(github.event.head_commit.message, '[CI VALIDATION]') ||
+          contains(github.event.head_commit.message, '[RELEASE]'))) ||
+          (github.event_name == 'workflow_dispatch' && (inputs.mode == 'build' ||
+          inputs.mode == 'full' || inputs.mode == 'hardware' || inputs.mode == 'release')) }}
       release: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]') }}
       # Match the Engine gate exactly; quick/build-only calls must not acquire
       # Firebase/Unity work, while every full validation keeps Android required.
@@ -100,24 +108,6 @@ jobs:
     with:
       hardware: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' }}
       evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
-    secrets: inherit
-
-  quest-apk:
-    name: Quest APK
-    needs: build
-    if: >-
-      (github.event_name == 'push' && (
-        contains(github.event.head_commit.message, '[CI BUILD]') ||
-        contains(github.event.head_commit.message, '[CI VALIDATION]') ||
-        contains(github.event.head_commit.message, '[RELEASE]'))) ||
-      (github.event_name == 'workflow_dispatch' && inputs.mode == 'build')
-    uses: ./.github/workflows/ci-engine.yml
-    permissions:
-      actions: write
-      checks: write
-      contents: read
-    with:
-      evidence_scope: quest
     secrets: inherit
 
   engine:
@@ -417,6 +407,8 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       actions: write
+      # Match the nested Engine workflow permission ceiling in both Build calls.
+      checks: write
       contents: write
     with:
       mode: publish

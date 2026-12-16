@@ -9,6 +9,11 @@ on:
         description: Build platform artifacts or publish artifacts produced earlier in the caller run.
         required: true
         type: string
+      build_quest_apk:
+        description: Build Quest players directly from the Android native artifact.
+        required: false
+        default: false
+        type: boolean
       validate_android_runtime:
         description: Run the required Android engine gates immediately after the Android native build.
         required: false
@@ -861,6 +866,19 @@ jobs:
           code/ImmGodotSampleProject/addons/imm_viewer/bin/android/debug/godot-extension-android-libs.txt
         if-no-files-found: error
         retention-days: 1
+
+  quest-apk:
+    name: Quest APK
+    if: inputs.mode == 'build' && inputs.build_quest_apk
+    needs: build-android
+    uses: ./.github/workflows/ci-engine.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+    with:
+      evidence_scope: quest
+    secrets: inherit
 
   android-runtime:
     name: Android Runtime

@@ -787,7 +787,9 @@ def verify_android_parallel_validation_contract(path: Path, workflow_rel: str, e
             errors.append("Quest APK production must run independently of VR checks")
         if "vars.CI_ENABLE_VR_CHECKS == 'true'" not in consumer:
             errors.append("Quest hardware validation must require VR checks")
-        if "needs: unity-android-quest-player-build" not in consumer or "name: Intermediate-UnityQuestPlayer" not in consumer:
+        if "name: Internal-ImmViewerPlugin-Android" not in quest or "ImmPlayerPlugin-Unity" in quest:
+            errors.append("Quest APK must consume the Android plugin directly, independent of desktop packaging")
+        if "needs: unity-android-quest-player-build" in consumer or "name: Intermediate-UnityQuestPlayer" not in consumer:
             errors.append("Quest hardware validation must consume its independent same-commit player build")
         cache_bodies = [quest]
         if any(name in bodies for name in ["unity-android-player-build", "unity-android-device-validation", "unity-android-vulkan"]):
@@ -1144,16 +1146,25 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
 
     pipeline = jobs("ci-validation.yml")
     build_jobs = jobs("build.yml")
-    apk = pipeline.get("quest-apk", "")
-    if "github.ref" in apk:
-        errors.append("Quest APK pushes must be gated by commit tags rather than branch names")
-    for token in ("needs: build", "github.event_name == 'push'", "inputs.mode == 'build'",
-                  "contains(github.event.head_commit.message, '[CI BUILD]')",
-                  "contains(github.event.head_commit.message, '[CI VALIDATION]')",
-                  "contains(github.event.head_commit.message, '[RELEASE]')",
+    apk = build_jobs.get("quest-apk", "")
+    if not re.search(r"^    needs: build-android$", apk, re.MULTILINE):
+        errors.append("Quest APK must depend only on the native Android job")
+    for token in ("if: inputs.mode == 'build' && inputs.build_quest_apk",
                   "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest"):
         if token not in apk:
-            errors.append(f"Quest APK push workflow missing {token}")
+            errors.append(f"Quest APK build workflow missing {token}")
+    if "quest-apk" in pipeline or "needs: build" not in pipeline.get("engine", ""):
+        errors.append("Engine hardware checks must consume the Quest APK produced inside Build")
+    trigger = pipeline["build"].partition("build_quest_apk:")[2].partition("release:")[0]
+    for token in ("github.event_name == 'push'", "github.event_name == 'workflow_dispatch'",
+                  "inputs.mode == 'build'", "inputs.mode == 'full'", "inputs.mode == 'hardware'",
+                  "inputs.mode == 'release'", "contains(github.event.head_commit.message, '[CI BUILD]')",
+                  "contains(github.event.head_commit.message, '[CI VALIDATION]')",
+                  "contains(github.event.head_commit.message, '[RELEASE]')"):
+        if token not in trigger:
+            errors.append(f"Quest APK trigger missing {token}")
+    if "github.ref" in trigger:
+        errors.append("Quest APK pushes must be gated by commit tags")
     packaging = build_jobs["package-unity-plugins"]
     for token in ("inputs.release && 'macos-15-intel'", 'architectures="arm64;x86_64"',
                   "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):
