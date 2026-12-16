@@ -58,6 +58,7 @@ IMM files store binary data. Scenegraph and animation metadata is uncompressed b
 
 IMM is a living format, and it's expected to evolve rapidly together with the VR animation industry. Because of that, each data container comes with a versioning schema that can be used to keep backwards compatibility as needed.
 
+See the [Kaitai Struct schema for IMM 1.1](docs/imm.ksy) for the binary layout of chunks, layers, timelines and assets. To inspect a file, open the schema and an example from [exampleImmFiles](exampleImmFiles) in the [Kaitai Struct IDE](https://ide.kaitai.io/). Expand a layer's `asset` instance to follow its resource table entry. The schema exposes compressed paint streams and encoded media as bytes.
 
 # Project architecture
 
