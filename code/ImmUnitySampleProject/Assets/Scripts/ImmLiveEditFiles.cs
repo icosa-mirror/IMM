@@ -11,6 +11,45 @@ namespace ImmPlayer
     {
         private string lastFolder, lastSaveFolder;
 
+        private static bool HasAllFilesAccess()
+        {
+            using var version = new AndroidJavaClass("android.os.Build$VERSION");
+            if (version.GetStatic<int>("SDK_INT") < 30) return true;
+            using var environment = new AndroidJavaClass("android.os.Environment");
+            return environment.CallStatic<bool>("isExternalStorageManager");
+        }
+
+        private static bool RequestAllFilesAccess()
+        {
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var uri = new AndroidJavaClass("android.net.Uri");
+                string packageName = activity.Call<string>("getPackageName");
+                using var package = uri.CallStatic<AndroidJavaObject>("parse", $"package:{packageName}");
+                using var intent = new AndroidJavaObject("android.content.Intent",
+                    "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", package);
+                using var category = intent.Call<AndroidJavaObject>("addCategory", "android.intent.category.DEFAULT");
+                try
+                {
+                    activity.Call("startActivity", intent);
+                }
+                catch (AndroidJavaException)
+                {
+                    using var settings = new AndroidJavaObject("android.content.Intent",
+                        "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
+                    activity.Call("startActivity", settings);
+                }
+                return true;
+            }
+            catch (AndroidJavaException error)
+            {
+                Debug.LogWarning($"[IMM_EDITOR_STORAGE] {error.Message}");
+                return false;
+            }
+        }
+
         private sealed partial class TimelinePanel
         {
             private readonly struct FileEntry
@@ -84,14 +123,6 @@ namespace ImmPlayer
                 Browse(save ? SaveFolder() : owner.lastFolder);
             }
 
-            private static bool HasAllFilesAccess()
-            {
-                using var version = new AndroidJavaClass("android.os.Build$VERSION");
-                if (version.GetStatic<int>("SDK_INT") < 30) return true;
-                using var environment = new AndroidJavaClass("android.os.Environment");
-                return environment.CallStatic<bool>("isExternalStorageManager");
-            }
-
             private void ShowStorageRequest()
             {
                 var row = Element(page, "bar");
@@ -101,31 +132,9 @@ namespace ImmPlayer
                 var grant = Control(row, "Allow all files", () =>
                 {
                     if (HasAllFilesAccess()) return;
-                    try
-                    {
-                        using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                        using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
-                        using var uri = new AndroidJavaClass("android.net.Uri");
-                        using var package = uri.CallStatic<AndroidJavaObject>("parse", $"package:{Application.identifier}");
-                        using var intent = new AndroidJavaObject("android.content.Intent",
-                            "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", package);
-                        try
-                        {
-                            activity.Call("startActivity", intent);
-                        }
-                        catch (AndroidJavaException)
-                        {
-                            using var settings = new AndroidJavaObject("android.content.Intent",
-                                "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
-                            activity.Call("startActivity", settings);
-                        }
-                        prompt.text = "Enable all-files access for IMM Editor in Android settings.";
-                    }
-                    catch (AndroidJavaException error)
-                    {
-                        prompt.text = "Open Android settings to allow all files for IMM Editor.";
-                        Debug.LogWarning($"[IMM_EDITOR_STORAGE] {error.Message}");
-                    }
+                    prompt.text = RequestAllFilesAccess()
+                        ? "Enable all-files access for IMM Editor in Android settings."
+                        : "Open Android settings to allow all files for IMM Editor.";
                 });
                 grant.AddToClassList("primary");
                 // Quest can display Settings as an overlay without a Unity focus change.

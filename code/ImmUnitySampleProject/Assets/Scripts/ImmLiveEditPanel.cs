@@ -97,13 +97,36 @@ namespace ImmPlayer
             Log("Live edits stay in memory until you save a copy. Reload restores the source file.");
         }
 
-        private void Start()
+        private IEnumerator Start()
         {
             if (startInWorkspace)
             {
+                // Quest may terminate the process when access changes. Ask before
+                // opening a document so there cannot be unsaved edits at that point.
+                if (Application.platform == RuntimePlatform.Android && !HasAllFilesAccess())
+                {
+                    Debug.Log("[IMM_EDITOR_STORAGE] Requesting all-files access before loading the workspace.");
+                    bool lostFocus = false, returned = false;
+                    void OnFocus(bool focused)
+                    {
+                        if (!focused) lostFocus = true;
+                        else if (lostFocus) returned = true;
+                    }
+                    Application.focusChanged += OnFocus;
+                    try
+                    {
+                        // Android can suspend Unity for the entire settings visit.
+                        // An overlay can instead grant access without a focus change.
+                        if (RequestAllFilesAccess())
+                            while (!returned && !HasAllFilesAccess())
+                                yield return new WaitForSecondsRealtime(0.25f);
+                    }
+                    finally { Application.focusChanged -= OnFocus; }
+                    Debug.Log($"[IMM_EDITOR_STORAGE] All-files access granted={HasAllFilesAccess()}");
+                }
                 if (string.IsNullOrWhiteSpace(startupFile)) Run(NewDocument);
                 else { file = startupFile; BeginLoad(); }
-                return;
+                yield break;
             }
 #if UNITY_EDITOR
             if (UnityEditor.SessionState.GetBool("IMM.LiveEditAutoLoad", false))
