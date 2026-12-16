@@ -404,16 +404,19 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
             ImmAuthoring_DrawingSetGeometry(doc, layer, blankDrawing, &geometry) == 0, "queue two animated drawings");
     };
     queueAnimation();
-    uint64_t rejectedAnimation = 0;
-    requireRepeat(ImmAuthoring_Commit(doc, &rejectedAnimation) == 0, "seal animated stroke");
-    _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "1");
-    requireRepeat(wait([&]() {
-        ImmAuthoringCommitStatus status{};
-        status.structSize = sizeof(status); status.structVersion = 1;
-        return ImmAuthoring_GetCommitStatus(doc, rejectedAnimation, &status) == 0 &&
-            status.state == IMM_AUTHORING_COMMIT_REJECTED;
-    }), "animated stroke fails before publication");
-    _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "");
+    const auto rejectBatch = [&]() {
+        uint64_t rejectedAnimation = 0;
+        requireRepeat(ImmAuthoring_Commit(doc, &rejectedAnimation) == 0, "seal animated stroke");
+        _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "1");
+        requireRepeat(wait([&]() {
+            ImmAuthoringCommitStatus status{};
+            status.structSize = sizeof(status); status.structVersion = 1;
+            return ImmAuthoring_GetCommitStatus(doc, rejectedAnimation, &status) == 0 &&
+                status.state == IMM_AUTHORING_COMMIT_REJECTED;
+        }), "animated stroke fails before publication");
+        _putenv_s("IMM_LIVE_EDIT_FAIL_PRESENT", "");
+    };
+    rejectBatch();
     for (auto id : { edited, blankDrawing })
         requireRepeat(readStroke(id, colorRevision.presented, UINT32_MAX, 0) == 0 &&
             readInfo.strokeCount == 0, "failed animated stroke leaves both frames intact");
@@ -665,6 +668,30 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(_wfopen_s(&output, L"scene-save.imm", L"wb") == 0 &&
         fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write scene");
     ImmAuthoring_ReleasePaintSave(saved);
+    uint64_t first = 0, second = 0;
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &first) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &second) == 0, "resolve two paint layers");
+    const auto countAt = [&](int id, uint64_t drawing) {
+        ImmAuthoringStrokeInfo info{ sizeof(ImmAuthoringStrokeInfo), 1 };
+        requireRepeat(ImmAuthoring_DrawingReadStroke(doc, id, drawing, colorRevision.presented,
+            UINT32_MAX, &info, 0, nullptr) == 0, "read layer at shared revision");
+        return info.strokeCount;
+    };
+    const auto queueLayers = [&]() {
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &geometry) == 0 &&
+            ImmAuthoring_DrawingSetGeometry(doc, child, second, &geometry) == 0, "queue two paint layers");
+    };
+    const auto firstCount = countAt(layer, first);
+    const auto secondCount = countAt(child, second);
+    queueLayers();
+    rejectBatch();
+    requireRepeat(countAt(layer, first) == firstCount && countAt(child, second) == secondCount,
+        "rejected cross-layer edit preserves both drawings");
+    queueLayers();
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        countAt(layer, first) == 2 && countAt(child, second) == 2, "publish both layers together");
+    std::puts("[IMM_MULTI_LAYER_SELECTION] atomic=1 rollback=1");
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     int parent = -1, moved = -1, newPaint = -1, start = -1;

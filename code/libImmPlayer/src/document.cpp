@@ -2663,12 +2663,11 @@ namespace ImmPlayer
             !mOpenLayerReparents.empty())
             return -7;
 
-        // Consecutive frame edits may share one publication. Creation, colour-only
-        // uploads, duplicate destinations and mixed layers still require separate commits.
+        // Drawing handles are unique across the document. Existing drawings on
+        // different layers can share a publication, but each may be queued once.
         if (!mOpenGeometryEdits.empty())
         {
-            if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.front().mStrokeColors.empty() ||
-                mOpenGeometryEdits.front().mLayerId != layerId) return -7;
+            if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.front().mStrokeColors.empty()) return -7;
             for (const auto & prior : mOpenGeometryEdits)
                 if (prior.mDrawingId == drawingId) return -7;
         }
