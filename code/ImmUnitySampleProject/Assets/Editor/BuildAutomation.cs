@@ -422,8 +422,6 @@ namespace ImmPlayer.Editor
         internal static void BuildUrpPlayer(BuildTarget target, GraphicsDeviceType api, string outputPath,
             bool useXr = false, bool editorUI = false)
         {
-            var previousPipeline = GraphicsSettings.defaultRenderPipeline;
-            var previousQualityPipeline = QualitySettings.renderPipeline;
             bool previousDefaultApis = PlayerSettings.GetUseDefaultGraphicsAPIs(target);
             var previousApis = PlayerSettings.GetGraphicsAPIs(target);
             var xrSettings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildPipeline.GetBuildTargetGroup(target));
@@ -455,8 +453,6 @@ namespace ImmPlayer.Editor
                 UrpXrSceneProcessed = false;
                 var pipeline = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(ImmUrpSampleSetup.PipelinePath);
                 if (pipeline == null) throw new InvalidOperationException("Configured IMM URP asset is missing.");
-                GraphicsSettings.defaultRenderPipeline = pipeline;
-                QualitySettings.renderPipeline = pipeline;
                 // XR Management adds a native pre-init library even when managed
                 // auto-start is disabled. This dedicated flat player needs no loaders.
                 if (!useXr && xrManager != null)
@@ -477,7 +473,7 @@ namespace ImmPlayer.Editor
                 BuildPlayer(target, outputPath, editorUI ? BuildOptions.None : BuildOptions.Development,
                     editorUI ? "Quest Editor UI" : $"{target} {api} URP {(useXr ? "OpenXR single-pass" : "mono")} smoke player",
                     extraScriptingDefines: target == BuildTarget.Android && !useXr ? new[] { "IMM_UNITY_ANDROID_URP_CI" } : null,
-                    scenes: new[] { editorUI ? EditorScene : ImmUrpSampleSetup.ScenePath });
+                    scenes: new[] { editorUI ? EditorScene : ImmUrpSampleSetup.ScenePath }, pipeline: pipeline);
                 if (useXr && !UrpXrSceneProcessed)
                     throw new InvalidOperationException("The URP OpenXR build did not process its tracked sample scene.");
             }
@@ -485,8 +481,6 @@ namespace ImmPlayer.Editor
             {
                 BuildingUrpXrSample = previousXrBuild;
                 UrpXrSceneProcessed = previousXrSceneProcessed;
-                GraphicsSettings.defaultRenderPipeline = previousPipeline;
-                QualitySettings.renderPipeline = previousQualityPipeline;
                 PlayerSettings.SetGraphicsAPIs(target, previousApis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(target, previousDefaultApis);
                 if (xrManager != null)
@@ -792,7 +786,8 @@ namespace ImmPlayer.Editor
             BuildOptions options,
             string label,
             string[] extraScriptingDefines = null,
-            string[] scenes = null)
+            string[] scenes = null,
+            UnityEngine.Rendering.RenderPipelineAsset pipeline = null)
         {
             string[] selectedScenes = scenes ?? SmokeScenes;
             foreach (string scene in selectedScenes)
@@ -817,11 +812,9 @@ namespace ImmPlayer.Editor
             BuildReport report;
             try
             {
-                if (!selectedScenes.Contains(ImmUrpSampleSetup.ScenePath))
-                {
-                    GraphicsSettings.defaultRenderPipeline = null;
-                    QualitySettings.renderPipeline = null;
-                }
+                // Legacy smoke players use Built-in. URP callers supply their pipeline explicitly.
+                GraphicsSettings.defaultRenderPipeline = pipeline;
+                QualitySettings.renderPipeline = pipeline;
                 report = BuildPipeline.BuildPlayer(buildOptions);
             }
             finally
