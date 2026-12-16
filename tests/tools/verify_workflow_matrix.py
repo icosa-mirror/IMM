@@ -1145,7 +1145,12 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
     pipeline = jobs("ci-validation.yml")
     build_jobs = jobs("build.yml")
     apk = pipeline.get("quest-apk", "")
-    for token in ("needs: build", "github.event_name == 'push'", "refs/heads/main", "refs/heads/develop",
+    if "github.ref" in apk:
+        errors.append("Quest APK pushes must be gated by commit tags rather than branch names")
+    for token in ("needs: build", "github.event_name == 'push'", "inputs.mode == 'build'",
+                  "contains(github.event.head_commit.message, '[CI BUILD]')",
+                  "contains(github.event.head_commit.message, '[CI VALIDATION]')",
+                  "contains(github.event.head_commit.message, '[RELEASE]')",
                   "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest"):
         if token not in apk:
             errors.append(f"Quest APK push workflow missing {token}")
