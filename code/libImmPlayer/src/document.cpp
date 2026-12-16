@@ -3675,7 +3675,7 @@ namespace ImmPlayer
             bool preparedInitialized = false;
             uint64_t rendererToken = 0;
             uint64_t drawingHandle = 0;
-            if (creation.mType == Layer::Type::Paint)
+            if (creation.mType == Layer::Type::Paint || creation.mType == Layer::Type::Group)
             {
                 // Offline import synthesizes this visibility span for an empty
                 // visibility track. Live creation bypasses that importer fallback.
@@ -3688,6 +3688,9 @@ namespace ImmPlayer
                     iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
                     return;
                 }
+            }
+            if (creation.mType == Layer::Type::Paint)
+            {
                 bool initialized = false;
                 try
                 {
