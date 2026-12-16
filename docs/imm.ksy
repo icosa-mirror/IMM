@@ -225,7 +225,7 @@ types:
         type:
           switch-on: kind.value
           cases:
-            '"Quill.Paint"': paint_asset(details.as<paint>.num_frames, details.as<paint>.num_drawings)
+            '"Quill.Paint"': paint_asset(details.as<paint>.version, details.as<paint>.num_frames, details.as<paint>.num_drawings)
             '"Quill.Model"': model_asset
             '"Quill.Picture"': image_asset
             '"Quill.Sound"': sound_asset
@@ -321,6 +321,8 @@ types:
 
   paint_asset:
     params:
+      - id: version
+        type: u4
       - id: num_frames
         type: u4
       - id: num_drawings
@@ -340,10 +342,22 @@ types:
       - id: num_strokes
         type: u4
       - id: data
-        type: stroke_data
+        type: stroke_data(_parent.version)
         if: num_strokes > 0
 
   stroke_data:
+    params:
+      - id: version
+        type: u4
+    doc: |
+      See imm-paint-codec.md for bit planes, predictors and point reconstruction.
+      Stream parameters give channel count and packed bits per channel.
+      Empty drawings omit this entire record.
+    instances:
+      position_bits:
+        value: 'version == 1 ? 16 : 13'
+      position_delta_bits:
+        value: 'version == 1 ? 16 : 14'
     seq:
       - id: num_points
         type: u4
@@ -352,50 +366,78 @@ types:
       - id: compression
         type: u4
         valid: 1
-      - id: bit_widths
-        type: u1
-        repeat: expr
-        repeat-expr: 16
-        doc: One width per stream in the order below. DC streams store initial values.
+      - id: bit_widths_v0
+        contents: [8, 4, 16, 8, 12, 10, 10, 10, 8, 15, 12, 10, 10, 10, 8, 15]
+        if: version == 0
+      - id: bit_widths_v1
+        contents: [8, 4, 16, 8, 15, 10, 10, 10, 8, 15, 15, 10, 10, 10, 8, 15]
+        if: version == 1
       - id: brush
-        type: paint_stream
+        type: paint_stream(1, 8)
       - id: visibility
-        type: paint_stream
+        type: paint_stream(1, 4)
       - id: point_counts
-        type: paint_stream
+        type: paint_stream(1, 16)
       - id: box_corner
-        type: paint_stream
+        type: corner_stream
       - id: position_dc
-        type: paint_stream
+        type: paint_stream(3, position_bits)
       - id: normal_dc
-        type: paint_stream
+        type: paint_stream(2, 11)
       - id: direction_dc
-        type: paint_stream
+        type: paint_stream(2, 11)
       - id: color_dc
-        type: paint_stream
+        type: paint_stream(3, 11)
       - id: alpha_dc
-        type: paint_stream
+        type: paint_stream(1, 9)
       - id: width_dc
-        type: paint_stream
+        type: paint_stream(1, 16)
       - id: position
-        type: paint_stream
+        type: paint_stream(3, position_delta_bits)
       - id: normal
-        type: paint_stream
+        type: paint_stream(2, 11)
       - id: direction
-        type: paint_stream
+        type: paint_stream(2, 11)
       - id: color
-        type: paint_stream
+        type: paint_stream(3, 11)
       - id: alpha
-        type: paint_stream
+        type: paint_stream(1, 9)
       - id: width
-        type: paint_stream
+        type: paint_stream(1, 16)
 
-  paint_stream:
+  corner_stream:
     seq:
       - id: len_data
         type: u4
       - id: data
         size: len_data
+        process: zlib
+        type: corners
+        if: len_data > 0
+
+  corners:
+    seq:
+      - id: xyz
+        type: f4
+        repeat: eos
+        doc: Three consecutive coordinates per stroke, in stroke order.
+
+  paint_stream:
+    doc: |
+      Inflated bytes contain little-endian bit planes with trailing zeros
+      omitted. A zero length denotes an empty or all-zero stream.
+    params:
+      - id: channels
+        type: u1
+      - id: packed_bits
+        type: u1
+    seq:
+      - id: len_data
+        type: u4
+      - id: data
+        size: len_data
+        process: zlib
+        if: len_data > 0
 
   picture:
     seq:
