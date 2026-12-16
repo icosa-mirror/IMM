@@ -49,6 +49,8 @@ namespace ImmPlayer
                 location.AddToClassList("file-path");
                 top.Add(location);
                 Control(top, "Cancel", ClosePage);
+                if (Application.platform == RuntimePlatform.Android && !HasAllFilesAccess())
+                    ShowStorageRequest();
 
                 fileList = new ListView(null, 44, MakeFileRow, BindFileRow) { selectionType = SelectionType.None };
                 fileList.style.flexGrow = 1;
@@ -80,6 +82,60 @@ namespace ImmPlayer
                 else open = Control(footer, "Open", OpenSelectedFile);
                 open.AddToClassList("primary");
                 Browse(save ? SaveFolder() : owner.lastFolder);
+            }
+
+            private static bool HasAllFilesAccess()
+            {
+                using var version = new AndroidJavaClass("android.os.Build$VERSION");
+                if (version.GetStatic<int>("SDK_INT") < 30) return true;
+                using var environment = new AndroidJavaClass("android.os.Environment");
+                return environment.CallStatic<bool>("isExternalStorageManager");
+            }
+
+            private void ShowStorageRequest()
+            {
+                var row = Element(page, "bar");
+                var prompt = new Label("Shared folders need access. Android may restart IMM. Save first.");
+                prompt.AddToClassList("file-path");
+                row.Add(prompt);
+                var grant = Control(row, "Allow all files", () =>
+                {
+                    if (HasAllFilesAccess()) return;
+                    try
+                    {
+                        using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                        using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                        using var uri = new AndroidJavaClass("android.net.Uri");
+                        using var package = uri.CallStatic<AndroidJavaObject>("parse", $"package:{Application.identifier}");
+                        using var intent = new AndroidJavaObject("android.content.Intent",
+                            "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", package);
+                        try
+                        {
+                            activity.Call("startActivity", intent);
+                        }
+                        catch (AndroidJavaException)
+                        {
+                            using var settings = new AndroidJavaObject("android.content.Intent",
+                                "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION");
+                            activity.Call("startActivity", settings);
+                        }
+                        prompt.text = "Enable all-files access for IMM Editor in Android settings.";
+                    }
+                    catch (AndroidJavaException error)
+                    {
+                        prompt.text = "Open Android settings to allow all files for IMM Editor.";
+                        Debug.LogWarning($"[IMM_EDITOR_STORAGE] {error.Message}");
+                    }
+                });
+                grant.AddToClassList("primary");
+                // Quest can display Settings as an overlay without a Unity focus change.
+                // The schedule stops automatically when the row leaves the panel.
+                row.schedule.Execute(() =>
+                {
+                    if (!HasAllFilesAccess()) return;
+                    row.RemoveFromHierarchy();
+                    if (fileList != null && !owner.loading) Browse(folder);
+                }).Every(1000);
             }
 
             private VisualElement MakeFileRow()
@@ -200,7 +256,10 @@ namespace ImmPlayer
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
                     if (savingCopy) ShowSaveName();
-                    else if (!open.enabledSelf) message.text = entries.Count == 0 ? "No projects or files here." : "Choose an IMM file or Quill project.";
+                    else if (!open.enabledSelf) message.text = entries.Count != 0
+                        ? "Choose an IMM file or Quill project."
+                        : android && !HasAllFilesAccess() ? "Shared files may be hidden. Select Allow all files."
+                        : "No projects or files here.";
                 }
                 catch (Exception error)
                 {
