@@ -149,7 +149,7 @@ namespace ImmPlayer
                     Control(header, "View…", OpenViewPage);
                 }
                 Control(header, "Layer…", OpenLayerPage);
-                Control(header, "Open IMM", () => OpenFiles(false));
+                Control(header, "Open", () => OpenFiles(false));
                 Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
@@ -259,6 +259,7 @@ namespace ImmPlayer
 
             private void ClosePage()
             {
+                owner.CancelImport();
                 folderRequest++;
                 helpOpen = false;
                 page.RemoveFromHierarchy();
@@ -814,6 +815,7 @@ namespace ImmPlayer
 
             public void Dispose()
             {
+                owner.CancelImport();
                 folderRequest++;
                 ClearPosePreview();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);

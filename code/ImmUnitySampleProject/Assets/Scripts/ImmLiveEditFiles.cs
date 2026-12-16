@@ -32,7 +32,7 @@ namespace ImmPlayer
             private string folder, selectedFile;
             private int folderRequest;
 
-            private bool savingCopy;
+            private bool savingCopy, allowPartial;
             private VisualElement rates;
             private static readonly int[] BlankRates = { 8, 12, 15, 18, 24, 25, 30, 60 };
             private int blankRate = 24;
@@ -98,7 +98,8 @@ namespace ImmPlayer
                 var entry = (FileEntry)fileList.itemsSource[index];
                 row.userData = entry;
                 row.EnableInClassList("chosen", entry.Path == selectedFile);
-                ((Button)row[0]).text = $"{(entry.IsFolder ? "Folder" : "IMM")}     {entry.Name}";
+                string type = entry.IsFolder ? "Folder" : IsQuill(entry.Path) ? "Quill" : "IMM";
+                ((Button)row[0]).text = $"{type}     {entry.Name}";
             }
 
             private void Choose(FileEntry entry)
@@ -123,6 +124,8 @@ namespace ImmPlayer
 
             private void SelectSource(string path, string label)
             {
+                if (owner.loading) return;
+                allowPartial = false;
                 rates.style.display = path == null ? DisplayStyle.Flex : DisplayStyle.None;
                 selectedFile = path;
                 bool edited = owner.revisions.Presented != owner.savedRevision;
@@ -143,20 +146,42 @@ namespace ImmPlayer
                     return;
                 }
                 if (!File.Exists(selectedFile)) { message.text = "File no longer available."; return; }
+                if (IsQuill(selectedFile))
+                {
+                    open.SetEnabled(false);
+                    fileList.SetEnabled(false);
+                    message.text = $"Importing {DocumentStem(selectedFile)}…";
+                    owner.ImportProject(selectedFile, this, allowPartial);
+                    return;
+                }
                 owner.file = selectedFile;
                 ClosePage();
                 owner.BeginLoad();
             }
 
+            internal void ImportError(string reason, bool retry)
+            {
+                fileList.SetEnabled(true);
+                message.text = reason;
+                allowPartial = retry;
+                open.text = retry ? "Open supported content" : "Retry";
+                open.SetEnabled(true);
+            }
+
+            internal void CloseImport() => ClosePage();
+
             private async void Browse(string path)
             {
+                owner.CancelImport();
+                fileList.SetEnabled(true);
+                allowPartial = false;
                 if (keyboard != null) ToggleKeyboard();
                 if (savingCopy) renameCopy.SetEnabled(false);
                 int request = ++folderRequest;
                 folder = path;
                 selectedFile = null;
                 if (rates != null) rates.style.display = DisplayStyle.None;
-                location.text = path ?? (savingCopy ? "Save IMM copy" : "Open IMM");
+                location.text = path ?? (savingCopy ? "Save IMM copy" : "Open IMM or Quill");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
                 open.text = savingCopy ? "Save copy" : "Open";
@@ -166,13 +191,16 @@ namespace ImmPlayer
                 {
                     // Slow drives must not block the headset. Only the most recent folder may update this view.
                     string current = owner.loadedPath;
-                    var entries = await Task.Run(() => Entries(path, current));
+                    string local = Application.persistentDataPath;
+                    bool android = Application.platform == RuntimePlatform.Android;
+                    bool importing = !savingCopy;
+                    var entries = await Task.Run(() => Entries(path, current, local, android, importing));
                     if (request != folderRequest) return;
                     if (!savingCopy) owner.lastFolder = path;
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
                     if (savingCopy) ShowSaveName();
-                    else if (!open.enabledSelf) message.text = entries.Count == 0 ? "No folders or IMM files here." : "Choose a folder or an IMM file.";
+                    else if (!open.enabledSelf) message.text = entries.Count == 0 ? "No projects or files here." : "Choose an IMM file or Quill project.";
                 }
                 catch (Exception error)
                 {
@@ -180,7 +208,7 @@ namespace ImmPlayer
                 }
             }
 
-            private static List<FileEntry> Entries(string path, string current)
+            private static List<FileEntry> Entries(string path, string current, string local, bool android, bool importing)
             {
                 var entries = new List<FileEntry>();
                 if (path == null)
@@ -190,11 +218,20 @@ namespace ImmPlayer
                         if (!string.IsNullOrEmpty(directory) && Directory.Exists(directory))
                             entries.Add(new FileEntry(directory, label));
                     }
-                    Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents");
+                    if (android)
+                    {
+                        Add(local, "App files");
+                        if (importing) Add(Path.Combine(local, "Quill"), "Quill");
+                        if (!string.IsNullOrEmpty(current)) Add(SourceFolder(current), "Current document folder");
+                        return entries;
+                    }
+                    string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                    if (importing && !string.IsNullOrEmpty(documents)) Add(Path.Combine(documents, "Quill"), "Quill");
+                    Add(documents, "Documents");
                     Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Desktop");
                     string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                     if (!string.IsNullOrEmpty(home)) Add(Path.Combine(home, "Downloads"), "Downloads");
-                    if (!string.IsNullOrEmpty(current)) Add(Path.GetDirectoryName(current), "Current document folder");
+                    if (!string.IsNullOrEmpty(current)) Add(SourceFolder(current), "Current document folder");
                     foreach (string drive in Directory.GetLogicalDrives()) entries.Add(new FileEntry(drive, drive));
                     return entries;
                 }
@@ -203,7 +240,10 @@ namespace ImmPlayer
                 {
                     if ((item.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
                     bool directory = item is DirectoryInfo;
-                    if (directory || string.Equals(item.Extension, ".imm", StringComparison.OrdinalIgnoreCase))
+                    string manifest = directory ? Path.Combine(item.FullName, "Quill.json") : item.FullName;
+                    if (importing && IsQuill(manifest) && File.Exists(manifest))
+                        entries.Add(new FileEntry(manifest, DocumentStem(manifest), false));
+                    else if (directory || string.Equals(item.Extension, ".imm", StringComparison.OrdinalIgnoreCase))
                         entries.Add(new FileEntry(item.FullName, item.Name, directory));
                 }
                 entries.Sort((a, b) => a.IsFolder != b.IsFolder ? b.IsFolder.CompareTo(a.IsFolder)

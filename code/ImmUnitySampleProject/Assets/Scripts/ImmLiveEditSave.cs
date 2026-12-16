@@ -14,7 +14,7 @@ namespace ImmPlayer
             private string SaveFolder()
             {
                 if (owner.lastSaveFolder != null) return owner.lastSaveFolder;
-                string source = Path.GetDirectoryName(owner.loadedPath);
+                string source = SourceFolder(owner.loadedPath);
                 if (!string.IsNullOrEmpty(source) && !string.Equals(Path.GetFullPath(source), Path.GetFullPath(Application.temporaryCachePath),
                     StringComparison.OrdinalIgnoreCase)) return source;
                 string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
@@ -23,7 +23,7 @@ namespace ImmPlayer
 
             private void PrepareSaveName()
             {
-                string stem = Path.GetFileNameWithoutExtension(owner.loadedPath);
+                string stem = DocumentStem(owner.loadedPath);
                 inputText = $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}";
             }
 

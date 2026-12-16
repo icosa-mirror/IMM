@@ -19,7 +19,7 @@ namespace ImmPlayer
         private bool startInWorkspace;
         [SerializeField, Tooltip("Point with the left controller and carry the workspace on the right hand.")]
         private bool leftHanded;
-        [SerializeField, Tooltip("Optional IMM file path. Leave empty to start with a blank paint drawing.")]
+        [SerializeField, Tooltip("Optional IMM file, Quill.json or Quill project folder. Leave empty to start with a blank paint drawing.")]
         private string startupFile = "";
 
         private readonly ImmLiveEditInput labInput = new ImmLiveEditInput();
@@ -38,7 +38,7 @@ namespace ImmPlayer
         private bool attached, loading, visible = true, pivotSupported, keyVisible = true;
         private string loadedPath;
         private bool canSavePaint;
-        private string file = "", status = "Load a real IMM file to begin.", layerName = "";
+        private string file = "", status = "Open an IMM file or Quill project to begin.", layerName = "";
         private string seek = "0", keyTime = "0", frame = "0", repeat = "1", parent = "0", childIndex = "0";
         private string markerSize = "1";
         private string newLayerName = "Live layer";
@@ -606,10 +606,10 @@ namespace ImmPlayer
                 artistPanel.OpenFiles(true);
                 return;
             }
-            string name = $"{Path.GetFileNameWithoutExtension(loadedPath)}-edited";
+            string name = $"{DocumentStem(loadedPath)}-edited";
 #if UNITY_EDITOR
             string path = UnityEditor.EditorUtility.SaveFilePanel("Save IMM copy as a new file",
-                Path.GetDirectoryName(loadedPath), name, "imm");
+                SourceFolder(loadedPath), name, "imm");
             if (string.IsNullOrEmpty(path)) return;
 #else
             string path = Path.Combine(Application.persistentDataPath, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.imm");
@@ -638,11 +638,21 @@ namespace ImmPlayer
 
         private void BeginLoad()
         {
-            Run(() => { string path = Path.GetFullPath(file); if (!File.Exists(path)) throw new FileNotFoundException("IMM file not found", path);
-                Unload(); file = path; load = StartCoroutine(LoadFile(path)); });
+            Run(() =>
+            {
+                string path = Path.GetFullPath(file);
+                if (Directory.Exists(path)) path = Path.Combine(path, "Quill.json");
+                if (!File.Exists(path)) throw new FileNotFoundException("Document not found", path);
+                if (IsQuill(path)) { ImportProject(path, null, false); return; }
+                if (!string.Equals(Path.GetExtension(path), ".imm", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Choose an IMM file or a Quill project.");
+                Unload();
+                file = path;
+                load = StartCoroutine(LoadFile(path, path));
+            });
         }
 
-        private IEnumerator LoadFile(string path)
+        private IEnumerator LoadFile(string path, string source, int omitted = 0)
         {
             loading = true;
             // Wait for native retirement of the prior document before reusing IDs.
@@ -650,6 +660,8 @@ namespace ImmPlayer
             while (retiring >= 0 && ImmNativePlugin.IsDocumentActive(retiring))
             { if (Time.realtimeSinceStartup > deadline) { loading = false; Log("Previous unload is still pending; retry Load."); yield break; } yield return null; }
             retiring = -1;
+            DeleteConversion(retiredImport);
+            retiredImport = null;
             manager = ImmPlayerManager.Instance;
             while ((!manager.IsInitialized || ImmNativePlugin.IsReadyForDocumentLoad() == 0) && Time.realtimeSinceStartup < deadline)
                 yield return null;
@@ -664,7 +676,7 @@ namespace ImmPlayer
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
                 document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
                 savedRevision = 0;
-                loadedPath = path;
+                loadedPath = source;
             });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }
             document.Show(); document.Resume();
@@ -680,7 +692,9 @@ namespace ImmPlayer
                         if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
                         else if (selectedViewpoint >= 0) MoveToViewpoint();
                         else FrameScene();
-                        Log($"Attached live session: {Path.GetFileName(path)}"); yield break;
+                        string name = IsQuill(source) ? DocumentStem(source) : Path.GetFileName(source);
+                        Log(omitted > 0 ? $"{name} opened with {omitted} omitted item(s)." : $"Attached live session: {name}");
+                        yield break;
                     }
                     if (result != -7 && result != -4) { Log($"Attach: {N.Result(result)}"); break; }
                 }
@@ -695,6 +709,12 @@ namespace ImmPlayer
         private int retiring = -1;
         private void Unload()
         {
+            CancelImport();
+            if (importedFile != null)
+            {
+                retiredImport = importedFile;
+                importedFile = null;
+            }
             navigation = new ImmWorkspaceNavigation();
             RestorePreviewCamera();
             ReleaseTimelineCapture();
@@ -813,7 +833,10 @@ namespace ImmPlayer
         private void OnDestroy()
         {
             ReleaseTimelineCapture();
+            CancelImport();
             if (document != null && manager != null) Unload();
+            DeleteConversion(retiredImport);
+            DeleteConversion(importedFile);
         }
     }
 }

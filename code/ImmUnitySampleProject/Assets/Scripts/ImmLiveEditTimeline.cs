@@ -97,7 +97,7 @@ namespace ImmPlayer
 #if UNITY_EDITOR
             if (GUILayout.Button("Browse", GUILayout.Width(64)))
             {
-                string picked = UnityEditor.EditorUtility.OpenFilePanel("Open IMM", "", "imm");
+                string picked = UnityEditor.EditorUtility.OpenFilePanelWithFilters("Open IMM or Quill.json", "", new[] { "IMM or Quill.json", "imm,json" });
                 if (!string.IsNullOrEmpty(picked)) file = picked;
             }
 #endif
