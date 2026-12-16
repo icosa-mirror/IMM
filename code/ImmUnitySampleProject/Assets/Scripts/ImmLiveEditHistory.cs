@@ -18,6 +18,7 @@ namespace ImmPlayer
             internal long DurationTicks;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
+            internal ImmLiveDrawingEdits.StrokeInfo[] Drawings = Array.Empty<ImmLiveDrawingEdits.StrokeInfo>();
             internal ImmLiveDrawingEdits.Stroke[] MovedStrokes = Array.Empty<ImmLiveDrawingEdits.Stroke>();
             internal long MovedBytes;
             internal string LayerName;
@@ -42,6 +43,7 @@ namespace ImmPlayer
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
+            internal DrawingPass[] Passes;
             internal long BatchBytes;
             internal bool Erased, Gamma, Flipped;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (Stroke.Points?.LongLength ?? 0) * 80;
@@ -80,7 +82,8 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == PivotProperty) state.Pivot = ReadPivot(layer);
+            if (property == AnimatedPaintProperty) ReadPassInfo(entry, state);
+            else if (property == PivotProperty) state.Pivot = ReadPivot(layer);
             else if (property == ClipProperty) state.Keys = ReadClipKeys(layer);
             else if (property == PlacementProperty)
             {
@@ -156,10 +159,10 @@ namespace ImmPlayer
             else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot);
         }
 
-        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null)
+        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null, DrawingPass[] passes = null)
         {
             if (historyReplay != null || historyRecording != null) return;
-            var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex, StrokeIndices = indices };
+            var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex, StrokeIndices = indices, Passes = passes };
             entry.Before = CaptureTimelineState(entry);
             if ((timelineUndo.Count > 0 || timelineRedo.Count > 0) && entry.Before.Revision != historyPresented)
                 ClearTimelineHistory("History cleared because the document changed elsewhere.");
@@ -231,6 +234,8 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
+            if (recorded.Property == AnimatedPaintProperty)
+                RememberInk(recorded.Passes[0].Strokes[0].Points[0].Color.gamma);
             if (recorded.Property == PaintStrokeProperty && !recorded.Erased && recorded.StrokeBatch == null)
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
@@ -249,6 +254,9 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
+            if (a.Drawings.Length != b.Drawings.Length) return false;
+            for (int i = 0; i < a.Drawings.Length; ++i)
+                if (a.Drawings[i].StrokeCount != b.Drawings[i].StrokeCount) return false;
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
@@ -291,7 +299,7 @@ namespace ImmPlayer
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
             if ((entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
-                entry.Property == MoveStrokeProperty) && TimelinePreviewActive)
+                entry.Property == MoveStrokeProperty || entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
             TimelineState current = CaptureTimelineState(entry);
             if (!SameTimelineState(current, undo ? entry.After : entry.Before))
@@ -317,6 +325,7 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo);
                 if (entry.Property == PivotProperty)
                 {
                     var pivot = target.Pivot;

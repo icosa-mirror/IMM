@@ -168,10 +168,12 @@ namespace ImmPlayer
                 adjustedPoints = null;
                 colourStrength = null;
                 ink.Clear();
+                pass = null;
+                showPreviousPass = false;
                 preview?.Hide();
             }
 
-            private bool ResolvePaintTarget()
+            private bool ResolvePaintTarget(bool running = false)
             {
                 if (page != null) return false;
                 if (SelectionLocked) { Notice("Layer locked"); return false; }
@@ -182,7 +184,7 @@ namespace ImmPlayer
                 if (owner.workspaceHidden.Contains(inkLayer) ||
                     owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true)
                 { Notice("Show the layer before painting."); return false; }
-                if (Playing) owner.document.Pause();
+                if (Playing && !running) owner.document.Pause();
                 inkRevision = owner.HistoryRevisions().Presented;
                 if (!TryWorldToInk(inkLayer, out worldToInk)) { Notice("Layer scale is zero."); return false; }
                 inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
@@ -206,7 +208,7 @@ namespace ImmPlayer
 
             private bool BeginPaint()
             {
-                if (!ResolvePaintTarget()) return false;
+                if (!ResolvePaintTarget(StartPass())) { pass = null; return false; }
                 straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
                 preview ??= new ImmStrokePreview();
                 preview.Begin(owner.brushShape, worldToInk.inverse);
@@ -308,6 +310,17 @@ namespace ImmPlayer
                 }
             }
 
+            private Stroke FinishInk()
+            {
+                var points = ink.ToArray();
+                // Match the normalized point timing reconstructed by the IMM reader.
+                for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
+                ref var end = ref points[points.Length - 1];
+                ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out end.Normal);
+                var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
+                return new Stroke(owner.brushShape, visibility, points);
+            }
+
             private void PaintInput(Pose aim, float pressure, bool start)
             {
                 try
@@ -335,7 +348,14 @@ namespace ImmPlayer
                     {
                         Vector3 tip = TipPosition(aim);
                         int i = ink.Count;
-                        if (!straight && (i >= ImmStrokePreview.MaxPoints ||
+                        if (pass != null)
+                        {
+                            if (!TryWorldToInk(inkLayer, out worldToInk))
+                                throw new InvalidOperationException("Layer scale reached zero.");
+                            inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
+                            preview.Begin(owner.brushShape, worldToInk.inverse);
+                        }
+                        if (pass == null && !straight && (i >= ImmStrokePreview.MaxPoints ||
                             (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
                         var sample = new PaintPoint
                         {
@@ -345,6 +365,7 @@ namespace ImmPlayer
                             Color = owner.brushColor.linear,
                             Alpha = owner.brushOpacity * (owner.opacityTaper == Taper.Pressure ? pressure : 1)
                         };
+                        if (pass != null) { SamplePass(sample); return; }
                         if (straight)
                         {
                             UpdateLine(sample, owner.paintTool == PaintTool.Line && pointer.Alternate);
@@ -355,17 +376,11 @@ namespace ImmPlayer
                         return;
                     }
 
+                    if (pass != null) { FinishPass(); return; }
                     if (ink.Count < 2) return;
                     if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                     { Notice("The drawing changed. Stroke cancelled."); return; }
-                    var points = ink.ToArray();
-                    // Match the normalized point timing reconstructed by the IMM reader.
-                    for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
-                    ref var end = ref points[points.Length - 1];
-                    ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out end.Normal);
-                    var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
-                    owner.AddPaintStroke(inkSlot, inkRevision,
-                        new Stroke(owner.brushShape, visibility, points), inkWidth);
+                    owner.AddPaintStroke(inkSlot, inkRevision, FinishInk(), inkWidth);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }

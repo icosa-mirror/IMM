@@ -151,6 +151,7 @@ namespace ImmPlayer
                 SetWidth(owner.brushWidth);
                 SetOpacity(owner.brushOpacity);
 
+                BuildAnimatedDuration();
                 var colors = Element(brushBar, "bar");
                 palette = Element(colors, "bar");
                 selectionActions = Element(colors, "bar");
@@ -236,6 +237,7 @@ namespace ImmPlayer
                     owner.paintTool = tool;
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
+                    durationRow.style.display = tool == PaintTool.Brush ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
                     shapes.style.display = opacityFill.parent.style.display =
                         width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;

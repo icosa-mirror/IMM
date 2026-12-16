@@ -824,6 +824,7 @@ namespace ImmPlayer
                 preview?.Dispose();
                 movedGhost?.Dispose();
                 selectionGhost?.Dispose();
+                previousPass?.Dispose();
                 gimbal.Dispose();
                 DisposePicker();
                 ReleaseOnion();

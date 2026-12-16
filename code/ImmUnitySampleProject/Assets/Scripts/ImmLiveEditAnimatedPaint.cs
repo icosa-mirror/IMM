@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using ImmPlayer.Authoring;
+using ImmPlayer.Exporter;
+using UnityEngine;
+using UnityEngine.UIElements;
+using N = ImmPlayer.ImmLiveEditNative;
+using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private const int AnimatedPaintProperty = -12;
+
+        // Holds and linked frames share a drawing handle. One edit per handle keeps
+        // every pass over a loop in the same native transaction.
+        private sealed class DrawingPass
+        {
+            internal ulong Drawing;
+            internal Stroke[] Strokes;
+            internal int[] Indices;
+            internal float Width;
+        }
+
+        private void ReadPassInfo(TimelineEdit edit, TimelineState state)
+        {
+            state.Drawings = new ImmLiveDrawingEdits.StrokeInfo[edit.Passes.Length];
+            for (int i = 0; i < edit.Passes.Length; ++i)
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, edit.Layer, edit.Passes[i].Drawing,
+                    state.Revision, out state.Drawings[i]));
+        }
+
+        private int QueuePass(TimelineEdit edit, TimelineState state, bool erase)
+        {
+            for (int i = 0; i < edit.Passes.Length; ++i)
+            {
+                var pass = edit.Passes[i];
+                var info = state.Drawings[i];
+                int count = checked((int)info.StrokeCount);
+                if (pass.Indices == null)
+                {
+                    pass.Indices = new int[pass.Strokes.Length];
+                    for (int j = 0; j < pass.Indices.Length; ++j) pass.Indices[j] = count + j;
+                }
+                if (count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
+                    throw new InvalidOperationException("The animated drawing changed.");
+                bool gamma = info.ColorSpace != 0, flipped = info.Flipped != 0;
+                if (erase)
+                    N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
+                        pass.Indices, info.BiggestStroke));
+                else if (count > 0 && pass.Width <= info.BiggestStroke)
+                    N.Check(ImmLiveDrawingEdits.InsertStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
+                        pass.Indices, pass.Strokes, info.BiggestStroke, gamma, flipped));
+                else
+                {
+                    var all = new Stroke[count + pass.Strokes.Length];
+                    for (int j = 0; j < count; ++j)
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, edit.Layer, pass.Drawing, state.Revision, j,
+                            out all[j], out _));
+                    pass.Strokes.CopyTo(all, count);
+                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, pass.Drawing, all,
+                        pass.Width, gamma, flipped));
+                }
+            }
+            return 0;
+        }
+
+        private void PublishPass(int layer, ulong revision, Dictionary<ulong, List<Stroke>> drawings)
+        {
+            if (drawings.Count == 0) return;
+            Submit("Animated brush", () =>
+            {
+                var passes = new DrawingPass[drawings.Count];
+                int i = 0;
+                long bytes = 0;
+                foreach (var pair in drawings)
+                {
+                    var pass = new DrawingPass { Drawing = pair.Key, Strokes = pair.Value.ToArray() };
+                    foreach (var stroke in pass.Strokes)
+                    {
+                        bytes += stroke.Points.LongLength * 80;
+                        foreach (var point in stroke.Points) pass.Width = Mathf.Max(pass.Width, point.Width);
+                    }
+                    passes[i++] = pass;
+                }
+                RecordTimelineBefore(layer, AnimatedPaintProperty, passes: passes);
+                if (historyRecording.Before.Revision != revision)
+                    throw new InvalidOperationException("The drawing changed during the stroke.");
+                historyRecording.BatchBytes = bytes;
+                return QueuePass(historyRecording, historyRecording.Before, false);
+            });
+        }
+
+        private float animatedDuration = .1f;
+
+        private sealed partial class TimelinePanel
+        {
+            private sealed class BrushPass
+            {
+                internal TimelineData Data;
+                internal LayerNode Node;
+                internal long Root, Elapsed, Step, Duration;
+                internal ulong Drawing;
+                internal readonly Dictionary<ulong, List<Stroke>> Frames = new();
+                internal readonly List<(long tick, PaintPoint sample)> Trail = new();
+            }
+
+            private BrushPass pass;
+            private StrokeGhost previousPass;
+            private bool showPreviousPass;
+            private VisualElement durationRow, durationFill;
+            private Label durationLabel;
+
+            private void BuildAnimatedDuration()
+            {
+                durationRow = Element(brushBar, "bar");
+                durationRow.Add(new Label("Animated brush duration"));
+                BrushSlider(durationRow, SetDuration, out durationFill, out durationLabel);
+                SetDuration(owner.animatedDuration);
+
+                void SetDuration(float value)
+                {
+                    owner.animatedDuration = Mathf.Round(value * 100) / 100;
+                    durationFill.style.width = Length.Percent(owner.animatedDuration * 100);
+                    durationLabel.text = $"{owner.animatedDuration:0.00} s";
+                }
+            }
+
+            private bool StartPass()
+            {
+                if (!Playing || owner.paintTool != PaintTool.Brush || pointer.Alternate ||
+                    !owner.timelineData.TryGetValue(owner.selected, out var data) ||
+                    data.Drawings.Length < 2 || data.FrameRate == 0 ||
+                    SequenceTicksPerSecond % data.FrameRate != 0) return false;
+                var node = owner.treeNodes[owner.selected];
+                long root = owner.timelineClock.local;
+                if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out var phase) ||
+                    phase == ExposurePhase.Tail) return false;
+                pass = new BrushPass
+                {
+                    Data = data, Node = node, Root = root, Drawing = data.Drawings[slot],
+                    Step = SequenceTicksPerSecond / data.FrameRate,
+                    Duration = SequenceTick(owner.animatedDuration)
+                };
+                return true;
+            }
+
+            private static PaintPoint BlendPoint(PaintPoint a, PaintPoint b, float t)
+            {
+                b.Position = Vector3.Lerp(a.Position, b.Position, t);
+                b.Normal = Vector3.Slerp(a.Normal, b.Normal, t).normalized;
+                b.Width = Mathf.Lerp(a.Width, b.Width, t);
+                b.Alpha = Mathf.Lerp(a.Alpha, b.Alpha, t);
+                return b;
+            }
+
+            private void SamplePass(PaintPoint point)
+            {
+                if (!Ready || owner.selected != inkLayer || SelectionLocked ||
+                    owner.revisions.Presented != inkRevision || !owner.timelineClockValid)
+                    throw new InvalidOperationException("The layer changed during the stroke.");
+                long now = owner.timelineClock.local;
+                if (!Playing || !owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out var phase) ||
+                    phase == ExposurePhase.Tail)
+                {
+                    FinishPass();
+                    return;
+                }
+
+                var trail = pass.Trail;
+                if (trail.Count > 0)
+                {
+                    var previous = trail[trail.Count - 1];
+                    long start = pass.Elapsed;
+                    long elapsed = now >= pass.Root ? now - pass.Root :
+                        Math.Max(1, (slot - inkSlot + pass.Data.Drawings.Length) % pass.Data.Drawings.Length) * pass.Step;
+                    pass.Elapsed += elapsed;
+
+                    // Split at evaluated exposure boundaries, including skipped frames.
+                    // Split in local ink space so the shared endpoint joins both drawings.
+                    long cursor = pass.Root;
+                    while (cursor < now)
+                    {
+                        owner.SampleExposure(pass.Node, pass.Data, cursor, out _, out _, out long next, out _);
+                        if (next <= cursor || next > now) break;
+                        if (!owner.SampleExposure(pass.Node, pass.Data, next, out int nextSlot,
+                            out _, out _, out var nextPhase) || nextPhase == ExposurePhase.Tail)
+                        {
+                            FinishPass();
+                            return;
+                        }
+                        ChangeDrawing(nextSlot, start + next - pass.Root);
+                        cursor = next;
+                    }
+                    // A root playback range may wrap back to an earlier clock tick.
+                    ChangeDrawing(slot, pass.Elapsed);
+
+                    void ChangeDrawing(int nextSlot, long tick)
+                    {
+                        ulong nextDrawing = pass.Data.Drawings[nextSlot];
+                        if (nextDrawing == pass.Drawing) return;
+                        float t = (tick - previous.tick) / (float)Math.Max(1, pass.Elapsed - previous.tick);
+                        var edge = BlendPoint(previous.sample, point, t);
+                        AppendTrail(edge, tick);
+                        StoreExposure();
+                        pass.Drawing = nextDrawing;
+                        TrimTrail(tick);
+                        showPreviousPass = pass.Frames.TryGetValue(nextDrawing, out var strokes);
+                        if (showPreviousPass)
+                        {
+                            previousPass ??= new StrokeGhost();
+                            previousPass.SetPaint(strokes);
+                        }
+                    }
+                }
+                pass.Root = now;
+                inkSlot = slot;
+                AppendTrail(point, pass.Elapsed);
+                if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view);
+            }
+
+            private void AppendTrail(PaintPoint point, long tick)
+            {
+                var trail = pass.Trail;
+                if (trail.Count > 0 && (trail[trail.Count - 1].sample.Position - point.Position).sqrMagnitude < 1e-10f)
+                    return;
+                if (ink.Count >= ImmStrokePreview.MaxPoints - 2)
+                {
+                    StoreExposure();
+                    TrimTrail(tick, true);
+                }
+                trail.Add((tick, point));
+                AppendSample(point);
+            }
+
+            private void StoreExposure()
+            {
+                if (ink.Count < 2) return;
+                if (!pass.Frames.TryGetValue(pass.Drawing, out var strokes))
+                    pass.Frames.Add(pass.Drawing, strokes = new List<Stroke>());
+                strokes.Add(FinishInk());
+            }
+
+            private void TrimTrail(long tick, bool restart = false)
+            {
+                // Keep only the part still visible at the end of the incoming exposure.
+                var trail = pass.Trail;
+                long cutoff = restart ? tick : tick + pass.Step - Math.Max(pass.Step, pass.Duration);
+                int keep = 0;
+                while (keep + 1 < trail.Count && trail[keep + 1].tick <= cutoff) ++keep;
+                if (keep > 0) trail.RemoveRange(0, keep);
+                if (trail.Count > 1 && trail[0].tick < cutoff)
+                {
+                    var a = trail[0]; var b = trail[1];
+                    trail[0] = (cutoff, BlendPoint(a.sample, b.sample, (cutoff - a.tick) / (float)(b.tick - a.tick)));
+                }
+                ink.Clear();
+                preview.Hide();
+                foreach (var sample in trail) AppendSample(sample.sample);
+            }
+
+            private void FinishPass()
+            {
+                StoreExposure();
+                var frames = pass.Frames;
+                CancelPaint();
+                if (!Ready || owner.selected != inkLayer || SelectionLocked) return;
+                owner.PublishPass(inkLayer, inkRevision, frames);
+            }
+        }
+    }
+}
