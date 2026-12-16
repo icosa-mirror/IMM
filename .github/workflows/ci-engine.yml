@@ -2390,6 +2390,11 @@ jobs:
           verify_player artifacts/unity-android-vulkan/ImmUnityQuestVulkan.apk artifacts/unity-android-vulkan/quest-android-manifest.txt
           verify_player artifacts/unity-quest-editor/ImmUnityEditor.apk artifacts/unity-quest-editor/editor-manifest.txt
           grep -Fq 'package="org.icosa.imm.editor"' artifacts/unity-quest-editor/editor-manifest.txt
+          grep -Fq 'android.permission.MANAGE_EXTERNAL_STORAGE' artifacts/unity-quest-editor/editor-manifest.txt
+          if grep -Fq 'android.permission.MANAGE_EXTERNAL_STORAGE' artifacts/unity-android-vulkan/quest-android-manifest.txt; then
+            echo "All-files access is restricted to the Quest Editor"
+            exit 1
+          fi
 
       - name: Save Unity Android OpenXR Quest Library cache
         if: always() && steps.unity_android_quest_build.outcome == 'success' && steps.cache_unity_android_quest_library.outputs.cache-hit != 'true'

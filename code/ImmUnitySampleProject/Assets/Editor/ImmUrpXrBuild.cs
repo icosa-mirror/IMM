@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
+using UnityEditor.Android;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -15,9 +17,24 @@ using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
 namespace ImmPlayer.Editor
 {
     // Kept out of the dedicated flat CI copies, which omit OpenXR packages.
-    public sealed class ImmUrpXrBuild : IProcessSceneWithReport
+    public sealed class ImmUrpXrBuild : IProcessSceneWithReport, IPostGenerateGradleAndroidProject
     {
         public int callbackOrder => 0;
+        private const string EditorPackage = "org.icosa.imm.editor";
+
+        public void OnPostGenerateGradleAndroidProject(string basePath)
+        {
+            // Only the sideloaded editor browses arbitrary shared project folders.
+            if (PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android) != EditorPackage) return;
+            string path = Path.Combine(basePath, "src", "main", "AndroidManifest.xml");
+            var manifest = XDocument.Load(path);
+            XNamespace android = "http://schemas.android.com/apk/res/android";
+            const string permission = "android.permission.MANAGE_EXTERNAL_STORAGE";
+            if (manifest.Root.Elements("uses-permission").Any(e => (string)e.Attribute(android + "name") == permission))
+                return;
+            manifest.Root.AddFirst(new XElement("uses-permission", new XAttribute(android + "name", permission)));
+            manifest.Save(path);
+        }
 
         public static void BuildAndroidOpenXRQuestPlayers()
         {
@@ -32,7 +49,7 @@ namespace ImmPlayer.Editor
             string product = PlayerSettings.productName;
             try
             {
-                PlayerSettings.SetApplicationIdentifier(android, "org.icosa.imm.editor");
+                PlayerSettings.SetApplicationIdentifier(android, EditorPackage);
                 PlayerSettings.productName = "IMM Editor";
                 Build(BuildTarget.Android, GraphicsDeviceType.Vulkan, "-immQuestEditorPath",
                     "../build/unity-editor/android-openxr/ImmUnityEditor.apk", editorUI: true);
