@@ -165,7 +165,7 @@ namespace ImmPlayer
                 ClearPosePreview();
                 grabbedStroke = default;
                 sweeping = false;
-                sweepStrokes = null;
+                sweepTargets.Clear();
                 adjustedPoints = null;
                 colourStrength = null;
                 ink.Clear();

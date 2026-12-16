@@ -36,6 +36,7 @@ namespace ImmPlayer
             internal int StrokeIndex;
             internal int[] StrokeIndices;
             internal int? SelectionSlot;
+            internal bool AcrossLayers;
             internal Matrix4x4? CopyTransform;
             internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
@@ -107,7 +108,7 @@ namespace ImmPlayer
                 foreach (var pass in entry.Passes)
                 foreach (int index in pass.Indices)
                 {
-                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, layer, pass.Drawing, before.Presented,
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, pass.Layer, pass.Drawing, before.Presented,
                         index, out var stroke, out _));
                     state.MovedStrokes[offset++] = stroke;
                     state.MovedBytes += stroke.Points.LongLength * 80;

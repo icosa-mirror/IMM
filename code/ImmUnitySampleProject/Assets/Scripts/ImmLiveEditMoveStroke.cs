@@ -33,7 +33,7 @@ namespace ImmPlayer
                 var batch = new Stroke[pass.Indices.Length];
                 Array.Copy(replacements, offset, batch, 0, batch.Length);
                 offset += batch.Length;
-                ImmLiveEditNative.Check(ReplaceDrawingStrokes(edit.Layer, pass.Drawing, state.Revision,
+                ImmLiveEditNative.Check(ReplaceDrawingStrokes(pass.Layer, pass.Drawing, state.Revision,
                     state.Drawings[i], pass.Indices, batch));
             }
             return 0;
@@ -81,7 +81,7 @@ namespace ImmPlayer
                 {
                     if ((!left && !right) || Playing || sweeping || selection.Count == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || grabbedStroke.Found || ink.Count > 0 ||
-                        !TryWorldToInk(selectionLayer, out selectionInverse)) return false;
+                        !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = new ImmWorkspaceNavigation();
                     copyStroke = pointer.Alternate;
@@ -101,7 +101,7 @@ namespace ImmPlayer
                 }
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
                 selectionGrip = null;
-                if (motion != Matrix4x4.identity && ResolvePaintTarget())
+                if (motion != Matrix4x4.identity && (acrossLayers || ResolvePaintTarget()))
                     MoveSelection(selectionInverse * motion * selectionInverse.inverse);
                 return true;
             }

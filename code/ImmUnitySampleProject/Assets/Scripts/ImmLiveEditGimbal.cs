@@ -34,13 +34,17 @@ namespace ImmPlayer
                 var bounds = new Bounds();
                 bool first = true;
                 foreach (var hits in selectedDrawings.Values)
-                foreach (var stroke in hits.Values)
+                {
+                    var placement = ToSelection(hits.Layer);
+                    foreach (var stroke in hits.Values)
                     foreach (var point in stroke.Points)
                     {
-                        if (first) bounds = new Bounds(point.Position, Vector3.zero);
-                        else bounds.Encapsulate(point.Position);
+                        var position = placement.MultiplyPoint3x4(point.Position);
+                        if (first) bounds = new Bounds(position, Vector3.zero);
+                        else bounds.Encapsulate(position);
                         first = false;
                     }
+                }
                 selectionPivot = new Pose(bounds.center, Quaternion.identity);
             }
 
@@ -59,12 +63,12 @@ namespace ImmPlayer
                 frame = default;
                 inverse = default;
                 if (!showGimbal || !IsSpatial || page != null || pickerOpen || !owner.visible ||
-                    !Ready || Playing || !owner.timelineClockValid || SelectionLocked ||
-                    owner.workspaceHidden.Contains(owner.selected) || ink.Count != 0 || grabbedStroke.Found)
+                    !Ready || Playing || !owner.timelineClockValid ||
+                    (!(acrossLayers && selection.Count > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || grabbedStroke.Found)
                     return false;
                 if (selection.Count != 0)
                 {
-                    if (sweeping || !SelectionCurrent() || !TryWorldToInk(selectionLayer, out inverse)) return false;
+                    if (sweeping || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
                     return true;
                 }

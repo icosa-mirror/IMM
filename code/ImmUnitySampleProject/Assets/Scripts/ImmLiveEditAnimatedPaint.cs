@@ -17,6 +17,7 @@ namespace ImmPlayer
         // every pass over a loop in the same native transaction.
         private sealed class DrawingPass
         {
+            internal int Layer;
             internal ulong Drawing;
             internal Stroke[] Strokes;
             internal int[] Indices;
@@ -27,7 +28,7 @@ namespace ImmPlayer
         {
             state.Drawings = new ImmLiveDrawingEdits.StrokeInfo[edit.Passes.Length];
             for (int i = 0; i < edit.Passes.Length; ++i)
-                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, edit.Layer, edit.Passes[i].Drawing,
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, edit.Passes[i].Layer, edit.Passes[i].Drawing,
                     state.Revision, out state.Drawings[i]));
         }
 
@@ -47,25 +48,25 @@ namespace ImmPlayer
                     throw new InvalidOperationException("The animated drawing changed.");
                 bool gamma = info.ColorSpace != 0, flipped = info.Flipped != 0;
                 if (erase)
-                    N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
+                    N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
                         pass.Indices, info.BiggestStroke));
                 else if (edit.Erased && count == 0)
                 {
                     var original = edit.Before.Drawings[i];
-                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, pass.Drawing, pass.Strokes,
+                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, pass.Strokes,
                         original.BiggestStroke, original.ColorSpace != 0, original.Flipped != 0));
                 }
                 else if (count > 0 && pass.Width <= info.BiggestStroke)
-                    N.Check(ImmLiveDrawingEdits.InsertStrokes(Doc, edit.Layer, pass.Drawing, state.Revision,
+                    N.Check(ImmLiveDrawingEdits.InsertStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
                         pass.Indices, pass.Strokes, info.BiggestStroke, gamma, flipped));
                 else
                 {
                     var all = new Stroke[count + pass.Strokes.Length];
                     for (int j = 0; j < count; ++j)
-                        N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, edit.Layer, pass.Drawing, state.Revision, j,
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, pass.Layer, pass.Drawing, state.Revision, j,
                             out all[j], out _));
                     pass.Strokes.CopyTo(all, count);
-                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, edit.Layer, pass.Drawing, all,
+                    N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, all,
                         pass.Width, gamma, flipped));
                 }
             }
@@ -82,7 +83,7 @@ namespace ImmPlayer
                 long bytes = 0;
                 foreach (var pair in drawings)
                 {
-                    var pass = new DrawingPass { Drawing = pair.Key, Strokes = pair.Value.ToArray() };
+                    var pass = new DrawingPass { Layer = layer, Drawing = pair.Key, Strokes = pair.Value.ToArray() };
                     foreach (var stroke in pass.Strokes)
                     {
                         bytes += stroke.Points.LongLength * 80;

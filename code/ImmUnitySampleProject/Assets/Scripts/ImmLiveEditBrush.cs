@@ -124,6 +124,14 @@ namespace ImmPlayer
                 var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
                 var caption = toolCaption = new Label();
+                scopeButton = Control(tools, "Active layer", () =>
+                {
+                    allLayers = !allLayers;
+                    scopeButton.text = allLayers ? "All visible unlocked layers" : "Active layer";
+                    scopeButton.EnableInClassList("selected", allLayers);
+                    ClearSelection();
+                });
+                scopeButton.style.display = DisplayStyle.None;
                 clearSelection = Control(tools, "Clear", ClearSelection);
                 ClearSelection();
                 var colourModes = Element(tools, "bar");
