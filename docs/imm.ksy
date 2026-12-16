@@ -4,6 +4,9 @@ meta:
   file-extension: imm
   endian: le
   ks-version: '0.11'
+  imports:
+    - kaitai/png
+    - kaitai/jpeg
 doc: |
   Chunk sizes exclude the 16-byte header. No alignment padding.
   The scene tree references assets by zero-based index into Restable.
@@ -227,10 +230,10 @@ types:
           cases:
             '"Quill.Paint"': paint_asset(details.as<paint>.version, details.as<paint>.num_frames, details.as<paint>.num_drawings)
             '"Quill.Model"': model_asset
-            '"Quill.Picture"': image_asset
+            '"Quill.Picture"': image_asset(-1)
             '"Quill.Sound"': sound_asset
-            '"Quill.Viewpoint"': image_asset
-            '"Quill.SpawnArea"': image_asset
+            '"Quill.Viewpoint"': image_asset(details.as<spawn_area>.version)
+            '"Quill.SpawnArea"': image_asset(details.as<spawn_area>.version)
 
   group:
     seq:
@@ -597,15 +600,50 @@ types:
         type: u1
 
   image_asset:
+    doc: |
+      See imm-images.md for projection, face order and thumbnail color.
+      A spawn area can carry a placeholder even if has_screenshot is zero.
+    params:
+      - id: thumbnail_version
+        type: s4
+        doc: -1 for a picture, otherwise the spawn area metadata version.
     seq:
       - id: format
         type: u4
         enum: asset_format
+        if: thumbnail_version != 0
+        valid:
+          expr: thumbnail_version > 0 or _ == asset_format::png or _ == asset_format::jpg
       - id: blob_size
         type: u8
-        doc: Includes the eight bytes of this size field in exporter output.
+        if: has_image
+        valid: _io.size - 4
+        doc: Includes this eight-byte size field, excludes the format code.
       - id: image
+        if: has_image
         size: blob_size - 8
+        type:
+          switch-on: format
+          cases:
+            'asset_format::png': png_payload
+            'asset_format::jpg': jpeg
+      - id: legacy_data
+        size-eos: true
+        if: not has_image
+    instances:
+      has_image:
+        value: thumbnail_version != 0 and (format == asset_format::png or format == asset_format::jpg)
+      swap_red_blue:
+        value: thumbnail_version == 1 and has_image
+        doc: Apply after decoding pixels, before displaying the thumbnail.
+
+  png_payload:
+    seq:
+      - id: file
+        type: png
+      - id: trailing_bytes
+        size-eos: true
+        doc: Some IMM writers append a second IEND after the PNG datastream.
 
   sound:
     seq:

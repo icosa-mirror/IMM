@@ -58,7 +58,10 @@ IMM files store binary data. Scenegraph and animation metadata is uncompressed b
 
 IMM is a living format, and it's expected to evolve rapidly together with the VR animation industry. Because of that, each data container comes with a versioning schema that can be used to keep backwards compatibility as needed.
 
-See the [Kaitai Struct schema for IMM 1.1](docs/imm.ksy) for the binary layout of chunks, layers, timelines and assets. To inspect a file, open the schema and an example from [exampleImmFiles](exampleImmFiles) in the [Kaitai Struct IDE](https://ide.kaitai.io/). Expand a layer's `asset` instance to follow its resource table entry. The schema inflates paint streams. The [paint codec specification](docs/imm-paint-codec.md) and [reference decoder](docs/imm_paint.py) show how to reconstruct strokes and control points.
+The [Kaitai Struct schema for IMM 1.1](docs/imm.ksy) describes chunks, layers, timelines and assets. Keep the [imported schemas](docs/kaitai) beside it under `kaitai/`. With Kaitai Struct 0.11, run `kaitai-struct-compiler -t html --outdir build/imm-format docs/imm.ksy` to generate browsable documentation.
+
+1. The [paint codec specification](docs/imm-paint-codec.md) and [reference decoder](docs/imm_paint.py) explain how to reconstruct stroke control points from the inflated streams.
+2. The [image specification](docs/imm-images.md) covers embedded PNG and JPEG files, projection, cubemap orientation and thumbnail colors. Expand a picture layer's `asset.image` to inspect its PNG chunks or JPEG segments.
 
 # Project architecture
 

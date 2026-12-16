@@ -186,7 +186,7 @@ linear RGB (0.80000172, 0.19956351, 0.10030873), alpha 1 and width
 
 With Kaitai Struct compiler 0.11 and Python 3.9 or later, run from the
 repository root in a virtual environment. The compiler writes a generated
-module alongside the decoder. Keep that module out of version control.
+parser and its image modules alongside the decoder. Keep generated files out of version control.
 
 ```sh
 python -m pip install kaitaistruct==0.11
