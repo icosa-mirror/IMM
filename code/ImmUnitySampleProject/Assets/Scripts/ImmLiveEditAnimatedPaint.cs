@@ -112,7 +112,7 @@ namespace ImmPlayer
                 {
                     // The first pass populated the new layer. Its drawings stay with
                     // the retained layer, so only replay edits on the source layers.
-                    historyRecording.CreatedFrom = createdFrom;
+                    historyRecording.FallbackLayer = createdFrom;
                     historyRecording.Passes = passes[1..];
                     historyRecording.Before.Drawings = historyRecording.Before.Drawings[1..];
                 }

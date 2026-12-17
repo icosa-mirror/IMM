@@ -74,6 +74,7 @@ namespace ImmPlayer
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerDestroy(int doc, int layer);
         [DllImport(Library)] internal static extern int ImmAuthoring_PaintMergeDown(int doc, int upper, int lower);
         [DllImport(Library)] internal static extern int ImmAuthoring_GroupFlatten(int doc, int group, int destination);
+        [DllImport(Library)] internal static extern int ImmAuthoring_GetPaintLayerHistoryBytes(int doc, int layer, out ulong bytes);
         [DllImport(Library)] internal static extern int ImmAuthoring_PaintLayerHistory(int doc, int layer, int action);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerReparent(int doc, int layer, int parent, int index);
         [DllImport(Library)] internal static extern int ImmAuthoring_GetBackgroundColor(int doc, out float red, out float green, out float blue);

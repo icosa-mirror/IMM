@@ -51,7 +51,7 @@ namespace ImmPlayer
             var edit = new TimelineEdit
             {
                 Label = "Create paint layer", Property = AnimatedPaintProperty,
-                Layer = layer, CreatedFrom = previous, Passes = Array.Empty<DrawingPass>(),
+                Layer = layer, FallbackLayer = previous, Passes = Array.Empty<DrawingPass>(),
                 Before = new TimelineState()
             };
             edit.After = CaptureTimelineState(edit);
@@ -138,7 +138,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown;
+            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown, deleteLayer;
 
             // ImmAuthoringLayerType values accepted by LayerCreateAt.
             private enum NewLayer { Group = 0, Paint = 1, Sequence = 3 }
@@ -162,6 +162,12 @@ namespace ImmPlayer
                 layerDown = Control(layerBar, "↓", () => StepLayer(1));
                 layerUp.tooltip = "Move selected layer up";
                 layerDown.tooltip = "Move selected layer down";
+                deleteLayer = Control(layerBar, "", () =>
+                {
+                    if (owner.treeNodes.TryGetValue(owner.selected, out var selected)) DeleteLayer(selected);
+                });
+                deleteLayer.tooltip = "Delete the selected layer. A confirmation appears if Undo is unavailable.";
+                deleteLayer.generateVisualContent += DrawTrash;
                 deleteClip = Control(layerBar, "Delete clip", DeleteSelectedClip);
                 deleteClip.tooltip = "Remove the selected clip and its keys, keeping the layer and drawings";
                 deleteClip.SetEnabled(false);
@@ -175,6 +181,29 @@ namespace ImmPlayer
                 feedback.style.minWidth = 0;
                 feedback.style.flexBasis = 0;
                 layerBar.Add(feedback);
+            }
+
+            private static void DrawTrash(MeshGenerationContext context)
+            {
+                var pen = context.painter2D;
+                var centre = context.visualElement.contentRect.center;
+                pen.strokeColor = context.visualElement.resolvedStyle.color;
+                pen.lineWidth = 2;
+                pen.BeginPath();
+                pen.MoveTo(centre + new Vector2(-9, -6));
+                pen.LineTo(centre + new Vector2(9, -6));
+                pen.MoveTo(centre + new Vector2(-3, -9));
+                pen.LineTo(centre + new Vector2(3, -9));
+                pen.MoveTo(centre + new Vector2(-7, -4));
+                pen.LineTo(centre + new Vector2(-6, 9));
+                pen.LineTo(centre + new Vector2(6, 9));
+                pen.LineTo(centre + new Vector2(7, -4));
+                for (int x = -2; x <= 2; x += 4)
+                {
+                    pen.MoveTo(centre + new Vector2(x, -3));
+                    pen.LineTo(centre + new Vector2(x, 6));
+                }
+                pen.Stroke();
             }
 
             private LayerNode CreationParent()
@@ -247,7 +276,7 @@ namespace ImmPlayer
                 }
                 Control(top, "Move…", () => OpenMovePage(selected))
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
-                Control(top, "Delete…", () => ConfirmDeletion(selected))
+                Control(top, "Delete", () => DeleteLayer(selected))
                     .SetEnabled(selected.Parent != null && selected != owner.ScopeNode && CanDelete(selected));
                 Control(top, "Cancel", ClosePage);
                 if (Locked(selected)) return;
@@ -593,10 +622,33 @@ namespace ImmPlayer
                     node.Info.Type is ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture;
             }
 
-            private void ConfirmDeletion(LayerNode node)
+            private void DeleteLayer(LayerNode node)
             {
-                if (!Ready || !CanDelete(node)) return;
-                ClosePage();
+                if (!Movable(node) || !CanDelete(node) || owner.selected != node.Info.Id) return;
+                if (page != null) ClosePage();
+                int layer = node.Info.Id;
+                if (node.Info.Type == ImmDocument.LayerType.Paint && owner.SupportsPaintLayerHistory(layer))
+                {
+                    int result = N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, layer, out ulong bytes);
+                    if (result != 0) { Notice("Layer unavailable for editing."); return; }
+                    if (bytes <= HistoryByteLimit - 2 * sizeof(uint))
+                    {
+                        var siblings = node.Parent.Children;
+                        int index = siblings.IndexOf(node);
+                        int fallback = index + 1 < siblings.Count ? siblings[index + 1].Info.Id :
+                            index > 0 ? siblings[index - 1].Info.Id : node.Parent.Info.Id;
+                        owner.Submit("Delete paint layer", () =>
+                        {
+                            owner.RecordTimelineBefore(layer, AnimatedPaintProperty, passes: Array.Empty<DrawingPass>());
+                            var edit = owner.historyRecording;
+                            edit.FallbackLayer = fallback;
+                            edit.Before.LayerPresent = true;
+                            edit.BatchBytes = (long)bytes;
+                            return N.ImmAuthoring_PaintLayerHistory(owner.Doc, layer, 1);
+                        });
+                        return;
+                    }
+                }
                 if (!BeginPage()) return;
                 ulong revision = owner.revisions.Presented;
                 int total = CountLayers(node);

@@ -22,7 +22,7 @@ namespace ImmPlayer
             internal uint Repeat;
             internal bool IsSequence;
             internal N.Pivot Pivot;
-            internal bool CreatedLayerPresent;
+            internal bool LayerPresent;
             internal long DurationTicks;
             internal ulong Revision;
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
@@ -42,7 +42,7 @@ namespace ImmPlayer
             internal int[] RateLayers;
             internal int OriginalViewRate;
             internal bool KeepPlaybackOnPublish;
-            internal int? CreatedFrom;
+            internal int? FallbackLayer;
             internal bool InitialClipPlacement;
             internal string Label;
             internal int Layer, Property;
@@ -101,7 +101,7 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (entry.CreatedFrom.HasValue) state.CreatedLayerPresent = treeNodes.ContainsKey(layer);
+            if (entry.FallbackLayer.HasValue) state.LayerPresent = treeNodes.ContainsKey(layer);
             if (property == BackgroundProperty)
                 state.Colors = new[] { ReadBackground() };
             else if (property == FrameRateProperty)
@@ -221,9 +221,10 @@ namespace ImmPlayer
 
         private void FocusHistoryEdit(TimelineEdit edit, bool undo)
         {
-            if (edit.CreatedFrom is int source)
+            if (edit.FallbackLayer is int fallback)
             {
-                artistPanel?.FocusLayer(undo ? source : edit.Layer, undo ? "Restored" : "Added");
+                bool present = (undo ? edit.Before : edit.After).LayerPresent;
+                artistPanel?.FocusLayer(present ? edit.Layer : fallback, present ? (undo ? "Restored" : "Added") : "Selected");
                 return;
             }
             if (edit.Property == BackgroundProperty) return;
@@ -256,11 +257,16 @@ namespace ImmPlayer
             historyRecording = entry;
         }
 
+        private void ReleaseSuspendedLayer(TimelineEdit entry, bool undone)
+        {
+            if (!entry.FallbackLayer.HasValue || document == null) return;
+            if (!(undone ? entry.Before : entry.After).LayerPresent)
+                N.ImmAuthoring_PaintLayerHistory(Doc, entry.Layer, 3);
+        }
+
         private void DiscardRedo()
         {
-            foreach (var edit in timelineRedo)
-                if (edit.CreatedFrom.HasValue && document != null)
-                    N.ImmAuthoring_PaintLayerHistory(Doc, edit.Layer, 3);
+            foreach (var edit in timelineRedo) ReleaseSuspendedLayer(edit, true);
             timelineRedo.Clear();
         }
 
@@ -269,6 +275,7 @@ namespace ImmPlayer
             continueDrawingCopy = null;
             pendingNewLayer = -1;
             onLayerCreated = null;
+            foreach (var edit in timelineUndo) ReleaseSuspendedLayer(edit, false);
             timelineUndo.Clear(); DiscardRedo();
             historyRecording = historyReplay = null;
             historyPresented = revisions.Presented;
@@ -343,7 +350,7 @@ namespace ImmPlayer
             historyPresented = revisions.Presented;
             // Initial clip placement belongs to the retained layer, including its keys.
             if (recorded.InitialClipPlacement && timelineUndo.Count > 0 &&
-                timelineUndo[^1].CreatedFrom.HasValue && timelineUndo[^1].Layer == recorded.Layer) return;
+                timelineUndo[^1].FallbackLayer.HasValue && timelineUndo[^1].Layer == recorded.Layer) return;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
             artistPanel?.FollowPoseRevision(recorded, recorded.Before.Revision);
@@ -364,12 +371,16 @@ namespace ImmPlayer
             long bytes = 0;
             foreach (var entry in timelineUndo) bytes += entry.Bytes;
             while (timelineUndo.Count > HistoryEntryLimit || bytes > HistoryByteLimit)
-            { bytes -= timelineUndo[0].Bytes; timelineUndo.RemoveAt(0); }
+            {
+                ReleaseSuspendedLayer(timelineUndo[0], false);
+                bytes -= timelineUndo[0].Bytes;
+                timelineUndo.RemoveAt(0);
+            }
         }
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
-            if (a.CreatedLayerPresent != b.CreatedLayerPresent) return false;
+            if (a.LayerPresent != b.LayerPresent) return false;
             if (a.Rates.Length != b.Rates.Length) return false;
             for (int i = 0; i < a.Rates.Length; ++i)
                 if (a.Rates[i] != b.Rates[i]) return false;
@@ -447,7 +458,7 @@ namespace ImmPlayer
                     if (!CanEditTimelineKey(entry.Layer, key)) { Log("This imported key is read-only on this layer."); return; }
             }
             historyReplay = entry; replayIsUndo = undo;
-            if (!entry.CreatedFrom.HasValue && entry.Property != FrameRateProperty && entry.Property != BackgroundProperty)
+            if (!entry.FallbackLayer.HasValue && entry.Property != FrameRateProperty && entry.Property != BackgroundProperty)
             {
                 int active = entry.SelectionAnchor ?? entry.Layer;
                 RevealTimelineLayer(active);
@@ -461,7 +472,7 @@ namespace ImmPlayer
                 if (entry.Property == AnimatedPaintProperty)
                 {
                     N.Check(QueuePass(entry, current, undo));
-                    return entry.CreatedFrom.HasValue ? N.ImmAuthoring_PaintLayerHistory(Doc, entry.Layer, undo ? 1 : 2) : 0;
+                    return entry.FallbackLayer.HasValue ? N.ImmAuthoring_PaintLayerHistory(Doc, entry.Layer, target.LayerPresent ? 2 : 1) : 0;
                 }
                 if (entry.Property == PivotProperty)
                 {

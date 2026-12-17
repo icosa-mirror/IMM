@@ -19,6 +19,9 @@ namespace ImmPlayer
             private void UpdateLayerArrows()
             {
                 bool canMove = owner.treeNodes.TryGetValue(owner.selected, out var node) && Movable(node);
+                deleteLayer.SetEnabled(canMove && !node.Info.IsTimeline &&
+                    node.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group or
+                        ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture);
                 bool canExit = canMove && node.Parent != owner.ScopeNode && node.Parent.Parent != null;
                 layerUp.SetEnabled(canExit || (canMove && node.Parent.Children[0] != node));
                 layerDown.SetEnabled(canExit || (canMove && node.Parent.Children[^1] != node));
