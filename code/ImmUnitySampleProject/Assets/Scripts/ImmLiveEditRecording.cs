@@ -15,6 +15,7 @@ namespace ImmPlayer
             private long lastRecordTick;
             private ulong recordRevision;
             private readonly List<N.Key> recordedKeys = new();
+            private N.Key lastRecordSample;
 
             private bool CanToggleRecording()
             {
@@ -78,10 +79,17 @@ namespace ImmPlayer
                     seconds = seconds, interpolation = 1
                 };
                 SetPoseKey(ref key, local);
-                // Capture the first pose of each frame, including the exact grab pose.
-                if (recordedKeys.Count > 0 && recordedKeys[recordedKeys.Count - 1].seconds == seconds) return;
-                recordedKeys.Add(key);
+                RecordSample(key);
                 poseHint.text = $"REC    F{frame}";
+            }
+
+            private void RecordSample(N.Key key)
+            {
+                // Keep the first sample of each frame and remember the actual
+                // endpoint so even a gesture within one frame retains its result.
+                lastRecordSample = key;
+                if (recordedKeys.Count == 0 || recordedKeys[recordedKeys.Count - 1].seconds != key.seconds)
+                    recordedKeys.Add(key);
             }
 
             private void StopRecording()
@@ -135,8 +143,7 @@ namespace ImmPlayer
                 long frame = FrameAt(owner.timelinePlayTime);
                 double seconds = frame / (double)owner.timelineFrameRate;
                 fadeLabel.text = $"REC {amount * 100:0}%";
-                if (recordedKeys.Count > 0 && recordedKeys[recordedKeys.Count - 1].seconds == seconds) return;
-                recordedKeys.Add(new N.Key
+                RecordSample(new N.Key
                 {
                     size = 80, version = 1, property = (int)KeyChannel.Opacity,
                     seconds = seconds, interpolation = 1, value = amount
@@ -156,6 +163,8 @@ namespace ImmPlayer
 
             private void SubmitRecording(int layer, KeyChannel track)
             {
+                if (recordedKeys.Count == 0) return;
+                recordedKeys[recordedKeys.Count - 1] = lastRecordSample;
                 int property = (int)track;
                 owner.Submit(track == KeyChannel.Transform ? "Record transform" : "Record opacity", () =>
                 {
@@ -165,6 +174,18 @@ namespace ImmPlayer
                         throw new InvalidOperationException("Layer changed while recording motion.");
                     edit.OriginalKeyTime = recordedKeys[0].seconds;
                     edit.ResultKeyTime = recordedKeys[recordedKeys.Count - 1].seconds;
+                    // A dropped sample or a pre-existing subframe key must not
+                    // reintroduce the old motion inside this take.
+                    long first = SequenceTick(recordedKeys[0].seconds);
+                    long last = SequenceTick(lastRecordSample.seconds);
+                    var samples = new HashSet<long>();
+                    foreach (var sample in recordedKeys) samples.Add(SequenceTick(sample.seconds));
+                    foreach (var old in edit.Before.Keys)
+                    {
+                        long tick = SequenceTick(old.seconds);
+                        if (tick >= first && tick <= last && !samples.Contains(tick))
+                            N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, property, old.seconds));
+                    }
                     foreach (var sample in recordedKeys)
                     {
                         var key = sample;
