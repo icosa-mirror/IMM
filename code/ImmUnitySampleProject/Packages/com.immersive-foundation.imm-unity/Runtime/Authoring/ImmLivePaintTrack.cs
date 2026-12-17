@@ -383,7 +383,7 @@ namespace ImmPlayer.Authoring
         private readonly Dictionary<int, ExportSoundProperties> _pendingLoops = new();
         private ulong _loopCommit;
         private Layer[] _target, _installing, _presented, _committing;
-        private Queue<(int Index, Drawing Created, long? Removed)> _remainingRemaps;
+        private Queue<(int Index, Drawing Created, long? Removed, bool MapFrames)> _remainingRemaps;
         private Task<byte[]> _compile;
         private ImmDocument _document;
         private ulong _commit, _seek, _nativePresented;
@@ -922,7 +922,7 @@ namespace ImmPlayer.Authoring
 
             // Decide whether the entire gesture can be submitted before queueing anything.
             var edits = new List<(int Index, Drawing Drawing)>();
-            Queue<(int Index, Drawing Created, long? Removed)> remaps = null;
+            Queue<(int Index, Drawing Created, long? Removed, bool MapFrames)> remaps = null;
             for (int i = 0; i < _target.Length; i++)
             {
                 var before = _presented[i];
@@ -956,8 +956,7 @@ namespace ImmPlayer.Authoring
                 foreach (var id in handles.Keys)
                 {
                     if (after.Drawings.ContainsKey(id)) continue;
-                    // One native frame table can create or retire one drawing, never both.
-                    if (removed.HasValue || created != null)
+                    if (removed.HasValue)
                     {
                         Unload();
                         return;
@@ -977,8 +976,13 @@ namespace ImmPlayer.Authoring
                     Unload();
                     return;
                 }
-                remaps ??= new Queue<(int, Drawing, long?)>();
-                remaps.Enqueue((i, created, removed));
+                remaps ??= new Queue<(int, Drawing, long?, bool)>();
+                // Erasing the last stroke can replace a drawing with a new shared
+                // blank. Undo reverses that swap. IMM cannot create and delete in
+                // one commit, so retire the old handle only after all its frames move.
+                remaps.Enqueue((i, created, created == null ? removed : null, MapFrames: true));
+                if (created != null && removed.HasValue)
+                    remaps.Enqueue((i, null, removed, MapFrames: false));
             }
 
             // Duplicate can create paint on one track and padding blanks on others.
@@ -1027,7 +1031,7 @@ namespace ImmPlayer.Authoring
 
         private void QueueNextRemap(Layer[] snapshot)
         {
-            var (index, created, removed) = _remainingRemaps.Dequeue();
+            var (index, created, removed, mapFrames) = _remainingRemaps.Dequeue();
             var binding = _bindings[index];
             var handles = binding.Handles;
             var after = snapshot[index];
@@ -1043,8 +1047,13 @@ namespace ImmPlayer.Authoring
                 if (!QueuedOrRebuild(doc, result)) return;
                 handles.Add(created.Id, handle);
             }
-            var frames = after.Frames.Select(id => handles[id]).ToArray();
-            if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.SetFrameSequence(doc, layer, frames))) return;
+            if (mapFrames)
+            {
+                var frames = after.Frames.Select(id => handles[id]).ToArray();
+                if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.SetFrameSequence(doc, layer, frames))) return;
+                binding.UsePictureOverrides(after);
+                _evaluatedFrame = -1;
+            }
             if (removed.HasValue)
             {
                 if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.DestroyDrawing(doc, layer, handles[removed.Value]))) return;
@@ -1052,8 +1061,6 @@ namespace ImmPlayer.Authoring
                 if (_pendingTailUndo.Layer == layer && _pendingTailUndo.Drawing == removed.Value)
                     _pendingTailUndo = default;
             }
-            binding.UsePictureOverrides(after);
-            _evaluatedFrame = -1;
             CommitOrRebuild(doc, snapshot);
         }
 
