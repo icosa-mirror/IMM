@@ -11,13 +11,14 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private bool onionEnabled;
-        private int onionBefore = 1, onionAfter = 1;
+        private bool onionEnabled = true;
+        private bool onionAll;
+        private int onionBefore = 3, onionAfter = 3;
         private float onionStrength = 1;
 
         private sealed partial class TimelinePanel
         {
-            private Button onion;
+            private Button onion, onionRange;
             private StrokeGhost ghosts;
 
             private void BuildOnionOptions()
@@ -56,6 +57,7 @@ namespace ImmPlayer
                         int value = i;
                         (before ? earlier : later)[i] = Control(row, $"{i}", () =>
                         {
+                            owner.onionAll = false;
                             if (before) owner.onionBefore = value;
                             else owner.onionAfter = value;
                             ReleaseOnion();
@@ -66,10 +68,11 @@ namespace ImmPlayer
 
                 void RefreshOptions()
                 {
+                    onionRange.text = OnionRangeLabel();
                     for (int i = 0; i <= 3; i++)
                     {
-                        earlier[i].EnableInClassList("primary", owner.onionBefore == i);
-                        later[i].EnableInClassList("primary", owner.onionAfter == i);
+                        earlier[i].EnableInClassList("primary", !owner.onionAll && owner.onionBefore == i);
+                        later[i].EnableInClassList("primary", !owner.onionAll && owner.onionAfter == i);
                     }
                     earlier[0].SetEnabled(owner.onionAfter != 0);
                     later[0].SetEnabled(owner.onionBefore != 0);
@@ -78,12 +81,32 @@ namespace ImmPlayer
                 }
             }
 
+            private string OnionRangeLabel() => owner.onionAll ? "All" :
+                owner.onionBefore == owner.onionAfter ? $"{owner.onionBefore}" :
+                $"{owner.onionBefore}/{owner.onionAfter}";
+
+            private void CycleOnionRange()
+            {
+                int current = owner.onionAll || owner.onionBefore != owner.onionAfter ? 0 : owner.onionBefore;
+                owner.onionAll = current == 3;
+                if (!owner.onionAll) owner.onionBefore = owner.onionAfter = current + 1;
+                onionRange.text = OnionRangeLabel();
+                ReleaseOnion();
+                DescribeOnionRange();
+            }
+
+            private void DescribeOnionRange()
+            {
+                Notice(owner.onionAll ? "Onion skin    /    All drawings in original colours" :
+                    $"Onion skin    /    {owner.onionBefore} before in coral    /    {owner.onionAfter} after in blue");
+            }
+
             private void ToggleOnion()
             {
                 owner.onionEnabled = !owner.onionEnabled;
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 if (!owner.onionEnabled) ReleaseOnion();
-                else Notice($"Onion skin    /    {owner.onionBefore} before in coral    /    {owner.onionAfter} after in blue");
+                else DescribeOnionRange();
             }
 
             private void ReleaseOnion()
@@ -105,7 +128,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!TryWorldToInk(layer, out var inverse)) return;
-                    ghosts ??= new StrokeGhost(owner.onionBefore, owner.onionAfter, owner.onionStrength);
+                    ghosts ??= new StrokeGhost(owner.onionBefore, owner.onionAfter, owner.onionStrength, owner.onionAll);
                     ghosts.Draw(owner.Doc, layer, track.Drawings, slot, owner.revisions.Presented,
                         inverse.inverse, owner.view);
                 }
@@ -128,9 +151,11 @@ namespace ImmPlayer
 
             private readonly int beforeCount, afterCount;
             private readonly float strength;
+            private readonly bool allDrawings;
 
-            internal StrokeGhost(int beforeCount = 1, int afterCount = 1, float strength = 1)
+            internal StrokeGhost(int beforeCount = 1, int afterCount = 1, float strength = 1, bool allDrawings = false)
             {
+                this.allDrawings = allDrawings;
                 this.beforeCount = beforeCount;
                 this.afterCount = afterCount;
                 this.strength = strength;
@@ -163,6 +188,13 @@ namespace ImmPlayer
             {
                 var geometry = new Geometry();
                 var seen = new HashSet<ulong> { frames[slot] };
+                if (allDrawings)
+                {
+                    foreach (ulong drawing in frames)
+                        if (seen.Add(drawing)) AddDrawing(drawing, Color.white, 1);
+                    geometry.Apply(mesh);
+                    return;
+                }
                 int previous = slot, next = slot;
                 for (int distance = 1; distance <= Math.Max(beforeCount, afterCount); distance++)
                 {
@@ -183,7 +215,9 @@ namespace ImmPlayer
                     for (int i = 0; i < info.StrokeCount; i++)
                     {
                         N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision, i, out var stroke, out _));
-                        geometry.Add(stroke, tint, (stroke.Brush == BrushSectionType.Segment ? 0.32f : 0.18f) * strength / distance);
+                        float opacity = allDrawings ? 0.12f :
+                            (stroke.Brush == BrushSectionType.Segment ? 0.32f : 0.18f) / distance;
+                        geometry.Add(stroke, tint, opacity * strength, pointColors: allDrawings);
                     }
                 }
             }

@@ -174,6 +174,8 @@ namespace ImmPlayer
                 Control(transport, "Fit", () => SetWindow(0, fullRange));
                 onion = Control(transport, "Onion skin", ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
+                onionRange = Control(transport, OnionRangeLabel(), CycleOnionRange);
+                onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
 
                 var scaleRow = Element(panel, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
