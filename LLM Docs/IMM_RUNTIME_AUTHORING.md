@@ -129,6 +129,8 @@ reusable by Open Brush.
    ALT can add or remove hits within the new scope, while
    Select all replaces the selection. Erase, Recolour, Grab and Thickness
    act on selected drawings across frames when All frames is enabled.
+   With strokes selected, + Paint changes to + Move and runs Move to layer.
+   Clear the selection first to create a blank paint layer.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo restores the stroke content and leaves
    the new layer empty. Transform again repeats a selection edit across

@@ -982,7 +982,10 @@ namespace ImmPlayer
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
                 bool canCreate = CreationParent() != null;
-                addPaint.SetEnabled(canCreate);
+                bool moveStrokes = selectedCount > 0;
+                addPaint.text = moveStrokes ? "+ Move" : "+ Paint";
+                addPaint.tooltip = moveStrokes ? "Move selected strokes to a new paint layer" : "Create an empty paint layer";
+                addPaint.SetEnabled(canCreate && (!moveStrokes || (owner.canSavePaint && SelectionCurrent())));
                 addGroup.SetEnabled(canCreate);
                 addSequence.SetEnabled(canCreate);
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);

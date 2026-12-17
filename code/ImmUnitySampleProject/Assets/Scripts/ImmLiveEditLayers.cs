@@ -174,6 +174,11 @@ namespace ImmPlayer
             {
                 var parent = CreationParent();
                 if (parent == null) return;
+                if (type == NewLayer.Paint && selectedCount > 0)
+                {
+                    if (owner.canSavePaint) TransferSelectionToLayer(true);
+                    return;
+                }
                 if (Playing) owner.document.Pause();
                 long tick = 0;
                 if (startAtPlayhead && (!owner.timelineClockValid ||
