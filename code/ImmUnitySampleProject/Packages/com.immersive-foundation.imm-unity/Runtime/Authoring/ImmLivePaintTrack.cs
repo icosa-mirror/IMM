@@ -308,7 +308,7 @@ namespace ImmPlayer.Authoring
 
         private Binding[] _bindings;
         private int[] _pictures;
-        private bool _hasAudio;
+        private bool _hasAudio, _playingAudio;
         private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
         private ImmDocument _document;
@@ -431,14 +431,21 @@ namespace ImmPlayer.Authoring
                 frame < 0 || frame >= _target[0].Frames.Length || _seek != 0)
                 return false;
 
+            // During continuous sound playback the native clock evaluates every layer.
+            // Never seek at a drawing boundary, which would restart a held voice.
+            if (_playingAudio && TryGetPlaybackFrame(out float current))
+                return SameExposure(_presented, (int)current, frame);
+
             // A hold on one layer must not freeze another layer that advances.
-            if (SameExposure(_presented, _evaluatedFrame, frame))
+            if (_hasAudio ? _evaluatedFrame == frame : SameExposure(_presented, _evaluatedFrame, frame))
                 return true;
 
             try
             {
                 // Seek inside the frame so native tick rounding cannot select its predecessor.
-                long ticks = (2L * frame + 1) * ExportLayerTiming.TicksPerSecond / (2L * _fps);
+                long ticks = _hasAudio
+                    ? (long)frame * ExportLayerTiming.TicksPerSecond / _fps + 1
+                    : (2L * frame + 1) * ExportLayerTiming.TicksPerSecond / (2L * _fps);
                 _seek = _document.RequestSetTime(ticks, 0);
                 _seekFrame = frame;
                 _evaluatedFrame = -1;
@@ -480,12 +487,38 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        /// <summary>Start voices only after the host has silenced its sources. Scrubbing stays paused.</summary>
+        public void PlayAudio()
+        {
+            if (!_hasAudio || _playingAudio || !_visible || _presented != _target) return;
+            _document.Resume();
+            _document.SetVolume(1f);
+            _playingAudio = true;
+        }
+
+        /// <summary>Read the same clock that drives the native voices, including timeline loops.</summary>
+        public bool TryGetPlaybackFrame(out float frame)
+        {
+            frame = 0;
+            if (!_playingAudio || !_document.IsPlaying()) return false;
+            long ticks = _document.GetPlayTime();
+            frame = (float)((double)ticks * _fps / ExportLayerTiming.TicksPerSecond);
+            return frame >= 0 && frame < _presented[0].Frames.Length;
+        }
+
         public void Hide()
         {
             if (!_visible) return;
             _visible = false;
             try
             {
+                if (_playingAudio)
+                {
+                    _document.SetVolume(0f);
+                    _document.Pause();
+                    _playingAudio = false;
+                    _evaluatedFrame = -1;
+                }
                 SetOpacity(0f);
             }
             catch (Exception ex)
@@ -560,6 +593,11 @@ namespace ImmPlayer.Authoring
             }
             int doc = _document.DocumentId;
             Check(ImmLiveDrawingEdits.Attach(doc));
+            if (_hasAudio)
+            {
+                long end = (long)_installing[0].Frames.Length * ExportLayerTiming.TicksPerSecond / _fps;
+                Check(ImmLiveDrawingEdits.SetPlaybackRange(doc, 0, end));
+            }
             for (int i = 0; i < _installing.Length; i++)
             {
                 var binding = _bindings[i];
@@ -871,7 +909,7 @@ namespace ImmPlayer.Authoring
             _presented = _installing = _committing = null;
             _bindings = null;
             _pictures = null;
-            _hasAudio = false;
+            _hasAudio = _playingAudio = false;
             _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
