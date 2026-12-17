@@ -57,15 +57,20 @@ reusable by Open Brush.
    on the selected layer once in its own colours. Thin strips indicate holds.
    Timing shows the active slot and how many slots share its drawing. The
    frame picker uses the same one-based slot numbers. Insert a hold before
-   or after the active slot to adjust the length of a pose.
-3. **Reuse and retime motion.** Build on frame blocks, multi-layer selection
-   and single-frame paste. Prioritize the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
-   actions for copying a stroke selection to one or all frames. Apply it once
-   per distinct drawing so holds never multiply the strokes. Then copy a
-   range between paint layers while retaining
-   held drawings and spacing. Move animated selections to new layers, then
-   extend recolouring and sculpting across selected frames. Review selection
-   scope, nested groups, transform duplication and repeat-transform shortcuts.
+   or after the active slot to adjust the length of a pose. Delete all frames
+   keeps the first drawing and returns the layer to a static pose.
+3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
+   actions To frame and To all copy selected strokes from one drawing.
+   Holds share each copy. For a sequence, use Timing → Edit frame block →
+   Set source, then Insert copy on the target layer. The sequence retains
+   its spacing in frames. Insert link reuses drawings on the source layer.
+   In the [Selection tool](https://quill.art/tutorials_tools.html), All frames
+   and All layers work independently. Erase, Recolour, Grab and Thickness
+   act on selected drawings across frames when All frames is enabled.
+   Move to layer and Copy to layer combine selected strokes into one static
+   drawing at the current pose. Undo restores the stroke content and leaves
+   the new layer empty. Next review nested groups, transform duplication
+   and repeat-transform shortcuts.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
