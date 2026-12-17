@@ -1170,7 +1170,15 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
                   "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):
         if token not in build_jobs["build-macos"]:
             errors.append(f"Missing universal macOS release build requirement: {token}")
-    for required in ("build-ios", "build-macos"):
+    if "      - build-macos\n" in packaging:
+        errors.append("Unity packaging must not wait for the standalone viewer or Godot")
+    if "needs: [build, core]" not in pipeline.get("sync-unity", ""):
+        errors.append("Unity integration sync must depend on its own builds and core checks")
+    if "needs: [build, macos]" not in pipeline.get("godot", ""):
+        errors.append("Godot packages require all three platform builds")
+    if "needs.godot.result == 'success'" not in pipeline.get("publish", ""):
+        errors.append("Full publication must still require the Godot package")
+    for required in ("build-ios", "build-windows", "build-android"):
         if f"      - {required}\n" not in packaging:
             errors.append(f"Unity packages require {required}")
     for lane, checks in {
@@ -1284,7 +1292,7 @@ def main() -> int:
         "!contains(needs.*.result, 'failure')",
         "!contains(needs.*.result, 'cancelled')",
         "vars.CI_VALIDATION_DEBUG_ARTIFACTS != 'true'",
-        "needs: [build, web, core, device, engine, gpu, ios, validation-evidence]",
+        "needs: [build, macos, godot, sync-unity, web, core, device, engine, gpu, ios, validation-evidence]",
         "python tests/tools/delete_ci_artifacts.py",
     ]
     for contract in required_cleanup_contract:

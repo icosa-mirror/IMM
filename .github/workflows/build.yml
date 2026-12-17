@@ -900,7 +900,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: macOS
-    if: inputs.mode == 'build'
+    if: inputs.mode == 'macos'
     runs-on: ${{ inputs.release && 'macos-15-intel' || 'macos-15' }}
     env:
       UNIVERSAL_MAC: ${{ inputs.release }}
@@ -1306,7 +1306,6 @@ jobs:
     needs:
       - build-windows
       - build-android
-      - build-macos
       - build-ios
     permissions:
       actions: write
@@ -1498,12 +1497,9 @@ jobs:
 
   package-godot-extension:
     name: Package Godot GDExtension
-    if: inputs.mode == 'build'
+    # The caller waits for all three platform producers in this run.
+    if: inputs.mode == 'godot'
     runs-on: ubuntu-latest
-    needs:
-      - build-windows
-      - build-android
-      - build-macos
     permissions:
       actions: write
 
@@ -1621,11 +1617,10 @@ jobs:
   sync-binaries:
     name: Sync Binaries to Repo
     runs-on: ubuntu-latest
-    needs:
-      - package-unity-plugins
-      - package-godot-extension
-    # Only on direct pushes to integration branches. Opt-in branch builds must not push generated binaries back.
-    if: always() && inputs.mode == 'publish' && inputs.sync_binaries
+    # The caller gates each sync on its own producers. Only write to integration branches.
+    if: >-
+      inputs.sync_binaries && (inputs.mode == 'sync-unity' || inputs.mode == 'publish') &&
+      github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     permissions:
       contents: write
 
@@ -1650,12 +1645,14 @@ jobs:
         path: upm
 
     - name: Download Godot GDExtension addon
+      if: inputs.mode == 'publish'
       uses: actions/download-artifact@v4
       with:
         name: ImmPlayerPlugin-Godot
         path: artifacts/ImmGodotGDExtension
 
     - name: Download Three.js IMM loader package
+      if: inputs.mode == 'publish'
       uses: actions/download-artifact@v4
       with:
         name: imm-three-loader-${{ github.sha }}
@@ -1691,6 +1688,7 @@ jobs:
           --json artifacts/unity-plugin-exports.json
 
     - name: Sync Godot GDExtension binaries
+      if: inputs.mode == 'publish'
       shell: bash
       run: |
         set -euo pipefail
@@ -1704,6 +1702,7 @@ jobs:
         done
 
     - name: Sync Three.js IMM loader package
+      if: inputs.mode == 'publish'
       shell: bash
       run: |
         set -euo pipefail
@@ -1725,7 +1724,7 @@ jobs:
         if git diff --cached --quiet; then
           echo "No binary changes — nothing to commit"
         else
-          git commit -m "chore: update committed runtime binaries (Unity + Godot + Web) [skip ci]"
+          git commit -m "chore: sync generated binaries from $BUILD_SHA [skip ci]"
           git fetch origin "$TARGET_BRANCH"
           # Binary-only commits can be merged. If source has changed, the newer
           # workflow owns publication; never attach old binaries to new code.

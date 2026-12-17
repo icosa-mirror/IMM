@@ -72,6 +72,60 @@ jobs:
       validation_evidence_scope: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'hardware' && 'all-supported' || (((github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]')) && 'release') || 'hosted' }}
     secrets: inherit
 
+  # The Apple Unity plugins are both produced by build-ios. Only the native
+  # viewer and Godot need this second Mac. Start it in parallel with Unity.
+  macos:
+    name: Viewer and Godot
+    if: >-
+      !contains(github.event.head_commit.message, '[CI IOS]') &&
+      (github.event_name == 'pull_request' ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick') ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      contains(github.event.head_commit.message, '[CI BUILD]') ||
+      contains(github.event.head_commit.message, '[CI VALIDATION]') ||
+      contains(github.event.head_commit.message, '[RELEASE]'))
+    uses: ./.github/workflows/build.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: write
+    with:
+      mode: macos
+      release: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode == 'release') || contains(github.event.head_commit.message, '[RELEASE]') }}
+    secrets: inherit
+
+  godot:
+    name: Godot Package
+    needs: [build, macos]
+    uses: ./.github/workflows/build.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: write
+    with:
+      mode: godot
+
+  # Ordinary integration pushes may supply a pinned Unity dependency as soon
+  # as its own builds and checks pass. Validation and release pushes still
+  # use the complete gate below. Never create a release or tag in this job.
+  sync-unity:
+    name: Sync Unity plugins
+    needs: [build, core]
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+      !contains(github.event.head_commit.message, '[CI VALIDATION]') &&
+      !contains(github.event.head_commit.message, '[RELEASE]')
+    uses: ./.github/workflows/build.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: write
+    with:
+      mode: sync-unity
+      sync_binaries: true
+
   web:
     name: Web
     if: >-
@@ -97,7 +151,7 @@ jobs:
 
   device:
     name: Device
-    needs: build
+    needs: [build, godot]
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.mode == 'hardware' || inputs.mode == 'release')) ||
@@ -133,7 +187,7 @@ jobs:
 
   gpu:
     name: GPU
-    needs: build
+    needs: [build, godot]
     if: >-
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.mode == 'hardware' || inputs.mode == 'release')) ||
@@ -290,7 +344,7 @@ jobs:
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&
       vars.CI_VALIDATION_DEBUG_ARTIFACTS != 'true'
-    needs: [build, web, core, device, engine, gpu, ios, validation-evidence]
+    needs: [build, macos, godot, sync-unity, web, core, device, engine, gpu, ios, validation-evidence]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -343,6 +397,8 @@ jobs:
     if: >-
       always() &&
       needs.build.result == 'success' &&
+      needs.godot.result == 'success' &&
+      (needs.sync-unity.result == 'success' || needs.sync-unity.result == 'skipped') &&
       needs.web.result == 'success' &&
       needs.core.result == 'success' &&
       (needs.device.result == 'success' || needs.device.result == 'skipped') &&
@@ -356,6 +412,8 @@ jobs:
       )
     needs:
       - build
+      - godot
+      - sync-unity
       - web
       - core
       - device
@@ -384,6 +442,8 @@ jobs:
     if: >-
       always() &&
       needs.build.result == 'success' &&
+      needs.godot.result == 'success' &&
+      (needs.sync-unity.result == 'success' || needs.sync-unity.result == 'skipped') &&
       needs.web.result == 'success' &&
       needs.core.result == 'success' &&
       (needs.device.result == 'success' || needs.device.result == 'skipped') &&
@@ -397,6 +457,8 @@ jobs:
       )
     needs:
       - build
+      - godot
+      - sync-unity
       - web
       - core
       - device
