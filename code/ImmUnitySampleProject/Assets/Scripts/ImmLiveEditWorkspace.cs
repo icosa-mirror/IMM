@@ -571,7 +571,7 @@ namespace ImmPlayer
                 pen.MoveTo(new Vector2(0, 21));
                 pen.LineTo(new Vector2(width, 21));
                 pen.Stroke();
-                PaintLayerKeys(pen, data, start, end, pixels, channel);
+                PaintLayerKeys(pen, node, data, start, end, pixels, channel);
             }
 
             private void PaintExposures(Painter2D painter, LayerNode node, TimelineData data,

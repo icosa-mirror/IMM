@@ -25,6 +25,15 @@ namespace ImmPlayer
             key = default;
             next = long.MaxValue;
             if (!data.Keys.TryGetValue(property, out N.Key[] keys) || keys.Length == 0) return false;
+            int low = FirstKeyAfter(keys, tick);
+            if (low < keys.Length) next = SequenceTick(keys[low].seconds);
+            if (low == 0) return false;
+            key = keys[low - 1];
+            return true;
+        }
+
+        private static int FirstKeyAfter(N.Key[] keys, long tick)
+        {
             int low = 0, high = keys.Length;
             while (low < high)
             {
@@ -32,10 +41,7 @@ namespace ImmPlayer
                 if (SequenceTick(keys[middle].seconds) <= tick) low = middle + 1;
                 else high = middle;
             }
-            if (low < keys.Length) next = SequenceTick(keys[low].seconds);
-            if (low == 0) return false;
-            key = keys[low - 1];
-            return true;
+            return low;
         }
 
         private enum ExposurePhase { FirstPass, Repeat, Tail }
@@ -69,7 +75,12 @@ namespace ImmPlayer
         // a local clock. Report the next change in the original ruler coordinates.
         private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
             bool beforeRepeat = false)
+            => MapToParentTime(node, root, out tick, out next, out frozen, out _, beforeRepeat);
+
+        private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
+            out bool repeated, bool beforeRepeat = false)
         {
+            repeated = false;
             tick = root;
             next = long.MaxValue;
             frozen = false;
@@ -82,7 +93,7 @@ namespace ImmPlayer
                 if (end > 0 && end < long.MaxValue) next = end + 1;
                 if (!IsRootScope) return true;
             }
-            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen)) return false;
+            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen, out repeated)) return false;
 
             bool active = SequenceKeyAt(data, 0, tick, out var visibility, out long change);
             if (!frozen) next = Math.Min(next, ProjectChange(root, tick, change));
@@ -101,6 +112,7 @@ namespace ImmPlayer
             if (beforeRepeat) return true;
             long duration = SequenceTick(data.Duration);
             if (duration == 0) return true;
+            repeated |= tick >= duration;
             if (repeat != 0 && tick / duration >= repeat)
             {
                 tick = duration;

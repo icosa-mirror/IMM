@@ -300,6 +300,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    replaying the result. Choose Transform or Opacity directly on the timeline.
    Frames returns to drawing edits. Key tracks retain the underlying clip and drawing
    timing so a transform or opacity key can be aligned to a pose change.
+   Sequence children show keys in the parent clip's clock. Muted diamonds
+   indicate repetitions of authored keys. Clearing the loop reveals later
+   authored keys without duplicating or deleting them.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
    and their interpolation without changing key times or unselected keys.

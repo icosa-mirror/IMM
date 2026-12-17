@@ -108,7 +108,7 @@ namespace ImmPlayer
                     pen.Stroke();
                 }
                 if (node == owner.ScopeNode)
-                    PaintLayerKeys(pen, root, start, end, pixels, KeyChannel.Action);
+                    PaintLayerKeys(pen, node, root, start, end, pixels, KeyChannel.Action);
             }
 
             private void ToggleKeys()
@@ -517,24 +517,41 @@ namespace ImmPlayer
                 });
             }
 
-            private void PaintLayerKeys(Painter2D pen, TimelineData data, long start, long end, float pixels, KeyChannel track)
+            private void PaintLayerKeys(Painter2D pen, LayerNode node, TimelineData data, long start, long end,
+                float pixels, KeyChannel track)
             {
-                if (!data.Keys.TryGetValue((int)track, out var keys)) return;
-                foreach (var key in keys)
+                if (!data.Keys.TryGetValue((int)track, out var keys) || keys.Length == 0) return;
+                long stride = System.Math.Max(1, (long)System.Math.Ceiling(1 / pixels));
+                for (long root = start; root < end;)
                 {
-                    long tick = SequenceTick(key.seconds);
-                    if (tick < start) continue;
-                    if (tick > end) break;
+                    long local = root, next = long.MaxValue;
+                    bool frozen = false, repeated = false;
+                    if (node == owner.ScopeNode || (owner.MapToParentTime(node.Parent, root, out local,
+                        out next, out frozen, out repeated) && !frozen))
+                    {
+                        long origin = root - local;
+                        for (int i = FirstKeyAfter(keys, local - 1); i < keys.Length; ++i)
+                        {
+                            long tick = SequenceTick(keys[i].seconds);
+                            if (origin + tick > end || origin + tick >= next) break;
+                            DrawKey(keys[i], tick, origin, repeated);
+                        }
+                    }
+                    root = System.Math.Max(root + stride, next);
+                }
+
+                void DrawKey(N.Key key, long tick, long origin, bool repeated)
+                {
                     bool selected = data == selectedKeyData && selectedKeyTicks.Contains(tick);
                     bool moving = selected && data == draggedData && movingKeys.Count > 0;
                     float level = track == KeyChannel.Visibility ? key.boolean :
                         track == KeyChannel.Opacity ? key.value : 0.5f;
                     float y = 31 - 20 * Mathf.Clamp01(level);
                     if (!moving || duplicateKey)
-                        Diamond(tick, y, selected ? Color.white :
+                        Diamond(origin + tick, y, selected ? Color.white : repeated ? new Color32(173, 188, 206, 210) :
                             track == KeyChannel.Action ? ActionColor(key.ticks) : new Color32(101, 225, 196, 255));
                     if (moving)
-                        Diamond(tick + SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), y,
+                        Diamond(origin + tick + SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), y,
                             occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255));
                 }
 
