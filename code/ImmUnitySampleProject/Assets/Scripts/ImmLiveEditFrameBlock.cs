@@ -36,6 +36,7 @@ namespace ImmPlayer
                         break;
                     case BlockEdit.Reverse:
                         frames.Reverse(first, count);
+                        if (count == frames.Count) edit.OriginalSlot = edit.ResultSlot = -1;
                         break;
                     case BlockEdit.Earlier:
                         frames.Insert(last + 1, frames[first - 1]);

@@ -127,14 +127,12 @@ namespace ImmPlayer
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
 
                 ulong[] source = edit.Before.Frames;
-                edit.OriginalSlot = slot;
                 ulong[] result;
                 if (doubleAll)
                 {
                     result = new ulong[checked(source.Length * 2)];
                     for (int i = 0; i < source.Length; i++)
                         result[2 * i] = result[2 * i + 1] = source[i];
-                    edit.ResultSlot = slot * 2;
                 }
                 else
                 {
@@ -142,6 +140,7 @@ namespace ImmPlayer
                     Array.Copy(source, result, start);
                     Array.Fill(result, source[slot], start, length);
                     Array.Copy(source, end, result, start + length, source.Length - end);
+                    edit.OriginalSlot = slot;
                     edit.ResultSlot = Math.Min(slot, start + length - 1);
                 }
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, layer, result);
@@ -207,7 +206,6 @@ namespace ImmPlayer
                 int end = AdjacentDrawing(frames, slot, 1);
                 if (end < 0) end = frames.Length;
                 int length = end - start;
-                bool doubleAll = false;
 
                 var top = Element(page, "bar");
                 var title = new Label($"Timing    /    {owner.treeNodes[layer].Info.Name}    /    {track.FrameRate} fps")
@@ -217,29 +215,25 @@ namespace ImmPlayer
                 top.Add(title);
                 Control(top, "Cancel", ClosePage);
 
-                Button run = null, all = null, minus = null, apply = null;
-                Label description = null, duration = null, summary = null;
-                VisualElement presets = null, adjustment = null;
+                Button minus = null, apply = null;
+                Label duration = null, summary = null;
                 var modes = Element(page, "bar");
-                run = Control(modes, "This drawing", () => Choose(false));
-                all = Control(modes, "Double all frames", () => Choose(true));
+                var twice = Control(modes, "Double all frames", () => Retime(true));
+                twice.tooltip = "Hold each frame twice as long without moving the playhead";
+                twice.SetEnabled(frames.Length <= int.MaxValue / 2);
+                Control(modes, "Reverse all frames", () => WholeLayer(BlockEdit.Reverse)).SetEnabled(frames.Length > 1);
                 Control(modes, "Edit frame block…", () => OpenFrameBlock(layer, slot, start, end - 1, revision));
-                var deleteFrames = Control(modes, "Delete all frames", () =>
-                {
-                    if (!Ready || SelectionLocked) return;
-                    ClosePage();
-                    owner.EditBlock(layer, slot, 0, frames.Length - 1, revision, BlockEdit.Remove);
-                });
+                var deleteFrames = Control(modes, "Delete all frames", () => WholeLayer(BlockEdit.Remove));
                 deleteFrames.tooltip = "Keep the first drawing as a static layer";
                 deleteFrames.SetEnabled(frames.Length > 1);
-                description = new Label();
+                var description = new Label($"Set the duration of slots {start + 1}–{end}. Later drawings on this layer shift to follow.");
                 description.AddToClassList("timing-note");
                 page.Add(description);
-                presets = Element(page, "bar");
+                var presets = Element(page, "bar");
                 presets.Add(new Label("Frames    "));
                 foreach (int count in new[] { 1, 2, 3, 4, 6, 8, 12, 24 })
                     Control(presets, $"{count}", () => SetLength(count));
-                adjustment = Element(page, "bar");
+                var adjustment = Element(page, "bar");
                 minus = Control(adjustment, "− 1", () => SetLength(length - 1));
                 duration = new Label();
                 duration.AddToClassList("title");
@@ -250,35 +244,31 @@ namespace ImmPlayer
                 summary = new Label();
                 summary.AddToClassList("title");
                 bottom.Add(summary);
-                apply = Control(bottom, "Apply", () =>
-                {
-                    ClosePage();
-                    owner.RetimeDrawing(layer, slot, start, end, length, doubleAll, revision);
-                });
+                apply = Control(bottom, "Apply", () => Retime(false));
                 apply.AddToClassList("primary");
                 BuildReuseRow(layer, slot, revision);
-                Choose(false);
+                SetLength(length);
 
-                void Choose(bool entireLayer)
+                void Retime(bool doubleAll)
                 {
-                    doubleAll = entireLayer;
-                    run.EnableInClassList("primary", !doubleAll);
-                    all.EnableInClassList("primary", doubleAll);
-                    presets.SetEnabled(!doubleAll);
-                    adjustment.SetEnabled(!doubleAll);
-                    description.text = doubleAll
-                        ? "Every frame on this layer will last twice as long. Other layers and keys stay in place."
-                        : $"Set the duration of slots {start + 1}–{end}. Later drawings on this layer shift to follow.";
-                    SetLength(length);
+                    if (!Ready || SelectionLocked) return;
+                    ClosePage();
+                    owner.RetimeDrawing(layer, slot, start, end, length, doubleAll, revision);
+                }
+
+                void WholeLayer(BlockEdit action)
+                {
+                    if (!Ready || SelectionLocked) return;
+                    ClosePage();
+                    owner.EditBlock(layer, slot, 0, frames.Length - 1, revision, action);
                 }
 
                 void SetLength(int count)
                 {
                     length = Math.Max(1, count);
                     minus.SetEnabled(length > 1);
-                    int proposed = doubleAll ? 2 * (end - start) : length;
-                    duration.text = $"{proposed} frames    /    {proposed / (double)track.FrameRate:0.###} s";
-                    long total = doubleAll ? frames.LongLength * 2 : frames.LongLength - (end - start) + length;
+                    duration.text = $"{length} frames    /    {length / (double)track.FrameRate:0.###} s";
+                    long total = frames.LongLength - (end - start) + length;
                     summary.text = $"Layer length    {frames.Length} → {total} frames";
                     apply.SetEnabled(total != frames.Length && total <= int.MaxValue);
                 }
