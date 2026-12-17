@@ -237,6 +237,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    is enabled. Erase, Recolour, Grab and Thickness
    act on selected drawings across frames when All frames is enabled.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
+   Move and Copy to a new layer leave playback running through both
+   layer creation and stroke transfer.
    Clear the selection first to create a blank paint layer.
    With native paint layer history, Undo removes the blank layer and
    returns to the previous row. Redo selects the restored layer. Initial

@@ -572,7 +572,6 @@ namespace ImmPlayer
                     !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
                 var parent = node.Info.Type == ImmDocument.LayerType.Group ? node : node.Parent;
                 if (parent == null || Locked(parent)) return;
-                if (Playing) owner.document.Pause();
                 // A new selection layer is static. Use every selected drawing, including
                 // strokes outside the current frame, at each source layer's current pose.
                 var sources = SelectedPasses(true);
@@ -581,7 +580,7 @@ namespace ImmPlayer
                 int originalLayer = selectionLayer;
                 owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
-                    if (owner.selected != id || !ResolvePaintTarget())
+                    if (owner.selected != id || !ResolvePaintTarget(running: true))
                     {
                         Notice("New layer is empty. The original strokes are unchanged.");
                         return;
