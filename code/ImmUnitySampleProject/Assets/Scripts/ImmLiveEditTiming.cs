@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine.UIElements;
 using ImmPlayer.Authoring;
 
@@ -6,25 +7,44 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private (int layer, ulong drawing)? drawingSource;
+        private (int layer, int first, ulong[] frames)? drawingSource;
+
+        private int SourceSlot()
+        {
+            if (!drawingSource.HasValue) return -1;
+            var source = drawingSource.Value;
+            if (!timelineData.TryGetValue(source.layer, out var track)) return -1;
+            // Keep the chosen occurrence inside a hold. Earlier inserts can shift the block.
+            var current = track.Drawings.AsSpan();
+            if (source.first <= current.Length - source.frames.Length &&
+                current.Slice(source.first, source.frames.Length).SequenceEqual(source.frames))
+                return source.first;
+            return current.IndexOf(source.frames.AsSpan());
+        }
 
         private void InsertFromSource(int slot, bool linked, ulong revision)
         {
             if (!drawingSource.HasValue) return;
             var source = drawingSource.Value;
             if (linked && source.layer != selected) return;
-            Submit(linked ? "Insert linked drawing" : "Insert drawing copy", () =>
+            Submit(linked ? "Insert linked frames" : "Insert frame copies", () =>
             {
                 RecordTimelineBefore(selected, -1);
                 var edit = historyRecording;
-                if (edit.Before.Revision != revision)
+                if (edit.Before.Revision != revision || SourceSlot() < 0)
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
-                ulong drawing = linked ? source.drawing : CopyDrawing(source.drawing, revision, source.layer);
                 var frames = edit.Before.Frames;
-                var result = new ulong[frames.Length + 1];
+                var result = new ulong[checked(frames.Length + source.frames.Length)];
                 Array.Copy(frames, result, slot + 1);
-                result[slot + 1] = drawing;
-                Array.Copy(frames, slot + 1, result, slot + 2, frames.Length - slot - 1);
+                var copies = new Dictionary<ulong, ulong>();
+                for (int i = 0; i < source.frames.Length; i++)
+                {
+                    ulong original = source.frames[i];
+                    if (!linked && !copies.ContainsKey(original))
+                        copies.Add(original, CopyDrawing(original, revision, source.layer));
+                    result[slot + 1 + i] = linked ? original : copies[original];
+                }
+                Array.Copy(frames, slot + 1, result, slot + 1 + source.frames.Length, frames.Length - slot - 1);
                 edit.OriginalSlot = slot;
                 edit.ResultSlot = slot + 1;
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, result);
@@ -64,31 +84,38 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private void BuildReuseRow(int layer, int slot, ulong drawing, ulong revision)
+            private void SetFrameSource(int layer, int first, int last, ulong revision)
+            {
+                if (!Ready || owner.selected != layer || owner.revisions.Presented != revision) return;
+                var frames = new ulong[last - first + 1];
+                Array.Copy(owner.timelineData[layer].Drawings, first, frames, 0, frames.Length);
+                owner.drawingSource = (layer, first, frames);
+                ClosePage();
+                Notice(first == last ? $"Source slot {first + 1}" : $"Source slots {first + 1}–{last + 1}");
+            }
+
+            private void BuildReuseRow(int layer, int slot, ulong revision)
             {
                 var row = Element(page, "bar");
-                var label = new Label("Choose a source drawing, then insert it after another frame.")
+                var label = new Label("Set a source here or in Edit frame block, then insert after the playhead.")
                     { enableRichText = false };
                 label.AddToClassList("file-path");
                 row.Add(label);
-                Control(row, "Set source", () =>
-                {
-                    owner.drawingSource = (layer, drawing);
-                    ClosePage();
-                    Notice($"Source slot {slot + 1}");
-                });
+                Control(row, "Set source", () => SetFrameSource(layer, slot, slot, revision));
 
                 var source = owner.drawingSource;
-                bool available = false;
-                if (source.HasValue && owner.timelineData.TryGetValue(source.Value.layer, out var track))
+                int index = owner.SourceSlot();
+                bool available = index >= 0;
+                if (source.HasValue)
                 {
-                    int index = Array.IndexOf(track.Drawings, source.Value.drawing);
-                    if (index >= 0)
+                    if (available)
                     {
-                        available = true;
                         string name = owner.treeNodes[source.Value.layer].Info.Name;
-                        label.text = $"Source    {name}    /    slot {index + 1}";
+                        int count = source.Value.frames.Length;
+                        label.text = count == 1 ? $"Source    {name}    /    slot {index + 1}" :
+                            $"Source    {name}    /    slots {index + 1}–{index + count}";
                     }
+                    else label.text = "Source frames changed. Set a new source.";
                 }
                 Control(row, "Insert link", () => Insert(true)).SetEnabled(available && source?.layer == layer);
                 Control(row, "Insert copy", () => Insert(false)).SetEnabled(available && owner.canSavePaint);
@@ -155,7 +182,7 @@ namespace ImmPlayer
                     owner.RetimeDrawing(layer, slot, start, end, length, doubleAll, revision);
                 });
                 apply.AddToClassList("primary");
-                BuildReuseRow(layer, slot, frames[slot], revision);
+                BuildReuseRow(layer, slot, revision);
                 Choose(false);
 
                 void Choose(bool entireLayer)

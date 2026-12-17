@@ -117,6 +117,7 @@ namespace ImmPlayer
                 later = ActionButton("Move right", BlockEdit.Later);
                 reverse = ActionButton("Reverse", BlockEdit.Reverse);
                 ActionButton("Repeat linked", BlockEdit.Repeat);
+                Control(actions, "Set source", () => SetFrameSource(layer, first, last, revision));
                 remove = ActionButton("Remove", BlockEdit.Remove);
                 Refresh();
 
