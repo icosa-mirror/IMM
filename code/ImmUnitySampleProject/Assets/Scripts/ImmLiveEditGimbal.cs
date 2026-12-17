@@ -115,7 +115,7 @@ namespace ImmPlayer
                 header.Add(title);
                 var detail = new Label();
                 detail.AddToClassList("timing-note");
-                Button flipX = null, flipY = null, flipZ = null, reset = null;
+                Button flipX = null, flipY = null, flipZ = null, reset = null, resetPivot = null;
                 Button automatic = null;
                 automatic = Control(header, "", () =>
                 {
@@ -152,8 +152,25 @@ namespace ImmPlayer
                 flipY = Control(actions, "Flip Y", () => Apply(1));
                 flipZ = Control(actions, "Flip Z", () => Apply(2));
                 reset = Control(actions, "Reset transform", () => Apply(-1));
+                resetPivot = Control(actions, "Reset pivot", () =>
+                {
+                    if (!CanResetPivot()) return;
+                    if (!owner.treeNodes.TryGetValue(transformLayer, out var node) ||
+                        !ReadLayerBox(node, out var bounds, out _))
+                    {
+                        detail.text = "No layer bounds available at this frame.";
+                        return;
+                    }
+                    ClosePage();
+                    CommitPivot(transformLayer, new Pose(bounds.center, Quaternion.identity), "Reset pivot");
+                });
+                resetPivot.tooltip = "Centre the pivot on the layer without moving the artwork";
                 RefreshActions();
                 page.Add(detail);
+
+                bool CanResetPivot() => Ready && transformLayer >= 0 && owner.selected == transformLayer &&
+                    owner.pivotSupported && !Playing && selection.Count == 0 && !SelectionLocked &&
+                    !movingPivot && !recordingPose && !posePending;
 
                 void RefreshActions()
                 {
@@ -162,6 +179,9 @@ namespace ImmPlayer
                     flipY.SetEnabled(layer);
                     flipZ.SetEnabled(layer);
                     reset.SetEnabled(layer || (Ready && transformLayer < 0));
+                    resetPivot.style.display = transformLayer >= 0 && selection.Count == 0 ?
+                        DisplayStyle.Flex : DisplayStyle.None;
+                    resetPivot.SetEnabled(CanResetPivot());
                 }
 
                 void Apply(int axis)
@@ -268,21 +288,22 @@ namespace ImmPlayer
                 CancelPivot();
                 if (gimbalMotion == Matrix4x4.identity) return true;
                 if (pivotForSelection) selectionPivot = pivotPreview;
-                else
-                {
-                    int layer = pivotLayer;
-                    owner.Submit("Move pivot", () =>
-                    {
-                        owner.RecordTimelineBefore(layer, PivotProperty);
-                        var value = owner.historyRecording.Before.Pivot;
-                        var pos = pivotPreview.position;
-                        var q = pivotPreview.rotation;
-                        value.tx = pos.x; value.ty = pos.y; value.tz = pos.z;
-                        value.qx = q.x; value.qy = q.y; value.qz = q.z; value.qw = q.w;
-                        return N.ImmAuthoring_LayerSetPivot(owner.Doc, layer, ref value);
-                    });
-                }
+                else CommitPivot(pivotLayer, pivotPreview, "Move pivot");
                 return true;
+            }
+
+            private void CommitPivot(int layer, Pose pose, string label)
+            {
+                owner.Submit(label, () =>
+                {
+                    owner.RecordTimelineBefore(layer, PivotProperty);
+                    var value = owner.historyRecording.Before.Pivot;
+                    var pos = pose.position;
+                    var q = pose.rotation;
+                    value.tx = pos.x; value.ty = pos.y; value.tz = pos.z;
+                    value.qx = q.x; value.qy = q.y; value.qz = q.z; value.qw = q.w;
+                    return N.ImmAuthoring_LayerSetPivot(owner.Doc, layer, ref value);
+                });
             }
 
             internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)

@@ -116,7 +116,9 @@ reusable by Open Brush.
    preserving child order, frame rates and holds. Only the copied parent
    receives the grip motion. Locks, action keys and unsupported layer types
    disable the operation. Creation happens in stages, so interruption can
-   leave a partial copy. Review pivot behaviour next. The layer row cube toggles
+   leave a partial copy. Reset pivot on the Transform page centres the
+   target layer’s gimbal on its local bounds, aligned to the layer axes,
+   independently of transform keys. The layer row cube toggles
    a session-only box for each paint, picture, model or group. Focus layer
    uses the same local bounds and evaluated placement.
 4. **Animate without redrawing.** Review the distinction between drawing
