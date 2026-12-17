@@ -150,9 +150,6 @@ namespace ImmPlayer
 
             // The timeline draws a tail after the first slot even on static paint.
             // A visible single drawing stays editable for the whole clip.
-            private static bool CanPaintExposure(TimelineData data, ExposurePhase phase) =>
-                data.Drawings.Length == 1 || phase != ExposurePhase.Tail;
-
             private bool StartPass()
             {
                 if (!Playing || owner.paintTool != PaintTool.Brush || pointer.Alternate ||
@@ -161,8 +158,8 @@ namespace ImmPlayer
                     SequenceTicksPerSecond % data.FrameRate != 0) return false;
                 var node = owner.treeNodes[owner.selected];
                 long root = owner.timelineClock.local;
-                if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out var phase) ||
-                    !CanPaintExposure(data, phase)) return false;
+                // A held final drawing remains editable until its clip actually ends.
+                if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out _)) return false;
                 pass = new BrushPass
                 {
                     Data = data, Node = node, Root = root, Drawing = data.Drawings[slot],
@@ -191,8 +188,7 @@ namespace ImmPlayer
                     if (!owner.SampleExposure(node, data, cursor, out _, out _, out long next, out _))
                         return false;
                     if (next <= cursor || next > now) break;
-                    if (!owner.SampleExposure(node, data, next, out int slot, out _, out _, out var phase) ||
-                        !CanPaintExposure(data, phase)) return false;
+                    if (!owner.SampleExposure(node, data, next, out int slot, out _, out _, out _)) return false;
                     visit(slot, next);
                     cursor = next;
                 }
@@ -205,8 +201,7 @@ namespace ImmPlayer
                     owner.revisions.Presented != inkRevision || !owner.timelineClockValid)
                     throw new InvalidOperationException("The layer changed during the stroke.");
                 long now = owner.timelineClock.local;
-                if (!Playing || !owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out var phase) ||
-                    !CanPaintExposure(pass.Data, phase))
+                if (!Playing || !owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out _))
                 {
                     FinishPass();
                     return;

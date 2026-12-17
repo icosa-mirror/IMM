@@ -128,10 +128,9 @@ namespace ImmPlayer
                 if (maskedSweep && !SelectionCurrent()) { Notice("Selection changed. Select the strokes again."); return; }
                 bool live = tool != PaintTool.Optimize && Playing && owner.timelineClockValid;
                 bool CanFollow(int layer) => owner.timelineData.TryGetValue(layer, out var data) &&
-                    (tool != PaintTool.Grab || data.Drawings.Length == 1) &&
                     owner.treeNodes.TryGetValue(layer, out var node) &&
                     owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
-                    CanPaintExposure(data, phase);
+                    (tool != PaintTool.Grab || data.Drawings.Length == 1 || phase == ExposurePhase.Tail);
                 if (maskedSweep)
                 {
                     inkRevision = selectionRevision;
@@ -285,8 +284,9 @@ namespace ImmPlayer
                     !owner.treeNodes.TryGetValue(layer, out var node) ||
                     owner.document.GetLayerDiagnostics(layer)?.IsWorldVisible != true ||
                     !TryWorldToInk(layer, out var inverse) ||
-                    !owner.SampleExposure(node, data, now, out int slot, out _, out _, out var phase) ||
-                    !CanPaintExposure(data, phase)) return null;
+                    !owner.SampleExposure(node, data, now, out int slot, out _, out _, out _)) return null;
+                // A loop or seek must not bind a second drawing to the same grab.
+                if (sweepTool == PaintTool.Grab && data.Drawings[slot] != liveTarget.Source.Drawing) return null;
                 // Only hand motion pushes or pulls points. Other brushes also
                 // affect artwork passing under a stationary hand.
                 bool displace = sweepTool is PaintTool.Nudge or PaintTool.Grab;
@@ -296,7 +296,7 @@ namespace ImmPlayer
                 Vector3 local = inverse.MultiplyPoint3x4(tip);
                 float influence = pressure * sweepStrength;
                 float consumed = 0;
-                if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
+                if (sweepTool != PaintTool.Grab && !VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
                 ChangeDrawing(slot, now);
                 Apply(local, true, 1);
                 return liveTarget;
