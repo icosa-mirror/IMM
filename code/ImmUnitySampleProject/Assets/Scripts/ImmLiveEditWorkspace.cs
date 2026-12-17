@@ -148,7 +148,6 @@ namespace ImmPlayer
                     BuildBrushBar();
                     Control(header, "View…", OpenViewPage);
                 }
-                Control(header, "Layer…", OpenLayerPage);
                 Control(header, "Open", () => OpenFiles(false));
                 Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
@@ -216,9 +215,7 @@ namespace ImmPlayer
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 panel.Add(list);
-                feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
-                feedback.AddToClassList("feedback");
-                panel.Add(feedback);
+                BuildLayerBar();
                 BuildExposureBar();
                 BuildRange();
                 needle = Element(panel, "needle");
@@ -256,7 +253,7 @@ namespace ImmPlayer
                 if (pickerOpen) SetPickerVisible(false);
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
-                    feedback.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
+                    layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;
                 page = new VisualElement();
                 page.style.flexGrow = 1;
@@ -279,7 +276,7 @@ namespace ImmPlayer
                 inputChanged = null;
                 savingCopy = false;
                 if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
-                header.style.display = feedback.style.display = list.style.display = DisplayStyle.Flex;
+                header.style.display = layerBar.style.display = list.style.display = DisplayStyle.Flex;
                 LayoutTimeline();
             }
 
@@ -868,6 +865,9 @@ namespace ImmPlayer
                 updateSound?.Invoke();
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
+                bool canCreate = CreationParent() != null;
+                addPaint.SetEnabled(canCreate);
+                addGroup.SetEnabled(canCreate);
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();
                 UpdateExposureBar();

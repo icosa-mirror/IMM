@@ -85,8 +85,50 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private enum LayerAction { Paint, Group, Rename }
             private bool startAtPlayhead;
+            private VisualElement layerBar;
+            private Button addPaint, addGroup;
+
+            private void BuildLayerBar()
+            {
+                layerBar = Element(panel, "bar");
+                layerBar.style.height = 38;
+                addPaint = Control(layerBar, "+ Paint", () => CreateLayer(true));
+                addGroup = Control(layerBar, "+ Group", () => CreateLayer(false));
+                Control(layerBar, "Layer…", OpenLayerPage);
+                feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
+                feedback.AddToClassList("feedback");
+                feedback.style.flexGrow = 1;
+                feedback.style.minWidth = 0;
+                feedback.style.flexBasis = 0;
+                layerBar.Add(feedback);
+            }
+
+            private LayerNode CreationParent()
+            {
+                if (!Ready || !owner.treeNodes.TryGetValue(owner.selected, out var selected)) return null;
+                var parent = selected.Info.Type == ImmDocument.LayerType.Group ? selected : selected.Parent;
+                return parent != null && !Locked(parent) ? parent : null;
+            }
+
+            private void CreateLayer(bool paint)
+            {
+                var parent = CreationParent();
+                if (parent == null) return;
+                if (Playing) owner.document.Pause();
+                long tick = 0;
+                if (startAtPlayhead && (!owner.timelineClockValid ||
+                    !owner.MapToParentTime(parent, SequenceTick(owner.SnapTime(owner.timelinePlayTime)),
+                        out tick, out _, out bool frozen) || frozen))
+                {
+                    Notice("Move the playhead inside the parent clip.");
+                    return;
+                }
+                string name = NextLayerName(parent, paint ? "Paint" : "Group");
+                owner.AddWorkspaceLayer(parent.Info.Id, paint ? 1 : 0, name,
+                    tick > 0 ? id => owner.PositionNewClip(id, tick) : null);
+                if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+            }
 
             private void OpenLayerPage()
             {
@@ -94,22 +136,15 @@ namespace ImmPlayer
                 { Notice("Select a layer in the main timeline."); return; }
                 var parent = selected.Info.Type == ImmDocument.LayerType.Group ? selected : selected.Parent;
                 if (parent == null || !BeginPage()) return;
-
                 var top = Element(page, "bar");
-                var action = LayerAction.Paint;
-                Button paint = null, group = null, rename = null, apply = null;
-                Label context = null, name = null;
-                paint = Control(top, "New paint", () => ChooseAction(LayerAction.Paint));
-                group = Control(top, "New group", () => ChooseAction(LayerAction.Group));
-                rename = Control(top, "Rename", () => ChooseAction(LayerAction.Rename));
+                var context = new Label($"Layer    /    {selected.Info.Name}") { enableRichText = false };
+                context.AddToClassList("file-path");
+                top.Add(context);
                 Control(top, "Sound...", () =>
                 {
                     ClosePage();
                     OpenFiles(false, parent.Info.Id);
                 }).SetEnabled(owner.canSavePaint && !Locked(parent));
-                paint.SetEnabled(!Locked(parent));
-                group.SetEnabled(!Locked(parent));
-                rename.SetEnabled(!Locked(selected));
                 if (selected.Info.Type == ImmDocument.LayerType.Paint)
                     Control(top, "Duplicate", () =>
                     {
@@ -120,67 +155,32 @@ namespace ImmPlayer
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
                 Control(top, "Delete…", () => ConfirmDeletion(selected))
                     .SetEnabled(selected.Parent != null && selected != owner.ScopeNode && CanDelete(selected));
-                context = new Label { enableRichText = false };
-                context.AddToClassList("file-path");
-                top.Add(context);
                 Control(top, "Cancel", ClosePage);
+                if (Locked(selected)) return;
 
                 var bottom = Element(page, "bar");
-                name = new Label { enableRichText = false };
+                var name = new Label { enableRichText = false };
                 name.AddToClassList("title");
                 name.AddToClassList("file-path");
                 bottom.Add(name);
-                apply = Control(bottom, "Create", Apply);
-                apply.AddToClassList("primary");
-                AddKeyboard(UpdateName);
-                ChooseAction(action);
-
-                void ChooseAction(LayerAction next)
+                var apply = Control(bottom, "Rename", () =>
                 {
-                    action = next;
-                    paint.EnableInClassList("primary", action == LayerAction.Paint);
-                    group.EnableInClassList("primary", action == LayerAction.Group);
-                    rename.EnableInClassList("primary", action == LayerAction.Rename);
-                    bool renaming = action == LayerAction.Rename;
-                    apply.text = renaming ? "Rename" : startAtPlayhead ? "Create at playhead" : "Create";
-                    context.text = renaming ? $"Selected  /  {selected.Info.Name}" : $"Inside  /  {parent.Info.Name}";
-                    inputText = renaming ? selected.Info.Name : NextLayerName(parent, action.ToString());
-                    UpdateName();
-                }
+                    if (!Ready || owner.selected != selected.Info.Id || Locked(selected)) return;
+                    if (Playing) owner.document.Pause();
+                    owner.layerName = inputText.Trim();
+                    owner.RenameSelected();
+                    if (owner.awaitingCommit || owner.pending != 0) ClosePage();
+                    else name.text = owner.status;
+                });
+                apply.AddToClassList("primary");
+                inputText = selected.Info.Name;
+                AddKeyboard(UpdateName);
+                UpdateName();
 
                 void UpdateName()
                 {
                     name.text = string.IsNullOrWhiteSpace(inputText) ? "Enter a layer name" : inputText;
-                    apply.SetEnabled(!Locked(action == LayerAction.Rename ? selected : parent) &&
-                        !string.IsNullOrWhiteSpace(inputText) &&
-                        (action != LayerAction.Rename || inputText.Trim() != selected.Info.Name));
-                }
-
-                void Apply()
-                {
-                    if (!Ready || owner.selected != selected.Info.Id) return;
-                    string value = inputText.Trim();
-                    if (Playing) owner.document.Pause();
-                    if (action == LayerAction.Rename)
-                    {
-                        owner.layerName = value;
-                        owner.RenameSelected();
-                    }
-                    else
-                    {
-                        long tick = 0;
-                        if (startAtPlayhead && (!owner.timelineClockValid ||
-                            !owner.MapToParentTime(parent, SequenceTick(owner.SnapTime(owner.timelinePlayTime)),
-                                out tick, out _, out bool frozen) || frozen))
-                        {
-                            name.text = "Move the playhead inside the parent clip.";
-                            return;
-                        }
-                        owner.AddWorkspaceLayer(parent.Info.Id, action == LayerAction.Paint ? 1 : 0, value,
-                            tick > 0 ? id => owner.PositionNewClip(id, tick) : null);
-                    }
-                    if (owner.awaitingCommit || owner.pending != 0) ClosePage();
-                    else name.text = owner.status;
+                    apply.SetEnabled(!string.IsNullOrWhiteSpace(inputText) && inputText.Trim() != selected.Info.Name);
                 }
             }
 
