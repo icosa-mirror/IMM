@@ -364,7 +364,7 @@ namespace ImmPlayer
                     width.style.display = opacity.style.display = durationRow.style.display;
                     optimize.style.display = tool == PaintTool.Optimize ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
-                    guides.style.display = shapes.style.display = opacityFill.parent.style.display =
+                    shapes.style.display = opacityFill.parent.style.display =
                         fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Sweep or hold to thicken / Panel trigger to thin" :

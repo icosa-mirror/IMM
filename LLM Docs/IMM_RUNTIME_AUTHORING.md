@@ -99,7 +99,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Colour > Background applies the current paint colour once. Subsequent
    brush changes leave the background alone. Undo, redo and Save copy
    include this document setting with a matching native plugin.
-   Brush grid is independent of the floor grid. It draws 5 mm scene-space
+   Floor grid and Brush grid remain accessible on every tool, including
+   Selection and Colorize. Brush grid draws 5 mm scene-space
    lines near the brush on surfaces in the URP depth texture, which can
    include other depth-writing objects. Painting or drawing lines with an
    active selection keeps the original strokes selected. The new ink stays
