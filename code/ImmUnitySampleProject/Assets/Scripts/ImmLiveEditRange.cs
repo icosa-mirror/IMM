@@ -16,11 +16,23 @@ namespace ImmPlayer
             private Button rangeButton, rangeLoop;
             private Label rangeLabel;
             private VisualElement rangeBar, rangeBand;
+            private Label inHandle, outHandle;
+            private int rangeEdge;
+            private long previewIn, previewOut, rangeGrabOffset;
 
             private void BuildRange()
             {
                 rangeBand = Element(ruler, "work-range");
                 rangeBand.pickingMode = PickingMode.Ignore;
+                inHandle = Handle("[");
+                outHandle = Handle("]");
+                Label Handle(string text)
+                {
+                    var handle = new Label(text) { pickingMode = PickingMode.Ignore };
+                    handle.AddToClassList("range-handle");
+                    ruler.Add(handle);
+                    return handle;
+                }
                 rangeBar = Element(exposureBar, "bar");
                 rangeBar.style.flexGrow = 1;
                 rangeBar.style.display = DisplayStyle.None;
@@ -105,19 +117,75 @@ namespace ImmPlayer
                 RefreshRange();
             }
 
+            private bool GrabRange(float fraction)
+            {
+                if (!Ready || !owner.IsRootScope || !owner.timelineClockValid || rangeOut <= rangeIn ||
+                    ruler.layout.width <= 0 || shownRange <= 0) return false;
+                long tick = TrackTime(fraction);
+                float Distance(Label handle) => handle.style.display.value == DisplayStyle.None
+                    ? float.PositiveInfinity : Mathf.Abs(handle.layout.center.x - fraction * ruler.layout.width);
+                float left = Distance(inHandle), right = Distance(outHandle);
+                if (!(Mathf.Min(left, right) <= 14)) return false;
+                previewIn = rangeIn;
+                previewOut = rangeOut;
+                rangeEdge = left < right ? -1 : 1;
+                rangeGrabOffset = (rangeEdge < 0 ? rangeIn : rangeOut) - tick;
+                RefreshRange();
+                return true;
+            }
+
+            private void DragRange(float fraction)
+            {
+                double seconds = (TrackTime(fraction) + rangeGrabOffset) / (double)SequenceTicksPerSecond;
+                long tick = SequenceTick(owner.SnapTime(seconds));
+                if (owner.timelineClock.duration > 0) tick = Math.Min(tick, owner.timelineClock.duration);
+                if (rangeEdge < 0 && tick < previewOut) previewIn = tick;
+                if (rangeEdge > 0 && tick > previewIn) previewOut = tick;
+                RefreshRange();
+            }
+
+            private void FinishRange(bool commit)
+            {
+                if (rangeEdge == 0) return;
+                rangeEdge = 0;
+                RefreshRange();
+                if (commit && Ready && owner.IsRootScope && (previewIn != rangeIn || previewOut != rangeOut))
+                    SetRange(previewIn, previewOut);
+            }
+
             private void RefreshRange()
             {
                 if (rangeBand == null) return;
                 rangeButton.EnableInClassList("primary", rangeOpen || loopRange);
                 rangeLoop.EnableInClassList("primary", loopRange);
+                long start = rangeEdge == 0 ? rangeIn : previewIn;
+                long end = rangeEdge == 0 ? rangeOut : previewOut;
                 double rate = owner.timelineFrameRate / (double)SequenceTicksPerSecond;
-                rangeLabel.text = $"Work range    F{Math.Floor(rangeIn * rate)} – F{Math.Floor((rangeOut - 1) * rate)}";
-                double left = (rangeIn / (double)SequenceTicksPerSecond - shownStart) / shownRange;
-                double right = (rangeOut / (double)SequenceTicksPerSecond - shownStart) / shownRange;
-                rangeBand.style.display = (rangeOpen || loopRange) && left < 1 && right > 0
+                rangeLabel.text = $"Work range    F{Math.Floor(start * rate)} – F{Math.Floor((end - 1) * rate)}";
+                double left = (start / (double)SequenceTicksPerSecond - shownStart) / shownRange;
+                double right = (end / (double)SequenceTicksPerSecond - shownStart) / shownRange;
+                bool visible = owner.IsRootScope && end > start;
+                Position(inHandle, left, rangeEdge < 0);
+                Position(outHandle, right, rangeEdge > 0);
+                rangeBand.style.display = visible && left < 1 && right > 0
                     ? DisplayStyle.Flex : DisplayStyle.None;
                 rangeBand.style.left = Length.Percent(100 * Mathf.Clamp01((float)left));
                 rangeBand.style.right = Length.Percent(100 * Mathf.Clamp01((float)(1 - right)));
+
+                void Position(Label handle, double fraction, bool active)
+                {
+                    handle.style.display = visible && fraction >= 0 && fraction <= 1
+                        ? DisplayStyle.Flex : DisplayStyle.None;
+                    handle.style.left = Length.Percent(100 * Mathf.Clamp01((float)fraction));
+                    float width = ruler.layout.width;
+                    if (width >= 22 && fraction >= 0 && fraction <= 1)
+                    {
+                        float x = (float)fraction * width;
+                        float shift = (right - left) * width >= 22 ? -11 : handle == inHandle ? -22 : 0;
+                        handle.style.marginLeft = Mathf.Clamp(shift, -x, width - 22 - x);
+                    }
+                    handle.EnableInClassList("held", active);
+                }
             }
 
             private bool ApplyLoop(bool enabled, long start, long end)

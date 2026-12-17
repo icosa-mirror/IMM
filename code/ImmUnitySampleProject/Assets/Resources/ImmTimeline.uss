@@ -56,6 +56,18 @@
 .scale { height: 36px; flex-grow: 1; }
 .ruler { overflow: hidden; background-color: rgb(16, 23, 32); flex-direction: row; align-items: center; justify-content: space-between; }
 .work-range { position: absolute; bottom: 0; height: 4px; background-color: var(--accent); }
+.range-handle {
+    position: absolute;
+    top: 0;
+    width: 22px;
+    margin-left: -11px;
+    height: 30px;
+    background-color: rgb(38, 65, 82);
+    color: var(--accent);
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+}
+.range-handle.held { color: rgb(16, 23, 32); background-color: var(--accent); }
 .tick { margin: 0; font-size: 14px; color: rgb(174, 194, 207); }
 .needle { position: absolute; width: 2px; background-color: rgb(255, 184, 107); }
 .cursor { position: absolute; width: 12px; height: 12px; border-radius: 6px; background-color: white; border-width: 2px; border-color: rgb(30, 100, 101); }

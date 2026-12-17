@@ -665,6 +665,7 @@ namespace ImmPlayer
             {
                 BindDrag(target, (fraction, start) =>
                 {
+                    if (target == ruler && rangeEdge != 0) { DragRange(fraction); return; }
                     if (target != ruler)
                     {
                         var node = (LayerNode)target.parent.userData;
@@ -683,10 +684,15 @@ namespace ImmPlayer
                     Seek(seconds);
                 }, commit =>
                 {
+                    if (target == ruler) { FinishRange(commit); return; }
                     FinishClip(target, commit);
                     FinishLayerKeyDrag(target, commit);
                 });
-                if (target == ruler) return;
+                if (target == ruler)
+                {
+                    ((ImmWorkspacePointer.Slider)target.userData).Grab = GrabRange;
+                    return;
+                }
                 ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
                 {
                     if (target.parent?.userData is not LayerNode node) return false;
@@ -938,7 +944,12 @@ namespace ImmPlayer
                     SetWindow(owner.timelineStart, owner.timelineRange);
                 }
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
-                rangeButton.SetEnabled(owner.IsRootScope);
+                if (rangeButton.enabledSelf != owner.IsRootScope)
+                {
+                    rangeButton.SetEnabled(owner.IsRootScope);
+                    if (!owner.IsRootScope && rangeOpen) ToggleRange();
+                    RefreshRange();
+                }
                 DrawGrid();
                 DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
