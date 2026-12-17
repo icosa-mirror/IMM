@@ -154,8 +154,11 @@ reusable by Open Brush.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
-   replaying the result. Selected keys support batch deletion and
-   interpolation changes. In View, Snap to frames controls timing edits and
+   replaying the result. On Opacity and Transform tracks, All keys selects
+   the track and seeks its first key. Reverse exchanges the selected values
+   and their interpolation without changing key times or unselected keys.
+   Selected keys also support batch deletion and interpolation changes.
+   In View, Snap to frames controls timing edits and
    new paint, group and sequence clips can start at the playhead.
    **+ Sequence** creates and selects a nested timeline with no loop in
    one edit. The Sequence toggle still converts existing groups either way.

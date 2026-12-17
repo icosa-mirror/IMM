@@ -22,6 +22,7 @@ namespace ImmPlayer
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
             private Button keyMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
+            private Button allKeys, reverseKeys;
             private Label fadeLabel;
             private bool editingKeys;
             private TimelineData keyTrack;
@@ -134,6 +135,10 @@ namespace ImmPlayer
                 opacityMode = Control(keyTools, "Opacity", () => SelectKeyTrack(KeyChannel.Opacity));
                 visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
                 poseMode = Control(keyTools, "Transform", () => SelectKeyTrack(KeyChannel.Transform));
+                allKeys = Control(keyTools, "All keys", SelectAllKeys);
+                allKeys.tooltip = "Select all keys on this track and go to the first";
+                reverseKeys = Control(keyTools, "Reverse", ReverseSelectedKeys);
+                reverseKeys.tooltip = "Reverse selected values and interpolation at the same times";
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
                 keyTools.Add(poseHint);
@@ -195,6 +200,7 @@ namespace ImmPlayer
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
+                allKeys.style.display = reverseKeys.style.display = curve.style.display;
                 if (!recordArmed) fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                 list.RefreshItems();
             }
@@ -239,6 +245,8 @@ namespace ImmPlayer
                 bool found = SequenceKeyAt(track, KeyProperty, tick, out var key, out long next);
                 bool exact = found && SequenceTick(key.seconds) == tick;
                 bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
+                allKeys.SetEnabled(writable && track.Keys.TryGetValue(KeyProperty, out var available) && available.Length > 0);
+                reverseKeys.SetEnabled(writable && selectedKeyData == track && selectedKeyTicks.Count > 1);
                 previousDrawing.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
                 nextDrawing.SetEnabled(next != long.MaxValue);
                 setKey.text = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
@@ -275,6 +283,61 @@ namespace ImmPlayer
                 if (next != long.MaxValue) owner.PauseAndSeekTimeline(next / (double)SequenceTicksPerSecond);
             }
 
+            private void SelectAllKeys()
+            {
+                if (!editingKeys || !CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys) ||
+                    keys.Length == 0) return;
+                selectedKeyData = keyTrack;
+                selectedKeyTicks.Clear();
+                foreach (var key in keys) selectedKeyTicks.Add(SequenceTick(key.seconds));
+                keyTick = -1;
+                owner.PauseAndSeekTimeline(keys[0].seconds);
+                list.RefreshItems();
+            }
+
+            private void ReverseSelectedKeys()
+            {
+                if (!editingKeys || !CanWriteKey() || keyTrack != selectedKeyData ||
+                    !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
+                var items = new List<N.Key>();
+                foreach (var key in keys)
+                    if (selectedKeyTicks.Contains(SequenceTick(key.seconds))) items.Add(key);
+                if (items.Count < 2 || items.Count != selectedKeyTicks.Count) return;
+                int layer = owner.selected;
+                owner.Submit("Reverse selected keys", () =>
+                {
+                    owner.RecordTimelineBefore(layer, KeyProperty);
+                    RetainKeySelection();
+                    for (int i = 0; i < items.Count; ++i)
+                    {
+                        int source = items.Count - 1 - i;
+                        if (source == i) continue;
+                        var key = items[source];
+                        key.seconds = items[i].seconds;
+                        N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                    }
+                    return 0;
+                });
+            }
+
+            private void RetainKeySelection()
+            {
+                var ticks = new long[selectedKeyTicks.Count];
+                selectedKeyTicks.CopyTo(ticks);
+                owner.historyRecording.RetainedKeyTicks = ticks;
+            }
+
+            internal void RestoreKeySelection(TimelineEdit edit)
+            {
+                if (!editingKeys || KeyProperty != edit.Property ||
+                    !owner.timelineData.TryGetValue(edit.Layer, out var track)) return;
+                selectedKeyData = track;
+                selectedKeyTicks.Clear();
+                selectedKeyTicks.UnionWith(edit.RetainedKeyTicks);
+                keyTick = -1;
+                list.RefreshItems();
+            }
+
             private bool MultipleKeysAtPlayhead => selectedKeyData == keyTrack &&
                 selectedKeyTicks.Count > 1 && selectedKeyTicks.Contains(keyTick);
 
@@ -291,6 +354,7 @@ namespace ImmPlayer
                 owner.Submit(multiple ? $"{action} selected keys" : $"{action} {(KeyChannel)KeyProperty} key", () =>
                 {
                     owner.RecordTimelineBefore(layer, KeyProperty);
+                    if (multiple && interpolation.HasValue) RetainKeySelection();
                     foreach (var original in keys)
                     {
                         long tick = SequenceTick(original.seconds);
