@@ -13,6 +13,16 @@
 }
 .bar, .layer { flex-direction: row; align-items: center; }
 .bar { height: 44px; flex-shrink: 0; }
+.vr-hint {
+    background-color: rgb(221, 242, 241);
+    color: rgb(16, 37, 47);
+    font-size: 17px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: 6px;
+}
 .hand-readout {
     position: absolute;
     bottom: 0;

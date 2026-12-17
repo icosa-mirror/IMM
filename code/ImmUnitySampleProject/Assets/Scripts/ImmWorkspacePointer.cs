@@ -163,6 +163,9 @@ namespace ImmPlayer
         }
 
         private VisualElement cursor, hovered, drag;
+        private VisualElement hint;
+        private Label hintText;
+        private float hintAt;
         private Vector3 hoverPoint;
         internal bool GrippingControl { get; private set; }
 
@@ -278,7 +281,46 @@ namespace ImmPlayer
             controllers.HideRay();
             hovered?.RemoveFromClassList("aim");
             hovered = null;
+            HideHint();
             if (cursor != null) cursor.style.display = DisplayStyle.None;
+        }
+
+        private void HideHint()
+        {
+            if (hint != null) hint.style.display = DisplayStyle.None;
+            hintAt = Time.unscaledTime + 0.6f;
+        }
+
+        private void UpdateHint()
+        {
+            if (pressed || drag != null || hovered == null || string.IsNullOrEmpty(hovered.tooltip))
+            {
+                HideHint();
+                return;
+            }
+            if (Time.unscaledTime < hintAt) return;
+            if (hint == null)
+            {
+                hint = new VisualElement { pickingMode = PickingMode.Ignore };
+                hint.style.position = Position.Absolute;
+                hint.style.alignItems = Align.Center;
+                hintText = new Label { pickingMode = PickingMode.Ignore };
+                hintText.AddToClassList("vr-hint");
+                hint.Add(hintText);
+                panel.Add(hint);
+            }
+
+            // Anchor to the control, not the moving ray. Reposition on scroll.
+            var centre = Local(panel, hovered.worldTransform.MultiplyPoint3x4(hovered.layout.size * 0.5f));
+            float width = Mathf.Min(420, panel.layout.width - 24);
+            hintText.text = hovered.tooltip;
+            hint.style.width = width;
+            hint.style.left = Mathf.Clamp(centre.x - width / 2, 12, panel.layout.width - width - 12);
+            bool above = centre.y >= panel.layout.height / 2;
+            float gap = hovered.layout.height / 2 + 6;
+            hint.style.top = above ? new StyleLength(StyleKeyword.Auto) : centre.y + gap;
+            hint.style.bottom = above ? panel.layout.height - centre.y + gap : new StyleLength(StyleKeyword.Auto);
+            hint.style.display = DisplayStyle.Flex;
         }
 
         private static Vector2 Local(VisualElement element, Vector3 point) =>
@@ -350,7 +392,9 @@ namespace ImmPlayer
                 hovered?.RemoveFromClassList("aim");
                 hovered = target;
                 hovered?.AddToClassList("aim");
+                HideHint();
             }
+            UpdateHint();
             if (down && target?.userData is Action activate) { activate(); return; }
             if (down && (target?.userData is Slider || target is Pad)) drag = target;
             if (target is Pad pad)
