@@ -580,6 +580,7 @@ namespace ImmPlayer
                 var sources = SelectedPasses(true);
                 var placements = CapturePlacements(sources);
                 int count = selectedCount;
+                int originalLayer = selectionLayer;
                 owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
                     if (owner.selected != id || !ResolvePaintTarget())
@@ -600,7 +601,8 @@ namespace ImmPlayer
                             sources.CopyTo(passes, 1);
                         }
                         owner.PublishPass(id, inkRevision, passes,
-                            move ? "Move selection to new layer" : "Copy selection to new layer");
+                            move ? "Move selection to new layer" : "Copy selection to new layer",
+                            createdFrom: originalLayer);
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
                     catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }

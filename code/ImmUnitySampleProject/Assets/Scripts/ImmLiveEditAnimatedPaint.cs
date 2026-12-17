@@ -89,7 +89,7 @@ namespace ImmPlayer
         }
 
         private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action,
-            bool retainSelection = false)
+            bool retainSelection = false, int? createdFrom = null)
         {
             Submit(action, () =>
             {
@@ -107,8 +107,23 @@ namespace ImmPlayer
                     throw new InvalidOperationException("The drawing changed during the edit.");
                 historyRecording.BatchBytes = bytes;
                 if (retainSelection) artistPanel?.RetainSelectionOnAppend(historyRecording);
-                return QueuePass(historyRecording, historyRecording.Before, false);
+                N.Check(QueuePass(historyRecording, historyRecording.Before, false));
+                if (createdFrom.HasValue && SupportsPaintLayerHistory(layer))
+                {
+                    // The first pass populated the new layer. Its drawings stay with
+                    // the retained layer, so only replay edits on the source layers.
+                    historyRecording.CreatedFrom = createdFrom;
+                    historyRecording.Passes = passes[1..];
+                    historyRecording.Before.Drawings = historyRecording.Before.Drawings[1..];
+                }
+                return 0;
             });
+        }
+
+        private bool SupportsPaintLayerHistory(int layer)
+        {
+            try { return N.ImmAuthoring_PaintLayerHistory(Doc, layer, 0) == 0; }
+            catch (EntryPointNotFoundException) { return false; }
         }
 
         private float animatedDuration = .1f;

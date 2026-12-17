@@ -180,8 +180,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
    Clear the selection first to create a blank paint layer.
    Move to layer and Copy to layer combine selected strokes into one static
-   drawing at the current pose. Undo restores the stroke content and leaves
-   the new layer empty. Transform again repeats a selection edit across
+   drawing at the current pose. Undo removes the destination, returns to
+   the source row and restores any moved strokes. Redo restores the same
+   layer and drawing handles. Older plugins undo only the stroke changes
+   and leave the layer empty. Transform again repeats a selection edit across
    layers and drawings. After ALT grip duplicates a targeted paint layer
    or paint group, Transform again or a right stick flick repeats that
    offset on the new copy until the target or revision changes.
