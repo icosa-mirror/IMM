@@ -855,21 +855,38 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ImmAuthoring_DrawingSetGeometry(doc, leaf, leafHandle, &geometry) == 0, "populate nested paint");
     present();
     const int beforeFlatten = player.GetLayerCount(doc);
-    const auto queueFlatten = [&]() {
+    const auto queueFlatten = [&](bool retain) {
         requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, flat, flatHandle, &geometry) == 0 &&
             ImmAuthoring_PaintMergeDown(doc, flat, folder) == IMM_AUTHORING_UNSUPPORTED &&
-            ImmAuthoring_GroupFlatten(doc, folder, flat) == 0, "only flatten accepts a group");
+            (retain ? ImmAuthoring_PaintLayerHistory(doc, folder, 4) :
+                ImmAuthoring_GroupFlatten(doc, folder, flat)) == 0, "only flatten accepts a group");
     };
-    queueFlatten();
+    queueFlatten(false);
     rejectBatch();
     requireRepeat(player.GetLayerCount(doc) == beforeFlatten &&
         ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(leaf, leafHandle) == 2,
         "failed flatten retains nested paint");
-    queueFlatten();
+    queueFlatten(true);
+    rejectBatch();
+    requireRepeat(player.GetLayerCount(doc) == beforeFlatten &&
+        ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(leaf, leafHandle) == 2 &&
+        countAt(flat, flatHandle) == 0, "failed retained flatten preserves the source and blank sibling");
+    queueFlatten(true);
     present();
     requireRepeat(player.GetLayerCount(doc) == beforeFlatten - 3 &&
         ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(flat, flatHandle) == 2,
         "flatten publishes geometry and removes exactly the source subtree");
+    requireRepeat(ImmAuthoring_PaintLayerHistory(doc, folder, 2) == 0, "undo flatten");
+    present();
+    requireRepeat(player.GetLayerCount(doc) == beforeFlatten - 1 &&
+        ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(leaf, leafHandle) == 2 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, flat, 0, &restoredHandle) != 0,
+        "undo exchanges the replacement for the original nested group");
+    requireRepeat(ImmAuthoring_PaintLayerHistory(doc, flat, 2) == 0, "redo flatten");
+    present();
+    requireRepeat(player.GetLayerCount(doc) == beforeFlatten - 3 &&
+        ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(flat, flatHandle) == 2 &&
+        ImmAuthoring_PaintLayerHistory(doc, folder, 3) == 0, "redo recovers the same flattened handle");
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     requireRepeat(checkBackground(scene), "preserve edited background in saved scene");

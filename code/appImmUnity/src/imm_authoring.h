@@ -372,6 +372,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPaintLayerHistor
 // of paint layers in the next commit, preserving child order and drawing handles.
 // Use GetPaintLayerHistoryBytes to check subtree support before suspending a group.
 // Discard (3) releases a suspended undo entry without a commit.
+// Flatten (4) retains the source group when replacing its preceding blank
+// paint sibling's geometry. Restore (2) on the hidden ID exchanges the pair.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintLayerHistory(int32_t docId,
     int32_t layerId, int32_t action);
 

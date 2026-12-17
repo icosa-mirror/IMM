@@ -549,6 +549,7 @@ namespace ImmPlayer {
             ImmImporter::Layer * layer = nullptr;
             std::vector<ImmImporter::Layer *> layers;
             uint32_t parentId = 0, index = 0;
+            int64_t exchangeId = -1;
             bool discard = false;
             std::vector<DrawingHandleEntry> handles;
             std::vector<ImmImporter::Drawing *> drawings;

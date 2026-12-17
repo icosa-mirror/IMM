@@ -2561,7 +2561,7 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetPa
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintLayerHistory(
     int32_t docId, int32_t layerId, int32_t action)
 {
-    if (layerId < 0 || action < 0 || action > 3) return IMM_AUTHORING_INVALID_ARGUMENT;
+    if (layerId < 0 || action < 0 || action > 4) return IMM_AUTHORING_INVALID_ARGUMENT;
     if (action == 0) return IMM_AUTHORING_OK;
     try { return iPlayer().PaintLayerHistory(docId, static_cast<uint32_t>(layerId), action); }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }

@@ -3612,7 +3612,7 @@ namespace ImmPlayer
                 }
             return -1;
         }
-        if (action != 1 && action != 2) return -2;
+        if (action != 1 && action != 2 && action != 4) return -2;
         if (mTimelinePreview || IsLoadingAsync(&mSequence) || HasPendingEdits() ||
             !mOpenDrawingCreations.empty() || !mOpenFrameMappings.empty() || !mOpenFrameSequences.empty() ||
             !mOpenDrawingDeletions.empty() || !mOpenLayerPropertyEdits.empty() || !mOpenAnimationKeyEdits.empty() ||
@@ -3624,6 +3624,16 @@ namespace ImmPlayer
         LayerReparent edit{};
         edit.mLayerId = layerId;
         edit.mHistoryAction = action;
+        if (action == 4)
+        {
+            auto * group = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+            if (!group || group->GetType() != Layer::Type::Group || mOpenGeometryEdits.size() != 1 ||
+                !iMergeTarget(mOpenGeometryEdits.front(), group)) return -3;
+            edit.mParentLayerId = mOpenGeometryEdits.front().mLayerId;
+        }
+        if (action == 2 && !mOpenGeometryEdits.empty())
+            for (const auto & entry : mRetainedPaint)
+                if (entry.layer->GetID() == layerId && entry.exchangeId >= 0) return -7;
         mOpenLayerReparents.push_back(edit);
         return 0;
     }
@@ -3648,6 +3658,18 @@ namespace ImmPlayer
                         !parent->PrepareChildPublication()) return -5;
                     mDrawingHandles.reserve(mDrawingHandles.size() + saved.handles.size());
                     pending.mRestorePaint = i;
+                    if (saved.exchangeId >= 0)
+                    {
+                        // Restore the hidden side and retain its visible sibling in one publication.
+                        LayerReparent suspend{};
+                        suspend.mHistoryAction = 1;
+                        suspend.mLayerId = static_cast<uint32_t>(saved.exchangeId);
+                        const auto result = iPreparePaintHistory(pending, suspend);
+                        if (result != 0) return result;
+                        if (pending.mSuspendPaint.parentId != saved.parentId ||
+                            pending.mSuspendPaint.index != saved.index) return -4;
+                        pending.mSuspendPaint.exchangeId = edit.mLayerId;
+                    }
                     return 0;
                 }
                 return -1;
@@ -3666,10 +3688,15 @@ namespace ImmPlayer
             saved.parentId = parent->GetID();
             while (saved.index < parent->GetNumChildren() && parent->GetChild(saved.index) != layer) ++saved.index;
             if (saved.index == parent->GetNumChildren()) return -4;
+            if (edit.mHistoryAction == 4)
+            {
+                if (!saved.index || parent->GetChild(saved.index - 1)->GetID() != edit.mParentLayerId) return -4;
+                saved.exchangeId = edit.mParentLayerId;
+            }
             for (const auto & handle : mDrawingHandles)
                 for (auto * p = handle.mLayer; p; p = p->GetParent())
                     if (p == layer) { saved.handles.push_back(handle); break; }
-            mRetainedPaint.reserve(mRetainedPaint.size() + 1);
+            if (pending.mRestorePaint == SIZE_MAX) mRetainedPaint.reserve(mRetainedPaint.size() + 1);
             return 0;
         }
         catch (const std::bad_alloc &) { return -5; }
@@ -3679,6 +3706,7 @@ namespace ImmPlayer
     {
         auto & pending = mPendingPresentation;
         const bool restore = pending.mRestorePaint != SIZE_MAX;
+        auto & outgoing = pending.mSuspendPaint;
         auto & saved = restore ? mRetainedPaint[pending.mRestorePaint] : pending.mSuspendPaint;
         Layer * layer = saved.layer;
         Layer * parent = iFindAuthoringLayerById(mSequence.GetRoot(), saved.parentId);
@@ -3701,7 +3729,11 @@ namespace ImmPlayer
                 return false;
             }
         }
-        else if (!parent->RemovePublishedChild(layer)) return false;
+        if (outgoing.layer && !parent->RemovePublishedChild(outgoing.layer))
+        {
+            if (restore) { parent->RemovePublishedChild(layer); rollback(); }
+            return false;
+        }
 
         // A move also updates the source drawings. Roll the tree back if their swap fails.
         if (!pending.mDrawingUpdates.empty() && (!paint || !paint->PresentDrawingBatch(
@@ -3712,26 +3744,32 @@ namespace ImmPlayer
                 parent->RemovePublishedChild(layer);
                 rollback();
             }
-            else parent->InsertPreparedChild(layer, saved.index);
+            if (outgoing.layer) parent->InsertPreparedChild(outgoing.layer, outgoing.index);
             return false;
+        }
+        if (outgoing.layer)
+        {
+            mSequence.RemovePreparedLayers(outgoing.layers.data(), static_cast<uint32_t>(outgoing.layers.size()));
+            size_t kept = 0;
+            for (const auto & handle : mDrawingHandles)
+            {
+                auto * p = handle.mLayer;
+                while (p && p != outgoing.layer) p = p->GetParent();
+                if (!p) mDrawingHandles[kept++] = handle;
+            }
+            mDrawingHandles.resize(kept);
         }
         if (restore)
         {
             for (const auto & handle : saved.handles) mDrawingHandles.push_back(handle);
             mRetainedPaint.erase(mRetainedPaint.begin() + pending.mRestorePaint);
         }
-        else
+        if (outgoing.layer)
         {
-            mSequence.RemovePreparedLayers(saved.layers.data(), static_cast<uint32_t>(saved.layers.size()));
-            size_t kept = 0;
-            for (const auto & handle : mDrawingHandles)
-            {
-                auto * p = handle.mLayer;
-                while (p && p != layer) p = p->GetParent();
-                if (!p) mDrawingHandles[kept++] = handle;
-            }
-            mDrawingHandles.resize(kept);
-            mRetainedPaint.push_back(std::move(saved));
+            // The initial flatten used the preceding sibling. Subsequent swaps
+            // exchange that single slot without shifting the following layers.
+            if (!restore && outgoing.exchangeId >= 0) --outgoing.index;
+            mRetainedPaint.push_back(std::move(outgoing));
         }
         ++mEvaluationRevision;
         mSceneEdited = true;
