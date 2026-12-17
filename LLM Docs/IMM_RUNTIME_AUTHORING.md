@@ -134,6 +134,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    A Selection sweep during playback tests each drawing traversed between
    controller samples, even with All frames off. Paused stepping tests
    only the drawings actually visited.
+   Spot Optimize replaces the affected strokes in the preview and restores
+   originals if a longer sweep no longer simplifies them.
    Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the

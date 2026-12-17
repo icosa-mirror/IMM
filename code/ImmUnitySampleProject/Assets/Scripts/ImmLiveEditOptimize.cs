@@ -88,6 +88,7 @@ namespace ImmPlayer
                 var path = new Bounds(from, Vector3.zero);
                 path.Encapsulate(tip);
                 path.Expand(2 * radius);
+                bool removed = false;
                 for (int index = 0; index < source.Strokes.Length; index++)
                 {
                     var (stroke, bounds) = source.Strokes[index];
@@ -107,7 +108,14 @@ namespace ImmPlayer
                     if (!changed) continue;
                     var simplified = SimplifyStroke(stroke, sweepStrength, touched);
                     if (simplified.Points.Length < points.Length) target.Changes[index] = simplified;
-                    else target.Changes.Remove(index);
+                    else removed |= target.Changes.Remove(index);
+                }
+                // Extending a simplified span can bring a previously removed
+                // point back. The set may change even when its count does not.
+                if (removed && target.MaskedCount > 0)
+                {
+                    ClearPreviewInk();
+                    RestoreSweepMasks(pointTargets);
                 }
                 PreviewSculpt(target, owner.view);
             }

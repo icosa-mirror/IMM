@@ -123,9 +123,7 @@ namespace ImmPlayer
 
             private bool MaskSweepInk(PointTarget target)
             {
-                // Colour and sculpt gestures only add ordinals within one drawing.
-                // Optimize can remove entries mid-gesture.
-                if (sweepTool == PaintTool.Optimize || owner.TimelinePreviewActive ||
+                if (owner.TimelinePreviewActive ||
                     target.MaskedCount < 0 || target.Changes.Count == 0) return false;
                 if (target.MaskedCount == target.Changes.Count) return true;
                 if (!MaskPreviewInk(target.Layer, target.Source.Drawing, inkRevision, target.Changes.Keys))
@@ -135,6 +133,18 @@ namespace ImmPlayer
                 }
                 target.MaskedCount = target.Changes.Count;
                 return true;
+            }
+
+            // Clearing a mask affects the whole document. Restore only drawings
+            // which still have a visible preview after the change.
+            private void RestoreSweepMasks(List<PointTarget> active)
+            {
+                foreach (var target in active)
+                {
+                    if (target == null || target.MaskedCount <= 0) continue;
+                    target.MaskedCount = 0;
+                    MaskSweepInk(target);
+                }
             }
 
             private void BeginPointSweep(Vector3 tip, PaintTool tool)
@@ -299,17 +309,7 @@ namespace ImmPlayer
                             leftMaskedDrawing = true;
                         }
                     }
-                    // The native clear covers the document. Restore only masks
-                    // paired with a preview on the current exposure of each layer.
-                    if (leftMaskedDrawing)
-                    {
-                        foreach (var current in liveTargets)
-                        {
-                            if (current == null || current.MaskedCount <= 0) continue;
-                            current.MaskedCount = 0;
-                            MaskSweepInk(current);
-                        }
-                    }
+                    if (leftMaskedDrawing) RestoreSweepMasks(liveTargets);
                 }
                 lastSweepTip = tip;
                 sweepTick = now;
