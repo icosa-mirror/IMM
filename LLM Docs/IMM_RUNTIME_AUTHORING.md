@@ -13,6 +13,56 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+### VR artist workflow checklist
+
+Work through one group at a time before expanding animation features.
+Preserve familiar controller shortcuts and panel groupings. Use original
+controls and artwork. Keep items open until the interaction is verified.
+
+#### Scene interaction
+
+1. [ ] Keep both grip points attached to the scene during translation,
+   rotation and scaling. Check tilted hands and wrist twist separately.
+2. [ ] Avoid jumps on one-to-two-hand transitions, release, tracking loss
+   and near-coincident hands. Preserve the optional yaw constraint.
+3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
+   alternate gestures and conflicts between tools, UI and navigation.
+
+#### Painting
+
+4. [ ] Close both ends of new strokes where appropriate. Check zero-width
+   tips, flat and rounded profiles, short marks and pressure tapering.
+5. [ ] Match brush shape and pressure response during drawing, after
+   release and after saving and reopening the drawing.
+
+#### Workspace
+
+6. [ ] Pin the full panel in space from its upper corner. Replace the pin
+   with a hand control to reattach it to the non-dominant hand.
+7. [ ] Detach and reposition the panel by gripping its body anywhere.
+8. [ ] Let either hand operate floating UI, including direct offhand taps.
+   Avoid painting or moving the scene through a panel.
+9. [ ] Show the frame number and loop progress on the non-dominant hand
+   independently of panel placement.
+10. [ ] Pull a page out by its title bar, leaving the main panel in place.
+11. [ ] Keep several pages active together, including brush controls,
+    camera view and the document's quick save action.
+12. [ ] Return an individual page to its original panel with its close control.
+13. [ ] Restore floating panel positions across sessions and provide a way
+    to recover panels outside the reachable workspace.
+14. [ ] Make Quit discoverable in VR and handle unsaved changes.
+
+#### Tools, Colour and Timeline
+
+15. [ ] Keep the generous panel width, increase usable height and reduce
+    crowding. Keep frequent controls in predictable positions.
+16. [ ] Review page grouping and action placement, including the separate
+    Tools, Colour and Timeline pages already present.
+17. [ ] Give the colour picker a square saturation/value area without
+    stretching it when panel dimensions change.
+18. [ ] Refine timeline spacing and frame, loop and playback controls for
+    use alongside detached tool pages.
+
 The static paint renderer supports transient per-drawing stroke masks.
 It skips selected index ranges during a grip without changing saved strokes.
 Adjacent ranges in a chunk coalesce. Fragmented selections may increase draw calls.
