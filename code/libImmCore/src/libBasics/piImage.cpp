@@ -971,23 +971,28 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
 
         if (maxSide && (uint32_t(xres) > maxSide || uint32_t(yres) > maxSide))
             png_error(png_ptr, "[IMM_IMAGE_READ] Picture exceeds import dimensions");
-        if (bit_depth > 8) // currently do not support higher bit depth.
-            png_error(png_ptr, "[IMM_IMAGE_READ] Unsupported PNG bit depth");
+        // Expand packed palettes and transparency before choosing the destination stride.
+        if (bit_depth == 16) png_set_strip_16(png_ptr);
+        if (color_type == PNG_COLOR_TYPE_PALETTE) png_set_palette_to_rgb(png_ptr);
         if (color_type == PNG_COLOR_TYPE_GRAY && bit_depth < 8)
             png_set_expand_gray_1_2_4_to_8(png_ptr);
+        const bool transparent = png_get_valid(png_ptr, info_ptr, PNG_INFO_tRNS) != 0;
+        if (transparent) png_set_tRNS_to_alpha(png_ptr);
+        if (color_type == PNG_COLOR_TYPE_GRAY_ALPHA || (color_type == PNG_COLOR_TYPE_GRAY && transparent))
+            png_set_gray_to_rgb(png_ptr);
 
-		piImage::Format format = piImage::Format::FORMAT_I_GREY;
-		if (color_type == PNG_COLOR_TYPE_GRAY) format = piImage::Format::FORMAT_I_GREY;
-		else if(color_type== PNG_COLOR_TYPE_RGB ) format = piImage::Format::FORMAT_I_RGB;
-		else if (color_type == PNG_COLOR_TYPE_RGB_ALPHA) format = piImage::Format::FORMAT_I_RGBA;
-		else
-			png_error(png_ptr, "[IMM_IMAGE_READ] Unsupported PNG color type");
+        png_set_interlace_handling(png_ptr);
+        png_read_update_info(png_ptr, info_ptr);
+        const int channels = png_get_channels(png_ptr, info_ptr);
+        if (png_get_bit_depth(png_ptr, info_ptr) != 8 ||
+            (channels != 1 && channels != 3 && channels != 4) ||
+            png_get_rowbytes(png_ptr, info_ptr) != size_t(xres) * channels)
+            png_error(png_ptr, "[IMM_IMAGE_READ] Unsupported PNG pixel layout");
 
-		if (!img->Init(piImage::TYPE_2D, xres, yres, 1, 1, &format))
-			png_error(png_ptr, "[IMM_IMAGE_READ] PNG image allocation failed");
-
-		const int number_of_passes = png_set_interlace_handling(png_ptr);
-		png_read_update_info(png_ptr, info_ptr);
+        piImage::Format format = channels == 1 ? piImage::Format::FORMAT_I_GREY :
+            channels == 3 ? piImage::Format::FORMAT_I_RGB : piImage::Format::FORMAT_I_RGBA;
+        if (!img->Init(piImage::TYPE_2D, xres, yres, 1, 1, &format))
+            png_error(png_ptr, "[IMM_IMAGE_READ] PNG image allocation failed");
 
 		row_pointers = (png_bytep*)malloc(sizeof(png_bytep) * yres);
 		if (!row_pointers) png_error(png_ptr, "[IMM_IMAGE_READ] PNG row allocation failed");
@@ -995,7 +1000,7 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
 		const int bpp = img->GetBpp(0);
 		for (int y = 0; y < yres; y++)
 		{
-			row_pointers[y] = buffer + y*xres*bpp;
+			row_pointers[y] = buffer + size_t(y)*xres*bpp;
 		}
 
 		png_read_image(png_ptr, row_pointers);

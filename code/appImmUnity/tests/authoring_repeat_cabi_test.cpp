@@ -686,6 +686,22 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     area.tx = 2.5f;
     requireRepeat(ImmAuthoring_SpawnAreaSet(doc, spawn, &area) == 0, "edit spawn");
     present();
+    // One indexed PNG pixel, palette RGB 11 22 33 and tRNS alpha 80 (hex).
+    const uint8_t picturePng[] = {
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+        0, 0, 0, 1, 0, 0, 0, 1, 1, 3, 0, 0, 0, 37, 219, 86,
+        202, 0, 0, 0, 3, 80, 76, 84, 69, 17, 34, 51, 162, 252, 211, 171,
+        0, 0, 0, 1, 116, 82, 78, 83, 128, 173, 94, 91, 70, 0, 0, 0,
+        10, 73, 68, 65, 84, 120, 156, 99, 96, 0, 0, 0, 2, 0, 1, 72,
+        175, 164, 113, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    };
+    int32_t pictureId = -1;
+    requireRepeat(ImmAuthoring_PictureCreate2D(doc, sceneRoot, -1, "Reference", 9, picturePng,
+        sizeof(picturePng), &pictureId) == 0, "queue indexed reference picture");
+    present();
+    uint32_t picturePixel = 0;
+    requireRepeat(SamplePicture2D(doc, pictureId, 0, 0, &picturePixel) && picturePixel == 0x80332211u,
+        "sample imported picture with palette transparency");
     requireRepeat(ImmAuthoring_SetInitialSpawnArea(doc, spawn) == 0, "choose initial spawn");
     present();
     props.updateMask = IMM_AUTHORING_LAYER_PROPERTY_VISIBILITY;
@@ -785,7 +801,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     requireRepeat(checkBackground(scene), "preserve edited background in saved scene");
-    int parent = -1, moved = -1, newPaint = -1, start = -1;
+    int parent = -1, moved = -1, newPaint = -1, start = -1, restoredPicture = -1;
     for (int i = 0; i < player.GetLayerCount(scene); ++i)
     {
         Player::LayerInfo info{};
@@ -794,9 +810,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         if (!std::wcscmp(info.name, L"Changed")) { moved = info.id; requireRepeat(info.parentId == parent, "parent"); }
         if (!std::wcscmp(info.name, L"New")) newPaint = info.id;
         if (!std::wcscmp(info.name, L"Start")) start = info.id;
+        if (!std::wcscmp(info.name, L"Reference")) restoredPicture = info.id;
         requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
     }
     requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
+    picturePixel = 0;
+    requireRepeat(restoredPicture >= 0 && wait([&]() {
+        return SamplePicture2D(scene, restoredPicture, 0, 0, &picturePixel);
+    }) && picturePixel == 0x80332211u, "sample saved reference after reload");
     Player::LayerTimeline restoredTiming{};
     requireRepeat(player.GetLayerTimeline(scene, moved, restoredTiming) == 0 && restoredTiming.paintFrameRate == 25 &&
         player.GetLayerTimeline(scene, newPaint, restoredTiming) == 0 && restoredTiming.paintFrameRate == 28,
