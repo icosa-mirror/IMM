@@ -674,10 +674,23 @@ jobs:
           env = dict(os.environ, SIMCTL_CHILD_IMM_UNITY_URP_SMOKE="1",
                      SIMCTL_CHILD_IMM_UNITY_URP_CAPTURE=str(capture))
           passed = "[IMM_URP_SMOKE] PASS configured sample rendered, opted out and shut down."
+          # simctl install can return while SpringBoard is still replacing the
+          # previous build. Retry only that explicit pre-launch refusal, once.
           with log.open("w") as output:
-              process = subprocess.Popen(["xcrun", "simctl", "launch", "--console",
-                                          "--terminate-running-process", udid, bundle],
-                                         env=env, stdout=output, stderr=subprocess.STDOUT)
+              for attempt in range(2):
+                  process = subprocess.Popen(["xcrun", "simctl", "launch", "--console",
+                                              "--terminate-running-process", udid, bundle],
+                                             env=env, stdout=output, stderr=subprocess.STDOUT)
+                  try:
+                      result = process.wait(timeout=2)
+                  except subprocess.TimeoutExpired:
+                      break  # The console stays attached while the app runs.
+                  startup = log.read_text(errors="replace")
+                  if (attempt or result == 0 or "SBMainWorkspace" not in startup or
+                          "is installing or uninstalling" not in startup or "[IMM_URP_SMOKE]" in startup):
+                      break
+                  print("iOS simulator is still installing the URP app. Retrying launch once.")
+                  time.sleep(3)
               try:
                   deadline = time.monotonic() + 120
                   while time.monotonic() < deadline:
