@@ -292,6 +292,7 @@ namespace ImmPlayer
                         width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Sweep or hold to thicken / Panel trigger to thin" :
+                        tool == PaintTool.Nudge ? "Sweep to push points in the direction of motion" :
                         "Tap a stroke on the selected layer";
                     bool selecting = tool == PaintTool.Selection;
                     clearSelection.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;

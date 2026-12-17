@@ -31,6 +31,7 @@ namespace ImmPlayer
                     PaintTool.Recolour => ($"Colorize · {colourMode} · {Strength(owner.paintTool):P0}", "Panel trigger + stick ↑ ↓ changes inner radius"),
                     PaintTool.Erase => ("Sweep to erase stroke points", null),
                     PaintTool.Thickness => ("Sweep or hold to thicken", "Sweep or hold to thin"),
+                    PaintTool.Nudge => ("Push points in the direction of your sweep", null),
                     _ => ("Paint with pressure", null)
                 };
                 string activeTool = ToolName(owner.paintTool);

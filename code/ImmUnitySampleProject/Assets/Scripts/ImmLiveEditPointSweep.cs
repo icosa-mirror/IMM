@@ -171,7 +171,7 @@ namespace ImmPlayer
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
                     float influence = pressure * sweepStrength;
                     if (tool == PaintTool.Grab) PullGrab(target, local, influence);
-                    else if (tool == PaintTool.Thickness) SweepThickness(target, local, influence);
+                    else if (tool is PaintTool.Thickness or PaintTool.Nudge) SweepSculpt(target, local, influence);
                     else SweepColour(target, local, influence);
                 }
                 if (pressure <= 0) CommitPointSweep();
@@ -285,7 +285,7 @@ namespace ImmPlayer
                 {
                     var changes = target.Changes;
                     if (changes.Count == 0) continue;
-                    if (sweepTool == PaintTool.Grab) UpdateGrabLengths(target);
+                    if (sweepTool is PaintTool.Grab or PaintTool.Nudge) UpdateStrokeLengths(target);
                     var pass = new DrawingPass { Layer = target.Layer, Drawing = target.Source.Drawing };
                     var removed = new HashSet<int>();
                     if (erasing)
@@ -316,6 +316,7 @@ namespace ImmPlayer
                 {
                     PaintTool.Grab => "Grab points",
                     PaintTool.Thickness => "Adjust thickness",
+                    PaintTool.Nudge => "Nudge points",
                     PaintTool.Erase => "Erase points",
                     _ => opacitySweep ? "Paint opacity" : "Recolour points"
                 };
@@ -324,7 +325,7 @@ namespace ImmPlayer
                     owner.RecordTimelineBefore(inkLayer, PointSweepProperty, passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
-                    edit.GeometrySweep = sweepTool == PaintTool.Thickness || sweepTool == PaintTool.Grab;
+                    edit.GeometrySweep = sweepTool is PaintTool.Thickness or PaintTool.Grab or PaintTool.Nudge;
                     if (sweepTool == PaintTool.Recolour && !opacitySweep) edit.SweepInk = owner.brushColor;
                     if (maskedSweep)
                     {

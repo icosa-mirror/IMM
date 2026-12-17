@@ -16,10 +16,10 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
-        private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Thickness, Grab }
+        private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Grab, Thickness, Nudge }
         private PaintTool paintTool;
         private static bool UsesPointSweep(PaintTool tool) =>
-            tool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Grab or PaintTool.Thickness;
+            tool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Grab or PaintTool.Thickness or PaintTool.Nudge;
         private bool TargetsStroke => paintTool == PaintTool.Selection || UsesPointSweep(paintTool);
         private bool viewFade;
         private enum Taper { Fixed, Pressure, Auto }

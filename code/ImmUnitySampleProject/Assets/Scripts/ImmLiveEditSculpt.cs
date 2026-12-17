@@ -82,13 +82,19 @@ namespace ImmPlayer
                 target.Preview.Render(target.Inverse.inverse, view);
             }
 
-            private void SweepThickness(PointTarget target, Vector3 tip, float pressure)
+            private void SweepSculpt(PointTarget target, Vector3 tip, float pressure)
             {
                 var source = target.Source;
                 Vector3 from = source.Previous;
                 source.Previous = tip;
                 Vector3 delta = tip - from;
                 float lengthSquared = delta.sqrMagnitude;
+                bool nudge = sweepTool == PaintTool.Nudge;
+                if (nudge && lengthSquared == 0)
+                {
+                    PreviewSculpt(target, owner.view);
+                    return;
+                }
                 float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
                 var path = new Bounds(from, Vector3.zero);
                 path.Encapsulate(tip);
@@ -110,12 +116,24 @@ namespace ImmPlayer
                         // Approximate the fraction of a fast sample spent inside the sphere.
                         float fraction = lengthSquared > 0
                             ? Mathf.Min(1, 2 * reach * Mathf.Sqrt(falloff / lengthSquared)) : 1;
+                        if (nudge)
+                        {
+                            // Integrating hand velocity over this sample gives its displacement.
+                            // Limit the push to the part of the sweep that touched the point.
+                            points = EditablePoints(target, index);
+                            points[i].Position += delta * (pressure * fraction * falloff);
+                            var extent = Vector3.one * points[i].Width;
+                            bounds.Encapsulate(points[i].Position - extent);
+                            bounds.Encapsulate(points[i].Position + extent);
+                            continue;
+                        }
                         float minimum = Mathf.Min(stroke.Points[i].Width, radius * 0.001f);
                         float width = Mathf.Max(minimum, points[i].Width + step * fraction * falloff);
                         if (width == points[i].Width) continue;
                         points = EditablePoints(target, index);
                         points[i].Width = width;
                     }
+                    if (nudge) source.Strokes[index].bounds = bounds;
                 }
                 PreviewSculpt(target, owner.view);
             }
@@ -161,7 +179,7 @@ namespace ImmPlayer
                 PreviewSculpt(target, owner.view);
             }
 
-            private static void UpdateGrabLengths(PointTarget target)
+            private static void UpdateStrokeLengths(PointTarget target)
             {
                 foreach (var stroke in target.Changes.Values)
                 {
