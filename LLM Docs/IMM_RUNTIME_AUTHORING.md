@@ -82,6 +82,8 @@ controls and artwork. Keep items open until the interaction is verified.
     Tools, Colour and Timeline pages already present.
 17. [ ] Give the colour picker a square saturation/value area without
     stretching it when panel dimensions change.
+    The tone pad uses the smaller of available height and remaining
+    width beside hue and colour details. The controls are centred together.
 18. [ ] Refine timeline spacing and frame, loop and playback controls for
     use alongside detached tool pages.
 

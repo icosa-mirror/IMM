@@ -85,7 +85,8 @@ namespace ImmPlayer
 
                 var tone = new Pad(p => ChangeHSV(owner.inkHue, p.x, p.y),
                     d => ChangeHSV(owner.inkHue, owner.inkSaturation + d.x, owner.inkValue + d.y));
-                tone.style.flexGrow = 1;
+                tone.style.flexShrink = 0;
+                tone.style.alignSelf = Align.Center;
                 tone.style.backgroundImage = tones;
                 picker.Add(tone);
                 toneMarker = Element(tone, "ink-marker");
@@ -101,6 +102,15 @@ namespace ImmPlayer
                 hueMarker.pickingMode = PickingMode.Ignore;
 
                 var details = Element(picker, "ink-details");
+                hue.style.flexShrink = details.style.flexShrink = 0;
+                picker.style.justifyContent = Justify.Center;
+                picker.RegisterCallback<GeometryChangedEvent>(_ =>
+                {
+                    float remaining = picker.contentRect.width - details.layout.width - hue.layout.width
+                        - hue.resolvedStyle.marginLeft - hue.resolvedStyle.marginRight;
+                    float side = Mathf.Floor(Mathf.Min(picker.contentRect.height, remaining));
+                    if (side > 0) tone.style.width = tone.style.height = side;
+                });
                 var sampleRow = Element(details, "bar");
                 colorSample = Element(sampleRow, "ink-sample");
                 colorCode = new Label();
