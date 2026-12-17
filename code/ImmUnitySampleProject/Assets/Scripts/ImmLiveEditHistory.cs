@@ -332,6 +332,8 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
+                if (!replayIsUndo && entry.LayerMotion.HasValue)
+                    artistPanel?.RememberLayerMotion(entry.Layer, entry.LayerMotion.Value);
                 artistPanel?.FollowPoseRevision(entry, historyPresented);
                 if ((replayIsUndo ? entry.SelectionBeforeEdit : entry.SelectionAfterEdit) != null)
                     artistPanel?.RestoreStrokeSelection(entry, replayIsUndo, revisions.Presented);

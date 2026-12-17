@@ -210,8 +210,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    restores the source selection and pivot. Redo selects the copies.
    Duplicate on a paint layer creates an independent sibling
    with its own drawings and preserves links inside the copy. ALT grip
-   also offsets its pose and transform keys. Undo removes the copied
-   frames but leaves the sibling. + Paint and + Group create a layer immediately.
+   also offsets its pose and transform keys. Undo removes the sibling
+   and Redo restores it with its drawing links and repeatable motion.
+   Over-budget copies and older plugins undo only the frame table.
+   + Paint and + Group create a layer immediately.
    Merge down combines adjacent single-frame paint siblings in the upper
    layer's coordinates. Both must be visible, unlocked and have matching
    opacity and animation. Like layer deletion it asks for confirmation and

@@ -97,7 +97,19 @@ namespace ImmPlayer
                     continueDrawingCopy = completed;
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, destination, sequence);
                 }
-                RecordTimelineBefore(destination, -1);
+                // A standalone duplicate owns its new layer. Keep that layer intact
+                // across undo so its linked handles and later edits survive redo.
+                ulong retained = 0;
+                bool retainLayer = !after.HasValue && SupportsPaintLayerHistory(source.layer) &&
+                    ImmLiveEditNative.ImmAuthoring_GetPaintLayerHistoryBytes(Doc, source.layer, out retained) == 0 &&
+                    retained <= HistoryByteLimit - 2 * sizeof(uint);
+                if (retainLayer)
+                {
+                    RecordTimelineBefore(destination, AnimatedPaintProperty, passes: Array.Empty<DrawingPass>());
+                    historyRecording.FallbackLayer = source.layer;
+                    historyRecording.BatchBytes = (long)retained;
+                }
+                else RecordTimelineBefore(destination, -1);
                 var edit = historyRecording;
                 if (edit.Before.Revision != expected || (after.HasValue && SourceSlot() < 0))
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
