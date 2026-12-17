@@ -63,13 +63,14 @@ namespace ImmPlayer
                 bool dragging = false, waiting = false;
                 ulong shownRevision = owner.revisions.Presented;
                 var controls = Element(page, "bar");
-                var mute = Control(controls, "Mute", () => Monitor(!mix.Muted, mix.Solo));
-                var solo = Control(controls, "Solo", () => Monitor(mix.Muted, !mix.Solo));
-                var loop = Control(controls, "Loop", () => Commit(mix.Gain, !mix.Loop));
                 var level = Element(page, "bar");
                 var status = new Label { enableRichText = false };
                 VisualElement fill = null;
                 Label label = null;
+                Button mute = null, solo = null, loop = null;
+                mute = Control(controls, "Mute", () => Monitor(!mix.Muted, mix.Solo));
+                solo = Control(controls, "Solo", () => Monitor(mix.Muted, !mix.Solo));
+                loop = Control(controls, "Loop", () => Commit(mix.Gain, !mix.Loop));
                 BrushSlider(level, value =>
                 {
                     if (waiting || !level.enabledInHierarchy) return;
