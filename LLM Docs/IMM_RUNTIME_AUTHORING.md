@@ -42,13 +42,15 @@ reusable by Open Brush.
    gesture may start in empty space. Limit it to the active drawing or the
    visible members of a selection. Keep surviving strokes selected for the
    next pass. Preserve pressure, opacity restoration, removal of fully erased
-   strokes and one undo per gesture. Review Grab and Thickness
-   separately for when they acquire points. Check colour blending, tool switching,
+   strokes and one undo per gesture. Grab binds points at trigger-down.
+   Thickness affects strokes throughout the sweep and builds while held.
+   Check colour blending, tool switching,
    eyedropper, quick delete and the feedback at the brush tip.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
-   Review drawing, adding a blank, holding, duplicating, making a drawing
-   independent and stepping back and forth with the off-hand stick. Check that
-   onion skins and the active drawing follow the playhead. Make it apparent
+   Blank and Duplicate now split a hold at the playhead. On a key they
+   insert a frame after it. The rest of the contiguous hold follows the new
+   drawing. Review stepping between drawings, removing keys versus removing
+   time, and how onion skins follow the playhead. Make it apparent
    when changing one drawing affects multiple held frames.
 3. **Reuse and retime motion.** Build on frame blocks, multi-layer selection
    and single-frame paste. Copy a range between paint layers while retaining
