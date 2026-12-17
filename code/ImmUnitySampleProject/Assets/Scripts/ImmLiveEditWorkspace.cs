@@ -176,12 +176,9 @@ namespace ImmPlayer
                 clock = Control(transport, "", ToggleClock);
                 clock.AddToClassList("title");
                 clock.tooltip = "Show frame numbers on the clock and ruler";
-                slower = Control(transport, "−", () => ChangeRate(-1));
-                rateLabel = new Label();
+                rateLabel = new ImmWorkspacePointer.Stepper(direction => owner.Run(() => ChangeRate(direction)));
+                rateLabel.tooltip = "Global FPS · Stick up/down or scroll to change animation speed";
                 transport.Add(rateLabel);
-                faster = Control(transport, "+", () => ChangeRate(1));
-                slower.tooltip = "Decrease FPS for all paint layers";
-                faster.tooltip = "Increase FPS for all paint layers";
                 rangeButton = Control(transport, "Range", ToggleRange);
                 earlier = Control(transport, "‹", () => SetWindow(owner.timelineStart - shownRange, shownRange));
                 later = Control(transport, "›", () => SetWindow(owner.timelineStart + shownRange, shownRange));

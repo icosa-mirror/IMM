@@ -169,8 +169,7 @@ namespace ImmPlayer
                 while (target > 0 && frames[target - 1] == frames[target]) target--;
                 owner.Run(() => owner.FocusEditedSlot(owner.selected, target));
             }
-            private readonly Button slower, faster;
-            private readonly Label rateLabel;
+            private readonly Button rateLabel;
             private bool rateUnavailable, hasPaint;
             private bool CanChangeRate => Ready && hasPaint && !Playing && !rateUnavailable &&
                 !recordingPose && opacityLayer < 0 && transformLayer < 0;
@@ -208,8 +207,7 @@ namespace ImmPlayer
 
             private void UpdateFeedback()
             {
-                slower.SetEnabled(CanChangeRate && owner.timelineFrameRate > 1);
-                faster.SetEnabled(CanChangeRate && owner.timelineFrameRate < 504);
+                rateLabel.SetEnabled(hasPaint && !Playing && !rateUnavailable);
                 if (displayedRate != owner.timelineFrameRate)
                 {
                     displayedRate = owner.timelineFrameRate;

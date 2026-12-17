@@ -13,6 +13,9 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+Point at global FPS and move the tool stick up or down to step through
+supported rates. A tap advances one rate. Desktop users can scroll the field.
+
 Tap the transport clock to switch the readout and ruler together between
 timecode (hours, minutes, seconds and frames) and zero-based frame numbers.
 Zooming preserves the chosen units.

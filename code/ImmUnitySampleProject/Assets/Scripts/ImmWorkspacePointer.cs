@@ -342,6 +342,46 @@ namespace ImmPlayer
             return null;
         }
 
+        internal sealed class Stepper : Button
+        {
+            private readonly Action<int> step;
+            private bool waitForCentre;
+            private int direction;
+            private float repeatAt;
+
+            internal Stepper(Action<int> step) : base(() => step(1))
+            {
+                this.step = step;
+                userData = (Action)(() => step(1));
+                AddToClassList("control");
+                RegisterCallback<WheelEvent>(e =>
+                {
+                    if (e.delta.y == 0) return;
+                    step(e.delta.y < 0 ? 1 : -1);
+                    e.StopPropagation();
+                });
+            }
+
+            internal void Enter(float y)
+            {
+                // A list scroll passing across this control must not retime the scene.
+                waitForCentre = Mathf.Abs(y) >= 0.25f;
+                direction = 0;
+            }
+
+            internal void Stick(float y)
+            {
+                if (Mathf.Abs(y) < 0.25f) { Enter(y); return; }
+                if (waitForCentre || Mathf.Abs(y) < 0.55f) return;
+                int sign = y > 0 ? 1 : -1;
+                bool held = direction == sign;
+                if (held && Time.unscaledTime < repeatAt) return;
+                direction = sign;
+                repeatAt = Time.unscaledTime + (held ? 0.1f : 0.3f);
+                step(sign);
+            }
+        }
+
         internal sealed class Pad : VisualElement
         {
             private readonly Action<Vector2> change;
@@ -391,11 +431,18 @@ namespace ImmPlayer
             {
                 hovered?.RemoveFromClassList("aim");
                 hovered = target;
+                if (target is Stepper field) field.Enter(stick.y);
                 hovered?.AddToClassList("aim");
                 HideHint();
             }
             UpdateHint();
             if (down && target?.userData is Action activate) { activate(); return; }
+            if (target is Stepper stepper)
+            {
+                if (trigger || GrippingControl) stepper.Enter(stick.y);
+                else stepper.Stick(stick.y);
+                return;
+            }
             if (down && (target?.userData is Slider || target is Pad)) drag = target;
             if (target is Pad pad)
             {
