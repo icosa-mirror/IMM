@@ -70,6 +70,7 @@ namespace ImmPlayer
 
         internal Action ToggleHelp, ToggleSelection;
         private bool hideHeld, helpHeld, selectHeld, hidden;
+        internal bool ShowHandReadout { get; private set; }
 
         private void PanelButtons(bool hide, bool help, bool select, bool available, bool onPage)
         {
@@ -115,6 +116,7 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool select);
             PanelButtons(hide, menu || toolMenu, select, idle, onPage);
             FrameStick?.Invoke(axis, click, Alternate, (idle || (drawing && mounted && !navigating && Selecting?.Invoke() == true)) && !hide && !menu && !toolMenu);
+            ShowHandReadout = mounted && hidden;
             if (!mounted && !pointing)
             {
                 CancelGesture();
@@ -124,7 +126,7 @@ namespace ImmPlayer
 
             bool show = mounted && !hidden;
             panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
-            if (show)
+            if (mounted)
             {
                 Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 surface.SetPositionAndRotation(pose.position, pose.rotation);

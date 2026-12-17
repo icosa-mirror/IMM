@@ -209,6 +209,7 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     owner.document.SetTransform(owner.navigation.View);
+                    BuildHandReadout(root);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
@@ -791,6 +792,45 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
+            private VisualElement handReadout, handProgress;
+            private Label handLayer, handFrame;
+            private int handSlot = -1, handCount = -1;
+
+            private void BuildHandReadout(VisualElement root)
+            {
+                handReadout = Element(root, "hand-readout");
+                handReadout.pickingMode = PickingMode.Ignore;
+                handReadout.style.display = DisplayStyle.None;
+                handLayer = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
+                handLayer.AddToClassList("hand-layer");
+                handReadout.Add(handLayer);
+                handFrame = new Label { pickingMode = PickingMode.Ignore };
+                handFrame.AddToClassList("hand-frame");
+                handReadout.Add(handFrame);
+                handProgress = Element(handReadout, "hand-progress");
+                handProgress.pickingMode = PickingMode.Ignore;
+            }
+
+            private void UpdateHandReadout()
+            {
+                if (!pointer.ShowHandReadout || !owner.treeNodes.TryGetValue(owner.selected, out var node))
+                {
+                    handReadout.style.display = DisplayStyle.None;
+                    return;
+                }
+                handReadout.style.display = DisplayStyle.Flex;
+                handLayer.text = node.Info.Name;
+                int count = owner.timelineData.TryGetValue(owner.selected, out var track) ? track.Drawings.Length : 0;
+                int slot = count > 1 ? CurrentSlot() : -1;
+                if (slot == handSlot && count == handCount) return;
+                handSlot = slot;
+                handCount = count;
+                handFrame.style.display = handProgress.style.display = slot >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                if (slot < 0) return;
+                handFrame.text = $"{slot + 1} / {count}";
+                handProgress.style.width = Length.Percent(100f * (slot + 1) / count);
+            }
+
             internal void Update(bool visible)
             {
                 if (posePending && owner.pending == 0 && !owner.awaitingCommit) ClearPosePreview();
@@ -805,7 +845,13 @@ namespace ImmPlayer
                 rangeButton.SetEnabled(owner.IsRootScope);
                 DrawGrid();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!visible) { pointer?.CancelGesture(); ShowTip(null); return; }
+                if (!visible)
+                {
+                    if (handReadout != null) handReadout.style.display = DisplayStyle.None;
+                    pointer?.CancelGesture();
+                    ShowTip(null);
+                    return;
+                }
                 if (owner.selected != lastSelection)
                 {
                     lastFrame = -1;
@@ -814,6 +860,7 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
+                if (pointer != null) UpdateHandReadout();
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 DrawOnion();
                 DrawSelection();

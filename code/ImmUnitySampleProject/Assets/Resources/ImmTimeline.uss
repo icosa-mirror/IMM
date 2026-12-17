@@ -13,6 +13,20 @@
 }
 .bar, .layer { flex-direction: row; align-items: center; }
 .bar { height: 44px; flex-shrink: 0; }
+.hand-readout {
+    position: absolute;
+    bottom: 0;
+    left: 350px;
+    width: 220px;
+    background-color: rgba(21, 29, 39, 0.92);
+    color: rgb(223, 233, 237);
+    border-radius: 10px;
+    overflow: hidden;
+    -unity-text-align: middle-center;
+}
+.hand-layer { font-size: 21px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hand-frame { font-size: 23px; -unity-font-style: bold; color: rgb(101, 225, 196); }
+.hand-progress { height: 5px; background-color: rgb(101, 225, 196); }
 .title { color: var(--accent); -unity-font-style: bold; padding-left: 10px; flex-grow: 1; }
 .control {
     background-color: rgb(38, 51, 66);
