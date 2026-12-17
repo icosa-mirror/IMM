@@ -49,8 +49,12 @@ reusable by Open Brush.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
-   drawing. Review stepping between drawings, removing keys versus removing
-   time, and how onion skins follow the playhead. Make it apparent
+   drawing. Previous key from a hold returns to the start of that drawing.
+   Remove key extends the preceding drawing through the gap. Remove frame
+   also shortens the sequence by one slot. The timeline onion skin control
+   cycles through one, two or three neighbouring drawings per side and All.
+   Numbered ranges use earlier and later tints. All shows each other drawing
+   on the selected layer once in its own colours. Next, make it apparent
    when changing one drawing affects multiple held frames.
 3. **Reuse and retime motion.** Build on frame blocks, multi-layer selection
    and single-frame paste. Copy a range between paint layers while retaining
