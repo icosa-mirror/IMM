@@ -408,6 +408,7 @@ namespace ImmPlayer
             private Stroke[] clipboard;
             private Matrix4x4 clipboardToDocument;
             private int clipboardLayer;
+            private ulong clipboardDrawing;
 
             private void CopySelection()
             {
@@ -416,6 +417,7 @@ namespace ImmPlayer
                 clipboard = new Stroke[selection.Count];
                 selection.Values.CopyTo(clipboard, 0);
                 clipboardLayer = selectionLayer;
+                clipboardDrawing = selectionDrawing;
                 clipboardToDocument = owner.navigation.View.inverse * inverse.inverse;
                 pasteSelection.SetEnabled(true);
                 Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
@@ -446,14 +448,59 @@ namespace ImmPlayer
                 });
             }
 
+            // Seeking a different frame hides the source ghost but keeps its selection.
+            private bool FrameCopySource(out ulong? source, out IList<Stroke> strokes)
+            {
+                source = null;
+                strokes = null;
+                if (selectedCount > 0)
+                {
+                    if (acrossLayers || selectedDrawings.Count != 1 || !SelectionCurrent()) return false;
+                    foreach (var pair in selectedDrawings)
+                    {
+                        source = pair.Key;
+                        strokes = pair.Value.Values;
+                    }
+                }
+                else if (clipboard != null)
+                {
+                    if (clipboardLayer == owner.selected) source = clipboardDrawing;
+                    strokes = clipboard;
+                }
+                return strokes != null && strokes.Count > 0;
+            }
+
+            private void CopyToFrames(bool all)
+            {
+                if (!owner.canSavePaint || !ResolvePaintTarget() || !FrameCopySource(out var source, out var strokes)) return;
+                var frames = owner.timelineData[inkLayer].Drawings;
+                var destination = frames[inkSlot];
+                if (!all && (selectedCount == 0 || source == destination)) return;
+                var local = selectedCount > 0 ? Matrix4x4.identity : ClipboardPlacement();
+                float scale = local.MultiplyVector(Vector3.right).magnitude;
+                if (!all)
+                {
+                    AppendSelection("Copy to frame", destination, strokes, local, scale);
+                    return;
+                }
+                if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
+                var copies = new List<Stroke>(strokes.Count);
+                foreach (var stroke in strokes) copies.Add(TransformStroke(stroke, local, scale));
+                var targets = new Dictionary<ulong, List<Stroke>>();
+                foreach (ulong drawing in frames)
+                    if (drawing != source) targets[drawing] = copies;
+                owner.PublishPass(inkLayer, inkRevision, targets, "Copy selection to all frames");
+            }
+
+            private Matrix4x4 ClipboardPlacement() => clipboardLayer == inkLayer ? Matrix4x4.identity :
+                worldToInk * owner.navigation.View * clipboardToDocument;
+
             private void PasteSelection()
             {
                 if (clipboard == null || !ResolvePaintTarget()) return;
                 // Within one animated layer, preserve its local coordinates. Across
                 // layers, preserve canvas placement even after grip navigation.
-                var local = clipboardLayer == inkLayer ? Matrix4x4.identity :
-                    worldToInk * owner.navigation.View * clipboardToDocument;
-                PasteStrokes(clipboard, local);
+                PasteStrokes(clipboard, ClipboardPlacement());
             }
 
             private void PasteStrokes(Stroke[] strokes, Matrix4x4 local)

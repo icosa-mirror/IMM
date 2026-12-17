@@ -73,10 +73,11 @@ namespace ImmPlayer
             return 0;
         }
 
-        private void PublishPass(int layer, ulong revision, Dictionary<ulong, List<Stroke>> drawings)
+        private void PublishPass(int layer, ulong revision, Dictionary<ulong, List<Stroke>> drawings,
+            string action = "Animated brush")
         {
             if (drawings.Count == 0) return;
-            Submit("Animated brush", () =>
+            Submit(action, () =>
             {
                 var passes = new DrawingPass[drawings.Count];
                 int i = 0;
@@ -93,7 +94,7 @@ namespace ImmPlayer
                 }
                 RecordTimelineBefore(layer, AnimatedPaintProperty, passes: passes);
                 if (historyRecording.Before.Revision != revision)
-                    throw new InvalidOperationException("The drawing changed during the stroke.");
+                    throw new InvalidOperationException("The drawing changed during the edit.");
                 historyRecording.BatchBytes = bytes;
                 return QueuePass(historyRecording, historyRecording.Before, false);
             });
