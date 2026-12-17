@@ -303,6 +303,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Sequence children show keys in the parent clip's clock. Muted diamonds
    indicate repetitions of authored keys. Clearing the loop reveals later
    authored keys without duplicating or deleting them.
+   Child key taps, grip moves, frame navigation between keys and manual
+   edits account for the parent sequence clip start and offset. Repeat
+   markers are references. An authored key past the loop is retained.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
    and their interpolation without changing key times or unselected keys.

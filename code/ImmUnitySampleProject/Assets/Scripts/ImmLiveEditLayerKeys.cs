@@ -238,10 +238,36 @@ namespace ImmPlayer
                 fadeLabel.text = $"Opacity  {fadeAmount * 100:0}%";
             }
 
+            // Playback wraps. Authored keys keep their positions beyond a loop
+            // so removing that loop can reveal the later part of the track.
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin, bool hit = false)
+            {
+                origin = 0;
+                tick = root;
+                if (node == null) return false;
+                if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return true;
+                if (!owner.MapToParentTime(node.Parent, root, out tick, out _, out bool frozen,
+                    out long repeatOffset) || frozen) return false;
+                if (hit && repeatOffset != 0) return false;
+                tick += repeatOffset;
+                origin = root - tick;
+                return true;
+            }
+
+            private long CurrentKeyTick(out long origin)
+            {
+                owner.treeNodes.TryGetValue(owner.selected, out var node);
+                return KeyTime(node, SequenceTick(owner.timelinePlayTime), out long tick, out origin) ? tick : -1;
+            }
+
+            private long keyOrigin;
+            private double RulerTime(double seconds) => seconds + keyOrigin / (double)SequenceTicksPerSecond;
+
             private void UpdateKeyBar(TimelineData track)
             {
                 if (opacityLayer >= 0) return;
-                bool ready = Ready && owner.timelineClockValid && track != null && !Playing;
+                long tick = CurrentKeyTick(out long origin);
+                bool ready = Ready && owner.timelineClockValid && track != null && !Playing && tick >= 0;
                 keyTools.SetEnabled(ready);
                 if (!ready)
                 {
@@ -250,15 +276,16 @@ namespace ImmPlayer
                     previousDrawing.SetEnabled(false);
                     nextDrawing.SetEnabled(false);
                     if (recordingPose) return;
-                    if (Playing || track == null)
+                    if (Playing || track == null || tick < 0)
                     {
-                        poseHint.text = visibleValue.text = Playing ? "Pause to edit keys" : "Select a layer";
+                        poseHint.text = visibleValue.text = Playing ? "Pause to edit keys" :
+                            track == null ? "Select a layer" : "Outside parent clip";
                         if (!recordArmed) fadeLabel.text = poseHint.text;
                     }
                     return;
                 }
-                long tick = SequenceTick(owner.timelinePlayTime);
-                if (keyTrack == track && keyTick == tick) return;
+                if (keyTrack == track && keyTick == tick && origin == keyOrigin) return;
+                keyOrigin = origin;
                 ShowCurveChoices(false);
                 keyTrack = track;
                 keyTick = tick;
@@ -292,15 +319,16 @@ namespace ImmPlayer
             private void SeekLayerKey(int direction)
             {
                 if (!Ready || keyTrack == null) return;
-                long tick = SequenceTick(owner.timelinePlayTime);
+                long tick = CurrentKeyTick(out keyOrigin);
+                if (tick < 0) return;
                 if (direction < 0)
                 {
                     if (SequenceKeyAt(keyTrack, KeyProperty, tick - 1, out var previous, out _))
-                        Seek(previous.seconds, snap: false);
+                        Seek(RulerTime(previous.seconds), snap: false);
                     return;
                 }
                 SequenceKeyAt(keyTrack, KeyProperty, tick, out _, out long next);
-                if (next != long.MaxValue) Seek(next / (double)SequenceTicksPerSecond, snap: false);
+                if (next != long.MaxValue) Seek((next + keyOrigin) / (double)SequenceTicksPerSecond, snap: false);
             }
 
             private void SelectAllKeys()
@@ -311,7 +339,7 @@ namespace ImmPlayer
                 selectedKeyTicks.Clear();
                 foreach (var key in keys) selectedKeyTicks.Add(SequenceTick(key.seconds));
                 keyTick = -1;
-                owner.PauseAndSeekTimeline(keys[0].seconds);
+                owner.PauseAndSeekTimeline(RulerTime(keys[0].seconds));
                 list.RefreshItems();
             }
 
@@ -363,7 +391,8 @@ namespace ImmPlayer
 
             private bool CanWriteKey() => Ready && !SelectionLocked && keyTrack != null &&
                 owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
-                owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick == SequenceTick(owner.timelinePlayTime);
+                owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick >= 0 &&
+                keyTick == CurrentKeyTick(out _);
 
             private void EditExistingKeys(int? interpolation)
             {
@@ -423,6 +452,8 @@ namespace ImmPlayer
             private TimelineData draggedData;
             private N.Key grabbedKey;
             private float grabbedFraction;
+            private double grabbedOrigin;
+            private long grabbedOriginTick;
             private double proposedTime;
             private bool occupied, duplicateKey;
 
@@ -432,7 +463,10 @@ namespace ImmPlayer
                 {
                     if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
                     double time = shownStart + fraction * shownRange;
-                    long tick = SequenceTick(time);
+                    if (!KeyTime(node, SequenceTick(time), out long tick, out long origin, hit: true)) return false;
+                    grabbedOriginTick = origin;
+                    grabbedOrigin = origin / (double)SequenceTicksPerSecond;
+                    time -= grabbedOrigin;
                     int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
                     bool found = SequenceKeyAt(data, property, tick, out var key, out long next);
                     if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
@@ -468,23 +502,24 @@ namespace ImmPlayer
                 if (Locked(node) || !owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
                 double delta = fraction - grabbedFraction;
                 double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :
-                    owner.SnapTime(System.Math.Clamp(grabbedKey.seconds + delta * shownRange, 0, fullRange));
+                    owner.SnapTime(System.Math.Clamp(grabbedOrigin + grabbedKey.seconds + delta * shownRange, 0, fullRange)) - grabbedOrigin;
                 if (target == proposedTime) return true;
                 proposedTime = target;
                 long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
-                occupied = false;
+                occupied = target < 0;
                 foreach (var source in movingKeys)
                 {
                     long destination = SequenceTick(source.seconds) + shift;
                     if (!owner.CanEditTimelineKey(node.Info.Id, source) || destination < 0 ||
-                        (owner.timelineClock.duration > 0 && destination >= owner.timelineClock.duration) ||
+                        destination + grabbedOriginTick < 0 ||
+                        (owner.timelineClock.duration > 0 && destination + grabbedOriginTick >= owner.timelineClock.duration) ||
                         (shift != 0 && (duplicateKey || !selectedKeyTicks.Contains(destination)) &&
                          SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
                          SequenceTick(existing.seconds) == destination))
                     { occupied = true; break; }
                 }
                 string action = duplicateKey ? "Copy" : "Move";
-                clock.text = occupied ? "Cannot place keys" : $"{action} to F{FrameAt(target)}";
+                clock.text = occupied ? "Cannot place keys" : $"{action} to F{FrameAt(grabbedOrigin + target)}";
                 track.MarkDirtyRepaint();
                 return true;
             }
@@ -504,15 +539,15 @@ namespace ImmPlayer
                     if (SequenceTick(proposedTime) != SequenceTick(grabbedKey.seconds) && movingKeys.Count > 1)
                     {
                         ShiftKeys(owner.selected, (KeyChannel)KeyProperty, movingKeys,
-                            SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), duplicateKey, dragRevision);
+                            SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), duplicateKey, dragRevision, grabbedOrigin);
                         return;
                     }
                     if (SequenceTick(proposedTime) == SequenceTick(grabbedKey.seconds))
-                        owner.PauseAndSeekTimeline(grabbedKey.seconds);
+                        owner.PauseAndSeekTimeline(grabbedOrigin + grabbedKey.seconds);
                     else
                     {
                         owner.SelectTimelineKey(owner.selected, grabbedKey);
-                        owner.MoveTimelineKey(proposedTime, duplicateKey);
+                        owner.MoveTimelineKey(proposedTime, duplicateKey, grabbedOrigin);
                     }
                 });
             }
@@ -525,16 +560,17 @@ namespace ImmPlayer
                 for (long root = start; root < end;)
                 {
                     long local = root, next = long.MaxValue;
-                    bool frozen = false, repeated = false;
+                    bool frozen = false;
+                    long repeatOffset = 0;
                     if (node == owner.ScopeNode || (owner.MapToParentTime(node.Parent, root, out local,
-                        out next, out frozen, out repeated) && !frozen))
+                        out next, out frozen, out repeatOffset) && !frozen))
                     {
                         long origin = root - local;
                         for (int i = FirstKeyAfter(keys, local - 1); i < keys.Length; ++i)
                         {
                             long tick = SequenceTick(keys[i].seconds);
                             if (origin + tick > end || origin + tick >= next) break;
-                            DrawKey(keys[i], tick, origin, repeated);
+                            DrawKey(keys[i], tick, origin, repeatOffset != 0);
                         }
                     }
                     root = System.Math.Max(root + stride, next);

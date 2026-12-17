@@ -340,13 +340,13 @@ namespace ImmPlayer
             }
         }
 
-        private void MoveTimelineKey(double seconds, bool duplicate = false)
+        private void MoveTimelineKey(double seconds, bool duplicate = false, double origin = 0)
         {
             if (!selectedTimelineKey.HasValue || pending != 0 || awaitingCommit) return;
             N.Key key = selectedTimelineKey.Value;
             if (!PreviewCanEditLayer(selectedKeyLayer) || !CanEditTimelineKey(selectedKeyLayer, key)) return;
             double original = key.seconds;
-            key.seconds = SnapTime(seconds);
+            key.seconds = SnapTime(seconds + origin) - origin;
             if (Math.Abs(key.seconds - original) < 1.0 / 12600) return;
             if (timelineData.TryGetValue(selectedKeyLayer, out TimelineData data) && data.Keys.TryGetValue(key.property, out N.Key[] keys))
                 foreach (var other in keys)
@@ -356,8 +356,8 @@ namespace ImmPlayer
             Submit(duplicate ? "Duplicate key" : "Move key", () =>
             {
                 RecordTimelineBefore(selectedKeyLayer, key.property);
-                historyRecording.OriginalKeyTime = original;
-                historyRecording.ResultKeyTime = key.seconds;
+                historyRecording.OriginalKeyTime = original + origin;
+                historyRecording.ResultKeyTime = key.seconds + origin;
                 if (!duplicate) N.Check(N.ImmAuthoring_KeyRemove(Doc, selectedKeyLayer, key.property, original));
                 return N.ImmAuthoring_KeySet(Doc, selectedKeyLayer, ref key);
             });
