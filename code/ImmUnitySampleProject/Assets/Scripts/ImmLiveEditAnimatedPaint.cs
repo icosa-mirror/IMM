@@ -172,6 +172,24 @@ namespace ImmPlayer
                 return b;
             }
 
+            // Report every drawing boundary crossed by a hand sample. The caller
+            // handles a root playback wrap by checking the final slot separately.
+            private bool VisitExposures(LayerNode node, TimelineData data, long cursor, long now,
+                Action<int, long> visit)
+            {
+                while (cursor < now)
+                {
+                    if (!owner.SampleExposure(node, data, cursor, out _, out _, out long next, out _))
+                        return false;
+                    if (next <= cursor || next > now) break;
+                    if (!owner.SampleExposure(node, data, next, out int slot, out _, out _, out var phase) ||
+                        phase == ExposurePhase.Tail) return false;
+                    visit(slot, next);
+                    cursor = next;
+                }
+                return true;
+            }
+
             private void SamplePass(PaintPoint point)
             {
                 if (!Ready || owner.selected != inkLayer || SelectionLocked ||
@@ -196,19 +214,11 @@ namespace ImmPlayer
 
                     // Split at evaluated exposure boundaries, including skipped frames.
                     // Split in local ink space so the shared endpoint joins both drawings.
-                    long cursor = pass.Root;
-                    while (cursor < now)
+                    if (!VisitExposures(pass.Node, pass.Data, pass.Root, now,
+                        (index, tick) => ChangeDrawing(index, start + tick - pass.Root)))
                     {
-                        owner.SampleExposure(pass.Node, pass.Data, cursor, out _, out _, out long next, out _);
-                        if (next <= cursor || next > now) break;
-                        if (!owner.SampleExposure(pass.Node, pass.Data, next, out int nextSlot,
-                            out _, out _, out var nextPhase) || nextPhase == ExposurePhase.Tail)
-                        {
-                            FinishPass();
-                            return;
-                        }
-                        ChangeDrawing(nextSlot, start + next - pass.Root);
-                        cursor = next;
+                        FinishPass();
+                        return;
                     }
                     // A root playback range may wrap back to an earlier clock tick.
                     ChangeDrawing(slot, pass.Elapsed);

@@ -82,7 +82,7 @@ namespace ImmPlayer
                 target.Preview.Render(target.Inverse.inverse, view);
             }
 
-            private void SweepSculpt(PointTarget target, Vector3 tip, float pressure)
+            private void SweepSculpt(PointTarget target, Vector3 tip, float pressure, bool preview = true)
             {
                 var source = target.Source;
                 Vector3 from = source.Previous;
@@ -92,7 +92,7 @@ namespace ImmPlayer
                 bool nudge = sweepTool == PaintTool.Nudge;
                 if (nudge && lengthSquared == 0)
                 {
-                    PreviewSculpt(target, owner.view);
+                    if (preview) PreviewSculpt(target, owner.view);
                     return;
                 }
                 float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
@@ -135,7 +135,7 @@ namespace ImmPlayer
                     }
                     if (nudge) source.Strokes[index].bounds = bounds;
                 }
-                PreviewSculpt(target, owner.view);
+                if (preview) PreviewSculpt(target, owner.view);
             }
 
             // Grab binds points once. Passing through another stroke while pulling

@@ -90,6 +90,9 @@ namespace ImmPlayer
             }
 
             private readonly List<PointTarget> pointTargets = new();
+            private PointTarget liveNudge;
+            private long nudgeTick;
+            private Vector3 lastNudgeTip;
             private bool erasing, opacitySweep, maskedSweep;
             private PaintTool sweepTool;
             private float targetAlpha;
@@ -101,6 +104,7 @@ namespace ImmPlayer
             {
                 foreach (var target in pointTargets) target.Preview?.Dispose();
                 pointTargets.Clear();
+                liveNudge = null;
             }
 
             private void BeginPointSweep(Vector3 tip, PaintTool tool)
@@ -129,10 +133,22 @@ namespace ImmPlayer
                     }
                     if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");
                 }
-                else if (ResolvePaintTarget())
+                else
                 {
+                    bool live = tool == PaintTool.Nudge && Playing && owner.timelineClockValid &&
+                        owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                        owner.treeNodes.TryGetValue(owner.selected, out var node) &&
+                        owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
+                        phase != ExposurePhase.Tail;
+                    if (!ResolvePaintTarget(live)) return;
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
                     AddTarget(inkLayer, drawing, drawing, worldToInk, null);
+                    if (live)
+                    {
+                        liveNudge = pointTargets[0];
+                        nudgeTick = owner.timelineClock.local;
+                        lastNudgeTip = tip;
+                    }
                 }
 
                 void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask)
@@ -158,9 +174,14 @@ namespace ImmPlayer
                     ClearPointSweep();
                     return;
                 }
+                if (liveNudge != null)
+                {
+                    SampleLiveNudge(tip, pressure);
+                    return;
+                }
                 foreach (var target in pointTargets)
                 {
-                    // Playback is paused during a sweep. Recheck the frame before publishing.
+                    // Playback is paused during a static sweep. Recheck the frame before publishing.
                     if (pressure <= 0 && (!VisibleDrawing(target.Layer, out ulong drawing, out _) ||
                         drawing != target.VisibleAtStart))
                     {
@@ -175,6 +196,71 @@ namespace ImmPlayer
                     else SweepColour(target, local, influence);
                 }
                 if (pressure <= 0) CommitPointSweep();
+            }
+
+            private void SampleLiveNudge(Vector3 tip, float pressure)
+            {
+                if (SelectionLocked || !owner.timelineClockValid ||
+                    !owner.timelineData.TryGetValue(inkLayer, out var data) ||
+                    !owner.treeNodes.TryGetValue(inkLayer, out var node))
+                {
+                    ClearPointSweep();
+                    return;
+                }
+                long now = owner.timelineClock.local;
+                if (pressure <= 0 || !Playing || owner.workspaceHidden.Contains(inkLayer) ||
+                    owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
+                    !TryWorldToInk(inkLayer, out var inverse) ||
+                    !owner.SampleExposure(node, data, now, out int slot, out _, out _, out var phase) ||
+                    phase == ExposurePhase.Tail)
+                {
+                    FinishNudge();
+                    return;
+                }
+                // Compare both hand positions in the same pose. Moving the layer
+                // under a stationary hand must not push its points.
+                Vector3 from = inverse.MultiplyPoint3x4(lastNudgeTip);
+                liveNudge.Source.Previous = from;
+                liveNudge.Inverse = inverse;
+                lastNudgeTip = tip;
+                Vector3 local = inverse.MultiplyPoint3x4(tip);
+                float influence = pressure * sweepStrength;
+                if (!VisitExposures(node, data, nudgeTick, now, ChangeDrawing))
+                {
+                    FinishNudge();
+                    return;
+                }
+                ChangeDrawing(slot, now);
+                if (influence > 0) SweepSculpt(liveNudge, local, influence);
+                nudgeTick = now;
+
+                void ChangeDrawing(int nextSlot, long tick)
+                {
+                    ulong drawing = data.Drawings[nextSlot];
+                    if (drawing == liveNudge.Source.Drawing) return;
+                    float t = now > nudgeTick ? (tick - nudgeTick) / (float)(now - nudgeTick) : 1;
+                    Vector3 edge = Vector3.Lerp(from, local, t);
+                    if (influence > 0) SweepSculpt(liveNudge, edge, influence, false);
+                    // Retain only touched strokes off screen. A linked drawing or loop
+                    // rebuilds its hit bounds from the in-progress changes.
+                    liveNudge.Preview?.Dispose();
+                    liveNudge.Preview = null;
+                    liveNudge.Source.Strokes = null;
+                    liveNudge = pointTargets.Find(target => target.Source.Drawing == drawing);
+                    if (liveNudge == null)
+                    {
+                        liveNudge = new PointTarget { Layer = inkLayer, VisibleAtStart = drawing };
+                        pointTargets.Add(liveNudge);
+                    }
+                    liveNudge.Inverse = inverse;
+                    liveNudge.Source = ReadSweepTarget(inkLayer, drawing, inkRevision, edge, liveNudge.Changes);
+                }
+
+                void FinishNudge()
+                {
+                    CommitPointSweep();
+                    ClearPointSweep();
+                }
             }
 
             private void SweepColour(PointTarget target, Vector3 tip, float pressure)
