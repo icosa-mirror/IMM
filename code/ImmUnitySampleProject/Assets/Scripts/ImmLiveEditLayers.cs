@@ -2,6 +2,8 @@ using System;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
+using ImmPlayer.Authoring;
+using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
 using N = ImmPlayer.ImmLiveEditNative;
 
 namespace ImmPlayer
@@ -167,6 +169,8 @@ namespace ImmPlayer
                         ClosePage();
                         DuplicatePaintLayer(selected, Matrix4x4.identity);
                     }).SetEnabled(CanDuplicatePaint(selected));
+                if (MergeSibling(selected) is LayerNode lower)
+                    Control(top, "Merge down", () => ConfirmMerge(selected, lower));
                 Control(top, "Move…", () => OpenMovePage(selected))
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
                 Control(top, "Delete…", () => ConfirmDeletion(selected))
@@ -249,6 +253,95 @@ namespace ImmPlayer
                 int number = 2;
                 while (names.Contains($"{stem} {number}")) number++;
                 return $"{stem} {number}";
+            }
+
+            private LayerNode MergeSibling(LayerNode upper)
+            {
+                if (!CanDuplicatePaint(upper) || !CanDelete(upper) || Hidden(upper)) return null;
+                var siblings = upper.Parent.Children;
+                int index = siblings.IndexOf(upper);
+                if (index < 0 || index + 1 >= siblings.Count) return null;
+                var lower = siblings[index + 1];
+                if (!CanDuplicatePaint(lower) || !CanDelete(lower) || Hidden(lower) ||
+                    upper.Info.PaintNumDrawings != 1 || lower.Info.PaintNumDrawings != 1 ||
+                    (upper.Info.PaintNumStrokes == 0 && lower.Info.PaintNumStrokes == 0)) return null;
+                var a = owner.timelineData[upper.Info.Id];
+                var b = owner.timelineData[lower.Info.Id];
+                if (a.Drawings.Length != 1 || b.Drawings.Length != 1 || a.Canonical.opacity != b.Canonical.opacity ||
+                    a.CanonicalVisible != b.CanonicalVisible || a.Offset != b.Offset || a.Duration != b.Duration) return null;
+                // After the merge there is only one set of keys. Never discard a
+                // different animation just because both tracks look alike at this frame.
+                foreach (int property in owner.channelIds)
+                {
+                    if (!a.Keys.TryGetValue(property, out var x) || !b.Keys.TryGetValue(property, out var y) ||
+                        x.Length != y.Length) return null;
+                    for (int i = 0; i < x.Length; ++i)
+                        if (!SameTimelineKey(x[i], y[i])) return null;
+                }
+                return lower;
+            }
+
+            private void ConfirmMerge(LayerNode upper, LayerNode lower)
+            {
+                ClosePage();
+                if (!BeginPage()) return;
+                if (Playing) owner.document.Pause();
+                ulong revision = owner.revisions.Presented;
+                var top = Element(page, "bar");
+                var title = new Label("Merge down?");
+                title.AddToClassList("title");
+                top.Add(title);
+                Control(top, "Cancel", ClosePage);
+                var names = new Label($"Keep {upper.Info.Name} and merge in {lower.Info.Name}") { enableRichText = false };
+                names.AddToClassList("file-path");
+                page.Add(names);
+                var warning = new Label("Removes the lower layer and clears Undo and Redo. Save a copy first if you need the layers separately.");
+                warning.AddToClassList("timing-note");
+                page.Add(warning);
+                var actions = Element(page, "bar");
+                Control(actions, "Keep separate", ClosePage);
+                Control(actions, "Merge down", () =>
+                {
+                    ClosePage();
+                    if (!Ready || Playing || owner.selected != upper.Info.Id || owner.revisions.Presented != revision ||
+                        !owner.treeNodes.TryGetValue(owner.selected, out var current) || current != upper ||
+                        MergeSibling(upper) != lower)
+                    { Notice("Reopen Layer before merging."); return; }
+                    owner.Submit("Merge down", () => QueueMerge(upper.Info.Id, lower.Info.Id, revision));
+                    if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+                }).AddToClassList("delete-layer");
+            }
+
+            private int QueueMerge(int upper, int lower, ulong revision)
+            {
+                if (owner.document.GetLayerDiagnostics(upper)?.IsWorldVisible != true ||
+                    owner.document.GetLayerDiagnostics(lower)?.IsWorldVisible != true ||
+                    !TryWorldToInk(upper, out var toUpper) || !TryWorldToInk(lower, out var toLower))
+                    throw new InvalidOperationException("Show both paint layers before merging.");
+                var local = toUpper * toLower.inverse;
+                float scale = local.MultiplyVector(Vector3.right).magnitude;
+                if (!(scale > 0) || !float.IsFinite(scale))
+                    throw new InvalidOperationException("Invalid layer scale.");
+                ulong first = owner.timelineData[upper].Drawings[0], second = owner.timelineData[lower].Drawings[0];
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, upper, first, revision, out var a));
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, lower, second, revision, out var b));
+                var merged = new Stroke[checked((int)(a.StrokeCount + b.StrokeCount))];
+                int offset = 0;
+                for (int i = 0; i < a.StrokeCount; i++)
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, upper, first, revision, i, out merged[offset++], out _));
+                for (int i = 0; i < b.StrokeCount; i++)
+                {
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, lower, second, revision, i, out var stroke, out _));
+                    merged[offset++] = TransformStroke(stroke, local, scale);
+                }
+                float width = Mathf.Max(a.StrokeCount > 0 ? a.BiggestStroke : 0,
+                    b.StrokeCount > 0 ? b.BiggestStroke * scale : 0);
+                var format = a.StrokeCount != 0 ? a : b;
+                N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(owner.Doc, upper, first, merged, width,
+                    format.ColorSpace != 0, format.Flipped != 0));
+                try { return N.ImmAuthoring_PaintMergeDown(owner.Doc, upper, lower); }
+                catch (EntryPointNotFoundException)
+                { throw new InvalidOperationException("Merge down requires an updated IMM plugin."); }
             }
 
             private bool CanDelete(LayerNode node)

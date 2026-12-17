@@ -94,6 +94,10 @@ reusable by Open Brush.
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the copied
    frames but leaves the sibling. + Paint and + Group create a layer immediately.
+   Merge down combines adjacent single-frame paint siblings in the upper
+   layer's coordinates. Both must be visible, unlocked and have matching
+   opacity and animation. Like layer deletion it asks for confirmation and
+   clears history. Reversible merges and flattening groups remain open.
    Indexed creation inserts before the active sibling and inherits the frame
    rate when both layers are paint. Older plugins append using the scene
    rate. View > Transform includes free
@@ -737,6 +741,14 @@ Canonical repeat uses the dedicated paint setter/getter described in section 6,
 and remains distinct from the Loop-evaluated repeat count.
 
 ### 8.3 Spawn and hierarchy
+
+For a paint merge, queue one complete replacement on the upper drawing
+then call `ImmAuthoring_PaintMergeDown` with upper and lower layer IDs.
+Discard pending edits on failure. Both layers must contain exactly one
+drawing and one frame. The editor handles coordinate conversion and
+animation compatibility. Native code checks adjacency, revision and
+combined stroke count, prepares both retirements, then publishes the
+replacement and lower layer removal together. Requires updated binaries.
 
 Spawn updates support sphere or axis-aligned box volume, floor/eye tracking, per-axis
 locomotion mask, and the owning layer's rigid transform. Validation rejects invalid enums/masks,
