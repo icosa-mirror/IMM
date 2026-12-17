@@ -56,7 +56,6 @@ namespace ImmPlayer
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
                 keyTools.Add(poseHint);
-                recordButton = Control(keyTools, "Record", () => ArmRecording(!recordArmed));
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
                 // Leave room for a controller ray to hit either endpoint inside the track.
@@ -114,7 +113,6 @@ namespace ImmPlayer
                 visibilityMode.EnableInClassList("primary", channel == KeyChannel.Visibility);
                 poseMode.EnableInClassList("primary", channel == KeyChannel.Transform);
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
-                recordButton.style.display = IsSpatial && channel != KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
                 fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
@@ -171,7 +169,6 @@ namespace ImmPlayer
                     SetVisibleValue(keyed ? found && key.boolean != 0 : track.CanonicalVisible);
                     return;
                 }
-                recordButton.SetEnabled(writable && owner.IsRootScope);
                 curve.SetEnabled(writable);
                 fadeFill.parent.SetEnabled(writable);
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;

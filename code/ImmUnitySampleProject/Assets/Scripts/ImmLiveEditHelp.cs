@@ -76,7 +76,8 @@ namespace ImmPlayer
                     ? animateDuplicates ? "ALT grip adds a pose. Push the tool stick right to repeat on another frame."
                         : allFrames ? "All frames is on. Brush edits affect selected strokes across the animation."
                         : "Enable All frames to select across drawings, or hold the trigger while stepping."
-                    : posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
+                    : posing ? "Rec beside Play arms grip recording. Turn off the four arrows to navigate the scene." :
+                    editingKeys && channel == KeyChannel.Opacity ? "Press Rec beside Play, then drag Opacity to record a fade." :
                     "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
                 nav.AddToClassList("guide-nav");
                 page.Add(nav);

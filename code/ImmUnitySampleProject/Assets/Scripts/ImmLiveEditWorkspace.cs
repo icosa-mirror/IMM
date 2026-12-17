@@ -156,11 +156,16 @@ namespace ImmPlayer
                 else Control(header, "Inspector", owner.CloseTimelinePanel);
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
+                transport.AddToClassList("frame-tools");
                 Control(transport, "Start", () => Seek(loopRange ? rangeIn / (double)SequenceTicksPerSecond : 0));
                 previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
                 play.AddToClassList("primary");
+                recordButton = Control(transport, "Rec", ToggleRecording);
+                recordButton.tooltip = "Record a layer transform or opacity change";
+                recordButton.style.display = spatial ? DisplayStyle.Flex : DisplayStyle.None;
+                recordButton.SetEnabled(false);
                 Control(transport, "+1f", () => Step(1));
                 nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
                 clock = new Label();
@@ -509,6 +514,7 @@ namespace ImmPlayer
             private void Select(LayerNode node)
             {
                 if (owner.selected == node.Info.Id) return;
+                if (recordArmed) ArmRecording(false);
                 if (transformLayer >= 0) SetTransformTarget(-1);
                 owner.selected = node.Info.Id;
                 owner.selectedTimelineKey = null;
@@ -773,6 +779,7 @@ namespace ImmPlayer
             {
                 if (pickerOpen) SetPickerVisible(false);
                 layersOnly = !layersOnly;
+                if (layersOnly && recordArmed) ArmRecording(false);
                 LayoutTimeline();
             }
 
@@ -817,6 +824,7 @@ namespace ImmPlayer
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();
                 UpdateExposureBar();
+                if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();

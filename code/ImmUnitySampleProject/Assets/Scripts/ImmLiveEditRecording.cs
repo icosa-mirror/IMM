@@ -16,11 +16,34 @@ namespace ImmPlayer
             private ulong recordRevision;
             private readonly List<N.Key> recordedKeys = new();
 
+            private bool CanToggleRecording()
+            {
+                if (recordingPose || opacityLayer >= 0) return false;
+                if (recordArmed) return true;
+                if (!Ready || Playing || rangeOpen || layersOnly || SelectionLocked ||
+                    !owner.timelineClockValid || !owner.IsRootScope) return false;
+                if (editingKeys && channel is KeyChannel.Transform or KeyChannel.Opacity)
+                    return CanWriteKey();
+                return Posing && owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Transform);
+            }
+
+            private void ToggleRecording()
+            {
+                if (!CanToggleRecording()) return;
+                if (!recordArmed && (!editingKeys || channel is not (KeyChannel.Transform or KeyChannel.Opacity)))
+                {
+                    if (!editingKeys) ToggleKeys();
+                    SelectKeyTrack(KeyChannel.Transform);
+                }
+                ArmRecording(!recordArmed);
+            }
+
             private void ArmRecording(bool armed)
             {
                 if (armed && channel == KeyChannel.Transform) SetTransformTarget(owner.selected);
                 recordArmed = armed;
                 recordButton.EnableInClassList("primary", armed);
+                recordButton.text = armed ? "REC" : "Rec";
                 keyTick = -1;
                 if (armed) Notice(channel == KeyChannel.Opacity
                     ? "Drag the opacity slider to record a fade. Release to finish."
