@@ -274,8 +274,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    The moving preview uses the strokes' own colours and opacity. The
    resting highlight returns on release. Moving a fully selected active
    drawing temporarily poses the layer so no stationary copy remains.
-   Only the strokes are edited on release. Partial and cross-layer moves
-   overlay the preview on the original ink until publication.
+   Only the strokes are edited on release. Paused partial and cross-layer
+   moves hide the selected originals while gripping. ALT-copy keeps them
+   visible. Playback, timeline preview and older plugins use an overlay.
    Arming transform recording clears the
    selection to record the layer.
    View > Transform includes free

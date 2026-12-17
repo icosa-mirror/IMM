@@ -1047,7 +1047,7 @@ namespace ImmPlayer
                 CloseSound();
                 owner.CancelImport();
                 folderRequest++;
-                ClearPosePreview();
+                EndSelectionGrip();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
                 brushGrid?.Dispose();

@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using ImmPlayer.Authoring;
 using ImmPlayer.Exporter;
+using N = ImmPlayer.ImmLiveEditNative;
 using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
 
 namespace ImmPlayer
@@ -72,6 +73,38 @@ namespace ImmPlayer
             private ImmWorkspaceNavigation selectionGrip;
             private Matrix4x4 selectionInverse;
             private bool copyStroke;
+            private bool gripMasked;
+
+            private void MaskGripSources()
+            {
+                if (copyStroke || Playing || owner.TimelinePreviewActive || poseLayer >= 0) return;
+                try
+                {
+                    foreach (var pair in selectedDrawings)
+                    {
+                        var hits = pair.Value;
+                        if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
+                        var indices = new uint[hits.Count];
+                        for (int i = 0; i < indices.Length; ++i) indices[i] = (uint)hits.Keys[i];
+                        if (N.ImmAuthoring_SetGripMask(owner.Doc, hits.Layer, pair.Key, selectionRevision,
+                            indices, (uint)indices.Length) != 0)
+                        {
+                            ClearGripMask();
+                            return;
+                        }
+                        gripMasked = true;
+                    }
+                }
+                catch (EntryPointNotFoundException) { /* Older plugins show the moving overlay only. */ }
+            }
+
+            private void ClearGripMask()
+            {
+                if (!gripMasked) return;
+                gripMasked = false;
+                if (owner.attached && owner.document != null)
+                    N.ImmAuthoring_SetGripMask(owner.Doc, 0, 0, 0, null, 0);
+            }
 
             private void BeginDrawingPreview()
             {
@@ -89,6 +122,7 @@ namespace ImmPlayer
             private void EndSelectionGrip()
             {
                 selectionGrip = null;
+                ClearGripMask();
                 ClearPosePreview();
             }
 
@@ -103,6 +137,7 @@ namespace ImmPlayer
                     selectionGrip = FreeGrip(selectionInverse.inverse.MultiplyPoint3x4(selectionPivot.position));
                     copyStroke = pointer.Alternate;
                     BeginDrawingPreview();
+                    MaskGripSources();
                 }
                 if (!Ready || !SelectionCurrent() || page != null || !owner.visible)
                 {
@@ -112,6 +147,7 @@ namespace ImmPlayer
                 }
                 if (left || right)
                 {
+                    if (gripMasked && Playing) ClearGripMask();
                     if (gimbal.Active == ImmTransformGimbal.Handle.None)
                         selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
                     var preview = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
