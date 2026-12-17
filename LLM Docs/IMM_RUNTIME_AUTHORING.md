@@ -54,7 +54,9 @@ controls and artwork. Keep items open until the interaction is verified.
 7. [ ] Detach and reposition the panel by gripping its body anywhere.
    Grip near the panel with the drawing hand to lift it off the other
    hand or reposition a pinned workspace. Release leaves it in place.
-   A timeline grip control takes precedence over lifting the panel.
+   Either hand can reposition floating pages. On a pinned timeline the
+   non-dominant hand can also grip keys directly. A timeline grip control
+   takes precedence over lifting the panel.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
    Approach the pinned panel from the front and touch it with either

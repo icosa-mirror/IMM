@@ -387,11 +387,9 @@ namespace ImmPlayer
                 lineGrip = tool && (lineGrip || (straight && ink.Count > 0));
                 if (lineGrip) return true;
                 if (movingPivot) return true;
-                if (layerGrip == null && selectionGrip == null && pointer != null &&
-                    pointer.RouteControlGrip(tool)) return true;
                 if (layerGrip == null && selectionGrip == null && gimbal.Active == Handle.None && pointer != null &&
-                    pointer.RoutePanelGrip(tool, owner.leftHanded ? a : b,
-                        pointer.ToolAim is Pose toolAim ? TipPosition(toolAim) : null)) return true;
+                    pointer.RouteWorkspaceGrip(tool, owner.leftHanded ? a : b,
+                        owner.leftHanded ? right : left, owner.leftHanded ? b : a)) return true;
                 if (tool && pointer?.ToolAim is Pose aim)
                 {
                     var tip = TipPose(aim);

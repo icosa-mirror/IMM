@@ -120,6 +120,8 @@ namespace ImmPlayer
         internal static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
         internal bool TouchingPanel => contact.HasValue;
         private bool movingPanel;
+        private bool supportGrip;
+        private Pose? supportAim;
         private Pose panelInGrip;
         private XRNode? contact;
         private void ResetTouches()
@@ -127,7 +129,23 @@ namespace ImmPlayer
             foreach (var item in surfaces) item.ToolReady = item.SupportReady = false;
         }
 
-        internal bool RoutePanelGrip(bool held, Pose grip, Vector3? toolTip)
+        internal bool RouteWorkspaceGrip(bool toolHeld, Pose toolPose, bool supportHeld, Pose supportPose)
+        {
+            if (GrippingControl) return RouteControlGrip(supportGrip ? supportHeld : toolHeld);
+            if (movingPanel)
+                return RoutePanelGrip(supportGrip ? supportHeld : toolHeld, supportGrip ? supportPose : toolPose, null);
+            if (toolHeld)
+            {
+                supportGrip = false;
+                if (RouteControlGrip(true)) return true;
+                return RoutePanelGrip(true, toolPose, ToolAim is Pose aim ? TipPosition(aim) : null);
+            }
+            if (!supportHeld || supportAim is not Pose hand) return false;
+            supportGrip = true;
+            return RoutePanelGrip(true, supportPose, TipPosition(hand));
+        }
+
+        private bool RoutePanelGrip(bool held, Pose grip, Vector3? toolTip)
         {
             if (movingPanel)
             {
@@ -149,8 +167,10 @@ namespace ImmPlayer
             float best = 0.065f;
             grabbed = null;
             Vector2 local = default;
+            Vector3 projected = default;
             foreach (var item in surfaces)
             {
+                if (item == main && supportGrip && !Pinned) continue;
                 if (item.Panel.style.display.value == DisplayStyle.None || !item.Panel.visible) continue;
                 var plane = item.Pose;
                 float depth = Vector3.Dot(tip - plane.position, plane.forward);
@@ -158,10 +178,17 @@ namespace ImmPlayer
                 var point = plane.InverseTransformPoint(tip - depth * plane.forward);
                 if (!Inside(item.Panel, point)) continue;
                 grabbed = item;
+                projected = point;
                 best = Mathf.Abs(depth);
                 local = Local(item.Panel, point);
             }
             if (grabbed == null) return false;
+            if (supportGrip)
+            {
+                Focus(grabbed);
+                PointAt(projected, false, default);
+                if (RouteControlGrip(true)) return true;
+            }
             if (grabbed == main) grabbed = LiftPage?.Invoke(local) ?? main;
             Quaternion inverse = Quaternion.Inverse(grip.rotation);
             panelInGrip = new Pose(inverse * (grabbed.Pose.position - grip.position), inverse * grabbed.Pose.rotation);
@@ -195,6 +222,7 @@ namespace ImmPlayer
             var device = InputDevices.GetDeviceAtXRNode(toolHand);
             var panelDevice = InputDevices.GetDeviceAtXRNode(panelHand);
             bool mounted = Track(panelHand, panelDevice, out Pose hand, out Pose panelAim);
+            supportAim = mounted ? panelAim : null;
             bool pointing = Track(toolHand, device, out _, out Pose aim);
             panelDevice.TryGetFeatureValue(CommonUsages.triggerButton, out bool alternate);
             Alternate = mounted && alternate;
@@ -242,6 +270,16 @@ namespace ImmPlayer
                 if (!contact.HasValue) pressed = toolDown;
                 ToolStick?.Invoke(default, false);
                 primaryHeld = secondaryHeld = true;
+                return;
+            }
+            if (GrippingControl && supportGrip && mounted && !navigating && !hidden)
+            {
+                var plane = active.Pose;
+                var tip = TipPosition(panelAim);
+                float gap = Vector3.Dot(plane.position - tip, plane.forward);
+                PointAt(plane.InverseTransformPoint(tip + gap * plane.forward), false, default);
+                controllers.HideRay();
+                pressed = toolDown;
                 return;
             }
             if (contact.HasValue || navigating || movingPanel || !pointing)
@@ -328,7 +366,7 @@ namespace ImmPlayer
         internal bool GrippingControl { get; private set; }
         internal float ControlY { get; private set; }
 
-        internal bool RouteControlGrip(bool held)
+        private bool RouteControlGrip(bool held)
         {
             if (GrippingControl)
             {
