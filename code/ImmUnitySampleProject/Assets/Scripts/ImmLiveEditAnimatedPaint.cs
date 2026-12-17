@@ -110,10 +110,7 @@ namespace ImmPlayer
                     // Append-only edits leave every original index intact in both directions.
                     historyRecording.SelectionBeforeEdit = historyRecording.SelectionAfterEdit = retainedSelection;
                     foreach (var source in retainedSelection)
-                    {
-                        historyRecording.AcrossLayers |= source.Layer != layer;
                         bytes += source.Indices.LongLength * sizeof(int);
-                    }
                 }
                 historyRecording.BatchBytes = bytes;
                 return QueuePass(historyRecording, historyRecording.Before, false);

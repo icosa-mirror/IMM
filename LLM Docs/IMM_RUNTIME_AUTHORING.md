@@ -144,7 +144,9 @@ reusable by Open Brush.
    inserts one frame immediately after the playhead. Later holds keep
    their original drawing and move one frame later. Selections
    spanning several drawings copy in place on each source and keep the
-   playhead fixed. Duplicate on a paint layer creates an independent sibling
+   playhead fixed. Undoing a grip copy, animated duplicate or To frame
+   restores the source selection and pivot. Redo selects the copies.
+   Duplicate on a paint layer creates an independent sibling
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the copied
    frames but leaves the sibling. + Paint and + Group create a layer immediately.

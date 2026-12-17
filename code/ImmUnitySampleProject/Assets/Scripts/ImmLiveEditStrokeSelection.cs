@@ -91,6 +91,15 @@ namespace ImmPlayer
                 return passes;
             }
 
+            private void RememberCopySource(TimelineEdit edit)
+            {
+                // Undo restores the original drawing handles. Only their selected
+                // indices and the custom pivot need to travel with the edit.
+                edit.SelectionBeforeEdit = SelectedPasses(false);
+                edit.PreviousSelectionPivot = selectionPivot;
+                edit.BatchBytes += selectedCount * (long)sizeof(int);
+            }
+
             private TimelineEdit RecordSelectedDrawings(int property)
             {
                 owner.RecordTimelineBefore(selectionLayer, property, passes: SelectedPasses(property != MoveStrokeProperty));
@@ -660,6 +669,7 @@ namespace ImmPlayer
                         throw new InvalidOperationException("Drawing changed before copying strokes.");
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
+                    if (selectedCount > 0 && SelectionCurrent()) RememberCopySource(edit);
                     edit.SelectionSlot = inkSlot;
                     edit.StrokeIndices = new int[source.Length];
                     edit.Gamma = info.ColorSpace != 0;
@@ -704,6 +714,7 @@ namespace ImmPlayer
                     edit.SelectionAnchor = selectionLayer;
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("The selected drawing changed.");
+                    RememberCopySource(edit);
                     var frames = edit.Before.Frames;
                     // Each animated copy advances one frame, even within a hold.
                     int destination = slot + 1;
@@ -753,6 +764,7 @@ namespace ImmPlayer
                     var edit = RecordSelectedDrawings(copyStroke ? AnimatedPaintProperty : MoveStrokeProperty);
                     if (copyStroke)
                     {
+                        RememberCopySource(edit);
                         foreach (var pass in edit.Passes)
                         {
                             pass.Indices = null; // QueuePass allocates the append indices per drawing.

@@ -300,9 +300,9 @@ namespace ImmPlayer
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
                 artistPanel?.FollowPoseRevision(entry, historyPresented);
-                if (entry.SelectionBeforeEdit != null)
+                if ((replayIsUndo ? entry.SelectionBeforeEdit : entry.SelectionAfterEdit) != null)
                     artistPanel?.RestoreStrokeSelection(entry, replayIsUndo, revisions.Presented);
-                if (entry.PreviousSelectionPivot.HasValue || (!replayIsUndo && entry.SelectionPivot.HasValue))
+                else if (replayIsUndo ? entry.PreviousSelectionPivot.HasValue : entry.SelectionSlot.HasValue)
                     artistPanel?.SelectPresentedStrokes(entry, replayIsUndo, revisions.Presented);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
                 return;

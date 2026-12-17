@@ -386,10 +386,9 @@ namespace ImmPlayer
             internal void RestoreStrokeSelection(TimelineEdit edit, bool undo, ulong revision)
             {
                 ClearSelection();
-                if (owner.selected != edit.Layer) return;
-                selectionLayer = edit.Layer;
+                selectionLayer = edit.SelectionAnchor ?? edit.Layer;
+                if (owner.selected != selectionLayer) return;
                 selectionRevision = revision;
-                acrossLayers = edit.AcrossLayers;
                 foreach (var pass in undo ? edit.SelectionBeforeEdit : edit.SelectionAfterEdit)
                 {
                     var hits = new DrawingHits { Layer = pass.Layer };
@@ -401,7 +400,9 @@ namespace ImmPlayer
                     }
                     selectedDrawings.Add(pass.Drawing, hits);
                 }
+                acrossLayers = HasOtherLayers(selectionLayer);
                 UpdateSelectionMesh();
+                if (undo && edit.PreviousSelectionPivot is Pose pivot) selectionPivot = pivot;
             }
 
             private void CommitPointSweep()
@@ -475,7 +476,6 @@ namespace ImmPlayer
                     }
                     if (maskedSweep)
                     {
-                        edit.AcrossLayers = acrossLayers;
                         edit.SelectionBeforeEdit = SweepSelection(null);
                         edit.SelectionAfterEdit = SweepSelection(deletions);
                         edit.BatchBytes = selectedCount * 2L * sizeof(int);
