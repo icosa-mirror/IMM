@@ -54,10 +54,15 @@ reusable by Open Brush.
    also shortens the sequence by one slot. The timeline onion skin control
    cycles through one, two or three neighbouring drawings per side and All.
    Numbered ranges use earlier and later tints. All shows each other drawing
-   on the selected layer once in its own colours. Next, make it apparent
-   when changing one drawing affects multiple held frames.
+   on the selected layer once in its own colours. Thin strips indicate holds.
+   Timing shows the active slot and how many slots share its drawing. The
+   frame picker uses the same one-based slot numbers. Insert a hold before
+   or after the active slot to adjust the length of a pose.
 3. **Reuse and retime motion.** Build on frame blocks, multi-layer selection
-   and single-frame paste. Copy a range between paint layers while retaining
+   and single-frame paste. Prioritize the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
+   actions for copying a stroke selection to one or all frames. Apply it once
+   per distinct drawing so holds never multiply the strokes. Then copy a
+   range between paint layers while retaining
    held drawings and spacing. Move animated selections to new layers, then
    extend recolouring and sculpting across selected frames. Review selection
    scope, nested groups, transform duplication and repeat-transform shortcuts.
