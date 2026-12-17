@@ -162,10 +162,37 @@ namespace ImmPlayer
                 if (!changed) return;
                 // Scope limits new hits. Existing hits from earlier sweeps can still
                 // require document coordinates after switching back to Active layer.
-                acrossLayers = false;
-                foreach (var hits in selectedDrawings.Values)
-                    if (hits.Layer != selectionLayer) { acrossLayers = true; break; }
+                acrossLayers = HasOtherLayers(selectionLayer);
                 UpdateSelectionMesh();
+            }
+
+            private bool HasOtherLayers(int activeLayer)
+            {
+                foreach (var hits in selectedDrawings.Values)
+                    if (hits.Layer != activeLayer) return true;
+                return false;
+            }
+
+            private void FollowSelectionLayer()
+            {
+                // The active row determines where new hits and frame copies go.
+                // Existing hits retain their original layer and drawing handles.
+                if (selectedCount == 0 || selectionLayer == owner.selected ||
+                    selectionRevision != owner.revisions.Presented || !Ready) return;
+                bool combined = HasOtherLayers(owner.selected);
+                if (combined != acrossLayers)
+                {
+                    if (!SelectionInverse(out var oldInverse)) { ClearSelection(); return; }
+                    acrossLayers = combined;
+                    selectionLayer = owner.selected;
+                    if (!SelectionInverse(out var newInverse)) { ClearSelection(); return; }
+                    var change = newInverse * oldInverse.inverse;
+                    selectionPivot = PlacePivot(change, selectionPivot);
+                    if (copyTransform.HasValue) copyTransform = change * copyTransform.Value * change.inverse;
+                }
+                else selectionLayer = owner.selected;
+                if (!SelectionCurrent()) { ClearSelection(); return; }
+                SyncSelectionDrawing(true);
             }
 
             private SweepTarget ReadSweepTarget(int layer, ulong drawing, ulong revision, Vector3 tip,
@@ -322,8 +349,17 @@ namespace ImmPlayer
                 else
                 {
                     int slot = CurrentSlot();
-                    if (slot < 0) return false;
+                    if (slot < 0)
+                    {
+                        if (selectionSlot < 0 && !force) return false;
+                        selectionSlot = -1;
+                        selection = new();
+                        repeatCopy.SetEnabled(false);
+                        copySelection.SetEnabled(false);
+                        return false;
+                    }
                     ulong drawing = owner.timelineData[selectionLayer].Drawings[slot];
+                    force |= selectionSlot < 0;
                     selectionSlot = slot;
                     if (!force && drawing == selectionDrawing) return true;
                     selectionDrawing = drawing;

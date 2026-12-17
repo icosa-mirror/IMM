@@ -540,6 +540,7 @@ namespace ImmPlayer
             {
                 if (owner.selected == node.Info.Id) return;
                 owner.selected = node.Info.Id;
+                FollowSelectionLayer();
                 FollowTransformTarget(node);
                 owner.selectedTimelineKey = null;
                 owner.Run(owner.ReadSelected);

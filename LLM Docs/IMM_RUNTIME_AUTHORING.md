@@ -123,7 +123,10 @@ reusable by Open Brush.
    its spacing in frames. Insert link reuses drawings on the source layer.
    In the [Selection tool](https://quill.art/tutorials_tools.html), All frames
    and All layers work independently. Changing either scope preserves
-   the selection. ALT can add or remove hits within the new scope, while
+   the selection. Switching the active layer also keeps selected strokes
+   on their source drawings and preserves their world-space pivot. The
+   new row becomes the destination for To frame and To all.
+   ALT can add or remove hits within the new scope, while
    Select all replaces the selection. Erase, Recolour, Grab and Thickness
    act on selected drawings across frames when All frames is enabled.
    Move to layer and Copy to layer combine selected strokes into one static
