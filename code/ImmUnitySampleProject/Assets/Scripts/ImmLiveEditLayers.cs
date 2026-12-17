@@ -44,15 +44,17 @@ namespace ImmPlayer
 
         private delegate int CreateLayerOperation(out int id);
 
-        private void RememberPaintLayer(int layer, int previous)
+        private void RememberAddedLayer(int layer, int previous, string label, Matrix4x4? motion = null)
         {
             if (!SupportsPaintLayerHistory(layer)) return;
-            // No source drawings change when adding a blank layer.
+            // Old plugins only retain a single paint layer. Probe the finished
+            // subtree, after all children and their drawings have published.
+            if (N.ImmAuthoring_GetPaintLayerHistoryBytes(Doc, layer, out ulong bytes) != 0) return;
             var edit = new TimelineEdit
             {
-                Label = "Create paint layer", Property = AnimatedPaintProperty,
+                Label = label, Property = AnimatedPaintProperty, LayerMotion = motion,
                 Layer = layer, FallbackLayer = previous, Passes = Array.Empty<DrawingPass>(),
-                Before = new TimelineState()
+                Before = new TimelineState(), BatchBytes = checked((long)bytes)
             };
             edit.After = CaptureTimelineState(edit);
             StoreTimelineEdit(edit);
@@ -326,7 +328,8 @@ namespace ImmPlayer
                 int previous = owner.selected;
                 owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name, id =>
                 {
-                    if (type == NewLayer.Paint) owner.RememberPaintLayer(id, previous);
+                    if (type != NewLayer.Sequence)
+                        owner.RememberAddedLayer(id, previous, type == NewLayer.Group ? "Create group" : "Create paint layer");
                     if (tick > 0) owner.PositionNewClip(id, tick);
                 });
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
@@ -468,6 +471,7 @@ namespace ImmPlayer
                     folded.Add(copyRoot);
                     owner.Refresh();
                     FocusLayer(copyRoot, "Duplicated");
+                    owner.RememberAddedLayer(copyRoot, node.Info.Id, "Duplicate group", motion);
                     RememberLayerMotion(copyRoot, motion);
                 }
             }
@@ -750,17 +754,18 @@ namespace ImmPlayer
                 if (!Movable(node) || !CanDelete(node) || owner.selected != node.Info.Id) return;
                 if (page != null) ClosePage();
                 int layer = node.Info.Id;
-                if (node.Info.Type == ImmDocument.LayerType.Paint && owner.SupportsPaintLayerHistory(layer))
+                bool group = node.Info.Type == ImmDocument.LayerType.Group;
+                if ((group || node.Info.Type == ImmDocument.LayerType.Paint) && owner.SupportsPaintLayerHistory(layer))
                 {
                     int result = N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, layer, out ulong bytes);
-                    if (result != 0) { Notice("Layer unavailable for editing."); return; }
-                    if (bytes <= HistoryByteLimit - 2 * sizeof(uint))
+                    if (result != 0 && !(group && result == -3)) { Notice("Layer unavailable for editing."); return; }
+                    if (result == 0 && bytes <= HistoryByteLimit - 2 * sizeof(uint))
                     {
                         var siblings = node.Parent.Children;
                         int index = siblings.IndexOf(node);
                         int fallback = index + 1 < siblings.Count ? siblings[index + 1].Info.Id :
                             index > 0 ? siblings[index - 1].Info.Id : node.Parent.Info.Id;
-                        owner.Submit("Delete paint layer", () =>
+                        owner.Submit(group ? "Delete group" : "Delete paint layer", () =>
                         {
                             owner.RecordTimelineBefore(layer, AnimatedPaintProperty, passes: Array.Empty<DrawingPass>());
                             var edit = owner.historyRecording;
