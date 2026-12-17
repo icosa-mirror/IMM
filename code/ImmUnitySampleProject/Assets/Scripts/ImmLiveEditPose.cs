@@ -15,7 +15,7 @@ namespace ImmPlayer
             private enum AutoTarget { None, Layer, Group }
             private AutoTarget autoTransform;
             private bool temporaryTarget;
-            private Matrix4x4 worldToParent, startWorld, previewLocal;
+            private Matrix4x4 worldToParent, startWorld, startLocal, previewLocal;
             private ImmWorkspaceNavigation layerGrip;
 
             private static void PaintTransform(MeshGenerationContext context)
@@ -73,7 +73,7 @@ namespace ImmPlayer
                     return;
                 }
                 Select(node);
-                if (Playing && !recordArmed) owner.document.Pause();
+                if (Playing && !recordArmed && HasPoseKeys()) owner.document.Pause();
                 SetTransformTarget(owner.selected);
                 Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
@@ -116,7 +116,7 @@ namespace ImmPlayer
                 {
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
                         !owner.timelineClockValid || ink.Count != 0 || pointTargets.Count != 0 ||
-                        selection.Count > 0 || (Playing && !recordArmed)) return false;
+                        selection.Count > 0) return false;
                     try
                     {
                         var hand = left ? a : b;
@@ -138,7 +138,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!LayerTargetActive || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
-                        (!recordArmed && Playing) || opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
+                        (!recordArmed && Playing && HasPoseKeys()) || opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
                     {
                         if (!posePending) ClearPosePreview();
                         return true;
@@ -159,6 +159,7 @@ namespace ImmPlayer
                         if (owner.document.GetLayerDiagnostics(transformLayer)?.IsWorldVisible != true)
                         { Notice("Show the layer before moving it"); return true; }
                         var local = ReadLocalPose(transformLayer, out worldToParent);
+                        startLocal = local;
                         startWorld = worldToParent.inverse * local;
                         poseLayer = transformLayer;
                         if (recordArmed) BeginPoseRecording(local);
@@ -183,13 +184,13 @@ namespace ImmPlayer
                             if (duplicateLayerGrip)
                             {
                                 var source = owner.treeNodes[poseLayer];
-                                var delta = previewLocal * (worldToParent * startWorld).inverse;
+                                var delta = previewLocal * startLocal.inverse;
                                 ClearPosePreview();
                                 DuplicateLayer(source, delta);
                             }
                             else
                             {
-                                CommitPose(poseLayer, worldToParent * startWorld, previewLocal);
+                                CommitPose(poseLayer, startLocal, previewLocal);
                                 posePending = owner.pending != 0 || owner.awaitingCommit;
                             }
                         }
@@ -205,7 +206,7 @@ namespace ImmPlayer
                         if (recordingPose) SamplePose(previewLocal);
                         return true;
                     }
-                    if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
+                    if ((recordingPose || Playing) && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
                         !TryWorldToInk(parent.Info.Id, out worldToParent))
                         throw new InvalidOperationException("Parent scale reached zero.");
                     if (!TryPreviewPose(motion))
@@ -310,6 +311,7 @@ namespace ImmPlayer
                 owner.Submit("Transform layer", () =>
                 {
                     owner.RecordTimelineBefore(layer, BaseLayerProperty);
+                    owner.historyRecording.KeepPlaybackOnPublish = Playing;
                     var original = owner.historyRecording.Before.BaseProperties;
                     return owner.QueueBaseProperties(layer, original, WithPose(original, local));
                 });

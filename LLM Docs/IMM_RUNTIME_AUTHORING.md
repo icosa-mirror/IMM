@@ -40,6 +40,9 @@ controls and artwork. Keep items open until the interaction is verified.
    Gripping selected strokes during playback pauses at the hit and
    starts the move or ALT copy in that gesture. Empty-space navigation
    leaves playback running.
+   With recording off, an unkeyed layer can be gripped and repositioned
+   during playback. Its parent transform is evaluated throughout the drag
+   and the operation writes one base transform without adding keys.
 
 #### Painting
 
