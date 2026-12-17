@@ -78,7 +78,8 @@ namespace ImmPlayer
                 var nav = new Label(recordArmed
                     ? "REC · Drag opacity or grip a transform target. Pause for one key or play for a continuous take."
                     : owner.paintTool == PaintTool.Selection && !posing
-                    ? animateDuplicates ? "ALT grip adds a pose. Push the tool stick right to repeat on another frame."
+                    ? animateDuplicates && selectedDrawings.Count > 1 ? "ALT grip copies on each selected drawing. Select a single drawing to add a pose."
+                        : animateDuplicates ? "ALT grip adds a pose. Push the tool stick right to repeat on another frame."
                         : allFrames ? "All frames is on. Brush edits affect selected strokes across the animation."
                         : "Enable All frames to select across drawings, or hold the trigger while stepping."
                     : posing ? "Rec beside Play arms grip recording. Turn off the four arrows to navigate the scene." :

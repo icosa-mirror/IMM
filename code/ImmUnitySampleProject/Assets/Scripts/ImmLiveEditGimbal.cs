@@ -227,7 +227,7 @@ namespace ImmPlayer
                     animateDuplicates = !animateDuplicates;
                     animate.EnableInClassList("primary", animateDuplicates);
                 });
-                animate.tooltip = "ALT grip and Transform again create a new drawing for each copy";
+                animate.tooltip = "ALT grip or Transform again adds a frame for a single drawing. Multiple drawings copy in place.";
                 animate.EnableInClassList("primary", animateDuplicates);
                 Control(bar, "Transform again", () =>
                 {

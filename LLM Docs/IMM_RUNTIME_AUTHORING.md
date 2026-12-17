@@ -139,8 +139,10 @@ reusable by Open Brush.
    offset on the new copy until the target or revision changes.
    Auto select can target a layer or group or stay
    off. Follow the [transform workflow](https://quill.art/tutorials_transform.html)
-   for ALT grip. Animate duplicates advances the selection copy to the
-   next frame. Duplicate on a paint layer creates an independent sibling
+   for ALT grip. Animate duplicates adds a drawing on the selected
+   strokes' source layer, even when a different row is active. Selections
+   spanning several drawings copy in place on each source and keep the
+   playhead fixed. Duplicate on a paint layer creates an independent sibling
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the copied
    frames but leaves the sibling. + Paint and + Group create a layer immediately.

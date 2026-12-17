@@ -17,12 +17,12 @@ namespace ImmPlayer
             return -1;
         }
 
-        private void FocusEditedSlot(int layer, int slot)
+        private void FocusEditedSlot(int layer, int slot, int? activeRow = null)
         {
-            if (slot < 0 || artistPanel == null || selected != layer ||
+            if (slot < 0 || artistPanel == null || selected != (activeRow ?? layer) ||
                 !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
                 slot >= data.Drawings.Length || data.FrameRate == 0 || SequenceTicksPerSecond % data.FrameRate != 0) return;
-            frame = slot.ToString(CultureInfo.InvariantCulture);
+            if (selected == layer) frame = slot.ToString(CultureInfo.InvariantCulture);
             long now = SequenceTick(timelinePlayTime);
             // A hold split can keep the same frame, including in a later loop.
             if (TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot) return;
@@ -90,14 +90,14 @@ namespace ImmPlayer
             for (int i = 0; i < strokes.Length; i++)
                 N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, from, source, revision, i, out strokes[i], out _));
 
-            return CreatePaintDrawing(strokes, info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
+            return CreatePaintDrawing(selected, strokes, info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
         }
 
         // Publish geometry and exposure mapping together. Redo reuses the same handle.
-        private ulong CreatePaintDrawing(ImmLiveDrawingEdits.Stroke[] strokes, float width, bool gamma, bool flipped)
+        private ulong CreatePaintDrawing(int layer, ImmLiveDrawingEdits.Stroke[] strokes, float width, bool gamma, bool flipped)
         {
-            N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong copy));
-            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, copy, strokes, width, gamma, flipped));
+            N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, layer, out ulong copy));
+            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, layer, copy, strokes, width, gamma, flipped));
             return copy;
         }
 

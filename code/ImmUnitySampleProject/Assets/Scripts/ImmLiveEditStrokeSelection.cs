@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ImmPlayer.Authoring;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -408,9 +409,10 @@ namespace ImmPlayer
             {
                 if (edit.Passes != null)
                 {
-                    if (owner.selected != edit.Layer || (!edit.AcrossLayers && SelectionLocked)) return;
+                    int anchor = edit.SelectionAnchor ?? edit.Layer;
+                    if (owner.selected != anchor || (!edit.AcrossLayers && SelectionLocked)) return;
                     ClearSelection();
-                    selectionLayer = edit.Layer;
+                    selectionLayer = anchor;
                     acrossLayers = edit.AcrossLayers;
                     selectionRevision = revision ?? edit.After.Revision;
                     var moved = (undo ? edit.Before : edit.After).MovedStrokes;
@@ -676,26 +678,28 @@ namespace ImmPlayer
                 });
             }
 
-            private void AnimateDuplicate(Matrix4x4 local, float scale)
+            private void AnimateDuplicate(Matrix4x4 local, float scale, DrawingHits hits)
             {
-                int slot = CurrentSlot();
-                if (!owner.canSavePaint || slot < 0 || selectedDrawings.Count != 1 ||
-                    !selectedDrawings.TryGetValue(owner.timelineData[selectionLayer].Drawings[slot], out var hits) ||
-                    hits.Layer != selectionLayer)
+                int source = hits.Layer;
+                if (!owner.canSavePaint || !owner.treeNodes.TryGetValue(source, out var node) ||
+                    !owner.timelineData.TryGetValue(source, out var data) ||
+                    !owner.TrySampleSequence(node, data, SequenceTick(owner.timelinePlayTime), out int slot, out _, out _) ||
+                    !selectedDrawings.ContainsKey(data.Drawings[slot]))
                 {
-                    Notice("Select strokes from one drawing on the active paint layer.");
+                    Notice("Select strokes on a visible paint drawing.");
                     return;
                 }
                 owner.Submit("Animate duplicate", () =>
                 {
-                    owner.RecordTimelineBefore(selectionLayer, -1);
+                    owner.RecordTimelineBefore(source, -1);
                     var edit = owner.historyRecording;
+                    edit.SelectionAnchor = selectionLayer;
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("The selected drawing changed.");
                     var frames = edit.Before.Frames;
                     int destination = AdjacentDrawing(frames, slot, 1);
                     if (destination < 0) destination = frames.Length;
-                    var placement = ToSelection(selectionLayer);
+                    var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];
                     var indices = new int[hits.Count];
@@ -707,9 +711,9 @@ namespace ImmPlayer
                         foreach (var point in strokes[i].Points) width = Mathf.Max(width, point.Width);
                         edit.BatchBytes += strokes[i].Points.LongLength * 80;
                     }
-                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, selectionLayer,
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, source,
                         frames[slot], selectionRevision, out var info));
-                    ulong drawing = owner.CreatePaintDrawing(strokes, width, info.ColorSpace != 0, info.Flipped != 0);
+                    ulong drawing = owner.CreatePaintDrawing(source, strokes, width, info.ColorSpace != 0, info.Flipped != 0);
                     var result = new List<ulong>(frames);
                     result.Insert(destination, drawing);
                     edit.OriginalSlot = slot;
@@ -719,8 +723,8 @@ namespace ImmPlayer
                     edit.CopyTransform = local;
                     edit.SelectionPivot = PlacePivot(local, selectionPivot);
                     edit.Passes = new[] { new DrawingPass
-                        { Layer = selectionLayer, Drawing = drawing, Strokes = strokes, Indices = indices } };
-                    return ImmLiveDrawingEdits.SetFrameSequence(owner.Doc, selectionLayer, result.ToArray());
+                        { Layer = source, Drawing = drawing, Strokes = strokes, Indices = indices } };
+                    return ImmLiveDrawingEdits.SetFrameSequence(owner.Doc, source, result.ToArray());
                 });
             }
 
@@ -729,9 +733,11 @@ namespace ImmPlayer
                 if (!SelectionCurrent() || selection.Count == 0) return;
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) return;
-                if (copyStroke && animateDuplicates)
+                // A single drawing can advance on its own timeline. A broader
+                // selection duplicates in place on each of its source drawings.
+                if (copyStroke && animateDuplicates && selectedDrawings.Count == 1)
                 {
-                    AnimateDuplicate(local, scale);
+                    AnimateDuplicate(local, scale, selectedDrawings.Values.Single());
                     return;
                 }
                 owner.Submit($"{(copyStroke ? "Copy" : "Move")} {selectedCount} strokes", () =>

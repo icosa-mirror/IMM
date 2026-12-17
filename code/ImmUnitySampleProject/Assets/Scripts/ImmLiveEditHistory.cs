@@ -48,6 +48,7 @@ namespace ImmPlayer
             internal int[] StrokeIndices;
             internal int? SelectionSlot;
             internal bool AcrossLayers;
+            internal int? SelectionAnchor;
             internal Matrix4x4? CopyTransform;
             internal Matrix4x4? LayerMotion;
             internal Pose? SelectionPivot, PreviousSelectionPivot;
@@ -224,7 +225,7 @@ namespace ImmPlayer
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == edit.Layer)
                 PauseAndSeekTimeline(time.Value);
-            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot);
+            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor);
         }
 
         private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null, DrawingPass[] passes = null)
@@ -410,8 +411,9 @@ namespace ImmPlayer
             historyReplay = entry; replayIsUndo = undo;
             if (entry.Property != FrameRateProperty && entry.Property != BackgroundProperty)
             {
-                RevealTimelineLayer(entry.Layer);
-                selected = entry.Layer;
+                int active = entry.SelectionAnchor ?? entry.Layer;
+                RevealTimelineLayer(active);
+                selected = active;
             }
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
