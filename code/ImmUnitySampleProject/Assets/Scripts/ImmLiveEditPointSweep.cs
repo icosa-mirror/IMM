@@ -147,7 +147,7 @@ namespace ImmPlayer
                         owner.timelineData.TryGetValue(owner.selected, out var data) &&
                         owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                         owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
-                        phase != ExposurePhase.Tail;
+                        CanPaintExposure(data, phase);
                     if (!ResolvePaintTarget(live)) return;
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
                     AddTarget(inkLayer, drawing, drawing, worldToInk, null);
@@ -221,7 +221,7 @@ namespace ImmPlayer
                     owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
                     !TryWorldToInk(inkLayer, out var inverse) ||
                     !owner.SampleExposure(node, data, now, out int slot, out _, out _, out var phase) ||
-                    phase == ExposurePhase.Tail)
+                    !CanPaintExposure(data, phase))
                 {
                     FinishNudge();
                     return;
