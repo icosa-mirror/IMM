@@ -44,7 +44,8 @@ reusable by Open Brush.
    next pass. Preserve pressure, opacity restoration, removal of fully erased
    strokes and one undo per gesture. Grab binds points at trigger-down.
    Thickness affects strokes throughout the sweep and builds while held.
-   Colorize has 14 blend modes. Strength is independent for Colorize,
+   Colorize has 14 blend modes. Opacity restores points toward fully opaque
+   using pressure and Strength, independent of Paint opacity. Strength is independent for Colorize,
    Erase, Grab, Thickness and Nudge. Nudge displaces points along the
    hand path. Nudge, Colorize, Erase and Thicken/Thin can span successive
    drawings during playback. Grab keeps playing on single-drawing layers

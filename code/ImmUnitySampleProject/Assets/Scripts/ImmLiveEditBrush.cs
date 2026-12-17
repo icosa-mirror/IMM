@@ -288,7 +288,6 @@ namespace ImmPlayer
                     colourMode = mode;
                     foreach (var choice in choices)
                         blendButtons[(int)choice].EnableInClassList("primary", choice == mode);
-                    opacityFill.parent.style.display = mode == BlendMode.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                     UpdateCoreCaption();
                 }
 

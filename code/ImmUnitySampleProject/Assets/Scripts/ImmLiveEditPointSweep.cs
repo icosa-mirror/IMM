@@ -103,7 +103,6 @@ namespace ImmPlayer
             private Vector3 lastSweepTip;
             private bool erasing, opacitySweep, maskedSweep;
             private PaintTool sweepTool;
-            private float targetAlpha;
             private BlendMode sweepMode;
             private float sweepStrength;
             private Color pigment;
@@ -124,7 +123,6 @@ namespace ImmPlayer
                 sweepMode = colourMode;
                 sweepStrength = Strength(tool);
                 opacitySweep = erasing || sweepMode == BlendMode.Opacity;
-                targetAlpha = erasing ? 0 : owner.brushOpacity;
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
                 if (maskedSweep)
@@ -319,7 +317,8 @@ namespace ImmPlayer
                         if (strength <= (weights == null ? 0 : weights[i])) continue;
                         if (opacitySweep)
                         {
-                            float alpha = Mathf.Lerp(point.Alpha, targetAlpha, strength);
+                            // Restoration is independent of the opacity used to paint new strokes.
+                            float alpha = Mathf.Lerp(point.Alpha, erasing ? 0f : 1f, strength);
                             if (alpha == point.Alpha) continue;
                             point.Alpha = alpha;
                         }
