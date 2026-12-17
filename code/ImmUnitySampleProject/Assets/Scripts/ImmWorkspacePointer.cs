@@ -164,11 +164,11 @@ namespace ImmPlayer
 
         private VisualElement cursor, hovered, drag;
         private Vector3 hoverPoint;
-        internal bool GrippingKey { get; private set; }
+        internal bool GrippingControl { get; private set; }
 
-        internal bool RouteKeyGrip(bool held)
+        internal bool RouteControlGrip(bool held)
         {
-            if (GrippingKey)
+            if (GrippingControl)
             {
                 if (!held) EndDrag(true);
                 return true;
@@ -176,8 +176,8 @@ namespace ImmPlayer
             if (!held || pressed || drawing || drag != null ||
                 hovered?.userData is not Slider slider || slider.Grab == null) return false;
             float fraction = Local(hovered, hoverPoint).x / hovered.layout.width;
-            GrippingKey = true;
-            if (!slider.Grab(fraction)) { GrippingKey = false; return false; }
+            GrippingControl = true;
+            if (!slider.Grab(fraction)) { GrippingControl = false; return false; }
             drag = hovered;
             return true;
         }
@@ -209,11 +209,11 @@ namespace ImmPlayer
             bool overPanel = hit && Inside(panel, point);
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
-            bool available = !GrippingKey && !overPanel && !trigger && !pressed && !drawing;
+            bool available = !GrippingControl && !overPanel && !trigger && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
             RouteButtons(aim, primary, secondary, available);
             ToolStick?.Invoke(stick, available && !primary && !secondary);
-            if (GrippingKey)
+            if (GrippingControl)
             {
                 if (!hit) { PointerExit(); return; }
                 controllers.Point(ray, distance);
@@ -266,7 +266,7 @@ namespace ImmPlayer
 
         private void EndDrag(bool commit)
         {
-            GrippingKey = false;
+            GrippingControl = false;
             var slider = drag?.userData as Slider;
             drag = null;
             slider?.Finish?.Invoke(commit);
@@ -331,7 +331,7 @@ namespace ImmPlayer
             bool down = trigger && !pressed;
             pressed = trigger;
             hoverPoint = point;
-            if (!trigger && drag != null && !GrippingKey) EndDrag(true);
+            if (!trigger && drag != null && !GrippingControl) EndDrag(true);
             Vector2 local = Local(panel, point);
             if (!new Rect(Vector2.zero, panel.layout.size).Contains(local) && drag == null) { PointerExit(); return; }
             if (cursor == null)

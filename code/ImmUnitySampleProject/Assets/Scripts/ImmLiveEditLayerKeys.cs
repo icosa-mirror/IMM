@@ -271,7 +271,7 @@ namespace ImmPlayer
                     if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange)
                         return false;
                     if (Playing) owner.document.Pause();
-                    bool grip = pointer?.GrippingKey == true || !IsSpatial;
+                    bool grip = pointer?.GrippingControl == true || !IsSpatial;
                     long picked = SequenceTick(key.seconds);
                     if (selectedKeyData != data || (grip ? !selectedKeyTicks.Contains(picked) : pointer?.Alternate != true))
                         selectedKeyTicks.Clear();
@@ -294,7 +294,7 @@ namespace ImmPlayer
                 }
                 if (draggedTrack != track) return false;
                 // The trigger selects. Only a grip can retime a key in the headset.
-                if (IsSpatial && pointer?.GrippingKey != true) return true;
+                if (IsSpatial && pointer?.GrippingControl != true) return true;
                 if (Locked(node) || !owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
                 double delta = fraction - grabbedFraction;
                 double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :

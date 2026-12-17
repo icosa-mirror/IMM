@@ -68,6 +68,8 @@ reusable by Open Brush.
    all paint layers, including hidden layers. Frame slots stay in order.
    The clock, playback range and animation keys keep their times. Undo
    restores individual rates, including mixed-rate scenes.
+   Grip the double arrow beside Zoom and drag to trade layer name space
+   for timeline width. The visible time interval stays fixed.
    Timing shows the active slot and how many slots share its drawing. The
    frame picker uses the same one-based slot numbers. Insert a hold before
    or after the active slot to adjust the length of a pose. Delete all frames

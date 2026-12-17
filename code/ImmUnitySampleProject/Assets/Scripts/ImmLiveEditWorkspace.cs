@@ -75,7 +75,8 @@ namespace ImmPlayer
         // Use the same clock, scope, native seek queue and exposure projection as the inspector.
         private sealed partial class TimelinePanel : IDisposable
         {
-            private const int NameWidth = 342;
+            private const int DefaultNameWidth = 342;
+            private int nameWidth = DefaultNameWidth;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
             private readonly GameObject surface;
@@ -187,17 +188,22 @@ namespace ImmPlayer
                 var scaleRow = Element(panel, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
                 zoomBar.AddToClassList("zoom");
-                zoomBar.style.width = NameWidth;
+                zoomBar.style.width = nameWidth;
                 zoomBar.Add(new Label("Zoom"));
                 Control(zoomBar, "−", () => Zoom(shownRange * 2));
                 zoomSlider = Element(zoomBar, "scale");
                 zoomSlider.generateVisualContent += PaintZoom;
                 BindDrag(zoomSlider, value => Zoom(fullRange * Math.Pow(MinRange / fullRange, Mathf.Clamp01(value))));
                 Control(zoomBar, "+", () => Zoom(shownRange / 2));
+                BuildTimelineDivider();
 
                 ruler = Element(scaleRow, "ruler");
                 ruler.style.flexGrow = 1;
                 ruler.style.height = 36;
+                ruler.RegisterCallback<GeometryChangedEvent>(e =>
+                {
+                    if (shownRange > 0 && e.newRect.width > 0 && e.oldRect.width != e.newRect.width) UpdateRuler();
+                });
                 for (int i = 0; i < ticks.Length; i++)
                 {
                     ticks[i] = new Label { pickingMode = PickingMode.Ignore };
@@ -399,11 +405,12 @@ namespace ImmPlayer
                 fold.EnableInClassList("speaker", sound);
                 fold.style.visibility = sound || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
                 fold.MarkDirtyRepaint();
-                int indent = Math.Min(64, depth * 14);
+                int width = layersOnly ? DefaultNameWidth - 184 : nameWidth - 230;
+                int indent = Math.Min(Math.Min(64, width - 60), depth * 14);
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
-                name.style.width = NameWidth - (layersOnly ? 184 : 230) - indent;
+                name.style.width = width - indent;
                 bool inherited = Locked(node.Parent);
                 var padlock = row[3];
                 padlock.SetEnabled(!inherited);
@@ -602,6 +609,41 @@ namespace ImmPlayer
                 pen.Stroke();
             }
 
+            private void BuildTimelineDivider()
+            {
+                var handle = new Label("‹ ›") { tooltip = "Grip and drag to resize the timeline" };
+                handle.AddToClassList("control");
+                handle.style.flexShrink = 0;
+                zoomBar.Add(handle);
+                float anchor = 0;
+                int original = nameWidth;
+                void Begin(float fraction)
+                {
+                    original = nameWidth;
+                    anchor = fraction;
+                }
+                void Resize(int width)
+                {
+                    if (nameWidth == width) return;
+                    nameWidth = width;
+                    zoomBar.style.width = width;
+                    list.RefreshItems();
+                }
+                BindDrag(handle, (fraction, start) =>
+                {
+                    if (start) Begin(fraction);
+                    // The pointer is local to a moving handle. Measure from the laid-out
+                    // edge so repeated samples before the next layout do not accumulate.
+                    float edge = zoomBar.layout.width + (fraction - anchor) * handle.layout.width;
+                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 290, Mathf.Max(290, (int)panel.contentRect.width - 320)));
+                }, commit => { if (!commit) Resize(original); });
+                ((ImmWorkspacePointer.Slider)handle.userData).Grab = fraction =>
+                {
+                    Begin(fraction);
+                    return true;
+                };
+            }
+
             private void BindScrub(VisualElement target)
             {
                 BindDrag(target, (fraction, start) =>
@@ -741,7 +783,9 @@ namespace ImmPlayer
                 RefreshRange();
                 double span = shownRange * rulerRate;
                 long first = FrameAt(shownStart);
-                bool frames = span >= 1 && span <= ticks.Length && first + span <= 9999;
+                double labelWidth = first + span >= 1000 ? 36 : first + span >= 100 ? 28 : 20;
+                bool frames = span >= 1 && span <= ticks.Length && first + span <= 9999 &&
+                    ruler.layout.width >= span * labelWidth;
                 for (int i = 0; i < ticks.Length; i++)
                 {
                     Label label = ticks[i];

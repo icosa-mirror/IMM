@@ -297,7 +297,7 @@ namespace ImmPlayer
                 if (lineGrip) return true;
                 if (movingPivot) return true;
                 if (layerGrip == null && selectionGrip == null && pointer != null &&
-                    pointer.RouteKeyGrip(tool)) return true;
+                    pointer.RouteControlGrip(tool)) return true;
                 if (tool && pointer?.ToolAim is Pose aim)
                 {
                     var tip = TipPose(aim);
