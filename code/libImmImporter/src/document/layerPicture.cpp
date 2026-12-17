@@ -25,9 +25,9 @@ namespace ImmImporter
 		return true;
 	}
     
-    bool LayerPicture::LoadAssetMemory(const piTArray<uint8_t> & data, piLog *log, const wchar_t *ext)
+    bool LayerPicture::LoadAssetMemory(const piTArray<uint8_t> & data, piLog *log, const wchar_t *ext, uint32_t maxSide)
     {
-        if( !mImage.ReadFromMemory(&data, ext) )
+        if( !mImage.ReadFromMemory(&data, ext, maxSide) )
             return false;
 
         mSourceChannels = mImage.GetBpp(0);

@@ -152,12 +152,13 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             using T = ImmExporter::Layer::Type;
             const auto type = node.type == LayerType::Group ? T::Group :
                 node.type == LayerType::Paint ? T::Paint :
+                node.type == LayerType::Picture ? T::Picture :
                 node.type == LayerType::Sound ? T::Sound : T::SpawnArea;
             const char *name = ImmExporter::tiLayer::LayerTypeName(type);
             append(out, static_cast<uint32_t>(strlen(name)));
             out.insert(out.end(), name, name + strlen(name));
         }
-        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() ||
+        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() || node.image ||
             (!node.descriptor && node.type == LayerType::SpawnArea);
         append(out, hasAsset ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
         if (hasAsset) resources.push_back(id);
@@ -184,6 +185,13 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, paint.repeat);
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
+        }
+        else if (node.image)
+        {
+            append(out, 0u); // Picture descriptor version
+            append(out, uint16_t(0)); // Image2D
+            append(out, uint8_t(0)); // World space
+            append(out, uint8_t(0)); // Reserved
         }
         else if (!node.wav.empty())
         {
@@ -239,6 +247,14 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         {
             const int status = encodePaint(snapshot.layers[node.paint], src, out);
             if (status) return status;
+        }
+        else if (node.image)
+        {
+            const auto &image = *node.image;
+            append(out, static_cast<uint32_t>(image.front() == 0x89 ?
+                ImmImporter::AssetFormat::PNG : ImmImporter::AssetFormat::JPG));
+            append(out, static_cast<uint64_t>(image.size()));
+            out.insert(out.end(), image.begin(), image.end());
         }
         else if (!node.wav.empty())
         {

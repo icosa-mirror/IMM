@@ -6,6 +6,9 @@
 #include "libImmCore/src/libBasics/piLog.h"
 #include "libImmCore/src/libBasics/piVecTypes.h"
 
+#include <memory>
+#include <vector>
+
 namespace ImmImporter
 {
 
@@ -27,7 +30,10 @@ namespace ImmImporter
 		bool Init(ContentType type, bool isViewerLocked, ImmCore::piLog *log);
 		void Deinit(void);
 
-		bool LoadAssetMemory(const ImmCore::piTArray<uint8_t> & data, ImmCore::piLog *log, const wchar_t *ext);
+		bool LoadAssetMemory(const ImmCore::piTArray<uint8_t> & data, ImmCore::piLog *log, const wchar_t *ext, uint32_t maxSide = 0);
+
+        // Only live imports need an encoded asset. File-backed layers reuse the source resource.
+        std::shared_ptr<const std::vector<uint8_t>> importedImage;
 
 		ContentType GetType(void) const;
 		ImmCore::piImage  * GetImage(void);

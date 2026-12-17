@@ -13,6 +13,7 @@
 #include "libImmImporter/src/document/layerPaint.h"
 #include "libImmImporter/src/document/layerPaintStatic.h"
 #include "libImmImporter/src/document/layerSound.h"
+#include "libImmImporter/src/document/layerPicture.h"
 #include "libImmCore/src/libWave/formats/piWaveWAV.h"
 #include "libImmImporter/src/document/layerSpawnArea.h"
 #include "libImmImporter/src/document/layerPaint/drawingStatic.h"
@@ -440,7 +441,7 @@ namespace ImmPlayer
                 if (!iCanRefreshStaticVisibility(layer->GetChild(index))) return false;
             return true;
         }
-        if (layer->GetType() == Layer::Type::SpawnArea) return true;
+        if (layer->GetType() == Layer::Type::SpawnArea || layer->GetType() == Layer::Type::Picture) return true;
         return layer->GetType() == Layer::Type::Paint &&
             dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation()) != nullptr;
     }
@@ -1563,6 +1564,17 @@ namespace ImmPlayer
                 if (merging) drawings.pop_back();
                 const auto & retiringLayers = mPendingPresentation.mDeletedLayers;
                 const auto retiringCount = static_cast<uint32_t>(retiringLayers.size());
+                for (Layer * deleted : retiringLayers)
+                {
+                    if (deleted->GetType() == Layer::Type::Picture &&
+                        static_cast<LayerPicture *>(deleted->GetImplementation())->GetGpuId() != -1 &&
+                        (!layerRenderPicture || !renderer))
+                    {
+                        iRejectCommit(revision, -10, 0, layerId);
+                        iDiscardPendingPresentation(layerPaintRender, renderer, log);
+                        return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                    }
+                }
                 bool removed = layer != nullptr && parent != nullptr &&
                     mSequence.CanRemovePublishedLayers(retiringLayers.data(), retiringCount) &&
                     parent->RemovePublishedChild(layer);
@@ -1586,6 +1598,11 @@ namespace ImmPlayer
                     iPublishPreparedSpawnAreaCache();
                     for (Layer * deleted : mPendingPresentation.mDeletedLayers)
                     {
+                        if (deleted->GetType() == Layer::Type::Picture && layerRenderPicture && renderer)
+                        {
+                            layerRenderPicture->UnloadInGPU(renderer, nullptr, log, deleted);
+                            layerRenderPicture->UnloadInCPU(log, deleted);
+                        }
                         if (deleted->GetType() == Layer::Type::Paint)
                             static_cast<LayerPaintStatic *>(deleted->GetImplementation())->ReleaseDrawingsForRetirement();
                     }
@@ -1673,6 +1690,7 @@ namespace ImmPlayer
                     }
                     const bool spawnCreation = created->GetType() == Layer::Type::SpawnArea;
                     const bool soundCreation = created->GetType() == Layer::Type::Sound;
+                    const bool pictureCreation = created->GetType() == Layer::Type::Picture;
                     if (soundCreation)
                     {
                         mHasAudio = true;
@@ -1691,6 +1709,9 @@ namespace ImmPlayer
                             static_cast<unsigned long long>(revision), static_cast<unsigned long long>(layerId));
                     else if (soundCreation)
                         log->Printf(LT_MESSAGE, L"[IMM_SOUND_IMPORT] presented revision=%llu createdSoundLayer=%llu",
+                            static_cast<unsigned long long>(revision), static_cast<unsigned long long>(layerId));
+                    else if (pictureCreation)
+                        log->Printf(LT_MESSAGE, L"[IMM_PICTURE_IMPORT] presented revision=%llu createdPictureLayer=%llu",
                             static_cast<unsigned long long>(revision), static_cast<unsigned long long>(layerId));
                     else if (paintCreation)
                         log->Printf(LT_MESSAGE,
@@ -2466,6 +2487,12 @@ namespace ImmPlayer
                     node.writeMix = sound->MixEdited();
                     node.soundGain = sound->GetGain();
                     node.soundLoop = sound->GetLooping();
+                }
+                if (node.type == Layer::Type::Picture && !node.descriptor)
+                {
+                    auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+                    if (!picture || !picture->importedImage) return -3;
+                    node.image = picture->importedImage;
                 }
                 if (node.type == Layer::Type::Sound && !node.descriptor)
                 {
@@ -3321,6 +3348,17 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::QueuePictureLayerCreation(uint32_t parentLayerId, std::wstring name,
+        int32_t childIndex, std::shared_ptr<const std::vector<uint8_t>> image, uint32_t * layerIdOut)
+    {
+        if (!image || image->size() < 8 || image->size() > 32u * 1024 * 1024 ||
+            ((*image)[0] != 0x89 && ((*image)[0] != 0xff || (*image)[1] != 0xd8))) return -2;
+        const int result = iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Picture,
+            layerIdOut, childIndex);
+        if (!result) mOpenLayerCreations.back().mImage = std::move(image);
+        return result;
+    }
+
     int32_t Document::QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
         uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut)
     {
@@ -3443,7 +3481,8 @@ namespace ImmPlayer
         std::function<bool(Layer *)> isDeletableGroupSubtree;
         isDeletableGroupSubtree = [&](Layer * current)
         {
-            if (current->GetType() == Layer::Type::SpawnArea && !current->GetIsTimeline())
+            if ((current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture) &&
+                !current->GetIsTimeline())
                 return current->GetImplementation() != nullptr;
             if (current->GetType() == Layer::Type::Paint && !current->GetIsTimeline())
                 return dynamic_cast<LayerPaintStatic *>(
@@ -4022,7 +4061,7 @@ namespace ImmPlayer
                 {
                     if (current->GetIsTimeline())
                         return false;
-                    if (current->GetType() == Layer::Type::SpawnArea)
+                    if (current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture)
                     {
                         if (current->GetImplementation() == nullptr)
                             return false;
@@ -4191,6 +4230,34 @@ namespace ImmPlayer
             bool preparedInitialized = false;
             uint64_t rendererToken = 0;
             uint64_t drawingHandle = 0;
+            if (creation.mType == Layer::Type::Picture)
+            {
+                std::unique_ptr<LayerPicture> picture(new (std::nothrow) LayerPicture());
+                piTArray<uint8_t> data;
+                const auto &bytes = *creation.mImage;
+                if (!picture || !data.Init(bytes.size(), false))
+                {
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                data.SetLength(bytes.size());
+                memcpy(data.GetAddress(0), bytes.data(), bytes.size());
+                picture->Init(LayerPicture::Image2D, false, log);
+                const bool decoded = picture->LoadAssetMemory(data, log,
+                    bytes[0] == 0x89 ? L"png" : L"jpg", 4096);
+                data.End();
+                if (!decoded)
+                {
+                    picture->Deinit();
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -2, 0, creation.mLayerId);
+                    return;
+                }
+                picture->importedImage = creation.mImage;
+                layer->SetImplementation(picture.release());
+                layer->SetLoaded(true);
+            }
             if (creation.mType == Layer::Type::Sound)
             {
                 const uint64_t frames = creation.mPcm.size() / (2 * creation.mChannels);
@@ -4216,7 +4283,7 @@ namespace ImmPlayer
                 layer->SetLoaded(true);
             }
             if (creation.mType == Layer::Type::Paint || creation.mType == Layer::Type::Group ||
-                creation.mType == Layer::Type::Sound)
+                creation.mType == Layer::Type::Picture || creation.mType == Layer::Type::Sound)
             {
                 // Offline import synthesizes this visibility span for an empty
                 // visibility track. Live creation bypasses that importer fallback.

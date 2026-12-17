@@ -331,6 +331,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int
 // interleaved absolute peaks, with bins <= min(frame count, 65536).
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundGetPeaks(int32_t docId,
     int32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
+// Copy an encoded flat PNG or JPEG (32 MiB, 4096 px per side maximum).
+// childIndex = -1 appends. Decode errors reject the commit before publication.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PictureCreate2D(
+    int32_t docId, int32_t parentLayerId, int32_t childIndex, const char * nameUtf8, uint32_t nameLength,
+    const uint8_t * encoded, uint32_t byteCount, int32_t * layerIdOut);
 // Copies interleaved little-endian PCM16 (mono/stereo, 8-192 kHz) into the current
 // transaction. Commit and wait for presentation before using the new layer.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundCreatePcm16(int32_t docId,

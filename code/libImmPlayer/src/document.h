@@ -292,6 +292,7 @@ namespace ImmPlayer {
                 ImmCore::trans3d transform, pivot;
                 std::wstring name;
                 std::vector<uint8_t> wav;
+                std::shared_ptr<const std::vector<uint8_t>> image;
                 float soundDuration = 0;
                 bool writeMix = false;
                 float soundGain = 1.0f;
@@ -364,6 +365,9 @@ namespace ImmPlayer {
         int32_t QueueSoundMix(uint32_t layerId, float gain, int32_t loop);
         int32_t SetSoundMonitor(uint32_t layerId, int32_t muted, int32_t solo, float previewGain);
         int32_t GetSoundPeaks(uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
+        int32_t QueuePictureLayerCreation(uint32_t parentLayerId, std::wstring name,
+            int32_t childIndex, std::shared_ptr<const std::vector<uint8_t>> image, uint32_t * layerIdOut);
+
         int32_t QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut);
         int32_t QueueSpawnLayerCreation(uint32_t parentLayerId, std::wstring name,
@@ -519,6 +523,7 @@ namespace ImmPlayer {
             uint32_t mChildIndex = 0;
             uint32_t mRate = 0, mChannels = 0;
             std::vector<uint8_t> mPcm{};
+            std::shared_ptr<const std::vector<uint8_t>> mImage{};
         };
 
         struct LayerDeletion
