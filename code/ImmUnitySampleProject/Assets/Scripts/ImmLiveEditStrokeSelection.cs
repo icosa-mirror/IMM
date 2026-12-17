@@ -697,8 +697,8 @@ namespace ImmPlayer
                     if (edit.Before.Revision != selectionRevision)
                         throw new InvalidOperationException("The selected drawing changed.");
                     var frames = edit.Before.Frames;
-                    int destination = AdjacentDrawing(frames, slot, 1);
-                    if (destination < 0) destination = frames.Length;
+                    // Each animated copy advances one frame, even within a hold.
+                    int destination = slot + 1;
                     var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];
