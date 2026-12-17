@@ -41,7 +41,6 @@ namespace ImmPlayer
             private void SelectAllStrokes()
             {
                 if (!Ready) return;
-                if (Playing) owner.document.Pause();
                 ClearSelection();
                 try
                 {
