@@ -402,7 +402,7 @@ namespace ImmPlayer
                 }
                 acrossLayers = HasOtherLayers(selectionLayer);
                 UpdateSelectionMesh();
-                if (undo && edit.PreviousSelectionPivot is Pose pivot) selectionPivot = pivot;
+                if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot) selectionPivot = pivot;
             }
 
             private void CommitPointSweep()

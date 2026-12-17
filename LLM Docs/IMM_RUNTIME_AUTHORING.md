@@ -101,8 +101,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    include this document setting with a matching native plugin.
    Brush grid is independent of the floor grid. It draws 5 mm scene-space
    lines near the brush on surfaces in the URP depth texture, which can
-   include other depth-writing objects. Review colour results and tool
-   switching next.
+   include other depth-writing objects. Painting or drawing lines with an
+   active selection keeps the original strokes selected. The new ink stays
+   outside the mask. The selection and custom pivot survive undo and redo
+   of the append, including animated strokes and To all.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new

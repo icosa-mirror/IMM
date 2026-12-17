@@ -72,6 +72,7 @@ namespace ImmPlayer
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, selected, drawing, revision, out var info));
                 int count = checked((int)info.StrokeCount);
                 RecordTimelineBefore(selected, PaintStrokeProperty, drawing, count);
+                artistPanel?.RetainSelectionOnAppend(historyRecording);
                 historyRecording.Stroke = stroke;
                 if (count > 0 && width <= info.BiggestStroke)
                     return QueuePaintStroke(historyRecording, historyRecording.Before, false);

@@ -85,11 +85,11 @@ namespace ImmPlayer
             int i = 0;
             foreach (var pair in drawings)
                 passes[i++] = new DrawingPass { Layer = layer, Drawing = pair.Key, Strokes = pair.Value.ToArray() };
-            PublishPass(layer, revision, passes, action);
+            PublishPass(layer, revision, passes, action, retainSelection: true);
         }
 
         private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action,
-            DrawingPass[] retainedSelection = null)
+            bool retainSelection = false)
         {
             Submit(action, () =>
             {
@@ -105,14 +105,8 @@ namespace ImmPlayer
                 RecordTimelineBefore(layer, AnimatedPaintProperty, passes: passes);
                 if (historyRecording.Before.Revision != revision)
                     throw new InvalidOperationException("The drawing changed during the edit.");
-                if (retainedSelection != null)
-                {
-                    // Append-only edits leave every original index intact in both directions.
-                    historyRecording.SelectionBeforeEdit = historyRecording.SelectionAfterEdit = retainedSelection;
-                    foreach (var source in retainedSelection)
-                        bytes += source.Indices.LongLength * sizeof(int);
-                }
                 historyRecording.BatchBytes = bytes;
+                if (retainSelection) artistPanel?.RetainSelectionOnAppend(historyRecording);
                 return QueuePass(historyRecording, historyRecording.Before, false);
             });
         }

@@ -100,6 +100,15 @@ namespace ImmPlayer
                 edit.BatchBytes += selectedCount * (long)sizeof(int);
             }
 
+            internal void RetainSelectionOnAppend(TimelineEdit edit)
+            {
+                // Append-only edits keep the original indices valid in both directions.
+                if (selectedCount == 0 || !SelectionCurrent() || selectionRevision != edit.Before.Revision) return;
+                RememberCopySource(edit);
+                edit.SelectionAfterEdit = edit.SelectionBeforeEdit;
+                edit.SelectionPivot = selectionPivot;
+            }
+
             private TimelineEdit RecordSelectedDrawings(int property)
             {
                 owner.RecordTimelineBefore(selectionLayer, property, passes: SelectedPasses(property != MoveStrokeProperty));
@@ -637,7 +646,7 @@ namespace ImmPlayer
                 }
                 if (passes.Count > 0)
                     owner.PublishPass(inkLayer, inkRevision, passes.ToArray(), "Copy selection to all frames",
-                        selectedCount > 0 ? SelectedPasses(false) : null);
+                        retainSelection: true);
             }
 
             private Matrix4x4 ClipboardPlacement() => clipboardLayer == inkLayer ? Matrix4x4.identity :
