@@ -247,8 +247,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    static paint in group coordinates. The replacement keeps the group's
    name, pivot, pose and compatible animation keys. Sequences, animated
    children, faded children and non-paint leaves are excluded. A failure
-   after creating the destination can leave an empty paint sibling. The
-   group is only removed when its replacement drawing publishes.
+   after creating the destination triggers cleanup of the verified empty
+   sibling when the original group and expected revision are still present.
+   The group is only removed when its replacement drawing publishes.
    With subtree history and room in the undo budget, Flatten goes directly
    to a replacement drawing. Undo restores the original group and selects it.
    Redo returns to the same drawing. Older plugins and over-budget groups

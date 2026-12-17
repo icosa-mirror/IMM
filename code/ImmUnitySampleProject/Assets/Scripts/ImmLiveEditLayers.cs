@@ -14,6 +14,34 @@ namespace ImmPlayer
         private const int LayerNameProperty = -5;
         private int pendingNewLayer = -1;
         private Action<int> onLayerCreated;
+        private (int source, int destination)? flattenInProgress;
+
+        private void FinishFlatten()
+        {
+            if (flattenInProgress is not { } pair || awaitingCommit || pending != 0) return;
+            flattenInProgress = null;
+            // Successful publication removed the group. Only a failed chain
+            // can leave the original beside an unpublished blank replacement.
+            if (!treeNodes.TryGetValue(pair.source, out var source) ||
+                !treeNodes.TryGetValue(pair.destination, out var replacement) ||
+                replacement.Parent != source.Parent || !timelineData.TryGetValue(pair.destination, out var data) ||
+                data.Drawings.Length != 1) return;
+            var current = HistoryRevisions();
+            if (!HistoryReady(current) || current.Presented != historyPresented ||
+                ImmLiveDrawingEdits.GetDrawingInfo(Doc, pair.destination, data.Drawings[0],
+                    current.Presented, out var info) != 0 || info.StrokeCount != 0) return;
+            Submit("Remove incomplete flatten", () =>
+            {
+                N.Check(N.ImmAuthoring_LayerDestroy(Doc, pair.destination));
+                continueDrawingCopy = _ =>
+                {
+                    selected = pair.source;
+                    Refresh();
+                    artistPanel?.FocusLayer(selected, "Flatten cancelled");
+                };
+                return 0;
+            });
+        }
 
         private int QueueLayerName(int layer, string name)
         {
@@ -655,6 +683,8 @@ namespace ImmPlayer
                 var pivot = owner.ReadPivot(source);
                 var keys = owner.ReadClipKeys(source);
                 owner.AddWorkspaceLayer(group.Parent.Info.Id, 1, group.Info.Name, id =>
+                {
+                    owner.flattenInProgress = (source, id);
                     owner.PopulateLayer(id, source, data, data.Canonical, pivot, keys, expected =>
                         owner.Submit("Flatten group", () =>
                         {
@@ -674,7 +704,8 @@ namespace ImmPlayer
                                 width, gamma, flipped));
                             return retained >= 0 ? N.ImmAuthoring_PaintLayerHistory(owner.Doc, source, 4) :
                                 N.ImmAuthoring_GroupFlatten(owner.Doc, source, id);
-                        })));
+                        }));
+                });
 
                 void Collect(LayerNode node)
                 {
