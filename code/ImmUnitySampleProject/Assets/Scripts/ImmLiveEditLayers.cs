@@ -86,6 +86,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private enum LayerAction { Paint, Group, Rename }
+            private bool startAtPlayhead;
 
             private void OpenLayerPage()
             {
@@ -141,7 +142,7 @@ namespace ImmPlayer
                     group.EnableInClassList("primary", action == LayerAction.Group);
                     rename.EnableInClassList("primary", action == LayerAction.Rename);
                     bool renaming = action == LayerAction.Rename;
-                    apply.text = renaming ? "Rename" : "Create";
+                    apply.text = renaming ? "Rename" : startAtPlayhead ? "Create at playhead" : "Create";
                     context.text = renaming ? $"Selected  /  {selected.Info.Name}" : $"Inside  /  {parent.Info.Name}";
                     inputText = renaming ? selected.Info.Name : NextLayerName(parent, action.ToString());
                     UpdateName();
@@ -165,7 +166,19 @@ namespace ImmPlayer
                         owner.layerName = value;
                         owner.RenameSelected();
                     }
-                    else owner.AddWorkspaceLayer(parent.Info.Id, action == LayerAction.Paint ? 1 : 0, value);
+                    else
+                    {
+                        long tick = 0;
+                        if (startAtPlayhead && (!owner.timelineClockValid ||
+                            !owner.MapToParentTime(parent, SequenceTick(owner.SnapTime(owner.timelinePlayTime)),
+                                out tick, out _, out bool frozen) || frozen))
+                        {
+                            name.text = "Move the playhead inside the parent clip.";
+                            return;
+                        }
+                        owner.AddWorkspaceLayer(parent.Info.Id, action == LayerAction.Paint ? 1 : 0, value,
+                            tick > 0 ? id => owner.PositionNewClip(id, tick) : null);
+                    }
                     if (owner.awaitingCommit || owner.pending != 0) ClosePage();
                     else name.text = owner.status;
                 }

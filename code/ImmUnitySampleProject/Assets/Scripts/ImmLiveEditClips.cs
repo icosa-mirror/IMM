@@ -219,6 +219,22 @@ namespace ImmPlayer
 
         private bool queuedClipTracks;
 
+        private void PositionNewClip(int layer, long tick)
+        {
+            // Creation presents the default open clip first. Use the ordinary
+            // clip move so its initial keys and undo history follow the same rules.
+            Submit("Start new clip at playhead", () =>
+            {
+                if (selected != layer || !CanEditTimelineChannel(layer, 0))
+                    throw new InvalidOperationException("The new clip could not be moved from the beginning.");
+                RecordTimelineBefore(layer, ClipProperty);
+                var before = historyRecording.Before;
+                var after = PlanClip(before.Keys, new ClipSpan(0, long.MaxValue),
+                    new ClipSpan(tick, long.MaxValue), ClipHandle.Body, false);
+                return QueueClip(layer, before.Keys, after);
+            });
+        }
+
         private int QueueClip(int layer, N.Key[] before, N.Key[] after)
         {
             // Diff per channel, visibility first. Do not re-author unchanged imported keys.
