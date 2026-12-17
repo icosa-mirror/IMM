@@ -174,7 +174,7 @@ namespace ImmPlayer
                         var center = owner.pivotSupported ? new Vector3(pivot.tx, pivot.ty, pivot.tz) : Vector3.zero;
                         layerGrip = FreeGrip(startWorld.MultiplyPoint3x4(center));
                     }
-                    if (recordingPose && owner.timelineClock.local < lastRecordTick)
+                    if (recordingPose && TakeEnded())
                     {
                         waitForGripRelease = left || right;
                         layerGrip = null;
@@ -253,8 +253,7 @@ namespace ImmPlayer
                 }
                 if (recordArmed)
                 {
-                    recordRevision = owner.revisions.Presented;
-                    recordedKeys.Clear();
+                    if (!BeginTake()) return;
                     SamplePose(result);
                     SubmitRecording(transformLayer, KeyChannel.Transform);
                 }

@@ -14,6 +14,7 @@ namespace ImmPlayer
             private bool recordArmed, recordingPose;
             private bool waitForGripRelease, waitForOpacityRelease;
             private long lastRecordTick;
+            private long recordOrigin;
             private ulong recordRevision;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
@@ -78,6 +79,22 @@ namespace ImmPlayer
                 SetFade(owner.document.GetLayerDiagnostics(opacityTarget)?.Opacity ?? 1f);
             }
 
+            private bool BeginTake()
+            {
+                if (CurrentKeyTick(out recordOrigin) < 0)
+                {
+                    Notice("Move the playhead inside the parent clip");
+                    return false;
+                }
+                recordRevision = owner.revisions.Presented;
+                lastRecordTick = owner.timelineClock.local;
+                recordedKeys.Clear();
+                return true;
+            }
+
+            private bool TakeEnded() => owner.timelineClock.local < lastRecordTick ||
+                CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
+
             private void BeginPoseRecording(Matrix4x4 local)
             {
                 if (!owner.IsRootScope || (loopRange &&
@@ -87,18 +104,20 @@ namespace ImmPlayer
                     poseLayer = -1;
                     return;
                 }
-                recordRevision = owner.revisions.Presented;
+                if (!BeginTake()) { poseLayer = -1; return; }
                 recordingPose = true;
-                recordedKeys.Clear();
                 previewLocal = local;
                 SamplePose(local);
             }
 
             // A paused gesture edits the precise playhead, including a subframe key.
             // During playback sample once per frame, even with a faster headset refresh.
-            private double RecordingTime() => Playing
-                ? FrameAt(owner.timelinePlayTime) / (double)owner.timelineFrameRate
-                : owner.timelineClock.local / (double)SequenceTicksPerSecond;
+            private double RecordingTime()
+            {
+                long local = owner.timelineClock.local - recordOrigin;
+                double seconds = local / (double)SequenceTicksPerSecond;
+                return Playing ? FrameAt(seconds) / (double)owner.timelineFrameRate : seconds;
+            }
 
             private void SamplePose(Matrix4x4 local)
             {
@@ -145,12 +164,10 @@ namespace ImmPlayer
                         Notice("Update native plugin to record opacity");
                         return;
                     }
+                    if (!BeginTake()) return;
                     opacityLayer = owner.selected;
-                    recordRevision = owner.revisions.Presented;
-                    recordedKeys.Clear();
-                    lastRecordTick = owner.timelineClock.local;
                 }
-                if (owner.timelineClock.local < lastRecordTick)
+                if (TakeEnded())
                 {
                     waitForOpacityRelease = true;
                     FinishOpacityRecording(true);
@@ -201,8 +218,9 @@ namespace ImmPlayer
                     edit.KeepPlaybackOnPublish = true;
                     if (edit.Before.Revision != recordRevision)
                         throw new InvalidOperationException("Layer changed while recording motion.");
-                    edit.OriginalKeyTime = recordedKeys[0].seconds;
-                    edit.ResultKeyTime = recordedKeys[recordedKeys.Count - 1].seconds;
+                    double origin = recordOrigin / (double)SequenceTicksPerSecond;
+                    edit.OriginalKeyTime = recordedKeys[0].seconds + origin;
+                    edit.ResultKeyTime = recordedKeys[recordedKeys.Count - 1].seconds + origin;
                     // A dropped sample or a pre-existing subframe key must not
                     // reintroduce the old motion inside this take.
                     long first = SequenceTick(recordedKeys[0].seconds);
