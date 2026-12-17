@@ -370,9 +370,9 @@ namespace ImmPlayer
                     "Insert a blank drawing after this frame";
                 duplicate.tooltip = held ? "Start an independent copy here and keep the remaining holds" :
                     "Insert an independent copy after this frame";
-                exposure.tooltip = "";
+                exposure.tooltip = links > 1 ? $"Editing this drawing changes all {links} frames that use it" : "Edit drawing timing";
                 exposure.text = locked ? "Layer locked" : index < 0 ? "Select a paint frame" :
-                    $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";
+                    $"Timing…   {(held ? "Hold" : "Key")} {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";
             }
         }
     }

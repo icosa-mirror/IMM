@@ -545,12 +545,14 @@ namespace ImmPlayer
                         // Only the authored pass occupies the full height. Playback can
                         // repeat it or continue displaying its final drawing indefinitely.
                         bool tail = phase == ExposurePhase.Tail;
-                        painter.lineWidth = tail ? 3 : phase == ExposurePhase.Repeat ? 11 : 22;
+                        bool hold = held && data.Drawings.Length > 1;
+                        bool repeat = phase == ExposurePhase.Repeat;
+                        painter.lineWidth = tail ? 3 : hold ? (repeat ? 4 : 7) : repeat ? 11 : 22;
                         painter.strokeColor = tail ? new Color32(75, 129, 134, 255) :
-                            held && data.Drawings.Length > 1 ? new Color32(62, 133, 132, 255) :
+                            hold ? new Color32(82, 185, 170, 255) :
                             new Color32(101, 225, 196, 255);
                         painter.BeginPath();
-                        painter.MoveTo(new Vector2(x, 21));
+                        painter.MoveTo(new Vector2(hold && !tail ? Math.Max(0, x - 1) : x, 21));
                         painter.LineTo(new Vector2(Math.Max(x + 1, (right - start) * pixels - 1), 21));
                         painter.Stroke();
                     }

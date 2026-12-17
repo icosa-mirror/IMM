@@ -122,14 +122,15 @@ namespace ImmPlayer
 
                 void Refresh()
                 {
-                    title.text = $"Sequence    /    F{first} – F{last}    /    {last - first + 1} of {frames.Length} frames";
-                    hint.text = anchor < 0 ? "Choose the first frame" : $"From F{anchor}    /    Choose the last frame";
+                    title.text = $"Sequence    /    Slots {first + 1} – {last + 1}    /    {last - first + 1} of {frames.Length} frames";
+                    hint.text = anchor < 0 ? "Choose the first frame" : $"From slot {anchor + 1}    /    Choose the last frame";
                     previous.SetEnabled(offset > 0);
                     next.SetEnabled(offset + perPage < frames.Length);
                     for (int i = 0; i < perPage; i++)
                     {
                         int frame = offset + i;
-                        cells[i].text = frame < frames.Length ? $"F{frame}" : "";
+                        cells[i].text = frame >= frames.Length ? "" :
+                            $"{(IsHeldFrame(frames, frame) ? "Hold" : "Key")} {frame + 1}";
                         cells[i].SetEnabled(frame < frames.Length);
                         cells[i].EnableInClassList("primary", frame >= first && frame <= last);
                     }
