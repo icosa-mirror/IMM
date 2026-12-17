@@ -179,7 +179,7 @@ namespace ImmPlayer
                             else
                             {
                                 if (KeyingPose) SetLayerKey(previewLocal);
-                                else CommitBasePose();
+                                else CommitBasePose(poseLayer, previewLocal);
                                 posePending = owner.pending != 0 || owner.awaitingCommit;
                             }
                         }
@@ -209,11 +209,41 @@ namespace ImmPlayer
                 return true;
             }
 
-            private void CommitBasePose()
+            private bool CanChangeTransform() =>
+                Ready && transformLayer >= 0 && transformLayer == owner.selected &&
+                selection.Count == 0 && !SelectionLocked && !recordingPose && !posePending &&
+                (KeyingPose ? CanWriteKey() : !HasPoseKeys());
+
+            private void ChangeTransform(int flipAxis)
             {
-                int layer = poseLayer;
+                if (!Ready) return;
+                if (transformLayer < 0)
+                {
+                    if (flipAxis < 0) owner.ResetWorkspaceView();
+                    return;
+                }
+                if (!CanChangeTransform()) return;
+                if (Playing) owner.document.Pause();
+                var result = Matrix4x4.identity;
+                if (flipAxis >= 0)
+                {
+                    var local = ReadLocalPose(transformLayer, out _);
+                    var p = owner.pivot;
+                    var pivot = owner.pivotSupported
+                        ? PoseMatrix(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, 1, 0)
+                        : Matrix4x4.identity;
+                    var reflection = Vector3.one;
+                    reflection[flipAxis] = -1;
+                    result = local * pivot * Matrix4x4.Scale(reflection) * pivot.inverse;
+                }
+                if (KeyingPose) SetLayerKey(result);
+                else CommitBasePose(transformLayer, result);
+            }
+
+            private void CommitBasePose(int layer, Matrix4x4 local)
+            {
                 var pose = new N.Key();
-                SetPoseKey(ref pose, previewLocal);
+                SetPoseKey(ref pose, local);
                 owner.Submit("Transform layer", () =>
                 {
                     owner.RecordTimelineBefore(layer, BaseLayerProperty);

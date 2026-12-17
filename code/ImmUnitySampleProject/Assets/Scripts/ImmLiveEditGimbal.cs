@@ -115,6 +115,7 @@ namespace ImmPlayer
                 header.Add(title);
                 var detail = new Label();
                 detail.AddToClassList("timing-note");
+                Button flipX = null, flipY = null, flipZ = null, reset = null;
                 Button automatic = null;
                 automatic = Control(header, "", () =>
                 {
@@ -126,6 +127,7 @@ namespace ImmPlayer
                     };
                     if (autoTransform != AutoTarget.None) SetTransformTarget(-1);
                     RefreshTarget();
+                    RefreshActions();
                 });
                 RefreshTarget();
 
@@ -145,7 +147,28 @@ namespace ImmPlayer
                 }
                 Control(header, "Done", ClosePage);
                 if (IsSpatial) BuildGimbalSettings(page);
+                var actions = Element(page, "bar");
+                flipX = Control(actions, "Flip X", () => Apply(0));
+                flipY = Control(actions, "Flip Y", () => Apply(1));
+                flipZ = Control(actions, "Flip Z", () => Apply(2));
+                reset = Control(actions, "Reset transform", () => Apply(-1));
+                RefreshActions();
                 page.Add(detail);
+
+                void RefreshActions()
+                {
+                    bool layer = CanChangeTransform();
+                    flipX.SetEnabled(layer);
+                    flipY.SetEnabled(layer);
+                    flipZ.SetEnabled(layer);
+                    reset.SetEnabled(layer || (Ready && transformLayer < 0));
+                }
+
+                void Apply(int axis)
+                {
+                    ClosePage();
+                    owner.Run(() => ChangeTransform(axis));
+                }
             }
 
             private void BuildGimbalSettings(VisualElement parent)
