@@ -3093,6 +3093,41 @@ namespace ImmPlayer
         return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Paint, layerIdOut);
     }
 
+    int32_t Document::GetSoundPeaks(uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
+    {
+        if (!mEditing || !info || (bins && !peaks)) return -2;
+        Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Sound || !layer->GetLoaded()) return -4;
+        auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (!sound || sound->GetCompressed()) return -3;
+        const auto * wave = sound->GetSound();
+        const int channels = wave->mNumChannels;
+        if (!wave->mData || wave->mBits != 16 || wave->mRate <= 0 ||
+            (channels != 1 && channels != 2 && channels != 4)) return -3;
+        const uint64_t frames = wave->mDataSize / (2 * channels);
+        if (!frames || frames > UINT32_MAX || bins > frames || bins > 65536 || bins * channels > capacity) return -2;
+        info[0] = static_cast<uint32_t>(frames);
+        info[1] = wave->mRate;
+        info[2] = channels;
+        info[3] = sound->GetLooping() ? 1u : 0u;
+        const auto * samples = static_cast<const int16_t *>(wave->mData);
+        for (uint32_t bin = 0; bin < bins; ++bin)
+        {
+            const uint64_t end = frames * (bin + 1) / bins;
+            int maxima[4] = {};
+            for (uint64_t frame = frames * bin / bins; frame < end; ++frame)
+                for (int c = 0; c < channels; ++c)
+                {
+                    const int value = samples[frame * channels + c];
+                    const int magnitude = value < 0 ? -value : value;
+                    if (magnitude > maxima[c]) maxima[c] = magnitude;
+                }
+            for (int c = 0; c < channels; ++c)
+                peaks[bin * channels + c] = maxima[c] / 32768.0f;
+        }
+        return 0;
+    }
+
     int32_t Document::QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
         uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut)
     {

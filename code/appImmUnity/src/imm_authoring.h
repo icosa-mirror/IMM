@@ -321,6 +321,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CommitClip(int32_t 
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetRevisions(int32_t docId, ImmAuthoringRevisions * revisionsOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetCommitStatus(int32_t docId, uint64_t revision,
     ImmAuthoringCommitStatus * statusOut);
+// info[4] receives frame count, sample rate, channel count and loop flag.
+// Query with bins=0 first. Otherwise supply bins * channels floats for
+// interleaved absolute peaks, with bins <= min(frame count, 65536).
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundGetPeaks(int32_t docId,
+    int32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
 // Copies interleaved little-endian PCM16 (mono/stereo, 8-192 kHz) into the current
 // transaction. Commit and wait for presentation before using the new layer.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundCreatePcm16(int32_t docId,

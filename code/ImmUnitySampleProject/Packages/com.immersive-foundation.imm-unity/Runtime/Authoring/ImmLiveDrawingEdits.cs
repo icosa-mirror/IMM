@@ -26,6 +26,47 @@ namespace ImmPlayer.Authoring
         private const int Unsupported = -3;
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_SoundGetPeaks(int document, int layerId,
+            [Out] uint[] info, uint bins, [Out] float[] peaks, uint capacity);
+
+        /// <summary>Interleaved absolute peaks, sampled uniformly over the entire PCM source.</summary>
+        public sealed class SoundWaveform
+        {
+            public int Channels { get; }
+            public double DurationSeconds { get; }
+            public bool Looping { get; }
+            public int BinCount => Peaks.Length / Channels;
+            public float[] Peaks { get; }
+
+            internal SoundWaveform(uint[] info, float[] peaks)
+            {
+                DurationSeconds = info[0] / (double)info[1];
+                Channels = (int)info[2];
+                Looping = info[3] != 0;
+                Peaks = peaks;
+            }
+        }
+
+        /// <summary>Read a sound layer once per source. Encoded audio returns Unsupported.</summary>
+        public static int GetSoundWaveform(int document, int layerId, out SoundWaveform waveform)
+        {
+            waveform = null;
+            var info = new uint[4];
+            try
+            {
+                int result = ImmAuthoring_SoundGetPeaks(document, layerId, info, 0, null, 0);
+                if (result != 0) return result;
+                // About four milliseconds per bin, with a bounded allocation for long recordings.
+                uint bins = (uint)Math.Min(65536, Math.Ceiling(info[0] * 256.0 / info[1]));
+                var peaks = new float[bins * info[2]];
+                result = ImmAuthoring_SoundGetPeaks(document, layerId, info, bins, peaks, (uint)peaks.Length);
+                if (result == 0) waveform = new SoundWaveform(info, peaks);
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_SoundCreatePcm16(int document, int parentLayerId,
             byte[] nameUtf8, uint nameLength, uint sampleRate, uint channels,
             [In] byte[] pcm, uint byteCount, out int layerId);

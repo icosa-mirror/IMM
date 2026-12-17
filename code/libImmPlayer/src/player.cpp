@@ -1167,6 +1167,13 @@ namespace ImmPlayer
             parentLayerId, std::move(name), &layerIdOut);
     }
 
+    int32_t Player::GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetSoundPeaks(layerId, info, bins, peaks, capacity) : -1;
+    }
+
     int32_t Player::QueueSoundLayerCreation(int docId, uint32_t parentLayerId, std::wstring name,
         uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t & layerIdOut)
     {

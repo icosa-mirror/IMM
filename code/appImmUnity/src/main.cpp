@@ -2382,6 +2382,15 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetCo
     return IMM_AUTHORING_OK;
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SoundGetPeaks(
+    int32_t docId, int32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
+{
+    if (layerId < 0 || !info) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    return iPlayer().GetSoundPeaks(docId, static_cast<uint32_t>(layerId), info, bins, peaks, capacity);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SoundCreatePcm16(
     int32_t docId, int32_t parentLayerId, const char * nameUtf8, uint32_t nameLength,
     uint32_t sampleRate, uint32_t channels, const uint8_t * pcm, uint32_t byteCount, int32_t * layerIdOut)

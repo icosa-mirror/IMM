@@ -351,6 +351,7 @@ namespace ImmPlayer {
             uint32_t * layerIdOut);
         int32_t QueuePaintLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut);
+        int32_t GetSoundPeaks(uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
         int32_t QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut);
         int32_t QueueSpawnLayerCreation(uint32_t parentLayerId, std::wstring name,
