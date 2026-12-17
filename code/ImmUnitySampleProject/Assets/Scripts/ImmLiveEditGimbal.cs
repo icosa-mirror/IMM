@@ -72,7 +72,7 @@ namespace ImmPlayer
                     return false;
                 if (selection.Count != 0)
                 {
-                    if (sweeping || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
+                    if (sweeping || layerGrip != null || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
                     return true;
                 }

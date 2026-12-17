@@ -69,7 +69,7 @@ namespace ImmPlayer
                 if (node.Info.Id == transformLayer)
                 {
                     SetTransformTarget(-1);
-                    Notice(selection.Count > 0 ? "Grip moves the selection. Clear it to navigate." : "Grips navigate the scene");
+                    Notice(selection.Count > 0 ? "Grip away from the selection to navigate." : "Grips navigate the scene");
                     return;
                 }
                 Select(node);
@@ -82,7 +82,7 @@ namespace ImmPlayer
                     SelectKeyTrack(KeyChannel.Transform);
                 }
                 SetTransformTarget(owner.selected);
-                Notice(selection.Count > 0 ? $"Clear the selection to grip {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
+                Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
 
             private bool HasPoseKeys() => owner.timelineData.TryGetValue(owner.selected, out var data) &&
@@ -116,9 +116,11 @@ namespace ImmPlayer
             private bool RouteObjectGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
                 if (temporaryTarget && layerGrip == null && !left && !right) SetTransformTarget(-1);
-                if (!Posing && layerGrip == null)
+                // The initial hit owns the grip until release, even when the
+                // controller then passes through the selected strokes.
+                if (layerGrip == null && RouteSelectionGrip(left, a, right, b, stick)) return true;
+                if (!LayerTargetActive && layerGrip == null)
                 {
-                    if (RouteSelectionGrip(left, a, right, b, stick)) return true;
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
                         !owner.timelineClockValid || pickerOpen || ink.Count != 0 || pointTargets.Count != 0 ||
                         selection.Count > 0 || (Playing && !recordArmed)) return false;
@@ -142,7 +144,7 @@ namespace ImmPlayer
                 if (layerGrip == null && !left && !right) return false;
                 try
                 {
-                    if (!Posing || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
+                    if (!LayerTargetActive || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
                         (!recordArmed && Playing) || opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
                     {
                         if (!posePending) ClearPosePreview();

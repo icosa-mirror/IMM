@@ -167,8 +167,10 @@ reusable by Open Brush.
    while the trigger still uses the drawing tool away from the gimbal.
    Changing tools keeps the target. Selecting another unlocked non-root
    layer transfers the grip target. Toggling the active layer's target
-   keeps the stroke selection. Grips move the selection until it is
-   cleared. Arming transform recording clears it to record the layer.
+   keeps the stroke selection. Grip the selected strokes or their gimbal
+   to move them. Grip elsewhere to move the target layer or, without a
+   target, navigate the view. Arming transform recording clears the
+   selection to record the layer.
    View > Transform includes free
    grip constraints, Camera yaw only for comfort, rotation snap steps,
    axis flips and reset. Layer > Duplicate

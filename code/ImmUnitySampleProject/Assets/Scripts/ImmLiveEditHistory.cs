@@ -299,6 +299,7 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
+                artistPanel?.FollowPoseRevision(entry, historyPresented);
                 if (entry.SelectionBeforeEdit != null)
                     artistPanel?.RestoreStrokeSelection(entry, replayIsUndo, revisions.Presented);
                 if (entry.PreviousSelectionPivot.HasValue || (!replayIsUndo && entry.SelectionPivot.HasValue))
@@ -316,6 +317,7 @@ namespace ImmPlayer
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
+            artistPanel?.FollowPoseRevision(recorded, recorded.Before.Revision);
             if (recorded.LayerMotion.HasValue)
                 artistPanel?.RememberLayerMotion(recorded.Layer, recorded.LayerMotion.Value);
             if (recorded.SelectionAfterEdit != null)

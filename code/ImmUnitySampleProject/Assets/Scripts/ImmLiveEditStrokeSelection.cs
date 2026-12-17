@@ -453,9 +453,17 @@ namespace ImmPlayer
                     selectionPivot = pivot;
             }
 
+            internal void FollowPoseRevision(TimelineEdit edit, ulong previous)
+            {
+                // Layer poses leave stroke indices and drawing handles intact.
+                if (selectedCount > 0 && selectionRevision == previous && selectionLayer == owner.selected &&
+                    (edit.Property == BaseLayerProperty || edit.Property == (int)KeyChannel.Transform))
+                    selectionRevision = owner.revisions.Presented;
+            }
+
             private void DrawSelection()
             {
-                if (selectedCount == 0 || pointTargets.Count != 0 || selectionGrip != null) return;
+                if (selectedCount == 0 || pointTargets.Count != 0 || selectionGrip != null || layerGrip != null) return;
                 if (!SelectionCurrent())
                 {
                     ClearSelection();

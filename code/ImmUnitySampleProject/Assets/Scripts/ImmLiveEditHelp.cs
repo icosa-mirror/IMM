@@ -43,7 +43,9 @@ namespace ImmPlayer
                 if (posing || selection.Count > 0)
                 {
                     Row(tool, "Stick click", "Show / hide gimbal");
-                    Row(tool, "Grip", posing ? "Move layer / constrain on handle" : "Move selection / constrain on handle");
+                    Row(tool, "Grip", posing ? "Move layer / constrain on handle" :
+                        transformLayer >= 0 ? "On selection moves strokes / away moves layer" :
+                        "On selection moves strokes / away moves view");
                     Row(tool, "On handle", "Trigger moves pivot / snaps ring drag");
                 }
                 else if (owner.paintTool == PaintTool.Line)
