@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace ImmPlayer.Authoring
 {
@@ -16,8 +17,55 @@ namespace ImmPlayer.Authoring
         public int ByteCount => _data.Length;
         public byte[] CopyData() => (byte[])_data.Clone();
 
-        private ImmAuthoringAudio(int sampleRate, int channels, ImmAuthoringAudioEncoding encoding, byte[] data)
-        { SampleRate = sampleRate; Channels = channels; Encoding = encoding; _data = (byte[])data.Clone(); }
+        private ImmAuthoringAudio(int sampleRate, int channels, ImmAuthoringAudioEncoding encoding, byte[] data, bool takeOwnership = false)
+        { SampleRate = sampleRate; Channels = channels; Encoding = encoding; _data = takeOwnership ? data : (byte[])data.Clone(); }
+
+        internal byte[] NativeInput => _data;
+
+        /// <summary>Read an uncompressed mono or stereo 16-bit PCM WAV for live import.</summary>
+        public static ImmAuthoringAudio ReadPcm16Wav(string path)
+        {
+            using var stream = File.OpenRead(path);
+            using var reader = new BinaryReader(stream);
+            if (reader.ReadUInt32() != 0x46464952) throw new InvalidDataException("Expected a RIFF file.");
+            long end = 8L + reader.ReadUInt32();
+            if (end > stream.Length || reader.ReadUInt32() != 0x45564157)
+                throw new InvalidDataException("Invalid WAV header.");
+
+            int rate = 0, channels = 0, length = 0;
+            long offset = 0;
+            while (stream.Position + 8 <= end)
+            {
+                uint tag = reader.ReadUInt32();
+                uint size = reader.ReadUInt32();
+                long next = stream.Position + size + (size & 1);
+                if (next > end) throw new InvalidDataException("Truncated WAV chunk.");
+                if (tag == 0x20746d66) // fmt
+                {
+                    if (rate != 0 || size < 16 || reader.ReadUInt16() != 1)
+                        throw new InvalidDataException("Choose an uncompressed PCM WAV.");
+                    channels = reader.ReadUInt16();
+                    rate = reader.ReadInt32();
+                    if (channels < 1 || channels > 2 || rate < 8000 || rate > 192000 ||
+                        reader.ReadInt32() != rate * channels * 2 || reader.ReadUInt16() != channels * 2 ||
+                        reader.ReadUInt16() != 16)
+                        throw new InvalidDataException("Choose a mono or stereo 16-bit WAV (8-192 kHz).");
+                }
+                else if (tag == 0x61746164) // data
+                {
+                    if (offset != 0 || size > int.MaxValue) throw new InvalidDataException("Unsupported WAV data size.");
+                    offset = stream.Position;
+                    length = (int)size;
+                }
+                stream.Position = next;
+            }
+            if (rate == 0 || length == 0 || length % (channels * 2) != 0 || stream.Position != end)
+                throw new InvalidDataException("Missing or incomplete WAV audio.");
+            stream.Position = offset;
+            var data = reader.ReadBytes(length);
+            if (data.Length != length) throw new EndOfStreamException("Truncated WAV audio.");
+            return new ImmAuthoringAudio(rate, channels, ImmAuthoringAudioEncoding.Pcm16, data, true);
+        }
 
         public static ImmAuthoringResult<ImmAuthoringAudio> CreatePcm16(int sampleRate, int channels, byte[] data)
         {

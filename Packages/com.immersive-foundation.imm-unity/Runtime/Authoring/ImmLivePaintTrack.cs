@@ -338,6 +338,8 @@ namespace ImmPlayer.Authoring
 
         private Binding[] _bindings;
         private bool _hasAudio, _playingAudio;
+        private readonly Dictionary<int, ExportSoundProperties> _pendingLoops = new();
+        private ulong _loopCommit;
         private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
         private ImmDocument _document;
@@ -379,7 +381,8 @@ namespace ImmPlayer.Authoring
 
         /// <summary>Update a picture or speaker in the presented track without seeking or
         /// recompiling. Retain the returned layer for subsequent edits and SetTracks calls.
-        /// A stale layer or an edit beyond pose and picture opacity needs normal projection.</summary>
+        /// Supports pose, picture opacity, sound gain and looping. Other changes and stale
+        /// layers need normal projection. The host owns the saved mix and Undo.</summary>
         public bool TryUpdateMedia(Layer layer, int slot, long drawing,
             ImmAuthoringLayerProperties properties, out Layer updated)
         {
@@ -401,10 +404,19 @@ namespace ImmPlayer.Authoring
                 if (!(properties.Opacity >= 0f && properties.Opacity <= 1f)) return false;
                 allowed.Opacity = properties.Opacity;
             }
+            else
+            {
+                if (!(properties.Sound.Gain >= 0f && properties.Sound.Gain <= 1f) ||
+                    (uint)properties.Sound.Loop > 1) return false;
+                allowed.Sound.Gain = properties.Sound.Gain;
+                allowed.Sound.Loop = properties.Sound.Loop;
+            }
             if (!allowed.Equals(properties)) return false;
             bool move = !before.Transform.Equals(pose);
             bool fade = before.Opacity != properties.Opacity;
-            if (!move && !fade) return true;
+            bool gain = before.Sound.Gain != properties.Sound.Gain;
+            bool loop = before.Sound.Loop != properties.Sound.Loop;
+            if (!move && !fade && !gain && !loop) return true;
 
             int id = _bindings[index].MediaIds[slot];
             try
@@ -417,6 +429,13 @@ namespace ImmPlayer.Authoring
                 // Hidden pictures stay hidden until SetOpacity restores the latest value.
                 if (fade && _visible && !_document.SetLayerOpacity(id, properties.Opacity))
                     throw new InvalidOperationException($"Could not fade picture layer {id}.");
+                // This generated document is a preview. The host retains the authored
+                // gain, so slider samples need no native geometry or history revisions.
+                if (gain)
+                    Check(ImmLiveDrawingEdits.SetSoundMonitor(_document.DocumentId, id,
+                        muted: false, solo: false, previewGain: properties.Sound.Gain));
+                if (loop || (gain && _pendingLoops.ContainsKey(id)))
+                    _pendingLoops[id] = properties.Sound;
                 _presented[index] = updated = new Layer(layer, slot, properties);
                 return true;
             }
@@ -443,6 +462,39 @@ namespace ImmPlayer.Authoring
             foreach (var layer in layers)
                 if (layer.Frames[previous] != layer.Frames[frame]) return false;
             return true;
+        }
+
+        // Native layer-property commits accept one layer at a time. Coalesce further
+        // changes per speaker and keep presenting the current frames while they drain.
+        // Paint edits must wait for the last revision before using drawing handles.
+        private bool PumpSoundLoops()
+        {
+            int doc = _document.DocumentId;
+            if (_loopCommit != 0)
+            {
+                Check(ImmLiveDrawingEdits.GetCommitStatus(doc, _loopCommit, out var status));
+                if (status.State == ImmLiveDrawingEdits.CommitState.Rejected)
+                {
+                    Unload();
+                    return false;
+                }
+                if (status.State != ImmLiveDrawingEdits.CommitState.Presented) return false;
+                _nativePresented = _loopCommit;
+                _loopCommit = 0;
+                _tailUndo = default;
+            }
+            if (_pendingLoops.Count == 0) return true;
+            var next = _pendingLoops.First();
+            if (ImmLiveDrawingEdits.SetSoundMix(doc, next.Key, next.Value.Gain, next.Value.Loop != 0) != 0 ||
+                ImmLiveDrawingEdits.Commit(doc, out _loopCommit) != 0)
+            {
+                ImmLiveDrawingEdits.DiscardPending(doc);
+                // Rebuild from the host's latest snapshot if the native edit failed.
+                Unload();
+                return false;
+            }
+            _pendingLoops.Remove(next.Key);
+            return false;
         }
 
         /// <summary>Progress native loading and pending edits, including when the editor owns the canvas.</summary>
@@ -494,6 +546,7 @@ namespace ImmPlayer.Authoring
                     _commit = 0;
                     _committingColors = _committingTailEdit = _committingSectionEdit = false;
                 }
+                if ((_loopCommit != 0 || _pendingLoops.Count != 0) && !PumpSoundLoops()) return;
                 if (_presented != _target) UpdateTrack();
             }
             catch (Exception ex)
@@ -997,6 +1050,8 @@ namespace ImmPlayer.Authoring
             _presented = _installing = _committing = null;
             _bindings = null;
             _hasAudio = _playingAudio = false;
+            _loopCommit = 0;
+            _pendingLoops.Clear();
             _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
