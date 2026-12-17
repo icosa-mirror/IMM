@@ -16,6 +16,7 @@ namespace ImmPlayer
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float brushOpacity = 1;
         private BrushSectionType brushShape = BrushSectionType.Circle;
+        private bool roundedEnds;
         private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Grab, Thickness, Nudge, Optimize }
         private PaintTool paintTool;
         private static bool UsesPointSweep(PaintTool tool) =>
@@ -75,6 +76,9 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private readonly List<PaintPoint> ink = new();
+            private readonly List<PaintPoint> cappedInk = new();
+            private const int CapSteps = 4;
+            private int SampleLimit => ImmStrokePreview.MaxPoints - (owner.roundedEnds ? 2 * CapSteps : 0);
             private ImmStrokePreview preview;
             private Vector3 lastTip;
             private bool straight;
@@ -260,6 +264,46 @@ namespace ImmPlayer
                 return ray.sqrMagnitude > 1e-10f ? ray.normalized : worldToInk.MultiplyVector(eye.forward).normalized;
             }
 
+            private void PreviewInk(int first)
+            {
+                if (ink.Count < 2) return;
+                if (!owner.roundedEnds)
+                {
+                    preview.Append(ink, owner.viewFade, first);
+                    return;
+                }
+
+                // Bake end profiles into ordinary stroke points. The live preview
+                // updates only the changing tail once the first end is established.
+                if (first == 0)
+                {
+                    cappedInk.Clear();
+                    AddEnd(0, 1, true);
+                }
+                else
+                {
+                    int start = first + CapSteps;
+                    cappedInk.RemoveRange(start, cappedInk.Count - start);
+                }
+                for (int i = first; i < ink.Count; i++) cappedInk.Add(ink[i]);
+                AddEnd(ink.Count - 1, ink.Count - 2, false);
+                preview.Append(cappedInk, owner.viewFade, first == 0 ? 0 : first + CapSteps);
+
+                void AddEnd(int index, int neighbour, bool start)
+                {
+                    var endpoint = ink[index];
+                    var axis = (endpoint.Position - ink[neighbour].Position).normalized;
+                    for (int j = 1; j <= CapSteps; j++)
+                    {
+                        float angle = (start ? CapSteps + 1 - j : j) * (Mathf.PI * 0.5f / CapSteps);
+                        var point = endpoint;
+                        point.Position += axis * (endpoint.Width * Mathf.Sin(angle));
+                        point.Width *= Mathf.Max(0.01f, Mathf.Cos(angle));
+                        cappedInk.Add(point);
+                    }
+                }
+            }
+
             private void AppendSample(PaintPoint sample)
             {
                 if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
@@ -268,7 +312,7 @@ namespace ImmPlayer
                 if ((!size && !opacity) || ink.Count == 0)
                 {
                     ink.Add(sample);
-                    preview.Append(ink, owner.viewFade);
+                    PreviewInk(ink.Count - 2);
                     return;
                 }
 
@@ -300,11 +344,11 @@ namespace ImmPlayer
                     if (opacity) point.Alpha = owner.brushOpacity * ratio;
                     ink[i] = point;
                 }
-                preview.Append(ink, owner.viewFade, first);
+                PreviewInk(first);
 
                 void Insert(float t)
                 {
-                    if (ink.Count >= ImmStrokePreview.MaxPoints - 1) return;
+                    if (ink.Count >= SampleLimit - 1) return;
                     var point = sample;
                     point.Position = Vector3.Lerp(previous.Position, sample.Position, t);
                     if (owner.viewFade) point.Direction = ViewDirection(point.Position);
@@ -318,7 +362,7 @@ namespace ImmPlayer
 
             private Stroke FinishInk()
             {
-                var points = ink.ToArray();
+                var points = (owner.roundedEnds ? cappedInk : ink).ToArray();
                 // Match the normalized point timing reconstructed by the IMM reader.
                 for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
                 ref var end = ref points[points.Length - 1];
@@ -360,7 +404,7 @@ namespace ImmPlayer
                             inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                             preview.Begin(owner.brushShape, worldToInk.inverse);
                         }
-                        if (pass == null && !straight && (i >= ImmStrokePreview.MaxPoints ||
+                        if (pass == null && !straight && (i >= SampleLimit ||
                             (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
                         var sample = new PaintPoint
                         {

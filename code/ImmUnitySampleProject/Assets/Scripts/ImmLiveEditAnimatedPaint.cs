@@ -252,7 +252,7 @@ namespace ImmPlayer
                 var trail = pass.Trail;
                 if (trail.Count > 0 && (trail[trail.Count - 1].sample.Position - point.Position).sqrMagnitude < 1e-10f)
                     return;
-                if (ink.Count >= ImmStrokePreview.MaxPoints - 2)
+                if (ink.Count >= SampleLimit - 2)
                 {
                     StoreExposure();
                     TrimTrail(tick, true);

@@ -170,19 +170,23 @@ namespace ImmPlayer
                 }
                 modes.AddToClassList("brush-options");
                 shapes.AddToClassList("brush-options");
-                void Choose(BrushSectionType shape)
+                void Choose(BrushSectionType shape, bool capped)
                 {
                     owner.brushShape = shape;
-                    for (int i = 0; i < 4; i++)
-                        shapes[i].EnableInClassList("primary", shapes[i].name == shape.ToString());
+                    owner.roundedEnds = capped;
+                    foreach (var button in shapes.Children())
+                        button.EnableInClassList("primary", button.name == $"{shape}-{capped}");
                 }
-                void Shape(string label, BrushSectionType shape) =>
-                    Control(shapes, label, () => Choose(shape)).name = shape.ToString();
-                Shape("Round", BrushSectionType.Circle);
-                Shape("Flat", BrushSectionType.Segment);
-                Shape("Oval", BrushSectionType.Ellipse);
-                Shape("Square", BrushSectionType.Square);
-                Choose(owner.brushShape);
+                void Shape(string label, BrushSectionType shape, bool capped = false) =>
+                    Control(shapes, label, () => Choose(shape, capped)).name = $"{shape}-{capped}";
+                Shape("Capped\ncylinder", BrushSectionType.Circle, true);
+                Shape("Capped\nellipse", BrushSectionType.Ellipse, true);
+                Shape("Rounded\nribbon", BrushSectionType.Segment, true);
+                Shape("Cylinder", BrushSectionType.Circle);
+                Shape("Ellipse", BrushSectionType.Ellipse);
+                Shape("Ribbon", BrushSectionType.Segment);
+                Shape("Cube", BrushSectionType.Square);
+                Choose(owner.brushShape, owner.roundedEnds);
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
                 BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
