@@ -19,6 +19,11 @@ namespace ImmPlayer
             private void UpdateLayerArrows()
             {
                 bool canMove = owner.treeNodes.TryGetValue(owner.selected, out var node) && Movable(node);
+                bool group = canMove && node.Info.Type == ImmDocument.LayerType.Group;
+                bool copy = canMove && owner.canSavePaint && (group || node.Info.Type == ImmDocument.LayerType.Paint);
+                duplicateLayer.SetEnabled(copy);
+                mergeLayer.SetEnabled(copy && (group || node.Parent.Children[^1] != node));
+                mergeLayer.tooltip = group ? "Flatten group" : "Merge selected layer with the layer below";
                 deleteLayer.SetEnabled(canMove && !node.Info.IsTimeline &&
                     node.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group or
                         ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture);

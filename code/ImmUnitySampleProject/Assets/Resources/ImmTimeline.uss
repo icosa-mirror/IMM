@@ -49,6 +49,7 @@
     border-radius: 6px;
     -unity-text-align: middle-center;
 }
+.layer-tools > .control { padding-left: 5px; padding-right: 5px; margin-left: 2px; margin-right: 2px; }
 .control.delete-layer { background-color: rgb(154, 46, 49); color: white; }
 .key-tools > .control, .brush-options > .control, .frame-tools > .control { padding-left: 6px; padding-right: 6px; }
 .control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }

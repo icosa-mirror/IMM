@@ -208,7 +208,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    spanning several drawings copy in place on each source and keep the
    playhead fixed. Undoing a grip copy, animated duplicate or To frame
    restores the source selection and pivot. Redo selects the copies.
-   Duplicate on a paint layer creates an independent sibling
+   Duplicate and Merge down are on the layer bar and in the Layer menu.
+   For a group the merge control opens Flatten. Hover over the icons
+   for their names. Duplicate on a paint layer creates an independent sibling
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the sibling
    and Redo restores it with its drawing links and repeatable motion.

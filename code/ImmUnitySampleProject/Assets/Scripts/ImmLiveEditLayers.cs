@@ -139,6 +139,7 @@ namespace ImmPlayer
             private bool startAtPlayhead;
             private VisualElement layerBar;
             private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown, deleteLayer;
+            private Button duplicateLayer, mergeLayer;
 
             // ImmAuthoringLayerType values accepted by LayerCreateAt.
             private enum NewLayer { Group = 0, Paint = 1, Sequence = 3 }
@@ -146,11 +147,12 @@ namespace ImmPlayer
             private void BuildLayerBar()
             {
                 layerBar = Element(panel, "bar");
+                layerBar.AddToClassList("layer-tools");
                 layerBar.style.height = 38;
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(NewLayer.Paint));
-                addGroup = Control(layerBar, "+ Group", () => CreateLayer(NewLayer.Group));
-                addSequence = Control(layerBar, "+ Sequence", () => CreateLayer(NewLayer.Sequence));
-                addPicture = Control(layerBar, "+ Picture", () =>
+                addGroup = LayerButton("Create a group", LayerIcon.Group, () => CreateLayer(NewLayer.Group));
+                addSequence = LayerButton("Create a sequence", LayerIcon.Sequence, () => CreateLayer(NewLayer.Sequence));
+                addPicture = LayerButton("Import a picture", LayerIcon.Picture, () =>
                 {
                     var parent = CreationParent();
                     if (parent == null) return;
@@ -162,16 +164,31 @@ namespace ImmPlayer
                 layerDown = Control(layerBar, "↓", () => StepLayer(1));
                 layerUp.tooltip = "Move selected layer up";
                 layerDown.tooltip = "Move selected layer down";
-                deleteLayer = Control(layerBar, "", () =>
+                duplicateLayer = LayerButton("Duplicate selected layer", LayerIcon.Duplicate, () =>
+                {
+                    if (!owner.treeNodes.TryGetValue(owner.selected, out var node) || !Movable(node)) return;
+                    if (!CanDuplicateLayer(node)) { Notice("This layer cannot be duplicated."); return; }
+                    DuplicateLayer(node, Matrix4x4.identity);
+                });
+                mergeLayer = LayerButton("Merge down", LayerIcon.Merge, () =>
+                {
+                    if (!owner.treeNodes.TryGetValue(owner.selected, out var node) || !Movable(node)) return;
+                    if (node.Info.Type == ImmDocument.LayerType.Group)
+                    {
+                        if (CanFlatten(node)) ConfirmMerge(node, null);
+                        else Notice("Flatten requires a group of visible, unlocked static paint layers.");
+                    }
+                    else if (MergeSibling(node) is LayerNode lower) ConfirmMerge(node, lower);
+                    else Notice("Merge down requires two compatible, visible single-frame paint layers.");
+                });
+                deleteLayer = LayerButton("Delete the selected layer. A confirmation appears if Undo is unavailable.", LayerIcon.Trash, () =>
                 {
                     if (owner.treeNodes.TryGetValue(owner.selected, out var selected)) DeleteLayer(selected);
                 });
-                deleteLayer.tooltip = "Delete the selected layer. A confirmation appears if Undo is unavailable.";
-                deleteLayer.generateVisualContent += DrawTrash;
                 deleteClip = Control(layerBar, "Delete clip", DeleteSelectedClip);
                 deleteClip.tooltip = "Remove the selected clip and its keys, keeping the layer and drawings";
                 deleteClip.SetEnabled(false);
-                onion = Control(layerBar, "Onion skin", ToggleOnion);
+                onion = LayerButton("Toggle onion skin", LayerIcon.Onion, ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);
                 onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
@@ -183,25 +200,75 @@ namespace ImmPlayer
                 layerBar.Add(feedback);
             }
 
-            private static void DrawTrash(MeshGenerationContext context)
+            private enum LayerIcon { Group, Sequence, Picture, Duplicate, Merge, Trash, Onion }
+
+            private Button LayerButton(string label, LayerIcon icon, Action action)
+            {
+                var button = Control(layerBar, "", action);
+                button.name = $"Layer{icon}";
+                button.tooltip = label;
+                button.generateVisualContent += context => DrawLayerIcon(context, icon);
+                return button;
+            }
+
+            private static void DrawLayerIcon(MeshGenerationContext context, LayerIcon icon)
             {
                 var pen = context.painter2D;
                 var centre = context.visualElement.contentRect.center;
                 pen.strokeColor = context.visualElement.resolvedStyle.color;
-                pen.lineWidth = 2;
+                pen.lineWidth = 1.8f;
                 pen.BeginPath();
-                pen.MoveTo(centre + new Vector2(-9, -6));
-                pen.LineTo(centre + new Vector2(9, -6));
-                pen.MoveTo(centre + new Vector2(-3, -9));
-                pen.LineTo(centre + new Vector2(3, -9));
-                pen.MoveTo(centre + new Vector2(-7, -4));
-                pen.LineTo(centre + new Vector2(-6, 9));
-                pen.LineTo(centre + new Vector2(6, 9));
-                pen.LineTo(centre + new Vector2(7, -4));
-                for (int x = -2; x <= 2; x += 4)
+                void Start(float x, float y) => pen.MoveTo(centre + new Vector2(x, y));
+                void To(float x, float y) => pen.LineTo(centre + new Vector2(x, y));
+                void Box(float x, float y, float w, float h)
                 {
-                    pen.MoveTo(centre + new Vector2(x, -3));
-                    pen.LineTo(centre + new Vector2(x, 6));
+                    Start(x, y); To(x + w, y); To(x + w, y + h); To(x, y + h); pen.ClosePath();
+                }
+                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture)
+                {
+                    Start(-13, -6); To(-5, -6);
+                    Start(-9, -10); To(-9, -2);
+                }
+                switch (icon)
+                {
+                    case LayerIcon.Group:
+                        Start(-9, 1); To(-4, 1); To(-1, -4); To(11, -4); To(11, 9); To(-9, 9); pen.ClosePath();
+                        Start(-3, 1); To(11, 1);
+                        break;
+                    case LayerIcon.Sequence:
+                        Box(-3, -8, 15, 16);
+                        Start(2, -4); To(8, 0); To(2, 4); pen.ClosePath();
+                        break;
+                    case LayerIcon.Picture:
+                        Box(-3, -8, 16, 16);
+                        Start(-3, 5); To(3, -1); To(6, 2); To(9, -1); To(13, 3);
+                        Start(6, -4); To(9, -4);
+                        break;
+                    case LayerIcon.Duplicate:
+                        Box(-4, -9, 13, 14);
+                        Start(-7, -5); To(-9, -5); To(-9, 10); To(4, 10); To(4, 8);
+                        break;
+                    case LayerIcon.Merge:
+                        Start(-10, -9); To(-10, -3); To(-5, -3);
+                        Start(10, -9); To(10, -3); To(5, -3);
+                        Start(0, -10); To(0, 2);
+                        Start(-4, -2); To(0, 2); To(4, -2);
+                        Box(-10, 5, 20, 5);
+                        break;
+                    case LayerIcon.Trash:
+                        Start(-9, -6); To(9, -6);
+                        Start(-3, -9); To(3, -9);
+                        Start(-7, -4); To(-6, 9); To(6, 9); To(7, -4);
+                        Start(-2, -3); To(-2, 6);
+                        Start(2, -3); To(2, 6);
+                        break;
+                    case LayerIcon.Onion:
+                        for (int x = -4; x <= 4; x += 8)
+                        {
+                            Start(x + 8, 0);
+                            pen.Arc(centre + new Vector2(x, 0), 8, Angle.Degrees(0), Angle.Degrees(360));
+                        }
+                        break;
                 }
                 pen.Stroke();
             }
@@ -481,7 +548,7 @@ namespace ImmPlayer
 
             private void ConfirmMerge(LayerNode upper, LayerNode lower)
             {
-                ClosePage();
+                if (page != null) ClosePage();
                 if (Playing) owner.document.Pause();
                 ulong revision = owner.revisions.Presented;
                 // Budget for the retained lower layer and its transformed strokes.
