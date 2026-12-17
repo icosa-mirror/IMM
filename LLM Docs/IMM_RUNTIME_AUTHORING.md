@@ -47,7 +47,10 @@ reusable by Open Brush.
    Colorize has 14 blend modes. Strength is independent for Colorize,
    Erase, Grab, Thickness and Nudge. Nudge displaces points along the
    hand path and can span successive drawings during playback. Masked
-   sweeps still pause. Review the colour result, tool switching, eyedropper
+   sweeps still pause. Optimize simplifies points under the brush or across
+   all drawings on the current layer or all unlocked layers. It skips linked
+   repeats and rejects edits beyond the undo budget. Bulk scans run on the
+   main thread. Review the colour result, tool switching, eyedropper
    on images, quick delete across layers and feedback at the brush tip.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
@@ -87,7 +90,11 @@ reusable by Open Brush.
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
    replaying the result. Selected keys support batch deletion and
-   interpolation changes. Check that returning to painting restores the
+   interpolation changes. In View, Snap to frames controls timing edits and
+   new paint and group clips can start at the playhead. Rec sits beside Play
+   in VR. Arm a transform target or opacity track, then grip or drag to record.
+   The last sample survives release and the take replaces prior keys within
+   the recorded interval on that channel. Check that returning to painting restores the
    intended layer, drawing and tool.
 
 ### Supporting work and later delivery
