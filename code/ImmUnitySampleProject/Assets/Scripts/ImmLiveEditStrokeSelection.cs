@@ -123,6 +123,7 @@ namespace ImmPlayer
             private sealed class SweepTarget
             {
                 internal ulong Drawing;
+                internal long? SelectionTick;
                 internal Vector3 Previous;
                 internal (Stroke stroke, Bounds bounds)[] Strokes;
             }
@@ -248,7 +249,24 @@ namespace ImmPlayer
                 }
                 var tip = inverse.MultiplyPoint3x4(worldTip);
                 float radius = owner.brushWidth * inverse.MultiplyVector(Vector3.right).magnitude;
-                if (!sweepTargets.TryGetValue(layer, out var targets) || (!allFrames && targets[0].Drawing != drawing))
+                long now = SequenceTick(owner.timelinePlayTime);
+                bool changed = false;
+                if (sweepTargets.TryGetValue(layer, out var targets) && !allFrames && !selectAll && Playing &&
+                    targets[0].SelectionTick is long previous && now > previous)
+                {
+                    // Split the tip path when playback crosses more than one drawing between samples.
+                    var data = owner.timelineData[layer];
+                    var from = targets[0].Previous;
+                    if (!VisitExposures(owner.treeNodes[layer], data, previous, now, (slot, tick) =>
+                    {
+                        ulong next = data.Drawings[slot];
+                        if (next == targets[0].Drawing) return;
+                        var edge = Vector3.Lerp(from, tip, (tick - previous) / (float)(now - previous));
+                        changed |= CollectDrawing(layer, targets[0], edge, radius, false);
+                        targets[0] = ReadSweepTarget(layer, next, selectionRevision, edge);
+                    })) targets = null;
+                }
+                if (targets == null || (!allFrames && targets[0].Drawing != drawing))
                 {
                     targets = new List<SweepTarget>();
                     if (allFrames)
@@ -260,7 +278,7 @@ namespace ImmPlayer
                     else targets.Add(ReadSweepTarget(layer, drawing, selectionRevision, tip));
                     sweepTargets[layer] = targets;
                 }
-                bool changed = false;
+                if (!allFrames) targets[0].SelectionTick = Playing ? now : null;
                 foreach (var target in targets)
                     changed |= CollectDrawing(layer, target, tip, radius, selectAll);
                 return changed;

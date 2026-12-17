@@ -89,6 +89,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Each layer visible at trigger down follows its own exposures until the
    clip ends or becomes hidden. Each drawing uses its own selected indices.
    Unselected frames advance the gesture without applying it.
+   A Selection sweep during playback tests each drawing traversed between
+   controller samples, even with All frames off. Paused stepping tests
+   only the drawings actually visited.
    Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
