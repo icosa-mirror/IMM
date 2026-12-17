@@ -44,8 +44,11 @@ reusable by Open Brush.
    next pass. Preserve pressure, opacity restoration, removal of fully erased
    strokes and one undo per gesture. Grab binds points at trigger-down.
    Thickness affects strokes throughout the sweep and builds while held.
-   Check colour blending, tool switching,
-   eyedropper, quick delete and the feedback at the brush tip.
+   Colorize has 14 blend modes. Strength is independent for Colorize,
+   Erase, Grab, Thickness and Nudge. Nudge displaces points along the
+   hand path and can span successive drawings during playback. Masked
+   sweeps still pause. Review the colour result, tool switching, eyedropper
+   on images, quick delete across layers and feedback at the brush tip.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
@@ -77,8 +80,9 @@ reusable by Open Brush.
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the copied
    frames but leaves the sibling. Imported drawings can change rate when
-   the new layer inherits the scene rate. Review free transform constraints,
-   rotation snapping and nested group duplication next.
+   the new layer inherits the scene rate. View > Transform includes free
+   grip constraints, rotation snap steps, axis flips and reset. Review pivot
+   behaviour and nested group duplication next.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
