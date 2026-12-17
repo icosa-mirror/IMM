@@ -169,7 +169,9 @@ reusable by Open Brush.
    layer transfers the grip target. Toggling the active layer's target
    keeps the stroke selection. Grip the selected strokes or their gimbal
    to move them. Grip elsewhere to move the target layer or, without a
-   target, navigate the view. Arming transform recording clears the
+   target, navigate the view. Free grips hide the gimbal during the drag.
+   A handle drag keeps the constrained gimbal visible.
+   Arming transform recording clears the
    selection to record the layer.
    View > Transform includes free
    grip constraints, Camera yaw only for comfort, rotation snap steps,

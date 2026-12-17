@@ -72,7 +72,7 @@ namespace ImmPlayer
                     return false;
                 if (selection.Count != 0)
                 {
-                    if (sweeping || layerGrip != null || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
+                    if (sweeping || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
                     return true;
                 }
@@ -92,6 +92,7 @@ namespace ImmPlayer
                 Pose frame;
                 if (gimbal.Active != Handle.None)
                     frame = PlacePivot(gimbalMotion, gimbal.Origin);
+                else if (layerGrip != null || selectionGrip != null) return;
                 else if (!GetGimbalFrame(out frame, out _)) return;
                 var hover = pointer.ToolAim is Pose aim ?
                     ImmTransformGimbal.Pick(frame, TipPosition(aim)) : Handle.None;
