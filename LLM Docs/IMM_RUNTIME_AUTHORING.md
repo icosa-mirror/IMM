@@ -18,8 +18,9 @@ It skips selected index ranges during a grip without changing saved strokes.
 Adjacent ranges in a chunk coalesce. Fragmented selections may increase draw calls.
 
 Native paint history can suspend and restore whole paint-only groups,
-including nested groups. It retains child ordering, drawing handles and
-animation keys. Sequence groups and non-paint leaves are excluded.
+including nested sequences. It retains child ordering, drawing handles and
+animation keys. Restoration evaluates the subtree at the current parent
+time. Action keys and non-paint leaves are excluded.
 Retained flatten pairs the original group with its replacement drawing.
 Restoring the hidden side exchanges both subtrees in one publication.
 

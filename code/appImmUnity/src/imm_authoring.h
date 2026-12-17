@@ -368,8 +368,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GroupFlatten(int32_
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPaintLayerHistoryBytes(
     int32_t docId, int32_t layerId, uint64_t * bytes);
 
-// Probe support (0). Suspend (1) or restore (2) a paint layer or non-sequence group
-// of paint layers in the next commit, preserving child order and drawing handles.
+// Probe support (0). Suspend (1) or restore (2) a paint layer or group of paint
+// layers in the next commit, preserving child order and drawing handles.
+// Nested sequence groups are supported when the subtree has no action keys.
 // Use GetPaintLayerHistoryBytes to check subtree support before suspending a group.
 // Discard (3) releases a suspended undo entry without a commit.
 // Flatten (4) retains the source group when replacing its preceding blank

@@ -3584,7 +3584,10 @@ namespace ImmPlayer
 
     int32_t Document::iCollectPaintHistory(Layer * layer, uint64_t & bytes, RetainedPaint * saved)
     {
-        if (layer->GetIsTimeline()) return -3;
+        // A paint-only clock can be sampled again at restore time. Action
+        // execution history and media playback are not part of this snapshot.
+        if ((layer->GetIsTimeline() && layer->GetType() != Layer::Type::Group) ||
+            layer->GetNumAnimKeys(Layer::AnimProperty::Action) != 0) return -3;
         if (saved) saved->layers.push_back(layer);
         bytes += sizeof(Layer);
         for (uint32_t i = 0; i < static_cast<uint32_t>(Layer::AnimProperty::MAX); ++i)
@@ -3784,6 +3787,10 @@ namespace ImmPlayer
         if (restore)
         {
             for (const auto & handle : saved.handles) mDrawingHandles.push_back(handle);
+            // The parent may have advanced or been scrubbed while this subtree
+            // was detached. Refresh only the restored layers, even when paused.
+            iRefreshPlaybackSubtree(layer, mLastCPUTime, log,
+                mPlayerManager.GetIsPaused() || !mPlayerManager.GetIsPlaying(), nullptr);
             mRetainedPaint.erase(mRetainedPaint.begin() + pending.mRestorePaint);
         }
         if (outgoing.layer)

@@ -2130,6 +2130,18 @@ int wmain(int argc, wchar_t ** argv)
         createdClock.durationTicks == 0 && createdClock.canonicalRepeat == 1 &&
         readClock(clockRootId).localTicks == beforeGroupEdit.localTicks,
         "sequence publishes with its own non-looping clock and preserves parent time");
+    uint64_t sequenceHistoryBytes = 0;
+    requireRepeat(ImmAuthoring_GetPaintLayerHistoryBytes(clockDoc, newSequenceId, &sequenceHistoryBytes) == 0 &&
+        sequenceHistoryBytes > 0 && ImmAuthoring_PaintLayerHistory(clockDoc, newSequenceId, 1) == 0,
+        "retain a newly created sequence");
+    presentPreviewEdit();
+    requireRepeat(ImmAuthoring_GetPaintLayerHistoryBytes(clockDoc, newSequenceId, &sequenceHistoryBytes) != 0 &&
+        ImmAuthoring_PaintLayerHistory(clockDoc, newSequenceId, 2) == 0, "restore a suspended sequence");
+    presentPreviewEdit();
+    const auto restoredClock = readClock(newSequenceId);
+    requireRepeat(restoredClock.parentTimelineLayerId == clockRootId &&
+        restoredClock.canonicalRepeat == createdClock.canonicalRepeat &&
+        readClock(clockRootId).localTicks == beforeGroupEdit.localTicks, "sequence undo preserves the parent clock");
     std::puts("[IMM_GROUP_TIMING] converted=1 loop=1 rootPreserved=1");
     // Execution history, not key-time sorting, determines the effective default.
     void * defaultSequence = ImmExporter_CreateSequence(1, 0, 0, 0, 0, 30, 0, 0, 0, 0);
