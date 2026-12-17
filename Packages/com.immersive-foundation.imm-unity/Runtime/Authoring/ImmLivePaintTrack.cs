@@ -319,6 +319,40 @@ namespace ImmPlayer.Authoring
             internal readonly Dictionary<long, ulong> Handles = new Dictionary<long, ulong>();
 
             internal readonly int[] MediaIds;
+            private ILookup<long, int> _pictures;
+            private long? _shownDrawing;
+
+            // The generated visibility keys still describe the original frame table.
+            // From the first retime onward, override pictures on exposure boundaries.
+            // Never override sound visibility: its keys also drive the source clock.
+            internal void UsePictureOverrides(Layer layer)
+            {
+                if (_pictures != null || MediaIds.Length == 0) return;
+                _pictures = Enumerable.Range(0, MediaIds.Length)
+                    .Where(i => layer.Media[i].Properties.PictureImage != null)
+                    .ToLookup(i => layer.Media[i].Drawing, i => MediaIds[i]);
+            }
+
+            internal void PresentPictures(ImmDocument document, long drawing)
+            {
+                if (_pictures == null || _shownDrawing == drawing) return;
+                void SetVisible(IEnumerable<int> ids, bool visible)
+                {
+                    foreach (int id in ids)
+                        if (!document.SetLayerVisible(id, visible))
+                            throw new InvalidOperationException($"Could not set picture exposure on layer {id}.");
+                }
+                if (_shownDrawing.HasValue)
+                {
+                    SetVisible(_pictures[_shownDrawing.Value], false);
+                    SetVisible(_pictures[drawing], true);
+                }
+                else
+                {
+                    foreach (var group in _pictures) SetVisible(group, group.Key == drawing);
+                }
+                _shownDrawing = drawing;
+            }
 
             internal Binding(Layer layer, Dictionary<string, ImmDocument.LayerInfo> native)
             {
@@ -625,6 +659,7 @@ namespace ImmPlayer.Authoring
                 for (int i = 0; i < _bindings.Length; ++i)
                 {
                     var binding = _bindings[i];
+                    binding.PresentPictures(_document, _presented[i].Frames[frame]);
                     var pose = poses == null ? ImmAuthoringTransform.Identity : poses[i];
                     if (pose.Scale == binding.Pose.Scale && pose.Position.Equals(binding.Pose.Position) &&
                         pose.Rotation.Equals(binding.Pose.Rotation) && pose.Flip == binding.Pose.Flip) continue;
@@ -852,6 +887,22 @@ namespace ImmPlayer.Authoring
             return result.Value;
         }
 
+        // A paint remap cannot atomically retime a sound clip. A picture elsewhere
+        // on the track can still change its hold without disturbing that clip.
+        internal static bool KeepsSoundExposures(Layer before, Layer after)
+        {
+            if (!after.Media.Any(m => m.Properties.SoundAudio != null)) return true;
+            if (before.Frames.Length != after.Frames.Length) return false;
+            var voices = new HashSet<long>(after.Media.Where(m => m.Properties.SoundAudio != null)
+                .Select(m => m.Drawing));
+            for (int i = 0; i < after.Frames.Length; ++i)
+            {
+                long a = before.Frames[i], b = after.Frames[i];
+                if (a != b && (voices.Contains(a) || voices.Contains(b))) return false;
+            }
+            return true;
+        }
+
         private void UpdateTrack()
         {
             if (_target.Length != _presented.Length)
@@ -869,15 +920,12 @@ namespace ImmPlayer.Authoring
             {
                 var before = _presented[i];
                 var after = _target[i];
-                // Paint-only revisions can keep picture layers. Changing an image or its
-                // exposure keys requires replacing the document as a unit.
-                if (before.Id != after.Id || !before.Media.SequenceEqual(after.Media) ||
-                    (after.Media.Length != 0 && !before.Frames.SequenceEqual(after.Frames)))
+                if (before == after) continue;
+                if (before.Id != after.Id || !before.Media.SequenceEqual(after.Media))
                 {
                     Unload();
                     return;
                 }
-                if (before == after) continue;
 
                 var handles = _bindings[i].Handles;
                 foreach (var drawing in after.Drawings.Values)
@@ -888,7 +936,9 @@ namespace ImmPlayer.Authoring
                 }
                 if (!before.Frames.SequenceEqual(after.Frames))
                 {
-                    if (structural >= 0)
+                    // An audio document also owns a fixed playback range.
+                    if (structural >= 0 || (_hasAudio && (before.Frames.Length != after.Frames.Length ||
+                        !KeepsSoundExposures(before, after))))
                     {
                         Unload();
                         return;
@@ -932,7 +982,7 @@ namespace ImmPlayer.Authoring
             var change = edits.Count == 0 ? null : edits[0].Drawing;
             var binding = _bindings[index];
             bool create = change != null && !binding.Handles.ContainsKey(change.Id);
-            if (change != null && (change.Strokes.Length == 0 || removed.HasValue ||
+            if (change != null && ((change.Strokes.Length == 0 && !(create && remap)) || removed.HasValue ||
                 (remap && (!create || index != structural))))
             {
                 Unload();
@@ -1000,7 +1050,9 @@ namespace ImmPlayer.Authoring
                         TryQueueTailEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
                     _committingSectionEdit = !create && !remap && !_committingTailEdit &&
                         TryQueueSectionEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
-                    if (!_committingTailEdit && !_committingSectionEdit)
+                    if (create && drawing.Strokes.Length == 0)
+                        Check(ImmLiveDrawingEdits.InitializeBlankDrawing(doc, layer, handleToEdit, _manager.UsesGammaPaint));
+                    else if (!_committingTailEdit && !_committingSectionEdit)
                         Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, layer, handleToEdit,
                             drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
 
@@ -1016,7 +1068,10 @@ namespace ImmPlayer.Authoring
                 }
             }
             if (remap)
+            {
                 Check(ImmLiveDrawingEdits.SetFrameSequence(doc, layer, after.Frames.Select(id => handles[id]).ToArray()));
+                binding.UsePictureOverrides(after);
+            }
             if (removed.HasValue)
             {
                 Check(ImmLiveDrawingEdits.DestroyDrawing(doc, layer, handles[removed.Value]));
