@@ -309,6 +309,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Transform and opacity recording use the parent sequence's authored time.
    A take ends when the parent clip ends or its time offset changes. Undo
    and redo seek to the take in scene time.
+   Range key moves, copies and draw-in endpoints use the same conversion
+   inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
    and their interpolation without changing key times or unselected keys.

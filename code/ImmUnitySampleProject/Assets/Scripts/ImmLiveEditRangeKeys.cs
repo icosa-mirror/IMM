@@ -38,7 +38,14 @@ namespace ImmPlayer
                 int layer = owner.selected;
                 if (SelectionLocked) { Notice("Unlock this layer first"); return; }
                 if (!Ready || !owner.IsRootScope || !owner.timelineData.TryGetValue(layer, out var track) ||
-                    !BeginPage()) return;
+                    !owner.treeNodes.TryGetValue(layer, out var node)) return;
+                if (!KeyTime(node, rangeIn, out long first, out long origin) ||
+                    !KeyTime(node, rangeOut - 1, out _, out long endOrigin) || endOrigin != origin)
+                {
+                    Notice("Place the range inside one parent clip");
+                    return;
+                }
+                if (!BeginPage()) return;
                 if (Playing) owner.document.Pause();
                 ulong revision = owner.revisions.Presented;
                 var selectedKeys = new List<N.Key>();
@@ -60,8 +67,8 @@ namespace ImmPlayer
                 info.AddToClassList("timing-note");
                 page.Add(info);
                 var reveal = Element(page, "bar");
-                long last = rangeOut - SequenceTicksPerSecond / owner.timelineFrameRate;
-                bool canReveal = track.Drawings.Length > 0 && last > rangeIn &&
+                long last = rangeOut - origin - SequenceTicksPerSecond / owner.timelineFrameRate;
+                bool canReveal = track.Drawings.Length > 0 && last > first &&
                     owner.CanEditTimelineChannel(layer, (int)KeyChannel.DrawIn);
                 Control(reveal, "Draw in", () => Reveal(false, false)).SetEnabled(canReveal);
                 Control(reveal, "Draw out", () => Reveal(true, false)).SetEnabled(canReveal);
@@ -112,7 +119,7 @@ namespace ImmPlayer
                         edit.OriginalKeyTime = owner.timelinePlayTime;
                         edit.ResultKeyTime = rangeIn / (double)SequenceTicksPerSecond;
                         var start = new N.Key { size = 80, version = 1, property = id,
-                            seconds = edit.ResultKeyTime.Value, interpolation = 1, doubleValue = backwards ? 1 : 0 };
+                            seconds = first / (double)SequenceTicksPerSecond, interpolation = 1, doubleValue = backwards ? 1 : 0 };
                         var end = start;
                         end.seconds = last / (double)SequenceTicksPerSecond;
                         end.doubleValue = backwards ? 0 : 1;
@@ -141,7 +148,7 @@ namespace ImmPlayer
                         foreach (var key in keys)
                         {
                             long tick = SequenceTick(key.seconds);
-                            bool inside = tick >= rangeIn && tick < rangeOut;
+                            bool inside = tick >= first && tick < rangeOut - origin;
                             if (inside) selectedKeys.Add(key);
                             if (!inside || copy) occupiedTimes.Add(tick);
                         }
@@ -166,9 +173,11 @@ namespace ImmPlayer
                     foreach (var key in selectedKeys)
                     {
                         long tick = SequenceTick(key.seconds) + delta;
-                        if (tick < 0) return "Before the start of the timeline";
-                        if (owner.timelineClock.duration > 0 && tick >= owner.timelineClock.duration)
+                        if (tick < 0 || tick + origin < 0) return "Before the start of the timeline";
+                        if (owner.timelineClock.duration > 0 && tick + origin >= owner.timelineClock.duration)
                             return "Past the end of the timeline";
+                        if (!KeyTime(node, tick + origin, out _, out long targetOrigin) || targetOrigin != origin)
+                            return "Outside the parent clip";
                         if (occupiedTimes.Contains(tick)) return "A key already occupies that time";
                     }
                     return "";
@@ -178,7 +187,7 @@ namespace ImmPlayer
                 {
                     if (!Ready || SelectionLocked || layer != owner.selected || CheckDestination().Length != 0) return;
                     ClosePage();
-                    ShiftKeys(layer, property, selectedKeys, delta, copy, revision);
+                    ShiftKeys(layer, property, selectedKeys, delta, copy, revision, origin / (double)SequenceTicksPerSecond);
                 }
             }
         }
