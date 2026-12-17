@@ -67,9 +67,9 @@ namespace ImmPlayer
                     fadeCurve = (fadeCurve + 1) % Curves.Length;
                     curve.text = Curves[fadeCurve];
                 });
-                setKey = Control(keyTools, "Add key", () => EditLayerKey(false));
+                setKey = Control(keyTools, "Add key", () => SetLayerKey());
                 setKey.AddToClassList("primary");
-                deleteKey = Control(keyTools, "Delete key", () => EditLayerKey(true));
+                deleteKey = Control(keyTools, "Delete key", DeleteLayerKeys);
                 SelectKeyTrack(KeyChannel.Opacity);
             }
 
@@ -129,6 +129,7 @@ namespace ImmPlayer
                 nextDrawing.SetEnabled(next != long.MaxValue);
                 setKey.text = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
+                deleteKey.text = MultipleKeysAtPlayhead ? $"Delete {selectedKeyTicks.Count} keys" : "Delete key";
                 deleteKey.SetEnabled(writable && exact);
                 if (channel == KeyChannel.Visibility)
                 {
@@ -161,11 +162,35 @@ namespace ImmPlayer
                 if (next != long.MaxValue) owner.PauseAndSeekTimeline(next / (double)SequenceTicksPerSecond);
             }
 
-            private void EditLayerKey(bool remove, Matrix4x4? pose = null)
+            private bool MultipleKeysAtPlayhead => selectedKeyData == keyTrack &&
+                selectedKeyTicks.Count > 1 && selectedKeyTicks.Contains(keyTick);
+
+            private bool CanWriteKey() => Ready && !SelectionLocked && keyTrack != null &&
+                owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
+                owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick == SequenceTick(owner.timelinePlayTime);
+
+            private void DeleteLayerKeys()
+            {
+                if (!CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
+                bool multiple = MultipleKeysAtPlayhead;
+                int layer = owner.selected;
+                owner.Submit(multiple ? "Delete selected keys" : $"Delete {channel} key", () =>
+                {
+                    owner.RecordTimelineBefore(layer, KeyProperty);
+                    foreach (var key in keys)
+                    {
+                        long tick = SequenceTick(key.seconds);
+                        if (multiple ? !selectedKeyTicks.Contains(tick) : tick != keyTick) continue;
+                        N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, key.seconds));
+                    }
+                    return 0;
+                });
+            }
+
+            private void SetLayerKey(Matrix4x4? pose = null)
             {
                 int layer = owner.selected;
-                if (SelectionLocked || !Ready || !owner.CanEditTimelineChannel(layer, KeyProperty) ||
-                    keyTrack != owner.timelineData[layer] || keyTick != SequenceTick(owner.timelinePlayTime)) return;
+                if (!CanWriteKey()) return;
                 if (Playing) owner.document.Pause();
                 var key = new N.Key
                 {
@@ -174,14 +199,13 @@ namespace ImmPlayer
                     value = channel == KeyChannel.Opacity ? fadeAmount : 0,
                     boolean = channel == KeyChannel.Visibility && showLayer ? 1 : 0
                 };
-                if (!remove && channel == KeyChannel.Transform)
+                if (channel == KeyChannel.Transform)
                     SetPoseKey(ref key, pose ?? ReadLocalPose(layer, out _));
                 string label = channel.ToString().ToLowerInvariant();
-                owner.Submit(remove ? $"Delete {label} key" : $"Set {label} key", () =>
+                owner.Submit($"Set {label} key", () =>
                 {
                     owner.RecordTimelineBefore(layer, KeyProperty);
-                    return remove ? N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, key.seconds)
-                        : N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
+                    return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
                 });
             }
 
@@ -215,6 +239,7 @@ namespace ImmPlayer
                         selectedKeyTicks.Clear();
                     selectedKeyData = data;
                     if (!selectedKeyTicks.Add(picked) && !grip) selectedKeyTicks.Remove(picked);
+                    keyTick = -1;
                     movingKeys.Clear();
                     if (grip)
                         foreach (var candidate in data.Keys[KeyProperty])

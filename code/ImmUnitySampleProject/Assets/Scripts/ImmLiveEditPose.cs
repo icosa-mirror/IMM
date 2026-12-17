@@ -153,7 +153,7 @@ namespace ImmPlayer
                         if (recordingPose) FinishPoseRecording();
                         else if (poseChanged)
                         {
-                            if (KeyingPose) EditLayerKey(false, previewLocal);
+                            if (KeyingPose) SetLayerKey(previewLocal);
                             else CommitBasePose();
                             posePending = owner.pending != 0 || owner.awaitingCommit;
                         }
