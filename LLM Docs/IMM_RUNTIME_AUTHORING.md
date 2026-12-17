@@ -33,6 +33,10 @@ controls and artwork. Keep items open until the interaction is verified.
    alternate gestures and conflicts between tools, UI and navigation.
    The non-dominant trigger remains available for multi-selecting keys
    while the drawing hand taps a pinned timeline.
+   VR Settings switches the drawing hand, moves the attached panel to
+   the opposite controller and mirrors the controller guide. Button
+   vibration follows the hand pressing the control. Both preferences
+   persist between sessions.
 
 #### Painting
 

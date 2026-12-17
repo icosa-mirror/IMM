@@ -8,6 +8,45 @@ namespace ImmPlayer
         {
             private bool helpOpen;
 
+            private void OpenSettings()
+            {
+                if (!BeginPage()) return;
+                var top = Element(page, "bar");
+                var title = new Label("Settings");
+                title.AddToClassList("title");
+                top.Add(title);
+                Control(top, "Done", ClosePage);
+                var hands = Element(page, "bar");
+                hands.Add(new Label("Drawing hand"));
+                Button left = null, right = null;
+                void RefreshHands()
+                {
+                    left.EnableInClassList("primary", owner.leftHanded);
+                    right.EnableInClassList("primary", !owner.leftHanded);
+                }
+                void SelectHand(bool useLeft)
+                {
+                    if (owner.leftHanded == useLeft) return;
+                    owner.leftHanded = useLeft;
+                    pointer.SetToolHand(owner.ToolHand);
+                    UnityEngine.PlayerPrefs.SetInt(LeftHandKey, useLeft ? 1 : 0);
+                    RefreshHands();
+                }
+                left = Control(hands, "Left", () => SelectHand(true));
+                right = Control(hands, "Right", () => SelectHand(false));
+                RefreshHands();
+                var options = Element(page, "bar");
+                Button haptics = null;
+                haptics = Control(options, "Button vibration", () =>
+                {
+                    pointer.Haptics = !pointer.Haptics;
+                    UnityEngine.PlayerPrefs.SetInt(HapticsKey, pointer.Haptics ? 1 : 0);
+                    haptics.EnableInClassList("primary", pointer.Haptics);
+                });
+                haptics.EnableInClassList("primary", pointer.Haptics);
+                Control(options, "Reset panels", ResetPanels);
+            }
+
             private void ToggleHelp()
             {
                 if (helpOpen) { ClosePage(); return; }

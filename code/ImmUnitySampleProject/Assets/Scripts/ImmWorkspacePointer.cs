@@ -50,7 +50,20 @@ namespace ImmPlayer
         }
         internal ScrollView ScrollTarget { get; set; }
 
-        private readonly XRNode toolHand, panelHand;
+        private XRNode toolHand, panelHand;
+        private bool waitForNeutral;
+        internal bool Haptics { get; set; }
+
+        internal void SetToolHand(XRNode hand)
+        {
+            CancelGesture();
+            toolHand = hand;
+            panelHand = hand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
+            ToolAim = supportAim = BrushPose = null;
+            Alternate = ToolTrigger = false;
+            AlternatePressure = 0;
+            waitForNeutral = true;
+        }
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
         private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
         private readonly Pose mount;
@@ -231,6 +244,13 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
             device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            if (waitForNeutral)
+            {
+                if (toolDown || alternate) return;
+                waitForNeutral = false;
+                pressed = false;
+                hideHeld = selectHeld = helpHeld = gimbalClick = true;
+            }
             ToolAim = pointing ? aim : null;
             ToolTrigger = toolDown;
             bool idle = mounted && !navigating && !movingPanel && !toolDown && !pressed && !drawing;
@@ -639,6 +659,12 @@ namespace ImmPlayer
             cursor.style.left = local.x - 6;
             cursor.style.top = local.y - 6;
             VisualElement target = drag ?? Hit(panel, point);
+            if (Haptics && down && target != null)
+            {
+                var device = InputDevices.GetDeviceAtXRNode(contact ?? toolHand);
+                if (device.TryGetHapticCapabilities(out var capabilities) && capabilities.supportsImpulse)
+                    device.SendHapticImpulse(0, 0.25f, 0.02f);
+            }
             if (hovered != target)
             {
                 hovered?.RemoveFromClassList("aim");

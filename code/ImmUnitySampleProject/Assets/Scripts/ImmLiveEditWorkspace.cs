@@ -255,6 +255,9 @@ namespace ImmPlayer
                     panel.Add(pageHandle);
                     pointer.LiftPage = LiftPage;
                     pointer.LayoutChanged = SaveLayout;
+                    pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+                    var preferences = Control(documentActions, "Settings", OpenSettings);
+                    preferences.tooltip = "Drawing hand, button feedback and panel layout";
                     pinButton = Control(panel, "Pin", () =>
                     {
                         pointer.SetPinned(!pointer.Pinned);

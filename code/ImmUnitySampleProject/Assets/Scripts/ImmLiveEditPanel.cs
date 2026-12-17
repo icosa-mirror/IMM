@@ -19,6 +19,8 @@ namespace ImmPlayer
         private bool startInWorkspace;
         [SerializeField, Tooltip("Point with the left controller and carry the workspace on the right hand.")]
         private bool leftHanded;
+        private const string LeftHandKey = "Imm.Editor.LeftHanded";
+        private const string HapticsKey = "Imm.Editor.ButtonHaptics";
         [SerializeField, Tooltip("Optional IMM file, Quill.json or Quill project folder. Leave empty to start with a blank paint drawing.")]
         private string startupFile = "";
 
@@ -81,6 +83,7 @@ namespace ImmPlayer
 
         private void Awake()
         {
+            leftHanded = PlayerPrefs.GetInt(LeftHandKey, leftHanded ? 1 : 0) != 0;
             N.ValidateLayouts();
             window = new Rect(12, 12, 440, Mathf.Max(250, Screen.height - 24));
             view = Camera.main;
