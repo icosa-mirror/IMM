@@ -24,6 +24,7 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.StrokeInfo Geometry;
             internal ImmLiveDrawingEdits.StrokeInfo[] Drawings = Array.Empty<ImmLiveDrawingEdits.StrokeInfo>();
             internal ImmLiveDrawingEdits.Stroke[] MovedStrokes = Array.Empty<ImmLiveDrawingEdits.Stroke>();
+            internal ImmLiveDrawingEdits.Stroke[][] Sweep;
             internal long MovedBytes;
             internal string LayerName;
             internal N.Properties BaseProperties;
@@ -49,6 +50,8 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
             internal DrawingPass[] Passes;
+            internal DrawingPass[] SelectionBeforeSweep, SelectionAfterSweep;
+            internal Color? SweepInk;
             internal long BatchBytes;
             internal bool Erased, Gamma, Flipped;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (Stroke.Points?.LongLength ?? 0) * 80;
@@ -131,6 +134,7 @@ namespace ImmPlayer
             }
             else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
+            else if (property == ColourSweepProperty) CaptureSweep(entry, state);
             else if (property == StrokeColorsProperty)
                 state.Colors = ReadStrokeColors(entry, before.Presented);
             else if (property == -1)
@@ -247,6 +251,8 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
+                if (entry.SelectionBeforeSweep != null)
+                    artistPanel?.RestoreSweepSelection(entry, replayIsUndo, revisions.Presented);
                 if (entry.PreviousSelectionPivot.HasValue || (!replayIsUndo && entry.SelectionPivot.HasValue))
                     artistPanel?.SelectPresentedStrokes(entry, replayIsUndo, revisions.Presented);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
@@ -267,7 +273,10 @@ namespace ImmPlayer
                 RememberInk(recorded.Stroke.Points[0].Color.gamma);
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
                 RememberInk(recorded.After.Colors[0].gamma);
+            if (recorded.SweepInk.HasValue) RememberInk(recorded.SweepInk.Value);
             FocusHistoryEdit(recorded, false);
+            if (recorded.SelectionAfterSweep != null)
+                artistPanel?.RestoreSweepSelection(recorded, false, recorded.After.Revision);
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)
@@ -284,6 +293,7 @@ namespace ImmPlayer
             if (a.Drawings.Length != b.Drawings.Length) return false;
             for (int i = 0; i < a.Drawings.Length; ++i)
                 if (a.Drawings[i].StrokeCount != b.Drawings[i].StrokeCount) return false;
+            if (!SameSweep(a.Sweep, b.Sweep)) return false;
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
@@ -326,7 +336,7 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
-            if ((entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
+            if ((entry.Property == ColourSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
                 entry.Property == MoveStrokeProperty || entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
             TimelineState current = CaptureTimelineState(entry);
@@ -366,6 +376,8 @@ namespace ImmPlayer
                     return QueueBaseProperties(entry.Layer, current.BaseProperties, target.BaseProperties);
                 if (entry.Property == LayerNameProperty)
                     return QueueLayerName(entry.Layer, target.LayerName);
+                if (entry.Property == ColourSweepProperty)
+                    return QueueSweep(entry, current, target.Sweep, target);
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == MoveStrokeProperty)

@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using ImmPlayer.Authoring;
+using ImmPlayer.Exporter;
+using UnityEngine;
+using N = ImmPlayer.ImmLiveEditNative;
+using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private const int ColourSweepProperty = -14;
+
+        // Sparse colour edits keep native geometry intact. A sweep that also removes
+        // a stroke needs the complete drawing to restore both order and point alpha.
+        private void CaptureSweep(TimelineEdit edit, TimelineState state)
+        {
+            ReadPassInfo(edit, state);
+            state.Sweep = new Stroke[edit.Passes.Length][];
+            for (int i = 0; i < edit.Passes.Length; i++)
+            {
+                var pass = edit.Passes[i];
+                int count = pass.Indices?.Length ?? checked((int)state.Drawings[i].StrokeCount);
+                var strokes = state.Sweep[i] = new Stroke[count];
+                for (int j = 0; j < count; j++)
+                {
+                    int index = pass.Indices == null ? j : pass.Indices[j];
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, pass.Layer, pass.Drawing, state.Revision,
+                        index, out strokes[j], out _));
+                    state.MovedBytes += strokes[j].Points.LongLength * 80;
+                }
+            }
+        }
+
+        private static bool SameSweep(Stroke[][] a, Stroke[][] b)
+        {
+            if (a == b) return true;
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i].Length != b[i].Length) return false;
+                for (int j = 0; j < a[i].Length; j++)
+                {
+                    var x = a[i][j].Points;
+                    var y = b[i][j].Points;
+                    if (!SameStrokePose(x, y)) return false;
+                    for (int k = 0; k < x.Length; k++)
+                        if (!x[k].Color.Equals(y[k].Color) || x[k].Alpha != y[k].Alpha) return false;
+                }
+            }
+            return true;
+        }
+
+        private int QueueSweep(TimelineEdit edit, TimelineState current, Stroke[][] target, TimelineState saved = null)
+        {
+            for (int i = 0; i < edit.Passes.Length; i++)
+            {
+                var pass = edit.Passes[i];
+                var info = (saved ?? current).Drawings[i];
+                int result;
+                if (pass.Indices == null)
+                    result = target[i].Length == 0
+                        ? ImmLiveDrawingEdits.SetBlankDrawingGeometry(Doc, pass.Layer, pass.Drawing)
+                        : ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, target[i],
+                            info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
+                else if (edit.Passes.Length == 1)
+                    result = ImmLiveDrawingEdits.SetStrokeColorBatch(Doc, pass.Layer, pass.Drawing,
+                        current.Revision, pass.Indices, target[i]);
+                else
+                    result = ReplaceDrawingStrokes(pass.Layer, pass.Drawing, current.Revision,
+                        info, pass.Indices, target[i]);
+                if (result != 0) return result;
+            }
+            return 0;
+        }
+
+        private sealed partial class TimelinePanel
+        {
+            private sealed class ColourTarget
+            {
+                internal int Layer;
+                internal Matrix4x4 Inverse;
+                internal SweepTarget Source;
+                internal DrawingHits Mask;
+                internal readonly SortedList<int, Stroke> Changes = new();
+                internal readonly Dictionary<int, float[]> Strength = new();
+                internal StrokeGhost Preview;
+            }
+
+            private readonly List<ColourTarget> colourTargets = new();
+            private bool erasing, opacitySweep, maskedSweep;
+            private float targetAlpha;
+            private Color pigment;
+
+            private void ClearColourSweep()
+            {
+                foreach (var target in colourTargets) target.Preview?.Dispose();
+                colourTargets.Clear();
+            }
+
+            private void BeginColourSweep(Vector3 tip, bool erase)
+            {
+                CancelPaint();
+                if (!Ready || page != null) return;
+                erasing = erase;
+                opacitySweep = erase || paintOpacity;
+                targetAlpha = erase ? 0 : owner.brushOpacity;
+                pigment = owner.brushColor.linear;
+                maskedSweep = selectedCount > 0;
+                if (maskedSweep)
+                {
+                    if (!SelectionCurrent()) { Notice("Selection changed. Select the strokes again."); return; }
+                    if (Playing) owner.document.Pause();
+                    inkRevision = selectionRevision;
+                    inkLayer = selectionLayer;
+                    foreach (var pair in selectedDrawings)
+                    {
+                        int layer = pair.Value.Layer;
+                        if (VisibleDrawing(layer, out ulong visible, out var inverse) && visible == pair.Key)
+                            AddTarget(layer, visible, inverse, pair.Value);
+                    }
+                    if (colourTargets.Count == 0) Notice("No selected strokes on this frame.");
+                }
+                else if (ResolvePaintTarget())
+                {
+                    N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
+                    AddTarget(inkLayer, drawing, worldToInk, null);
+                }
+
+                void AddTarget(int layer, ulong drawing, Matrix4x4 inverse, DrawingHits mask)
+                {
+                    colourTargets.Add(new ColourTarget
+                    {
+                        Layer = layer, Inverse = inverse, Mask = mask,
+                        Source = ReadSweepTarget(layer, drawing, inkRevision, inverse.MultiplyPoint3x4(tip))
+                    });
+                }
+            }
+
+            private void ColourInput(Pose hand, float pressure, bool start, bool erase)
+            {
+                Vector3 tip = TipPosition(hand);
+                if (start) BeginColourSweep(tip, erase);
+                if (colourTargets.Count == 0) return;
+                if (!Ready || owner.selected != inkLayer || owner.revisions.Presented != inkRevision ||
+                    erasing != erase || (maskedSweep && !SelectionCurrent()))
+                {
+                    ClearColourSweep();
+                    return;
+                }
+                foreach (var target in colourTargets)
+                {
+                    // Playback is paused during a sweep. Recheck the frame before publishing.
+                    if (pressure <= 0 && (!VisibleDrawing(target.Layer, out ulong drawing, out _) ||
+                        drawing != target.Source.Drawing))
+                    {
+                        ClearColourSweep();
+                        return;
+                    }
+                    if (pressure > 0) SweepColour(target, target.Inverse.MultiplyPoint3x4(tip), pressure);
+                }
+                if (pressure <= 0) CommitColourSweep();
+            }
+
+            private void SweepColour(ColourTarget target, Vector3 tip, float pressure)
+            {
+                var source = target.Source;
+                Vector3 from = source.Previous;
+                source.Previous = tip;
+                Vector3 delta = tip - from;
+                float lengthSquared = delta.sqrMagnitude;
+                float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
+                var path = new Bounds(from, Vector3.zero);
+                path.Encapsulate(tip);
+                path.Expand(2 * radius);
+                bool changed = false;
+                for (int index = 0; index < source.Strokes.Length; index++)
+                {
+                    var (stroke, bounds) = source.Strokes[index];
+                    if (!bounds.Intersects(path) || (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
+                    target.Strength.TryGetValue(index, out var weights);
+                    for (int i = 0; i < stroke.Points.Length; i++)
+                    {
+                        var point = stroke.Points[i];
+                        float falloff = SweepFalloff(point.Position, from, delta, lengthSquared, radius + point.Width);
+                        if (falloff <= 0) continue;
+                        float blend = falloff / (erasing ? 0.75f : Mathf.Max(0.0001f, 1 - colourCore * colourCore));
+                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
+                        if (strength <= (weights == null ? 0 : weights[i])) continue;
+                        if (opacitySweep)
+                        {
+                            float alpha = Mathf.Lerp(point.Alpha, targetAlpha, strength);
+                            if (alpha == point.Alpha) continue;
+                            point.Alpha = alpha;
+                        }
+                        else
+                        {
+                            Color mixed = Color.Lerp(point.Color, pigment, strength);
+                            if (mixed == point.Color) continue;
+                            point.Color = mixed;
+                        }
+                        if (weights == null)
+                        {
+                            weights = new float[stroke.Points.Length];
+                            target.Strength.Add(index, weights);
+                            target.Changes.Add(index, new Stroke(stroke.Brush, stroke.Visibility,
+                                (PaintPoint[])stroke.Points.Clone()));
+                        }
+                        weights[i] = strength;
+                        target.Changes[index].Points[i] = point;
+                        changed = true;
+                    }
+                }
+                if (changed)
+                {
+                    target.Preview ??= new StrokeGhost();
+                    target.Preview.SetSweep(target.Changes, erasing ? source.Strokes : null);
+                }
+                target.Preview?.Render(target.Inverse.inverse, owner.view);
+            }
+
+            private DrawingPass[] SweepSelection(Dictionary<ulong, HashSet<int>> deletions)
+            {
+                var result = new List<DrawingPass>();
+                foreach (var pair in selectedDrawings)
+                {
+                    var indices = new List<int>();
+                    int shift = 0;
+                    // Only members of this selection can have been removed.
+                    foreach (int index in pair.Value.Keys)
+                    {
+                        if (deletions != null && deletions.TryGetValue(pair.Key, out var removed) &&
+                            removed.Contains(index)) shift++;
+                        else indices.Add(index - shift);
+                    }
+                    if (indices.Count != 0)
+                        result.Add(new DrawingPass { Layer = pair.Value.Layer, Drawing = pair.Key, Indices = indices.ToArray() });
+                }
+                return result.ToArray();
+            }
+
+            internal void RestoreSweepSelection(TimelineEdit edit, bool undo, ulong revision)
+            {
+                ClearSelection();
+                if (owner.selected != edit.Layer) return;
+                selectionLayer = edit.Layer;
+                selectionRevision = revision;
+                acrossLayers = edit.AcrossLayers;
+                foreach (var pass in undo ? edit.SelectionBeforeSweep : edit.SelectionAfterSweep)
+                {
+                    var hits = new DrawingHits { Layer = pass.Layer };
+                    foreach (int index in pass.Indices)
+                    {
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, pass.Layer, pass.Drawing,
+                            revision, index, out var stroke, out _));
+                        hits.Add(index, stroke);
+                    }
+                    selectedDrawings.Add(pass.Drawing, hits);
+                }
+                UpdateSelectionMesh();
+            }
+
+            private void CommitColourSweep()
+            {
+                var passes = new List<DrawingPass>();
+                var edits = new List<Stroke[]>();
+                var deletions = new Dictionary<ulong, HashSet<int>>();
+                foreach (var target in colourTargets)
+                {
+                    var changes = target.Changes;
+                    if (changes.Count == 0) continue;
+                    var pass = new DrawingPass { Layer = target.Layer, Drawing = target.Source.Drawing };
+                    var removed = new HashSet<int>();
+                    if (erasing)
+                        foreach (var pair in changes)
+                            if (!Array.Exists(pair.Value.Points, point => point.Alpha > 0)) removed.Add(pair.Key);
+                    if (removed.Count == 0)
+                    {
+                        pass.Indices = new int[changes.Count];
+                        changes.Keys.CopyTo(pass.Indices, 0);
+                        var strokes = new Stroke[changes.Count];
+                        changes.Values.CopyTo(strokes, 0);
+                        edits.Add(strokes);
+                    }
+                    else
+                    {
+                        deletions.Add(pass.Drawing, removed);
+                        var source = target.Source.Strokes;
+                        var remaining = new List<Stroke>(source.Length - removed.Count);
+                        for (int i = 0; i < source.Length; i++)
+                            if (!removed.Contains(i))
+                                remaining.Add(changes.TryGetValue(i, out var replacement) ? replacement : source[i].stroke);
+                        edits.Add(remaining.ToArray());
+                    }
+                    passes.Add(pass);
+                }
+                if (passes.Count == 0) return;
+                owner.Submit(erasing ? "Erase points" : opacitySweep ? "Paint opacity" : "Recolour points", () =>
+                {
+                    owner.RecordTimelineBefore(inkLayer, ColourSweepProperty, passes: passes.ToArray());
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
+                    if (!opacitySweep) edit.SweepInk = owner.brushColor;
+                    if (maskedSweep)
+                    {
+                        edit.AcrossLayers = acrossLayers;
+                        edit.SelectionBeforeSweep = SweepSelection(null);
+                        edit.SelectionAfterSweep = SweepSelection(deletions);
+                        edit.BatchBytes = selectedCount * 2L * sizeof(int);
+                    }
+                    return owner.QueueSweep(edit, edit.Before, edits.ToArray());
+                });
+            }
+        }
+    }
+}

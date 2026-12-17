@@ -167,7 +167,7 @@ namespace ImmPlayer
                 sweeping = false;
                 sweepTargets.Clear();
                 adjustedPoints = null;
-                colourStrength = null;
+                ClearColourSweep();
                 ink.Clear();
                 pass = null;
                 showPreviousPass = false;
@@ -327,8 +327,12 @@ namespace ImmPlayer
                 try
                 {
                     if (Posing || poseLayer >= 0) return;
-                    if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab ||
-                        owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase)
+                    if (owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase)
+                    {
+                        ColourInput(aim, pressure, start, owner.paintTool == PaintTool.Erase);
+                        return;
+                    }
+                    if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab)
                     {
                         SculptInput(aim, pressure, start, owner.paintTool);
                         return;

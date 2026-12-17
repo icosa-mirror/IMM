@@ -13,50 +13,25 @@ namespace ImmPlayer
             private Vector3 lastSculptTip;
             private float grabCore;
 
-            private void CommitLocalColour(bool erase)
-            {
-                if (erase && !System.Array.Exists(adjustedPoints, point => point.Alpha > 0))
-                {
-                    EraseStroke(grabbedDrawing, grabbedStroke);
-                    return;
-                }
-                string label = erase ? "Erase points" : paintOpacity ? "Paint opacity" : "Recolour points";
-                owner.Submit(label, () =>
-                {
-                    owner.RecordTimelineBefore(inkLayer, StrokeColorsProperty, grabbedDrawing, grabbedStroke.Index);
-                    var edit = owner.historyRecording;
-                    if (edit.Before.Revision != inkRevision)
-                        throw new System.InvalidOperationException("Drawing changed while mixing colour.");
-                    var colors = new Color[adjustedPoints.Length];
-                    for (int i = 0; i < colors.Length; i++)
-                    {
-                        colors[i] = adjustedPoints[i].Color;
-                        colors[i].a = adjustedPoints[i].Alpha;
-                    }
-                    return owner.QueueStrokeColors(edit, inkRevision, colors);
-                });
-            }
-
             private bool paintOpacity;
             private float colourCore;
-            private float[] colourStrength;
-            private Color pigment;
+
+            private static float SweepFalloff(Vector3 position, Vector3 from, Vector3 delta,
+                float lengthSquared, float reach)
+            {
+                Vector3 offset = position - from;
+                float t = lengthSquared > 0 ? Mathf.Clamp01(Vector3.Dot(offset, delta) / lengthSquared) : 0;
+                return reach > 0 ? 1 - (offset - delta * t).sqrMagnitude / (reach * reach) : 0;
+            }
 
             private void SculptInput(Pose hand, float pressure, bool start, PaintTool tool)
             {
                 bool grab = tool == PaintTool.Grab;
-                bool erase = tool == PaintTool.Erase;
-                bool colourEdit = erase || tool == PaintTool.Recolour;
                 if (start)
                 {
                     CancelPaint();
                     if (!TryGrabStroke(hand, owner.brushWidth, out grabbedDrawing, out grabbedStroke)) return;
                     adjustedPoints = (PaintPoint[])grabbedStroke.Stroke.Points.Clone();
-                    if (colourEdit)
-                    {
-                        colourStrength = new float[adjustedPoints.Length];
-                        pigment = owner.brushColor.linear;
-                    }
                     thinning = pointer.Alternate;
                     sculptChanged = false;
                     lastSculptTip = worldToInk.MultiplyPoint3x4(TipPosition(hand));
@@ -75,11 +50,6 @@ namespace ImmPlayer
                 {
                     if (sculptChanged)
                     {
-                        if (colourEdit)
-                        {
-                            CommitLocalColour(erase);
-                            return;
-                        }
                         if (grab)
                         {
                             float length = 0;
@@ -105,34 +75,9 @@ namespace ImmPlayer
                 for (int i = 0; i < adjustedPoints.Length; i++)
                 {
                     var source = original.Points[i];
-                    Vector3 offset = adjustedPoints[i].Position - lastSculptTip;
-                    float t = lengthSquared > 0 ? Mathf.Clamp01(Vector3.Dot(offset, delta) / lengthSquared) : 0;
-                    float reach = radius + source.Width;
-                    float falloff = 1 - (offset - delta * t).sqrMagnitude / (reach * reach);
+                    float falloff = SweepFalloff(adjustedPoints[i].Position, lastSculptTip, delta,
+                        lengthSquared, radius + source.Width);
                     if (falloff <= 0) continue;
-                    if (colourEdit)
-                    {
-                        // Give the eraser a solid centre so an ordinary off-axis
-                        // pass can fully clear points, with a soft outer edge.
-                        float blend = erase ? falloff / 0.75f :
-                            falloff / Mathf.Max(0.0001f, 1 - colourCore * colourCore);
-                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
-                        if (strength <= colourStrength[i]) continue;
-                        colourStrength[i] = strength;
-                        if (erase || paintOpacity)
-                        {
-                            float alpha = Mathf.Lerp(source.Alpha, erase ? 0 : owner.brushOpacity, strength);
-                            if (alpha == adjustedPoints[i].Alpha) continue;
-                            adjustedPoints[i].Alpha = alpha;
-                            changed = true;
-                            continue;
-                        }
-                        Color mixed = Color.Lerp(source.Color, pigment, strength);
-                        if (mixed == adjustedPoints[i].Color) continue;
-                        adjustedPoints[i].Color = mixed;
-                        changed = true;
-                        continue;
-                    }
                     if (grab)
                     {
                         if (lengthSquared <= 0) continue;
@@ -149,7 +94,7 @@ namespace ImmPlayer
                 lastSculptTip = tip;
                 if (changed)
                 {
-                    movedGhost.SetStroke(adjusted, colourEdit, erase ? original.Points : null);
+                    movedGhost.SetStroke(adjusted);
                     sculptChanged = true;
                 }
                 if (sculptChanged) movedGhost.Render(worldToInk.inverse, owner.view);

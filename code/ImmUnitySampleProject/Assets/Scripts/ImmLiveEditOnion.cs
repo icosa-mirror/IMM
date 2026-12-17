@@ -205,6 +205,16 @@ namespace ImmPlayer
                 previewGeometry.Apply(mesh);
             }
 
+            internal void SetSweep(SortedList<int, ImmLiveDrawingEdits.Stroke> changes,
+                (ImmLiveDrawingEdits.Stroke stroke, Bounds bounds)[] erasedFrom)
+            {
+                previewGeometry.Clear();
+                foreach (var pair in changes)
+                    previewGeometry.Add(pair.Value, Color.white, 1, true,
+                        erasedFrom == null ? null : erasedFrom[pair.Key].stroke.Points);
+                previewGeometry.Apply(mesh);
+            }
+
             internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke, bool pointColors = false, PaintPoint[] erasedFrom = null)
             {
                 var geometry = previewGeometry;

@@ -28,8 +28,8 @@ namespace ImmPlayer
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
                     PaintTool.Selection => ("Select strokes", "Half adds / Full subtracts"),
                     PaintTool.Grab => ("Pull nearby stroke points", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Recolour => (paintOpacity ? "Paint opacity" : "Mix colour", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Erase => ("Erase stroke points", null),
+                    PaintTool.Recolour => (paintOpacity ? "Paint opacity" : "Sweep to mix colour", "Stick ↑ ↓ changes inner radius"),
+                    PaintTool.Erase => ("Sweep to erase stroke points", null),
                     PaintTool.Thickness => ("Thicken near the tip", "Thin near the tip"),
                     _ => ("Paint with pressure", null)
                 };

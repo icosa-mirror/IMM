@@ -158,6 +158,29 @@ namespace ImmPlayer
                 if (changed) UpdateSelectionMesh();
             }
 
+            private SweepTarget ReadSweepTarget(int layer, ulong drawing, ulong revision, Vector3 tip)
+            {
+                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, drawing,
+                    revision, out var info));
+                var target = new SweepTarget { Drawing = drawing, Previous = tip,
+                    Strokes = new (Stroke, Bounds)[info.StrokeCount] };
+                for (int i = 0; i < target.Strokes.Length; ++i)
+                {
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, layer, drawing,
+                        revision, i, out var stroke, out _));
+                    var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
+                    float width = 0;
+                    foreach (var point in stroke.Points)
+                    {
+                        bounds.Encapsulate(point.Position);
+                        width = Mathf.Max(width, point.Width);
+                    }
+                    bounds.Expand(2 * 1.415f * width);
+                    target.Strokes[i] = (stroke, bounds);
+                }
+                return target;
+            }
+
             private bool CollectLayer(int layer, Vector3 worldTip, bool selectAll)
             {
                 if (!VisibleDrawing(layer, out var drawing, out var inverse))
@@ -169,24 +192,7 @@ namespace ImmPlayer
                 float radius = owner.brushWidth * inverse.MultiplyVector(Vector3.right).magnitude;
                 if (!sweepTargets.TryGetValue(layer, out var target) || target.Drawing != drawing)
                 {
-                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, drawing,
-                        selectionRevision, out var info));
-                    target = new SweepTarget { Drawing = drawing, Previous = tip,
-                        Strokes = new (Stroke, Bounds)[info.StrokeCount] };
-                    for (int i = 0; i < target.Strokes.Length; ++i)
-                    {
-                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, layer, drawing,
-                            selectionRevision, i, out var stroke, out _));
-                        var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
-                        float width = 0;
-                        foreach (var point in stroke.Points)
-                        {
-                            bounds.Encapsulate(point.Position);
-                            width = Mathf.Max(width, point.Width);
-                        }
-                        bounds.Expand(2 * 1.415f * width);
-                        target.Strokes[i] = (stroke, bounds);
-                    }
+                    target = ReadSweepTarget(layer, drawing, selectionRevision, tip);
                     sweepTargets[layer] = target;
                 }
                 var path = new Bounds(target.Previous, Vector3.zero);
@@ -379,7 +385,7 @@ namespace ImmPlayer
 
             private void DrawSelection()
             {
-                if (selectedCount == 0 || grabbedStroke.Found || selectionGrip != null) return;
+                if (selectedCount == 0 || grabbedStroke.Found || colourTargets.Count != 0 || selectionGrip != null) return;
                 if (!SelectionCurrent())
                 {
                     ClearSelection();
