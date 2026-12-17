@@ -270,26 +270,27 @@ namespace ImmPlayer.Authoring
             internal string Name => FormattableString.Invariant($"Paint{Id}");
             internal readonly Dictionary<long, Drawing> Drawings;
             internal readonly long[] Frames;
-            internal readonly (long Drawing, ImmAuthoringLayerProperties Properties)[] Pictures;
+            internal readonly (long Drawing, ImmAuthoringLayerProperties Properties)[] Media;
 
             public Layer(int id, Drawing[] drawings, long[] frames)
                 : this(id, drawings, frames, Array.Empty<(long, ImmAuthoringLayerProperties)>()) { }
 
-            /// <summary>Pictures share the exposure of their owning drawing, including holds.
-            /// Use a distinct empty paint drawing for a picture-only exposure.</summary>
+            /// <summary>Pictures and sounds share the exposure of their owning drawing, including holds.
+            /// Use a distinct empty paint drawing for a media-only exposure.</summary>
             [UnityEngine.Scripting.Preserve]
             public Layer(int id, Drawing[] drawings, long[] frames,
-                (long Drawing, ImmAuthoringLayerProperties Properties)[] pictures)
+                (long Drawing, ImmAuthoringLayerProperties Properties)[] media)
             {
                 Id = id;
                 Drawings = drawings.ToDictionary(d => d.Id);
                 Frames = frames ?? throw new ArgumentNullException(nameof(frames));
                 if (frames.Length == 0 || frames.Any(id => !Drawings.ContainsKey(id)))
                     throw new ArgumentException("A paint track requires frames referencing its drawings.");
-                Pictures = pictures ?? throw new ArgumentNullException(nameof(pictures));
-                foreach (var picture in Pictures)
-                    if (!Drawings.ContainsKey(picture.Drawing) || picture.Properties.PictureImage == null)
-                        throw new ArgumentException("Each picture needs an image and an owning drawing.", nameof(pictures));
+                Media = media ?? throw new ArgumentNullException(nameof(media));
+                foreach (var entry in Media)
+                    if (!Drawings.ContainsKey(entry.Drawing) ||
+                        (entry.Properties.PictureImage == null) == (entry.Properties.SoundAudio == null))
+                        throw new ArgumentException("Supply one picture or sound per entry and an owning drawing.", nameof(media));
             }
         }
 
@@ -307,6 +308,7 @@ namespace ImmPlayer.Authoring
 
         private Binding[] _bindings;
         private int[] _pictures;
+        private bool _hasAudio;
         private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
         private ImmDocument _document;
@@ -536,8 +538,12 @@ namespace ImmPlayer.Authoring
                 _bindings = _installing.Select(layer => new Binding(paint[layer.Name])).ToArray();
                 _pictures = native.Where(l => l.Type == ImmDocument.LayerType.Picture)
                     .Select(l => l.Id).ToArray();
-                if (_pictures.Length != _installing.Sum(layer => layer.Pictures.Length))
-                    throw new InvalidOperationException("The generated document is missing picture layers.");
+                int sounds = native.Count(l => l.Type == ImmDocument.LayerType.Sound);
+                if (sounds != _installing.Sum(layer => layer.Media.Count(m => m.Properties.SoundAudio != null)) ||
+                    sounds + _pictures.Length != _installing.Sum(layer => layer.Media.Length))
+                    throw new InvalidOperationException("The generated document is missing media layers.");
+                _hasAudio = sounds > 0;
+                if (_hasAudio) _document.SetVolume(0f);
                 SetOpacity(0f);
             }
             // Show and Pause each occupy the player's document command slot. Wait for each
@@ -578,20 +584,22 @@ namespace ImmPlayer.Authoring
                 foreach (var track in layers)
                 {
                     long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(track.Name)));
-                    foreach (var picture in track.Pictures)
+                    foreach (var entry in track.Media)
                     {
                         token.ThrowIfCancellationRequested();
-                        var properties = picture.Properties;
+                        var properties = entry.Properties;
                         properties.Visible = true;
-                        long image = Value(graph.CreatePictureLayer(0, properties));
+                        long media = properties.SoundAudio != null
+                            ? Value(graph.CreateSoundLayer(0, properties))
+                            : Value(graph.CreatePictureLayer(0, properties));
                         bool visible = false;
                         for (int frame = 0; frame < track.Frames.Length; ++frame)
                         {
-                            bool next = track.Frames[frame] == picture.Drawing;
+                            bool next = track.Frames[frame] == entry.Drawing;
                             if (frame != 0 && next == visible) continue;
                             visible = next;
                             long ticks = (long)frame * ExportLayerTiming.TicksPerSecond / fps;
-                            Value(graph.CreateAnimationKey(image, ImmAuthoringAnimationProperty.Visibility,
+                            Value(graph.CreateAnimationKey(media, ImmAuthoringAnimationProperty.Visibility,
                                 ticks, ImmAuthoringAnimationValue.FromBool(visible), ImmAuthoringInterpolation.None));
                         }
                     }
@@ -644,8 +652,8 @@ namespace ImmPlayer.Authoring
                 var after = _target[i];
                 // Paint-only revisions can keep picture layers. Changing an image or its
                 // exposure keys requires replacing the document as a unit.
-                if (before.Id != after.Id || !before.Pictures.SequenceEqual(after.Pictures) ||
-                    (after.Pictures.Length != 0 && !before.Frames.SequenceEqual(after.Frames)))
+                if (before.Id != after.Id || !before.Media.SequenceEqual(after.Media) ||
+                    (after.Media.Length != 0 && !before.Frames.SequenceEqual(after.Frames)))
                 {
                     Unload();
                     return;
@@ -863,6 +871,7 @@ namespace ImmPlayer.Authoring
             _presented = _installing = _committing = null;
             _bindings = null;
             _pictures = null;
+            _hasAudio = false;
             _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
