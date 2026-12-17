@@ -67,7 +67,7 @@ namespace ImmPlayer
                 Row(support, left ? "A" : "X", "Selection / previous tool");
                 Row(support, "Click stick", "Play / pause");
                 Row(support, "Stick ← →", "Step a frame / hold to repeat");
-                Row(support, "Stick ↑ ↓", "Blank / hold");
+                Row(support, "Stick ↑ ↓", "Blank / hold · keep tilted to repeat");
                 Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
                 Row(support, "Trigger + ← →", "Rewind / fast forward");
                 if (posing) Row(support, "Both grips", "Scale and rotate layer");

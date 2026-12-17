@@ -86,6 +86,9 @@ reusable by Open Brush.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
+   Hold up for successive blank drawings or down to extend a hold.
+   Each insertion waits for the previous slot to be presented and has
+   its own undo. ALT duplicate and remove fire once per flick.
    Remove key extends the preceding drawing through the gap. Remove frame
    also shortens the sequence by one slot. The timeline onion skin control
    cycles through one, two or three neighbouring drawings per side and All.

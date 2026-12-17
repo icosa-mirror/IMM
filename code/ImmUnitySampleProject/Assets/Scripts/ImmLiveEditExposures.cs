@@ -230,11 +230,32 @@ namespace ImmPlayer
             private int shuttleDirection;
             private bool fastShuttle;
             private float nextShuttle;
+            private TimelineEdit repeatingFrame;
+            private FrameAction repeatAction;
 
             private void UpdateFrameStick(Vector2 axis, bool click, bool alternate, bool available)
             {
                 bool play = click && !frameClickHeld;
                 frameClickHeld = click;
+                if (repeatingFrame != null)
+                {
+                    int sign = repeatAction == FrameAction.Blank ? 1 : -1;
+                    if (!available || click || alternate || page != null || sweeping || editingKeys || rangeOpen ||
+                        ink.Count > 0 || owner.loading || !owner.timelineClockValid || owner.selected != repeatingFrame.Layer ||
+                        axis.y * sign < 0.6f || Mathf.Abs(axis.x) >= Mathf.Abs(axis.y))
+                        repeatingFrame = null;
+                    else
+                    {
+                        // Wait for both the drawing table and the seek to its new slot.
+                        if (!Ready || Time.unscaledTime < nextShuttle) return;
+                        var last = repeatingFrame;
+                        repeatingFrame = null;
+                        if (last.After?.Revision == owner.revisions.Presented && CurrentSlot() == last.ResultSlot &&
+                            !Playing && !SelectionLocked)
+                            InsertFromStick(repeatAction, 0.1f);
+                        return;
+                    }
+                }
                 if (!available || page != null || ink.Count > 0 || !owner.timelineClockValid ||
                     owner.loading || owner.awaitingCommit || owner.pending != 0)
                 {
@@ -279,7 +300,8 @@ namespace ImmPlayer
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
                             : (alternate ? FrameAction.Remove : FrameAction.Hold);
                         if (action == FrameAction.Duplicate && !owner.canSavePaint) return;
-                        owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                        if (alternate) owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                        else InsertFromStick(action, 0.5f);
                     }
                 }
                 if (shuttleDirection != 0 && Time.unscaledTime >= nextShuttle &&
@@ -289,6 +311,14 @@ namespace ImmPlayer
                     Step(shuttleDirection * frames);
                     nextShuttle = Time.unscaledTime + 0.1f;
                 }
+            }
+
+            private void InsertFromStick(FrameAction action, float delay)
+            {
+                owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                repeatingFrame = owner.historyRecording;
+                repeatAction = action;
+                nextShuttle = Time.unscaledTime + delay;
             }
 
             private void BuildExposureBar()
