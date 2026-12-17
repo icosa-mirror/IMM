@@ -131,17 +131,18 @@ namespace ImmPlayer
 
             private void BuildAnimatedDuration(VisualElement parent)
             {
+                const float shortest = 0.04f, longest = 1.01f;
                 durationRow = Element(parent, "bar");
                 durationRow.style.flexGrow = 1;
                 durationRow.Add(new Label("Animated brush duration"));
                 BrushSlider(durationRow, SetDuration, out durationFill, out durationLabel);
-                SetDuration(owner.animatedDuration);
+                SetDuration(Mathf.InverseLerp(shortest, longest, owner.animatedDuration));
 
                 void SetDuration(float value)
                 {
-                    owner.animatedDuration = Mathf.Round(value * 100) / 100;
-                    durationFill.style.width = Length.Percent(owner.animatedDuration * 100);
-                    durationLabel.text = $"{owner.animatedDuration:0.00} s";
+                    owner.animatedDuration = Mathf.Round(Mathf.Lerp(shortest, longest, value) * 100) / 100;
+                    durationFill.style.width = Length.Percent(Mathf.InverseLerp(shortest, longest, owner.animatedDuration) * 100);
+                    durationLabel.text = $"{owner.animatedDuration:0.0#} s";
                 }
             }
 
