@@ -144,7 +144,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Painting during playback follows the sampled layer transform. A single-frame
    layer keeps one drawing for the visible clip. A multi-frame layer splits
    the stroke at changes of drawing and carries the chosen brush duration
-   across them. The duration slider runs from 0.04 to 1.01 seconds with
+   across them. Holding the tip still lets the trail age without adding
+   duplicate points. Motion resumes at the held position.
+   The duration slider runs from 0.04 to 1.01 seconds with
    a 0.1 second default. Painting starts without stopping the transport.
    Colour > Add keeps up to 16 distinct RGB swatches for the session.
    Painting, undo and selecting a swatch keep the palette order intact.

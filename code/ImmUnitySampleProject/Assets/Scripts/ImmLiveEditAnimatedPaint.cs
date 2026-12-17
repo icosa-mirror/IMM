@@ -137,7 +137,7 @@ namespace ImmPlayer
                 internal long Root, Elapsed, Step, Duration;
                 internal ulong Drawing;
                 internal readonly Dictionary<ulong, List<Stroke>> Frames = new();
-                internal readonly List<(long tick, PaintPoint sample)> Trail = new();
+                internal readonly List<(long arrival, long departure, PaintPoint sample)> Trail = new();
             }
 
             private BrushPass pass;
@@ -246,7 +246,7 @@ namespace ImmPlayer
                     {
                         ulong nextDrawing = pass.Data.Drawings[nextSlot];
                         if (nextDrawing == pass.Drawing) return;
-                        float t = (tick - previous.tick) / (float)Math.Max(1, pass.Elapsed - previous.tick);
+                        float t = (tick - start) / (float)Math.Max(1, elapsed);
                         var edge = BlendPoint(previous.sample, point, t);
                         AppendTrail(edge, tick);
                         StoreExposure();
@@ -270,13 +270,18 @@ namespace ImmPlayer
             {
                 var trail = pass.Trail;
                 if (trail.Count > 0 && (trail[trail.Count - 1].sample.Position - point.Position).sqrMagnitude < 1e-10f)
+                {
+                    // A pause has duration but must not add coincident geometry.
+                    var last = trail[trail.Count - 1];
+                    trail[trail.Count - 1] = (last.arrival, tick, last.sample);
                     return;
+                }
                 if (ink.Count >= SampleLimit - 2)
                 {
                     StoreExposure();
                     TrimTrail(tick, true);
                 }
-                trail.Add((tick, point));
+                trail.Add((tick, tick, point));
                 AppendSample(point);
             }
 
@@ -294,12 +299,13 @@ namespace ImmPlayer
                 var trail = pass.Trail;
                 long cutoff = restart ? tick : tick + pass.Step - Math.Max(pass.Step, pass.Duration);
                 int keep = 0;
-                while (keep + 1 < trail.Count && trail[keep + 1].tick <= cutoff) ++keep;
+                while (keep + 1 < trail.Count && trail[keep + 1].arrival <= cutoff) ++keep;
                 if (keep > 0) trail.RemoveRange(0, keep);
-                if (trail.Count > 1 && trail[0].tick < cutoff)
+                if (trail.Count > 1 && trail[0].departure < cutoff)
                 {
                     var a = trail[0]; var b = trail[1];
-                    trail[0] = (cutoff, BlendPoint(a.sample, b.sample, (cutoff - a.tick) / (float)(b.tick - a.tick)));
+                    float fraction = (cutoff - a.departure) / (float)(b.arrival - a.departure);
+                    trail[0] = (cutoff, cutoff, BlendPoint(a.sample, b.sample, fraction));
                 }
                 ink.Clear();
                 preview.Hide();
