@@ -61,11 +61,11 @@ namespace ImmPlayer
             private void DeleteSelectedStrokes()
             {
                 if (!Ready || !SelectionCurrent() || selectedCount == 0) return;
-                if (Playing) owner.document.Pause();
                 owner.Submit($"Delete {selectedCount} strokes", () =>
                 {
                     var edit = RecordSelectedDrawings(AnimatedPaintProperty);
                     edit.Erased = true;
+                    edit.KeepPlaybackOnPublish = Playing;
                     foreach (var pass in edit.Passes)
                         foreach (var stroke in pass.Strokes) edit.BatchBytes += stroke.Points.LongLength * 80;
                     return owner.QueuePass(edit, edit.Before, undo: false);
