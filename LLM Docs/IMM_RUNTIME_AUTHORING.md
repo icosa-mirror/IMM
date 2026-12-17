@@ -13,6 +13,9 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+Drawing metadata now reports the first stroke's colour space and flipped flag
+for edits that rebuild a drawing. Mixed formats still require per-stroke reads.
+
 Updated 17 December 2026. Prioritise the work artists repeat while making
 a scene. Paint a pose, refine it, create the next drawing, adjust spacing and
 play it back. Return to those tasks after each change. Give priority to

@@ -484,7 +484,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleasePaintSave(const uint8_t *bytes);
 
 // Available on static paint loaded with source retention. UINT32_MAX queries drawing
-// metadata alone. For a stroke, query with zero capacity then supply pointCount points
+// metadata alone. A nonempty drawing reports the first stroke's colorSpace and
+// flipped as defaults for rebuilding it. Query individual strokes for mixed formats.
+// For a stroke, query with zero capacity then supply pointCount points
 // at the same presented revision. No borrowed pointers escape the player.
 typedef struct ImmAuthoringStrokeInfo
 {

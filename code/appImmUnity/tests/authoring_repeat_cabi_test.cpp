@@ -370,7 +370,10 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         { sizeof(ImmAuthoringElementGeometry), 1, 4, 1, 2, 0, points },
     };
     ImmAuthoringDrawingGeometry geometry{ sizeof(ImmAuthoringDrawingGeometry), 1, 2, 0, strokes, 2, 0, 0, 0 };
-    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, edited, &geometry) == IMM_AUTHORING_OK, "queue split stroke");
+    auto splitGeometry = geometry;
+    splitGeometry.colorSpace = 1;
+    splitGeometry.flipped = 1;
+    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, edited, &splitGeometry) == IMM_AUTHORING_OK, "queue split stroke");
     const uint64_t split[] = { original, original, edited, edited };
     requireRepeat(ImmAuthoring_FrameSequenceSetHandles(doc, layer, split, 4) == IMM_AUTHORING_OK, "queue split mappings");
     uint64_t beforeCommit = 0;
@@ -391,6 +394,9 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         return ImmAuthoring_DrawingReadStroke(doc, layer, handle, revision, index, &readInfo,
             capacity, capacity ? readPoints : nullptr);
     };
+    requireRepeat(readStroke(edited, colorRevision.presented, UINT32_MAX, 0) == 0 &&
+        readInfo.colorSpace == 1 && readInfo.flipped == 1 && readInfo.pointCount == 0,
+        "drawing metadata retains packing defaults without copying stroke points");
     const uint32_t eraseAll[] = { 0, 1 };
     requireRepeat(ImmAuthoring_DrawingEraseStrokes(doc, layer, edited, colorRevision.presented,
         eraseAll, 2, geometry.biggestStroke) == IMM_AUTHORING_OK, "erase all strokes on linked frames");

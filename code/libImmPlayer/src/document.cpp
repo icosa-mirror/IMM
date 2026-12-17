@@ -2607,7 +2607,17 @@ namespace ImmPlayer
         if (!drawing || !drawing->GetLoaded()) return -4;
         out.strokeCount = drawing->GetNumStrokes();
         out.biggestStroke = drawing->GetGeometry()->mBiggestStroke;
-        if (index == UINT32_MAX) return 0;
+        if (index == UINT32_MAX)
+        {
+            if (out.strokeCount)
+            {
+                const auto *first = drawing->GetStrokeRange(0);
+                if (!first) return -3;
+                out.colorSpace = first->colorSpace;
+                out.flipped = first->flipped;
+            }
+            return 0;
+        }
         if (index >= out.strokeCount) return -1;
         auto *range = drawing->GetStrokeRange(index);
         if (!range || !drawing->mSources || drawing->mSources->size() != out.strokeCount) return -3;
