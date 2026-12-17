@@ -12,7 +12,9 @@ namespace ImmPlayer
             private int poseLayer = -1;
             private int transformLayer = -1;
             private Button resetTransform;
-            private bool autoTransform, temporaryTarget;
+            private enum AutoTarget { None, Layer, Group }
+            private AutoTarget autoTransform;
+            private bool temporaryTarget;
             private Matrix4x4 worldToParent, startWorld, previewLocal;
             private ImmWorkspaceNavigation layerGrip;
 
@@ -104,7 +106,7 @@ namespace ImmPlayer
                 if (!Posing && layerGrip == null)
                 {
                     if (RouteSelectionGrip(left, a, right, b, stick)) return true;
-                    if (!autoTransform || (!left && !right) || !owner.visible || !Ready || page != null ||
+                    if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
                         !owner.timelineClockValid || pickerOpen || ink.Count != 0 || pointTargets.Count != 0 ||
                         selection.Count > 0 || Playing) return false;
                     try
@@ -114,6 +116,11 @@ namespace ImmPlayer
                         if (!hit.Found) hit = PickPaint(hand.position);
                         if (!hit.Found || !owner.treeNodes.TryGetValue(hit.Layer, out var node) ||
                             node.Parent == null || Locked(node)) return false;
+                        if (autoTransform == AutoTarget.Group)
+                        {
+                            node = node.Parent;
+                            if (node.Parent == null) return false;
+                        }
                         ToggleTransform(node);
                         temporaryTarget = true;
                     }

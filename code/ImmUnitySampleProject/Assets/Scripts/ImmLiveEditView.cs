@@ -136,15 +136,25 @@ namespace ImmPlayer
                 level = Control(rotation, "Yaw only", () => SetUpright(true));
                 SetUpright(owner.restrictRotationToYaw);
                 Button automatic = null;
-                automatic = Control(rotation, "Auto select transform", () =>
+                automatic = Control(rotation, $"Auto select · {autoTransform}", () =>
                 {
-                    autoTransform = !autoTransform;
-                    if (autoTransform) SetTransformTarget(-1);
-                    automatic.EnableInClassList("primary", autoTransform);
-                    detail.text = autoTransform ? "Grip a stroke to transform its layer. Grip empty space to navigate." :
-                        "Use the four arrows beside a layer to transform it.";
+                    autoTransform = autoTransform switch
+                    {
+                        AutoTarget.None => AutoTarget.Layer,
+                        AutoTarget.Layer => AutoTarget.Group,
+                        _ => AutoTarget.None
+                    };
+                    if (autoTransform != AutoTarget.None) SetTransformTarget(-1);
+                    automatic.text = $"Auto select · {autoTransform}";
+                    automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
+                    detail.text = autoTransform switch
+                    {
+                        AutoTarget.Layer => "Grip a stroke to transform its layer. Grip empty space to navigate.",
+                        AutoTarget.Group => "Grip a stroke to transform its parent group. Ungrouped strokes move the view.",
+                        _ => "Use the four arrows beside a layer to transform it."
+                    };
                 });
-                automatic.EnableInClassList("primary", autoTransform);
+                automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
 
                 if (IsSpatial) BuildGimbalSettings(page);
                 var guides = Element(page, "bar");

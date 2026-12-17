@@ -44,7 +44,12 @@ namespace ImmPlayer
                     Row(tool, "Grip handle", "Move on axis, plane or ring");
                     Row(tool, "Trigger", "Move pivot / snap ring drag");
                 }
-                else Row(tool, "Grip", autoTransform ? "Target layer under hand" : "Transform active layer or view");
+                else Row(tool, "Grip", autoTransform switch
+                {
+                    AutoTarget.Layer => "Target layer under hand",
+                    AutoTarget.Group => "Target parent group under hand",
+                    _ => "Transform active layer or view"
+                });
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / Redo or Transform again");
                 if (!posing && selection.Count == 0)
