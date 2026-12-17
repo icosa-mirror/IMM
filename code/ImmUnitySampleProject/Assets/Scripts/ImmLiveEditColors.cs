@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using N = ImmPlayer.ImmLiveEditNative;
 using Pad = ImmPlayer.ImmWorkspacePointer.Pad;
 
 namespace ImmPlayer
@@ -10,12 +11,45 @@ namespace ImmPlayer
         private const int SwatchCount = 16;
         private readonly List<Color32> swatches = new();
         private float inkHue, inkSaturation, inkValue;
+        private bool backgroundAvailable, backgroundUnsupported;
+        private Color linearBackground, originalBackground;
+        private CameraClearFlags originalClearFlags;
+
+        private Color ReadBackground()
+        {
+            N.Check(N.ImmAuthoring_GetBackgroundColor(Doc, out float r, out float g, out float b));
+            return new Color(r, g, b);
+        }
+
+        private int QueueBackground(Color linear) =>
+            N.ImmAuthoring_SetBackgroundColor(Doc, linear.r, linear.g, linear.b);
+
+        private void RefreshBackground()
+        {
+            if (!startInWorkspace || backgroundUnsupported) return;
+            try
+            {
+                if (N.ImmAuthoring_GetBackgroundColor(Doc, out float r, out float g, out float b) != 0) return;
+                var color = new Color(r, g, b);
+                if (backgroundAvailable && linearBackground.Equals(color)) return;
+                linearBackground = color;
+                backgroundAvailable = true;
+                if (view != null)
+                {
+                    view.clearFlags = CameraClearFlags.SolidColor;
+                    view.backgroundColor = color.gamma;
+                }
+                artistPanel?.RefreshBackgroundButton();
+            }
+            catch (System.EntryPointNotFoundException) { backgroundUnsupported = true; }
+        }
 
         private sealed partial class TimelinePanel
         {
             private bool pickerOpen;
             private VisualElement picker, colorSample, hueMarker, toneMarker;
             private Button colorButton;
+            private Button backgroundButton;
             private readonly Button[] swatchButtons = new Button[SwatchCount];
             private readonly Button[] quickSwatches = new Button[8];
             private Label colorCode;
@@ -36,6 +70,7 @@ namespace ImmPlayer
                     ruler.style.display = needle.style.display = DisplayStyle.None;
                 RefreshPicker();
                 RefreshSwatches();
+                RefreshBackgroundButton();
             }
 
             private void ChangeHSV(float hue, float saturation, float value)
@@ -87,9 +122,37 @@ namespace ImmPlayer
                 colorSample.Add(colorCode);
                 Control(sampleRow, "Add", AddSwatch).tooltip = "Add the current colour to the palette";
                 BuildSwatches(details, swatchButtons);
-                var hint = new Label("Drag to choose a colour.\nUse the stick for fine adjustments.");
-                hint.AddToClassList("ink-caption");
-                details.Add(hint);
+                backgroundButton = Control(details, "Background", SetBackground);
+                backgroundButton.tooltip = "Apply the paint colour to the scene background";
+            }
+
+            internal void RefreshBackgroundButton()
+            {
+                if (backgroundButton == null) return;
+                backgroundButton.style.display = owner.backgroundAvailable ? DisplayStyle.Flex : DisplayStyle.None;
+                backgroundButton.SetEnabled(!owner.TimelinePreviewActive && CanRestoreBackground);
+                var color = owner.linearBackground.gamma;
+                backgroundButton.style.backgroundColor = color;
+                backgroundButton.style.color = owner.linearBackground.grayscale > 0.18f ? Color.black : Color.white;
+            }
+
+            // Imported colours outside the setter's range cannot be replayed by Undo.
+            private bool CanRestoreBackground => InRange(owner.linearBackground.r) &&
+                InRange(owner.linearBackground.g) && InRange(owner.linearBackground.b);
+
+            private static bool InRange(float component) => component >= 0 && component <= 1;
+
+            private void SetBackground()
+            {
+                if (!Ready || !owner.backgroundAvailable || owner.TimelinePreviewActive || !CanRestoreBackground) return;
+                Color color = owner.brushColor.linear;
+                color.a = 1;
+                if (owner.linearBackground.Equals(color)) return;
+                owner.Submit("Set background", () =>
+                {
+                    owner.RecordTimelineBefore(owner.selected, BackgroundProperty);
+                    return owner.QueueBackground(color);
+                });
             }
 
             private void BuildSwatches(VisualElement parent, Button[] buttons)

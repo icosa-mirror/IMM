@@ -60,6 +60,9 @@ reusable by Open Brush.
    across them. Neither requires stopping the transport to start painting.
    Colour > Add keeps up to 16 distinct RGB swatches for the session.
    Painting, undo and selecting a swatch keep the palette order intact.
+   Colour > Background applies the current paint colour once. Subsequent
+   brush changes leave the background alone. Undo, redo and Save copy
+   include this document setting with a matching native plugin.
    Review colour results, tool switching and brush guides next.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they

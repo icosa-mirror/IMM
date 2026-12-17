@@ -10,6 +10,7 @@ namespace ImmPlayer
     {
         private const int SoundMixProperty = -13;
         private const int FrameRateProperty = -15;
+        private const int BackgroundProperty = -16;
 
         private sealed class TimelineState
         {
@@ -94,7 +95,9 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == FrameRateProperty)
+            if (property == BackgroundProperty)
+                state.Colors = new[] { ReadBackground() };
+            else if (property == FrameRateProperty)
             {
                 if (entry.RateLayers == null)
                 {
@@ -202,6 +205,7 @@ namespace ImmPlayer
 
         private void FocusHistoryEdit(TimelineEdit edit, bool undo)
         {
+            if (edit.Property == BackgroundProperty) return;
             if (edit.Property == FrameRateProperty)
             {
                 timelineFrameRate = undo ? edit.OriginalViewRate : (int)edit.After.Rates[0];
@@ -371,6 +375,8 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
+            if (entry.Property == BackgroundProperty && TimelinePreviewActive)
+            { Log("Exit timeline preview before changing the background."); return; }
             if (entry.Property == FrameRateProperty && TimelinePreviewActive)
             { Log("Exit timeline preview before changing the frame rate."); return; }
             if ((entry.Property == PointSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
@@ -396,13 +402,14 @@ namespace ImmPlayer
                     if (!CanEditTimelineKey(entry.Layer, key)) { Log("This imported key is read-only on this layer."); return; }
             }
             historyReplay = entry; replayIsUndo = undo;
-            if (entry.Property != FrameRateProperty)
+            if (entry.Property != FrameRateProperty && entry.Property != BackgroundProperty)
             {
                 RevealTimelineLayer(entry.Layer);
                 selected = entry.Layer;
             }
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == BackgroundProperty) return QueueBackground(target.Colors[0]);
                 if (entry.Property == FrameRateProperty)
                     return N.ImmAuthoring_PaintSetFrameRates(Doc, entry.RateLayers, target.Rates, (uint)target.Rates.Length);
                 if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo);

@@ -84,7 +84,12 @@ namespace ImmPlayer
             N.ValidateLayouts();
             window = new Rect(12, 12, 440, Mathf.Max(250, Screen.height - 24));
             view = Camera.main;
-            if (startInWorkspace && view != null) view.nearClipPlane = 0.01f;
+            if (startInWorkspace && view != null)
+            {
+                view.nearClipPlane = 0.01f;
+                originalClearFlags = view.clearFlags;
+                originalBackground = view.backgroundColor;
+            }
 #if UNITY_EDITOR
             file = UnityEditor.SessionState.GetString("IMM.LiveEditFile", "");
 #endif
@@ -496,6 +501,7 @@ namespace ImmPlayer
 
         private void Refresh()
         {
+            RefreshBackground();
             layers = document.GetLayersManaged();
             BuildTree();
             ReadTimeline();
@@ -757,6 +763,12 @@ namespace ImmPlayer
             if (load != null) { StopCoroutine(load); load = null; }
             parkNewDocument = false;
             loading = false; attached = false; pending = 0; awaitingCommit = false;
+            if (backgroundAvailable && view != null && startInWorkspace)
+            {
+                view.clearFlags = originalClearFlags;
+                view.backgroundColor = originalBackground;
+            }
+            backgroundAvailable = false;
             if (document != null)
             {
                 retiring = document.DocumentId;
