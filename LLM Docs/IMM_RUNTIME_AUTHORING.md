@@ -74,6 +74,8 @@ In VR, rest the pointer over a control with help text for 0.6 seconds
 to read its hint. Pressing, dragging or leaving the control dismisses it.
 
 1. **Refine the drawing.** Start with the [painting and selection tools](https://quill.art/tutorials_tools.html).
+   Paint and Line preview the active colour over a checkerboard on the
+   opacity slider. Each tool keeps its own opacity and width.
    Recolour and Erase now follow a continuous sweep across strokes. The
    gesture may start in empty space. Limit it to the active drawing or the
    visible members of a selection. Keep surviving strokes selected for the

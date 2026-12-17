@@ -13,6 +13,8 @@ namespace ImmPlayer
             private Button brush;
             private Label sizeLabel, opacityLabel;
             private VisualElement sizeFill, opacityFill;
+            private VisualElement opacityRamp;
+            private Texture2D opacityChecks, opacityGradient;
             private const float MinBrush = 0.001f, MaxBrush = 0.1f;
 
             private void UpdateToolStick(Vector2 axis, bool available)
@@ -65,8 +67,38 @@ namespace ImmPlayer
             private void SetOpacity(float value)
             {
                 owner.brushOpacity = Mathf.Clamp(value, 0.01f, 1);
-                opacityFill.style.width = Length.Percent(owner.brushOpacity * 100);
+                opacityFill.style.left = Length.Percent(owner.brushOpacity * 100);
                 opacityLabel.text = $"{owner.brushOpacity:P0}";
+            }
+
+            private void BuildOpacityPreview()
+            {
+                var track = opacityFill.parent;
+                track.tooltip = "Stroke opacity";
+                opacityChecks = GradientTexture(32, 6);
+                opacityChecks.filterMode = FilterMode.Point;
+                var dark = new Color(0.32f, 0.32f, 0.32f);
+                for (int y = 0; y < opacityChecks.height; y++)
+                    for (int x = 0; x < opacityChecks.width; x++)
+                        opacityChecks.SetPixel(x, y, ((x + y) & 1) == 0 ? Color.gray : dark);
+                opacityChecks.Apply(false, true);
+                track.style.backgroundImage = opacityChecks;
+
+                // Tint the transparent-to-opaque ramp without rebuilding it while picking a colour.
+                opacityGradient = GradientTexture(128, 1);
+                for (int x = 0; x < opacityGradient.width; x++)
+                    opacityGradient.SetPixel(x, 0, new Color(1, 1, 1, x / (float)(opacityGradient.width - 1)));
+                opacityGradient.Apply(false, true);
+                opacityRamp = new VisualElement { pickingMode = PickingMode.Ignore };
+                opacityRamp.style.position = Position.Absolute;
+                opacityRamp.style.top = opacityRamp.style.bottom = opacityRamp.style.left = opacityRamp.style.right = 0;
+                opacityRamp.style.backgroundImage = opacityGradient;
+                track.Insert(0, opacityRamp);
+                opacityFill.AddToClassList("opacity-thumb");
+                opacityFill.style.backgroundColor = Color.white;
+                opacityLabel.AddToClassList("opacity-value");
+                opacityLabel.style.flexGrow = 0;
+                track.style.justifyContent = Justify.Center;
             }
 
             private void SetInk(Color color)
@@ -83,6 +115,7 @@ namespace ImmPlayer
                 owner.brushColor = color;
                 if (pickerOpen) RefreshPicker();
                 brush.style.backgroundColor = color;
+                opacityRamp.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b);
                 brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
                 if (inkMaterial != null) inkMaterial.color = color;
             }
@@ -242,6 +275,7 @@ namespace ImmPlayer
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
                 BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
+                BuildOpacityPreview();
                 VisualElement strengthFill = null;
                 Label strengthLabel = null;
                 BrushSlider(tools, SetStrength, out strengthFill, out strengthLabel);

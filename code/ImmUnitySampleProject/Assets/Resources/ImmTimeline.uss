@@ -86,6 +86,8 @@
 .ink-details { width: 286px; }
 .ink-sample { height: 36px; flex-grow: 1; margin: 0 3px; border-radius: 8px; font-size: 23px; -unity-font-style: bold; }
 .ink-marker, .hue-marker { position: absolute; border-width: 3px; border-color: white; }
+.opacity-thumb { width: 6px; margin-left: -3px; border-width: 1px; border-color: black; }
+.opacity-value { align-self: center; background-color: rgba(15, 22, 32, 0.88); color: white; padding: 0 4px; border-radius: 3px; }
 .ink-marker { height: 20px; width: 20px; margin: -10px 0 0 -10px; border-radius: 10px; }
 .hue-marker { height: 10px; left: -4px; right: -4px; margin-top: -5px; border-radius: 4px; }
 .guide-hands { flex-direction: row; flex-grow: 1; }

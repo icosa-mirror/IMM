@@ -223,6 +223,8 @@ namespace ImmPlayer
             {
                 if (tones != null) UnityEngine.Object.Destroy(tones);
                 if (hues != null) UnityEngine.Object.Destroy(hues);
+                if (opacityChecks != null) UnityEngine.Object.Destroy(opacityChecks);
+                if (opacityGradient != null) UnityEngine.Object.Destroy(opacityGradient);
             }
         }
     }
