@@ -236,7 +236,7 @@ namespace ImmPlayer
 
             // Playback wraps. Authored keys keep their positions beyond a loop
             // so removing that loop can reveal the later part of the track.
-            private bool KeyTime(LayerNode node, long root, out long tick, out long origin, bool hit = false)
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin)
             {
                 origin = 0;
                 tick = root;
@@ -244,10 +244,27 @@ namespace ImmPlayer
                 if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return true;
                 if (!owner.MapToParentTime(node.Parent, root, out tick, out _, out bool frozen,
                     out long repeatOffset) || frozen) return false;
-                if (hit && repeatOffset != 0) return false;
                 tick += repeatOffset;
                 origin = root - tick;
                 return true;
+            }
+
+            // The last authored key and the start of a repeat can share a
+            // ruler position. A clip cut or an offset change is not a wrap.
+            private bool WrapsAt(LayerNode node, long root, long previousOffset) =>
+                node != owner.ScopeNode && node.Parent != owner.ScopeNode &&
+                owner.MapToParentTime(node.Parent, root, out _, out _, out bool frozen, out long offset) &&
+                !frozen && offset > previousOffset;
+
+            private bool AuthoredKeyVisible(LayerNode node, long origin, long tick)
+            {
+                if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return true;
+                long root = origin + tick;
+                if (!owner.MapToParentTime(node.Parent, root, out long local, out _, out bool frozen,
+                    out long offset) || frozen) return false;
+                if (offset == 0) return local == tick;
+                return root > 0 && owner.MapToParentTime(node.Parent, root - 1, out long prior,
+                    out _, out bool held, out long priorOffset) && !held && priorOffset == 0 && prior + 1 == tick;
             }
 
             private long CurrentKeyTick(out long origin)
@@ -457,7 +474,7 @@ namespace ImmPlayer
                 {
                     if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
                     double time = shownStart + fraction * shownRange;
-                    if (!KeyTime(node, SequenceTick(time), out long tick, out long origin, hit: true)) return false;
+                    if (!KeyTime(node, SequenceTick(time), out long tick, out long origin)) return false;
                     grabbedOriginTick = origin;
                     grabbedOrigin = origin / (double)SequenceTicksPerSecond;
                     time -= grabbedOrigin;
@@ -465,7 +482,8 @@ namespace ImmPlayer
                     bool found = SequenceKeyAt(data, property, tick, out var key, out long next);
                     if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
                         found = SequenceKeyAt(data, property, next, out key, out _);
-                    if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange)
+                    if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange ||
+                        !AuthoredKeyVisible(node, origin, SequenceTick(key.seconds)))
                         return false;
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
                     if (grip && Locked(node)) return false;
@@ -551,19 +569,23 @@ namespace ImmPlayer
             {
                 if (!data.Keys.TryGetValue((int)track, out var keys) || keys.Length == 0) return;
                 long stride = System.Math.Max(1, (long)System.Math.Ceiling(1 / pixels));
-                for (long root = start; root < end;)
+                // Include the outgoing clock when the viewport starts on a wrap.
+                for (long root = System.Math.Max(0, start - 1); root < end;)
                 {
                     long local = root, next = long.MaxValue;
                     bool frozen = false;
                     long repeatOffset = 0;
-                    if (node == owner.ScopeNode || (owner.MapToParentTime(node.Parent, root, out local,
+                    if (node == owner.ScopeNode || node.Parent == owner.ScopeNode ||
+                        (owner.MapToParentTime(node.Parent, root, out local,
                         out next, out frozen, out repeatOffset) && !frozen))
                     {
                         long origin = root - local;
-                        for (int i = FirstKeyAfter(keys, local - 1); i < keys.Length; ++i)
+                        long first = System.Math.Max(local, start - origin);
+                        for (int i = FirstKeyAfter(keys, first - 1); i < keys.Length; ++i)
                         {
                             long tick = SequenceTick(keys[i].seconds);
-                            if (origin + tick > end || origin + tick >= next) break;
+                            if (origin + tick > end || origin + tick > next) break;
+                            if (origin + tick == next && !WrapsAt(node, next, repeatOffset)) break;
                             DrawKey(keys[i], tick, origin, repeatOffset != 0);
                         }
                     }

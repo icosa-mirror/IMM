@@ -328,7 +328,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    authored keys without duplicating or deleting them.
    Child key taps, grip moves, frame navigation between keys and manual
    edits account for the parent sequence clip start and offset. Repeat
-   markers are references. An authored key past the loop is retained.
+   markers are references. A key at the loop endpoint remains visible and
+   editable from either side of the marker. Later authored keys are retained.
    Transform and opacity recording use the parent sequence's authored time.
    A take ends when the parent clip ends or its time offset changes. Undo
    and redo seek to the take in scene time.
