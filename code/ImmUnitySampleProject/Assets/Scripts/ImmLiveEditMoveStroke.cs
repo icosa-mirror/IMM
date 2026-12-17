@@ -73,20 +73,41 @@ namespace ImmPlayer
             private Matrix4x4 selectionInverse;
             private bool copyStroke;
 
+            private void BeginDrawingPreview()
+            {
+                // For a complete drawing the native layer itself can follow the
+                // grip. The committed edit still changes only the selected ink.
+                if (copyStroke || acrossLayers || owner.TimelinePreviewActive || selectionSlot != CurrentSlot() ||
+                    ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, selectionLayer, selectionDrawing,
+                        selectionRevision, out var info) != 0 || info.StrokeCount != selection.Count) return;
+                var parent = owner.treeNodes[selectionLayer].Parent;
+                if (parent == null || !TryWorldToInk(parent.Info.Id, out worldToParent)) return;
+                startWorld = selectionInverse.inverse;
+                poseLayer = selectionLayer;
+            }
+
+            private void EndSelectionGrip()
+            {
+                selectionGrip = null;
+                ClearPosePreview();
+            }
+
             internal bool RouteSelectionGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
                 if (selectionGrip == null)
                 {
-                    if ((!left && !right) || Playing || sweeping || selection.Count == 0 || !Ready || page != null ||
+                    if ((!left && !right) || Playing || sweeping || poseLayer >= 0 || selection.Count == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = FreeGrip(selectionInverse.inverse.MultiplyPoint3x4(selectionPivot.position));
                     copyStroke = pointer.Alternate;
+                    BeginDrawingPreview();
                 }
                 if (!Ready || !SelectionCurrent() || page != null || !owner.visible)
                 {
-                    selectionGrip = null;
+                    EndSelectionGrip();
+                    waitForGripRelease = left || right;
                     return true;
                 }
                 if (left || right)
@@ -94,11 +115,16 @@ namespace ImmPlayer
                     if (gimbal.Active == ImmTransformGimbal.Handle.None)
                         selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
                     var preview = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
+                    if (poseLayer >= 0)
+                    {
+                        if ((!poseChanged && preview == Matrix4x4.identity) || TryPreviewPose(preview)) return true;
+                        ClearPosePreview();
+                    }
                     selectionGhost.RenderSelection(preview * selectionInverse.inverse, owner.view, moving: true);
                     return true;
                 }
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
-                selectionGrip = null;
+                EndSelectionGrip();
                 if (motion != Matrix4x4.identity && (acrossLayers || ResolvePaintTarget()))
                     MoveSelection(selectionInverse * motion * selectionInverse.inverse, copyStroke);
                 return true;

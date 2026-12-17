@@ -174,8 +174,10 @@ reusable by Open Brush.
    target, navigate the view. Free grips hide the gimbal during the drag.
    A handle drag keeps the constrained gimbal visible.
    The moving preview uses the strokes' own colours and opacity. The
-   resting highlight returns on release. The original ink remains
-   visible during a move until the native edit publishes.
+   resting highlight returns on release. Moving a fully selected active
+   drawing temporarily poses the layer so no stationary copy remains.
+   Only the strokes are edited on release. Partial and cross-layer moves
+   overlay the preview on the original ink until publication.
    Arming transform recording clears the
    selection to record the layer.
    View > Transform includes free

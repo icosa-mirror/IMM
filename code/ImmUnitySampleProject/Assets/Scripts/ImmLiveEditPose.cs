@@ -217,11 +217,8 @@ namespace ImmPlayer
                     if (recordingPose && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
                         !TryWorldToInk(parent.Info.Id, out worldToParent))
                         throw new InvalidOperationException("Parent scale reached zero.");
-                    previewLocal = worldToParent * motion * startWorld;
-                    // The native binding appends a Z reflection.
-                    if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
+                    if (!TryPreviewPose(motion))
                         throw new InvalidOperationException("Could not preview this layer.");
-                    poseChanged = true;
                     if (recordingPose) SamplePose(previewLocal);
                 }
                 catch (Exception error) { ClearPosePreview(); Notice(error.Message); }
@@ -286,6 +283,16 @@ namespace ImmPlayer
                     values.flip = pose.flip;
                     return owner.QueueBaseProperties(layer, original, values);
                 });
+            }
+
+            private bool TryPreviewPose(Matrix4x4 motion)
+            {
+                previewLocal = worldToParent * motion * startWorld;
+                // The native binding appends a Z reflection.
+                if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
+                    return false;
+                poseChanged = true;
+                return true;
             }
 
             private void ClearPosePreview()

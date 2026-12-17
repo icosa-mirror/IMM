@@ -936,6 +936,12 @@ namespace ImmPlayer
 
             internal void Update(bool visible)
             {
+                if (selectionGrip != null && (!visible || !XRSettings.isDeviceActive || owner.view == null))
+                {
+                    EndSelectionGrip();
+                    gimbal.End();
+                    waitForGripRelease = true;
+                }
                 if (posePending && owner.pending == 0 && !owner.awaitingCommit) ClearPosePreview();
                 if (fitOnFirstClock && owner.timelineClockValid)
                 {
