@@ -363,7 +363,7 @@ namespace ImmPlayer
             selected = entry.Layer;
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
-                if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo != entry.Erased);
+                if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo);
                 if (entry.Property == PivotProperty)
                 {
                     var pivot = target.Pivot;

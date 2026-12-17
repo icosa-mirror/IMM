@@ -22,6 +22,7 @@ namespace ImmPlayer
             internal Stroke[] Strokes;
             internal int[] Indices;
             internal float Width;
+            internal bool RemoveOnApply;
         }
 
         private void ReadPassInfo(TimelineEdit edit, TimelineState state)
@@ -32,11 +33,14 @@ namespace ImmPlayer
                     state.Revision, out state.Drawings[i]));
         }
 
-        private int QueuePass(TimelineEdit edit, TimelineState state, bool erase)
+        private int QueuePass(TimelineEdit edit, TimelineState state, bool undo)
         {
             for (int i = 0; i < edit.Passes.Length; ++i)
             {
                 var pass = edit.Passes[i];
+                // A layer transfer appends to the destination and removes from the sources.
+                bool removal = edit.Erased || pass.RemoveOnApply;
+                bool erase = removal != undo;
                 var info = state.Drawings[i];
                 int count = checked((int)info.StrokeCount);
                 if (pass.Indices == null)
@@ -44,19 +48,19 @@ namespace ImmPlayer
                     pass.Indices = new int[pass.Strokes.Length];
                     for (int j = 0; j < pass.Indices.Length; ++j) pass.Indices[j] = count + j;
                 }
-                if (!edit.Erased && count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
+                if (!removal && count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
                     throw new InvalidOperationException("The animated drawing changed.");
                 bool gamma = info.ColorSpace != 0, flipped = info.Flipped != 0;
                 if (erase)
                     N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
                         pass.Indices, info.BiggestStroke));
-                else if (edit.Erased && count == 0)
+                else if (removal && count == 0)
                 {
                     var original = edit.Before.Drawings[i];
                     N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, pass.Strokes,
                         original.BiggestStroke, original.ColorSpace != 0, original.Flipped != 0));
                 }
-                else if (count > 0 && pass.Width <= info.BiggestStroke)
+                else if (count > 0 && (removal || pass.Width <= info.BiggestStroke))
                     N.Check(ImmLiveDrawingEdits.InsertStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
                         pass.Indices, pass.Strokes, info.BiggestStroke, gamma, flipped));
                 else

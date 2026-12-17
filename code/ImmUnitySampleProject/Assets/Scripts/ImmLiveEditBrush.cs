@@ -178,7 +178,9 @@ namespace ImmPlayer
                 pasteSelection.SetEnabled(false);
                 repeatCopy = Control(selectionActions, "Repeat copy", RepeatCopy);
                 repeatCopy.SetEnabled(false);
-                copyToLayer = Control(selectionActions, "Copy to layer", CopySelectionToLayer);
+                moveToLayer = Control(selectionActions, "Move to layer", () => TransferSelectionToLayer(true));
+                moveToLayer.SetEnabled(false);
+                copyToLayer = Control(selectionActions, "Copy to layer", () => TransferSelectionToLayer(false));
                 copyToLayer.SetEnabled(false);
                 deleteSelection = Control(selectionActions, "Delete", DeleteSelectedStrokes);
                 deleteSelection.SetEnabled(false);
@@ -263,7 +265,7 @@ namespace ImmPlayer
                     bool selecting = tool == PaintTool.Selection;
                     clearSelection.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
                     ShowSelectionActions(selecting);
-                    if (selecting) caption.text = "Panel trigger · Half adds / Full removes";
+                    if (selecting) caption.text = "ALT · Half adds / Full removes";
                     if (tool == PaintTool.Grab) UpdateCoreCaption();
                     colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(paintOpacity);

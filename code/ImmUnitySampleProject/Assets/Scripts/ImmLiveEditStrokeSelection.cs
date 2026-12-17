@@ -67,7 +67,7 @@ namespace ImmPlayer
                     edit.Erased = true;
                     foreach (var pass in edit.Passes)
                         foreach (var stroke in pass.Strokes) edit.BatchBytes += stroke.Points.LongLength * 80;
-                    return owner.QueuePass(edit, edit.Before, true);
+                    return owner.QueuePass(edit, edit.Before, undo: false);
                 });
             }
 
@@ -339,6 +339,7 @@ namespace ImmPlayer
                 deleteSelection?.SetEnabled(false);
                 copySelection?.SetEnabled(false);
                 copyToLayer?.SetEnabled(false);
+                moveToLayer?.SetEnabled(false);
                 repeatCopy?.SetEnabled(false);
             }
 
@@ -355,6 +356,7 @@ namespace ImmPlayer
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
                 copyToLayer.SetEnabled(owner.canSavePaint);
+                moveToLayer.SetEnabled(owner.canSavePaint);
             }
 
             internal void SelectPresentedStrokes(TimelineEdit edit, bool undo = false, ulong? revision = null)
@@ -417,7 +419,7 @@ namespace ImmPlayer
                     selectionGhost.Render(inverse.inverse, owner.view);
             }
 
-            private Button copySelection, pasteSelection, repeatCopy, copyToLayer;
+            private Button copySelection, pasteSelection, repeatCopy, copyToLayer, moveToLayer;
             private Matrix4x4 copyTransform;
 
             private void RepeatCopy()
@@ -444,7 +446,7 @@ namespace ImmPlayer
                 Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
             }
 
-            private void CopySelectionToLayer()
+            private void TransferSelectionToLayer(bool move)
             {
                 if (!Ready || !SelectionCurrent() || selectedCount == 0 ||
                     !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
@@ -470,7 +472,7 @@ namespace ImmPlayer
                 {
                     if (owner.selected != id || !ResolvePaintTarget())
                     {
-                        Notice("New layer is empty. Copy the selection again when ready.");
+                        Notice("New layer is empty. The original strokes are unchanged.");
                         return;
                     }
                     try
@@ -487,7 +489,15 @@ namespace ImmPlayer
                         }
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, inkSlot, out ulong drawing));
                         var destination = new DrawingPass { Layer = id, Drawing = drawing, Strokes = strokes };
-                        owner.PublishPass(id, inkRevision, new[] { destination }, "Copy selection to new layer");
+                        var passes = new DrawingPass[move ? sources.Length + 1 : 1];
+                        passes[0] = destination;
+                        if (move)
+                        {
+                            foreach (var source in sources) source.RemoveOnApply = true;
+                            sources.CopyTo(passes, 1);
+                        }
+                        owner.PublishPass(id, inkRevision, passes,
+                            move ? "Move selection to new layer" : "Copy selection to new layer");
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
                     catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }
