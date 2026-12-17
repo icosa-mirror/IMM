@@ -309,7 +309,8 @@ namespace ImmPlayer
             bool discreteKey = keyChannel == 0 || keyChannel == 3 || keyChannel == 4 || keyChannel == 6;
             if (discreteKey) keyInterpolation = 0;
             GUI.enabled &= !discreteKey;
-            keyInterpolation = GUILayout.SelectionGrid(keyInterpolation, new[] { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" }, 3);
+            int choice = GUILayout.SelectionGrid(keyInterpolation < CurveNames.Length ? keyInterpolation : -1, CurveNames, 3);
+            if (choice >= 0) keyInterpolation = choice;
             GUI.enabled = keyInputsEnabled;
             if (keyChannel == 0) keyVisible = GUILayout.Toggle(keyVisible, "Key visible");
             if (keyChannel == 1)

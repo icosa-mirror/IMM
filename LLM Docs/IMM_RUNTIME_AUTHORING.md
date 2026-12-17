@@ -354,6 +354,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    respect frame snapping and only change playback on release. Trigger
    still scrubs. Clear removes the brackets and disables range looping.
    Selected keys also support batch deletion and interpolation changes.
+   Five curve buttons apply Step, Linear, Ease in, Ease out or Ease in & out
+   directly to the selected keys. Imported Spline and Auto values play as
+   linear and survive pose and opacity edits until a curve is chosen.
    With keys visible, touch the clip to select it. Grip a key marker to
    retime the key, or grip away from the markers to move the selected clip
    or trim its ends. Keys move with the clip in the drag preview. For dense

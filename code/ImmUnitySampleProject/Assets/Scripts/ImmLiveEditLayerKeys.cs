@@ -7,6 +7,10 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        // Indexed by the native interpolation value. Imported Spline and Auto
+        // values are preserved but play as linear in the current renderer.
+        private static readonly string[] CurveNames = { "Step", "Linear", "Ease in & out", "Ease in", "Ease out" };
+
         private sealed partial class TimelinePanel
         {
             private enum KeyChannel { Visibility = 0, Opacity = 1, DrawIn = 5, Action = 6, Transform = 9 }
@@ -20,10 +24,10 @@ namespace ImmPlayer
             private bool Posing => LayerTargetActive && selection.Count == 0;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
-            private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
+            private readonly Button[] curves = new Button[CurveNames.Length];
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
             private VisualElement keyModes;
-            private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
+            private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, setKey, deleteKey;
             private Button allKeys, reverseKeys;
             private Label fadeLabel;
             private bool editingKeys;
@@ -119,7 +123,7 @@ namespace ImmPlayer
                 UpdateKeyModes();
                 previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
                 nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
-                ShowCurveChoices(false);
+                keyTools.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
                 frameTools.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
                 keyTick = -1;
                 list.RefreshItems();
@@ -150,36 +154,55 @@ namespace ImmPlayer
                 keyTools.Add(poseHint);
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
-                curve = Control(keyTools, "Linear", () => ShowCurveChoices(true));
-                curve.tooltip = "Choose key interpolation";
                 setKey = Control(keyTools, "Add key", () => SetLayerKey());
                 setKey.AddToClassList("primary");
                 deleteKey = Control(keyTools, "Delete key", () => EditExistingKeys(null));
-                curveTools = Element(exposureBar, "bar");
-                curveTools.style.flexGrow = 1;
+                curveTools = Element(keyTools, "bar");
                 curveTools.AddToClassList("key-tools");
-                curveTools.style.display = DisplayStyle.None;
-                for (int i = 0; i < Curves.Length; i++)
+                foreach (int choice in new[] { 0, 1, 3, 4, 2 })
                 {
-                    int choice = i;
-                    Control(curveTools, Curves[i], () => ChooseCurve(choice));
+                    var button = curves[choice] = Control(curveTools, "", () => ChooseCurve(choice));
+                    button.tooltip = CurveNames[choice];
+                    button.generateVisualContent += context => DrawCurve(context, choice);
                 }
-                Control(curveTools, "Back", () => ShowCurveChoices(false));
                 SelectKeyTrack(KeyChannel.Opacity);
             }
 
-            private void ShowCurveChoices(bool show)
+            private static void DrawCurve(MeshGenerationContext context, int choice)
             {
-                keyTools.style.display = editingKeys && !show ? DisplayStyle.Flex : DisplayStyle.None;
-                curveTools.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                if (!show) return;
-                for (int i = 0; i < Curves.Length; i++)
-                    curveTools[i].EnableInClassList("primary", i == fadeCurve);
+                var pen = context.painter2D;
+                var center = context.visualElement.contentRect.center;
+                pen.strokeColor = context.visualElement.resolvedStyle.color;
+                pen.lineWidth = 2.5f;
+                pen.BeginPath();
+                pen.MoveTo(center + new Vector2(-11, 9));
+                if (choice == 0) pen.LineTo(center + new Vector2(11, 9));
+                else for (int i = 1; i < 12; i++)
+                {
+                    float t = i / 12f, u = 1 - t;
+                    float value = choice switch
+                    {
+                        2 => t * t * (3 - 2 * t),
+                        3 => t * t * t,
+                        4 => 1 - u * u * u,
+                        _ => t
+                    };
+                    pen.LineTo(center + new Vector2(22 * t - 11, 9 - 18 * value));
+                }
+                pen.LineTo(center + new Vector2(11, -9));
+                pen.Stroke();
+            }
+
+            private void ShowCurve(int choice)
+            {
+                fadeCurve = choice;
+                int active = choice >= curves.Length ? 1 : choice;
+                for (int i = 0; i < curves.Length; i++)
+                    curves[i].EnableInClassList("primary", i == active);
             }
 
             private void ChooseCurve(int choice)
             {
-                ShowCurveChoices(false);
                 if (!CanWriteKey() || channel == KeyChannel.Visibility) return;
                 if (SequenceKeyAt(keyTrack, KeyProperty, keyTick, out var key, out _) &&
                     SequenceTick(key.seconds) == keyTick)
@@ -188,15 +211,13 @@ namespace ImmPlayer
                     return;
                 }
                 // Between keys the choice belongs to the next Add key operation.
-                fadeCurve = choice;
-                curve.text = Curves[choice];
+                ShowCurve(choice);
             }
 
             private void OpenKeyTrack(KeyChannel next)
             {
                 if (editingKeys && channel == next) return;
                 if (!editingKeys) ToggleKeys();
-                else ShowCurveChoices(false);
                 SelectKeyTrack(next);
             }
 
@@ -216,8 +237,8 @@ namespace ImmPlayer
                 UpdateKeyModes();
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
-                curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
-                allKeys.style.display = reverseKeys.style.display = curve.style.display;
+                curveTools.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
+                allKeys.style.display = reverseKeys.style.display = curveTools.style.display;
                 list.RefreshItems();
             }
 
@@ -284,7 +305,6 @@ namespace ImmPlayer
                 keyTools.SetEnabled(ready);
                 if (!ready)
                 {
-                    ShowCurveChoices(false);
                     keyTick = -1;
                     previousDrawing.SetEnabled(false);
                     nextDrawing.SetEnabled(false);
@@ -298,7 +318,6 @@ namespace ImmPlayer
                 }
                 if (keyTrack == track && keyTick == tick && origin == keyOrigin) return;
                 keyOrigin = origin;
-                ShowCurveChoices(false);
                 keyTrack = track;
                 keyTick = tick;
                 bool found = SequenceKeyAt(track, KeyProperty, tick, out var key, out long next);
@@ -319,9 +338,8 @@ namespace ImmPlayer
                     SetVisibleValue(keyed ? found && key.boolean != 0 : track.CanonicalVisible);
                     return;
                 }
-                curve.SetEnabled(writable);
-                fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
-                curve.text = Curves[fadeCurve];
+                curveTools.SetEnabled(writable);
+                ShowCurve(found && (exact || key.interpolation < curves.Length) ? key.interpolation : 1);
                 if (channel == KeyChannel.Transform)
                     poseHint.text = recordArmed ? "Grip to record" : !Posing ? "Current pose" :
                         exact ? "Grip edits key" : HasPoseKeys() ? "Grip moves all keys" : "Grip moves layer";
