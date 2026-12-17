@@ -1,4 +1,6 @@
 using System;
+using ImmPlayer.Authoring;
+using SoundWaveform = ImmPlayer.Authoring.ImmLiveDrawingEdits.SoundWaveform;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -8,6 +10,18 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        // Source audio is immutable across timeline edits, including clip moves.
+        private readonly Dictionary<int, SoundWaveform> soundWaves = new Dictionary<int, SoundWaveform>();
+
+        private SoundWaveform WaveformFor(int layer)
+        {
+            if (soundWaves.TryGetValue(layer, out var wave)) return wave;
+            int result = ImmLiveDrawingEdits.GetSoundWaveform(Doc, layer, out wave);
+            // Cache unsupported formats, but let a still-loading layer retry.
+            if (result == 0 || result == -3) soundWaves[layer] = wave;
+            return wave;
+        }
+
         private const int ClipProperty = -10;
         private static readonly int[] ClipChannels = { 0, 8, 7, 1, 9, 5 };
         private enum ClipHandle { Start, Body, End }
@@ -365,6 +379,63 @@ namespace ImmPlayer
                 if (owner.pending != 0 || owner.awaitingCommit) clipStart = proposedClip.Start;
             }
 
+            private static float PeakBetween(SoundWaveform wave, int channel, double first, double last)
+            {
+                int count = wave.BinCount;
+                if (last <= 0 || (!wave.Looping && first >= count)) return 0;
+                first = Math.Max(0, first);
+                if (wave.Looping)
+                {
+                    double length = Math.Min(count, last - first);
+                    first %= count;
+                    last = first + length;
+                }
+                else last = Math.Min(last, count);
+
+                float peak = 0;
+                int stop = (int)Math.Ceiling(last);
+                for (int bin = (int)first; bin < stop; ++bin)
+                {
+                    int index = (bin >= count ? bin - count : bin) * wave.Channels + channel;
+                    peak = Mathf.Max(peak, wave.Peaks[index]);
+                }
+                return peak;
+            }
+
+            private static void PaintSound(Painter2D pen, SoundWaveform wave, TimelineData data,
+                long local, long clipStartTick, float left, float right, float pixels)
+            {
+                if (wave == null || right <= left) return;
+                double binsPerTick = wave.BinCount / (wave.DurationSeconds * SequenceTicksPerSecond);
+                float height = 18f / wave.Channels;
+                pen.lineWidth = 1.6f;
+                pen.strokeColor = new Color32(255, 231, 183, 255);
+                bool hasPeaks = false;
+                // Each column covers an interval so short transients survive zooming out.
+                long nextOffset = long.MinValue, offset = 0;
+                for (float x = left; x < right; x += 2f)
+                {
+                    double elapsed = (x - left) / (double)pixels;
+                    long tick = local + (long)elapsed;
+                    if (tick >= nextOffset)
+                        offset = SequenceKeyAt(data, 8, tick, out var key, out nextOffset) ? key.ticks : 0;
+                    double first = (local - clipStartTick + elapsed + offset) * binsPerTick;
+                    float column = Math.Min(2f, right - x);
+                    double last = first + column / pixels * binsPerTick;
+                    for (int c = 0; c < wave.Channels; ++c)
+                    {
+                        float peak = PeakBetween(wave, c, first, last);
+                        if (peak <= 0) continue;
+                        if (!hasPeaks) { pen.BeginPath(); hasPeaks = true; }
+                        float y = 12f + height * (c + 0.5f);
+                        float extent = Mathf.Max(0.5f, peak * (height - 1f) * 0.5f);
+                        pen.MoveTo(new Vector2(x + column * 0.5f, y - extent));
+                        pen.LineTo(new Vector2(x + column * 0.5f, y + extent));
+                    }
+                }
+                if (hasPeaks) pen.Stroke();
+            }
+
             private void PaintClips(Painter2D pen, LayerNode node, TimelineData data, long start, long end, float pixels)
             {
                 if (node.Info.Id == owner.timelineScope) return;
@@ -406,6 +477,8 @@ namespace ImmPlayer
                             pen.MoveTo(new Vector2(leftX, 21));
                             pen.LineTo(new Vector2(rightX, 21));
                             pen.Stroke();
+                            if (!frozen && node.Info.Type == ImmDocument.LayerType.Sound)
+                                PaintSound(pen, owner.WaveformFor(node.Info.Id), data, local, span.Start, leftX, rightX, pixels);
                         }
                         bool selected = owner.selected == clipLayer && node.Info.Id == clipLayer && span.Start == clipStart;
                         pen.strokeColor = selected ? new Color32(255, 208, 123, 255) : new Color32(104, 153, 197, 255);

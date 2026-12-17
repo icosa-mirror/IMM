@@ -524,6 +524,9 @@ namespace ImmPlayer
         {
             treeRoots.Clear(); treeNodes.Clear();
             foreach (var layer in layers) treeNodes[layer.Id] = new LayerNode { Info = layer };
+            if (soundWaves.Count > 0)
+                foreach (int id in new List<int>(soundWaves.Keys))
+                    if (!treeNodes.ContainsKey(id)) soundWaves.Remove(id);
             foreach (var layer in layers)
             {
                 LayerNode node = treeNodes[layer.Id];
@@ -759,6 +762,7 @@ namespace ImmPlayer
             layers = Array.Empty<ImmDocument.LayerInfo>(); selected = -1; revisions = default;
             treeRoots.Clear(); treeNodes.Clear(); workspaceHidden.Clear(); workspaceLocked.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
             inspectedStroke = default; pointCount = 0;
+            soundWaves.Clear();
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;
             viewpoints = Array.Empty<int>(); selectedViewpoint = -1;
             Log("Unloaded. Reload opens the selected file.");
