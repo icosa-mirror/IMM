@@ -103,7 +103,9 @@ reusable by Open Brush.
    or beginning of the active range. Stop and Loop do not intercept jumps.
    With panels hidden, the offhand displays the layer and local frame.
 3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
-   actions To frame and To all copy selected strokes from one drawing.
+   action To frame copies the full selection into the current drawing,
+   including selected strokes already there. Other layers use their current
+   placement. To all uses one source drawing and skips its own exposures.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.

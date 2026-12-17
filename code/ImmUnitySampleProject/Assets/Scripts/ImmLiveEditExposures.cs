@@ -424,7 +424,7 @@ namespace ImmPlayer
                 copyToAll.text = selectedCount > 0 ? "To all" : "Paste all";
                 ulong? source = null;
                 bool canCopy = showCopy && editable && owner.canSavePaint && FrameCopySource(out source, out _);
-                copyToFrame.SetEnabled(canCopy && track.Drawings[index] != source);
+                copyToFrame.SetEnabled(showCopy && editable && owner.canSavePaint && selectedCount > 0 && SelectionCurrent());
                 copyToAll.SetEnabled(canCopy && (usage.Count > 1 || track.Drawings[index] != source));
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 removeKey.SetEnabled(editable && index > 0 && !IsHeldFrame(track.Drawings, index));

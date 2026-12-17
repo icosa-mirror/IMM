@@ -457,6 +457,35 @@ namespace ImmPlayer
                 Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
             }
 
+            private Dictionary<int, Matrix4x4> CapturePlacements(DrawingPass[] sources)
+            {
+                var placements = new Dictionary<int, Matrix4x4>();
+                foreach (var pass in sources)
+                {
+                    if (placements.ContainsKey(pass.Layer)) continue;
+                    if (!TryWorldToInk(pass.Layer, out var inverse))
+                        throw new InvalidOperationException("Check the source layer scale.");
+                    placements.Add(pass.Layer, owner.navigation.View.inverse * inverse.inverse);
+                }
+                return placements;
+            }
+
+            private Stroke[] ProjectSelection(DrawingPass[] sources, Dictionary<int, Matrix4x4> placements, int count)
+            {
+                var strokes = new Stroke[count];
+                int index = 0;
+                foreach (var pass in sources)
+                {
+                    var local = pass.Layer == inkLayer ? Matrix4x4.identity :
+                        worldToInk * owner.navigation.View * placements[pass.Layer];
+                    float scale = local.MultiplyVector(Vector3.right).magnitude;
+                    if (!(scale > 0) || !float.IsFinite(scale)) throw new InvalidOperationException("Check the layer scale.");
+                    foreach (var stroke in pass.Strokes)
+                        strokes[index++] = TransformStroke(stroke, local, scale);
+                }
+                return strokes;
+            }
+
             private void TransferSelectionToLayer(bool move)
             {
                 if (!Ready || !SelectionCurrent() || selectedCount == 0 ||
@@ -467,18 +496,8 @@ namespace ImmPlayer
                 // A new selection layer is static. Use every selected drawing, including
                 // strokes outside the current frame, at each source layer's current pose.
                 var sources = SelectedPasses(true);
-                var placements = new Dictionary<int, Matrix4x4>();
+                var placements = CapturePlacements(sources);
                 int count = selectedCount;
-                foreach (var pass in sources)
-                {
-                    if (placements.ContainsKey(pass.Layer)) continue;
-                    if (!TryWorldToInk(pass.Layer, out var inverse))
-                    {
-                        Notice("Check the source layer scale.");
-                        return;
-                    }
-                    placements.Add(pass.Layer, owner.navigation.View.inverse * inverse.inverse);
-                }
                 owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
                     if (owner.selected != id || !ResolvePaintTarget())
@@ -488,16 +507,7 @@ namespace ImmPlayer
                     }
                     try
                     {
-                        var strokes = new Stroke[count];
-                        int index = 0;
-                        foreach (var pass in sources)
-                        {
-                            var local = worldToInk * owner.navigation.View * placements[pass.Layer];
-                            float scale = local.MultiplyVector(Vector3.right).magnitude;
-                            if (!(scale > 0) || !float.IsFinite(scale)) throw new InvalidOperationException("Check the layer scale.");
-                            foreach (var stroke in pass.Strokes)
-                                strokes[index++] = TransformStroke(stroke, local, scale);
-                        }
+                        var strokes = ProjectSelection(sources, placements, count);
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, inkSlot, out ulong drawing));
                         var destination = new DrawingPass { Layer = id, Drawing = drawing, Strokes = strokes };
                         var passes = new DrawingPass[move ? sources.Length + 1 : 1];
@@ -539,17 +549,19 @@ namespace ImmPlayer
 
             private void CopyToFrames(bool all)
             {
-                if (!owner.canSavePaint || !ResolvePaintTarget() || !FrameCopySource(out var source, out var strokes)) return;
+                if (!owner.canSavePaint || !ResolvePaintTarget()) return;
                 var frames = owner.timelineData[inkLayer].Drawings;
-                var destination = frames[inkSlot];
-                if (!all && (selectedCount == 0 || source == destination)) return;
-                var local = selectedCount > 0 ? Matrix4x4.identity : ClipboardPlacement();
-                float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!all)
                 {
-                    AppendSelection("Copy to frame", destination, strokes, local, scale);
+                    if (selectedCount == 0 || !SelectionCurrent()) return;
+                    var sources = SelectedPasses(true);
+                    AppendSelection("Copy to frame", frames[inkSlot],
+                        ProjectSelection(sources, CapturePlacements(sources), selectedCount));
                     return;
                 }
+                if (!FrameCopySource(out var source, out var strokes)) return;
+                var local = selectedCount > 0 ? Matrix4x4.identity : ClipboardPlacement();
+                float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
                 var copies = new List<Stroke>(strokes.Count);
                 foreach (var stroke in strokes) copies.Add(TransformStroke(stroke, local, scale));
@@ -573,30 +585,30 @@ namespace ImmPlayer
             private void PasteStrokes(Stroke[] strokes, Matrix4x4 local)
             {
                 ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out var drawing));
-                AppendSelection("Paste", drawing, strokes, local, local.MultiplyVector(Vector3.right).magnitude);
+                float scale = local.MultiplyVector(Vector3.right).magnitude;
+                if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
+                AppendSelection("Paste", drawing, Array.ConvertAll(strokes, stroke => TransformStroke(stroke, local, scale)));
             }
 
-            private void AppendSelection(string action, ulong drawing, IList<Stroke> source,
-                Matrix4x4 local, float scale = 1)
+            private void AppendSelection(string action, ulong drawing, Stroke[] source)
             {
-                owner.Submit($"{action} {source.Count} strokes", () =>
+                owner.Submit($"{action} {source.Length} strokes", () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing);
                     var edit = owner.historyRecording;
-                    if (edit.Before.Revision != inkRevision || !(scale > 0) || !float.IsFinite(scale))
-                        throw new InvalidOperationException("Check the drawing and destination layer scale.");
+                    if (edit.Before.Revision != inkRevision)
+                        throw new InvalidOperationException("Drawing changed before copying strokes.");
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
                     edit.SelectionSlot = inkSlot;
-                    edit.StrokeIndices = new int[source.Count];
+                    edit.StrokeIndices = new int[source.Length];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
-                    edit.StrokeBatch = new Stroke[source.Count];
+                    edit.StrokeBatch = source;
                     float width = info.BiggestStroke;
-                    for (int i = 0; i < source.Count; i++)
+                    for (int i = 0; i < source.Length; i++)
                     {
-                        var copy = TransformStroke(source[i], local, scale);
-                        edit.StrokeBatch[i] = copy;
+                        var copy = source[i];
                         edit.BatchBytes += copy.Points.LongLength * 80;
                         edit.StrokeIndices[i] = count + i;
                         foreach (var point in copy.Points) width = Mathf.Max(width, point.Width);
@@ -604,11 +616,11 @@ namespace ImmPlayer
                     if (count > 0 && width <= info.BiggestStroke)
                         return owner.QueuePaintStroke(edit, edit.Before, false);
 
-                    var all = new Stroke[count + source.Count];
+                    var all = new Stroke[count + source.Length];
                     for (int i = 0; i < count; i++)
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, inkLayer, drawing,
                             inkRevision, i, out all[i], out _));
-                    Array.Copy(edit.StrokeBatch, 0, all, count, source.Count);
+                    Array.Copy(edit.StrokeBatch, 0, all, count, source.Length);
                     return ImmLiveDrawingEdits.SetDrawingGeometry(owner.Doc, inkLayer, drawing, all, width,
                         edit.Gamma, edit.Flipped);
                 });
