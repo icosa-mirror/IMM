@@ -156,7 +156,10 @@ reusable by Open Brush.
    recording a move, adjusting keys, changing clip timing, looping and
    replaying the result. Selected keys support batch deletion and
    interpolation changes. In View, Snap to frames controls timing edits and
-   new paint and group clips can start at the playhead. Rec sits beside Play
+   new paint, group and sequence clips can start at the playhead.
+   **+ Sequence** creates and selects a nested timeline with no loop in
+   one edit. The Sequence toggle still converts existing groups either way.
+   Rec sits beside Play
    in VR. Rec stays armed across layer changes and gestures. Grip a transform
    target or drag opacity in the layer row. Paused gestures set one key at
    the playhead. Play records a continuous take. Release leaves playback

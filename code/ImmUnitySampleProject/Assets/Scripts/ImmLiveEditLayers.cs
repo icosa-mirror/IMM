@@ -123,14 +123,18 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, addPicture, layerUp, layerDown;
+            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown;
+
+            // ImmAuthoringLayerType values accepted by LayerCreateAt.
+            private enum NewLayer { Group = 0, Paint = 1, Sequence = 3 }
 
             private void BuildLayerBar()
             {
                 layerBar = Element(panel, "bar");
                 layerBar.style.height = 38;
-                addPaint = Control(layerBar, "+ Paint", () => CreateLayer(true));
-                addGroup = Control(layerBar, "+ Group", () => CreateLayer(false));
+                addPaint = Control(layerBar, "+ Paint", () => CreateLayer(NewLayer.Paint));
+                addGroup = Control(layerBar, "+ Group", () => CreateLayer(NewLayer.Group));
+                addSequence = Control(layerBar, "+ Sequence", () => CreateLayer(NewLayer.Sequence));
                 addPicture = Control(layerBar, "+ Picture", () =>
                 {
                     var parent = CreationParent();
@@ -162,7 +166,7 @@ namespace ImmPlayer
                 return parent != null && !Locked(parent) ? parent : null;
             }
 
-            private void CreateLayer(bool paint)
+            private void CreateLayer(NewLayer type)
             {
                 var parent = CreationParent();
                 if (parent == null) return;
@@ -175,8 +179,8 @@ namespace ImmPlayer
                     Notice("Move the playhead inside the parent clip.");
                     return;
                 }
-                string name = NextLayerName(parent, paint ? "Paint" : "Group");
-                owner.AddWorkspaceLayer(parent.Info.Id, paint ? 1 : 0, name,
+                string name = NextLayerName(parent, type.ToString());
+                owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name,
                     tick > 0 ? id => owner.PositionNewClip(id, tick) : null);
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
             }
