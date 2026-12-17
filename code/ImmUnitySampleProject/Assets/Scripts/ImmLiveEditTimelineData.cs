@@ -116,7 +116,7 @@ namespace ImmPlayer
         private static bool IsHeldFrame(ulong[] drawings, int index) =>
             index > 0 && index < drawings.Length && drawings[index] == drawings[index - 1];
 
-        private void ChangeFrameTable(FrameAction action)
+        private void ChangeFrameTable(FrameAction action, bool atPlayhead = false)
         {
             Submit(action == FrameAction.Blank ? "New frame" :
                 action == FrameAction.Duplicate ? "Duplicate frame" :
@@ -131,8 +131,11 @@ namespace ImmPlayer
                 var before = historyRecording.Before.Frames;
                 if (before.Length != data.Drawings.Length || historyRecording.Before.Revision != revisions.Presented)
                     throw new InvalidOperationException("The drawing sequence changed. Refresh before editing.");
-                var next = new List<ulong>(before);
-                int destination = index;
+                bool insert = action is FrameAction.Blank or FrameAction.Duplicate or FrameAction.Hold or FrameAction.HoldBefore;
+                int destination = atPlayhead && insert ? InsertionSlot(selected, data, index) : index;
+                var next = new List<ulong>(Math.Max(before.Length, destination + 1));
+                next.AddRange(before);
+                while (next.Count <= destination) next.Add(before[index]);
                 if (action == FrameAction.RemoveKey || action == FrameAction.Remove)
                 {
                     bool removesKey = index > 0 && !IsHeldFrame(before, index);
@@ -153,8 +156,11 @@ namespace ImmPlayer
                 }
                 else if (action == FrameAction.HoldBefore || action == FrameAction.Hold)
                 {
-                    if (action == FrameAction.Hold) destination++;
-                    next.Insert(destination, before[Math.Max(0, destination - 1)]);
+                    if (destination == index)
+                    {
+                        if (action == FrameAction.Hold) destination++;
+                        next.Insert(destination, before[Math.Max(0, destination - 1)]);
+                    }
                 }
                 else
                 {
@@ -163,7 +169,7 @@ namespace ImmPlayer
                         : ReserveBlankDrawing();
                     // Adding a key on a hold splits it in place. Adding one on a key
                     // inserts time. Either way the rest of this exposure follows the new key.
-                    if (!IsHeldFrame(before, index))
+                    if (destination == index && !IsHeldFrame(before, index))
                     {
                         destination++;
                         next.Insert(destination, handle);

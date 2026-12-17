@@ -124,6 +124,23 @@ namespace ImmPlayer
             return true;
         }
 
+        // Playback clamps an open final hold to its last drawing. An insertion
+        // needs the actual frame under the playhead, before that clamp.
+        private int InsertionSlot(int layer, TimelineData data, int index)
+        {
+            if (index != data.Drawings.Length - 1 || !timelineClockValid ||
+                !treeNodes.TryGetValue(layer, out var node) ||
+                !MapToParentTime(node.Parent, SequenceTick(timelinePlayTime), out long tick, out _, out bool frozen) ||
+                frozen || !SampleDrawing(data, tick, out _, out _, out _, out var phase) || phase != ExposurePhase.Tail ||
+                !SequenceKeyAt(data, 0, tick, out var visible, out _)) return index;
+            long offset = SequenceKeyAt(data, 8, tick, out var key, out _) ? key.ticks : 0;
+            long elapsed = checked(tick - SequenceTick(visible.seconds) + offset);
+            long slot = elapsed / (SequenceTicksPerSecond / data.FrameRate);
+            if (slot >= 1_000_000)
+                throw new InvalidOperationException("The playhead is beyond the one-million-frame sequence limit.");
+            return Math.Max(index, (int)slot);
+        }
+
         private static bool SampleDrawing(TimelineData data, long tick, out int slot, out bool held,
             out long nextChange, out ExposurePhase phase)
         {

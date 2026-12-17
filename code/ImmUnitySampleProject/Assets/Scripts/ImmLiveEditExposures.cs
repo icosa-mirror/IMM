@@ -304,7 +304,7 @@ namespace ImmPlayer
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
                             : (alternate ? FrameAction.Remove : FrameAction.Hold);
                         if (action == FrameAction.Duplicate && !owner.canSavePaint) return;
-                        if (alternate) owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                        if (alternate) owner.Run(() => EditFrame(action));
                         else InsertFromStick(action, 0.5f);
                     }
                 }
@@ -319,7 +319,7 @@ namespace ImmPlayer
 
             private void InsertFromStick(FrameAction action, float delay)
             {
-                owner.Run(() => EditFrame(index => owner.ChangeFrameTable(action)));
+                owner.Run(() => EditFrame(action));
                 repeatingFrame = owner.historyRecording;
                 repeatAction = action;
                 nextShuttle = Time.unscaledTime + delay;
@@ -337,13 +337,13 @@ namespace ImmPlayer
                 exposure = Control(frameTools, "", OpenTiming);
                 exposure.AddToClassList("title");
                 exposure.AddToClassList("file-path");
-                blank = Control(frameTools, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
-                holdBefore = Control(frameTools, "‹ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.HoldBefore)));
+                blank = Control(frameTools, "+ Blank", () => EditFrame(FrameAction.Blank));
+                holdBefore = Control(frameTools, "‹ Hold", () => EditFrame(FrameAction.HoldBefore));
                 holdBefore.tooltip = "Insert a hold before this frame";
-                hold = Control(frameTools, "Hold ›", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
+                hold = Control(frameTools, "Hold ›", () => EditFrame(FrameAction.Hold));
                 hold.tooltip = "Insert a hold after this frame";
                 duplicate = LayerButton("Duplicate drawing", LayerIcon.Duplicate,
-                    () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)), frameTools);
+                    () => EditFrame(FrameAction.Duplicate), frameTools);
                 copyToFrame = Control(frameTools, "To frame", () => CopyToFrames(false));
                 copyToFrame.tooltip = "Copy selected strokes to the drawing at the playhead";
                 copyToAll = Control(frameTools, "To all", () => CopyToFrames(true));
@@ -396,6 +396,9 @@ namespace ImmPlayer
 
             private bool Ready => !owner.loading && !owner.awaitingCommit && owner.pending == 0 &&
                 !owner.TimelinePreviewActive && !owner.queuedTimelineSeekTicks.HasValue && owner.timelineSeekRequest == 0;
+
+            private void EditFrame(FrameAction action) =>
+                EditFrame(_ => owner.ChangeFrameTable(action, atPlayhead: true));
 
             private void EditFrame(Action<int> edit)
             {

@@ -172,6 +172,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
    drawing. Previous key from a hold returns to the start of that drawing.
+   Beyond the last stored frame, Blank and Duplicate hold the previous
+   drawing across the gap and create the new key at the playhead. Hold
+   extends the final exposure through that frame. A single undo removes
+   the extension. Repeating drawings edit the sampled slot as before.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
