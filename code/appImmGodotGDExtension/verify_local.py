@@ -543,9 +543,16 @@ def verify_windows_build_wiring() -> None:
     for stale_text in ["Run Godot native smoke test", "-RequireExtension -LoadUnloadCycles 2 -LogDir artifacts\\godot-smoke-native"]:
         if stale_text in workflow:
             raise RuntimeError(f"Windows workflow still treats native Godot rendering smoke as a CI gate: {stale_text}")
-    for token in ["workflow_call:", "Opt-in branch builds must not push generated binaries back", "inputs.mode == 'publish'", "inputs.sync_binaries"]:
-        if token not in workflow:
-            raise RuntimeError(f"Reusable build workflow is missing orchestration token: {token}")
+    # Check the actual publication guard, independent of how the job is described.
+    sync = workflow.partition("  sync-binaries:")[2].partition("    steps:")[0]
+    guard = (
+        "inputs.sync_binaries && (inputs.mode == 'sync-unity' || inputs.mode == 'publish') && "
+        "github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')"
+    )
+    if guard not in " ".join(sync.split()):
+        raise RuntimeError("Binary sync must only publish on pushes to main or develop")
+    if "workflow_call:" not in workflow:
+        raise RuntimeError("Reusable build workflow is missing workflow_call")
     for token in ["- feature/**", "- experiment/**", "contains(github.event.head_commit.message, '[CI BUILD]')", "uses: ./.github/workflows/build.yml", "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'"]:
         if token not in orchestrator:
             raise RuntimeError(f"CI orchestrator is missing branch/build token: {token}")
