@@ -318,6 +318,7 @@ namespace ImmPlayer
                 sequenceStatus = new Label();
                 sequenceStatus.AddToClassList("title");
                 groupTools.Add(sequenceStatus);
+                BuildActionBar();
                 undo = Control(exposureBar, "Undo", () => owner.ReplayTimelineHistory(true));
                 redo = Control(exposureBar, "Redo", () => owner.ReplayTimelineHistory(false));
             }
@@ -368,6 +369,7 @@ namespace ImmPlayer
                 if (changed)
                 {
                     paintTrack = track;
+                    if (selectedKeyData != track) selectedKeyTicks.Clear();
                     usage.Clear();
                     if (track != null && track.Drawings.Length > 0)
                     {
@@ -391,8 +393,17 @@ namespace ImmPlayer
                 bool group = track != null && owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                     node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group;
                 groupTools.style.display = group && !editingKeys && !rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
-                frameTools.style.display = group || editingKeys || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
+                bool root = RootActions && track != null;
+                actionTools.style.display = root ? DisplayStyle.Flex : DisplayStyle.None;
+                frameTools.style.display = group || root || editingKeys || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 if (editingKeys) { UpdateKeyBar(track); return; }
+                if (root)
+                {
+                    previousDrawing.SetEnabled(false);
+                    nextDrawing.SetEnabled(false);
+                    UpdateActionBar(track);
+                    return;
+                }
                 if (group)
                 {
                     previousDrawing.SetEnabled(false);

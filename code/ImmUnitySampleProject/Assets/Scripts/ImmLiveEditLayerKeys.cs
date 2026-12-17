@@ -9,10 +9,12 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private enum KeyChannel { Visibility = 0, Opacity = 1, DrawIn = 5, Transform = 9 }
+            private enum KeyChannel { Visibility = 0, Opacity = 1, DrawIn = 5, Action = 6, Transform = 9 }
             private KeyChannel channel;
             private bool showLayer;
-            private int KeyProperty => (int)channel;
+            private bool RootActions => !editingKeys && !rangeOpen && owner.IsRootScope &&
+                owner.ScopeNode?.Info.Id == owner.selected;
+            private int KeyProperty => RootActions ? (int)KeyChannel.Action : (int)channel;
             private bool Posing => transformLayer >= 0 && transformLayer == owner.selected && page == null && !pickerOpen;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
@@ -25,6 +27,85 @@ namespace ImmPlayer
             private long keyTick = -1;
             private float fadeAmount;
             private int fadeCurve;
+
+            private VisualElement actionTools;
+            private Button startAction, stopAction, loopAction, deleteAction;
+
+            private void BuildActionBar()
+            {
+                actionTools = Element(exposureBar, "bar");
+                actionTools.style.flexGrow = 1;
+                actionTools.style.display = DisplayStyle.None;
+                startAction = Control(actionTools, "Start", () => SetAction(1));
+                stopAction = Control(actionTools, "Stop", () => SetAction(0));
+                loopAction = Control(actionTools, "Loop", () => SetAction(2));
+                deleteAction = Control(actionTools, "Delete key", () => EditExistingKeys(null));
+            }
+
+            private void UpdateActionBar(TimelineData track)
+            {
+                keyTrack = track;
+                keyTick = owner.timelineClockValid ? SequenceTick(owner.timelinePlayTime) : -1;
+                bool exact = SequenceKeyAt(track, KeyProperty, keyTick, out var key, out _) &&
+                    SequenceTick(key.seconds) == keyTick;
+                actionTools.SetEnabled(keyTick >= 0 && !Playing && CanWriteKey() &&
+                    (!exact || owner.CanEditTimelineKey(owner.selected, key)));
+                startAction.EnableInClassList("primary", exact && key.ticks == 1);
+                stopAction.EnableInClassList("primary", exact && key.ticks == 0);
+                loopAction.EnableInClassList("primary", exact && key.ticks == 2);
+                deleteAction.SetEnabled(exact);
+                deleteAction.text = MultipleKeysAtPlayhead ? $"Delete {selectedKeyTicks.Count} keys" : "Delete key";
+            }
+
+            private void SetAction(uint value)
+            {
+                if (!RootActions || Playing || !CanWriteKey()) return;
+                int layer = owner.selected;
+                var key = new N.Key
+                {
+                    size = 80, version = 1, property = KeyProperty, ticks = value,
+                    seconds = keyTick / (double)SequenceTicksPerSecond
+                };
+                if (!owner.CanReplaceTimelineKey(layer, key) ||
+                    (SequenceKeyAt(keyTrack, KeyProperty, keyTick, out var existing, out _) &&
+                     SequenceTick(existing.seconds) == keyTick && existing.ticks == value)) return;
+                owner.Submit($"Set {ActionName(value)} key", () =>
+                {
+                    owner.RecordTimelineBefore(layer, key.property);
+                    return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
+                });
+            }
+
+            private static Color32 ActionColor(uint value) => value switch
+            {
+                0 => new Color32(255, 98, 108, 255),
+                1 => new Color32(78, 169, 255, 255),
+                2 => new Color32(93, 224, 141, 255),
+                _ => new Color32(168, 168, 168, 255)
+            };
+
+            private void PaintActionGuides(Painter2D pen, LayerNode node, long start, long end, float pixels)
+            {
+                if (!owner.IsRootScope || !owner.timelineData.TryGetValue(owner.ScopeNode.Info.Id, out var root) ||
+                    !root.Keys.TryGetValue((int)KeyChannel.Action, out var keys)) return;
+                foreach (var key in keys)
+                {
+                    long tick = SequenceTick(key.seconds);
+                    if (tick < start) continue;
+                    if (tick > end) break;
+                    float x = (tick - start) * pixels;
+                    var color = ActionColor(key.ticks);
+                    color.a = 155;
+                    pen.strokeColor = color;
+                    pen.lineWidth = 2;
+                    pen.BeginPath();
+                    pen.MoveTo(new Vector2(x, 0));
+                    pen.LineTo(new Vector2(x, 42));
+                    pen.Stroke();
+                }
+                if (node == owner.ScopeNode)
+                    PaintLayerKeys(pen, root, start, end, pixels, KeyChannel.Action);
+            }
 
             private void ToggleKeys()
             {
@@ -206,13 +287,15 @@ namespace ImmPlayer
                 bool multiple = MultipleKeysAtPlayhead;
                 int layer = owner.selected;
                 string action = interpolation.HasValue ? "Set interpolation on" : "Delete";
-                owner.Submit(multiple ? $"{action} selected keys" : $"{action} {channel} key", () =>
+                owner.Submit(multiple ? $"{action} selected keys" : $"{action} {(KeyChannel)KeyProperty} key", () =>
                 {
                     owner.RecordTimelineBefore(layer, KeyProperty);
                     foreach (var original in keys)
                     {
                         long tick = SequenceTick(original.seconds);
                         if (multiple ? !selectedKeyTicks.Contains(tick) : tick != keyTick) continue;
+                        if (!owner.CanEditTimelineKey(layer, original))
+                            throw new System.InvalidOperationException("Selection includes a read-only key.");
                         if (interpolation.HasValue)
                         {
                             var key = original;
@@ -265,13 +348,15 @@ namespace ImmPlayer
                     if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
                     double time = shownStart + fraction * shownRange;
                     long tick = SequenceTick(time);
-                    bool found = SequenceKeyAt(data, KeyProperty, tick, out var key, out long next);
+                    int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
+                    bool found = SequenceKeyAt(data, property, tick, out var key, out long next);
                     if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
-                        found = SequenceKeyAt(data, KeyProperty, next, out key, out _);
+                        found = SequenceKeyAt(data, property, next, out key, out _);
                     if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange)
                         return false;
-                    if (Playing) owner.document.Pause();
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
+                    if (grip && Locked(node)) return false;
+                    if (Playing) owner.document.Pause();
                     long picked = SequenceTick(key.seconds);
                     if (selectedKeyData != data || (grip ? !selectedKeyTicks.Contains(picked) : pointer?.Alternate != true))
                         selectedKeyTicks.Clear();
@@ -280,7 +365,7 @@ namespace ImmPlayer
                     keyTick = -1;
                     movingKeys.Clear();
                     if (grip)
-                        foreach (var candidate in data.Keys[KeyProperty])
+                        foreach (var candidate in data.Keys[property])
                             if (selectedKeyTicks.Contains(SequenceTick(candidate.seconds))) movingKeys.Add(candidate);
                     dragRevision = owner.revisions.Presented;
                     draggedTrack = track;
@@ -327,13 +412,13 @@ namespace ImmPlayer
                 draggedData = null;
                 lastFrame = -1;
                 track.MarkDirtyRepaint();
-                if (!commit || occupied || !Ready || !editingKeys || KeyProperty != grabbedKey.property ||
+                if (!commit || occupied || !Ready || SelectionLocked || !(editingKeys || RootActions) || KeyProperty != grabbedKey.property ||
                     !owner.timelineData.TryGetValue(owner.selected, out var selected) || selected != data) return;
                 owner.Run(() =>
                 {
                     if (SequenceTick(proposedTime) != SequenceTick(grabbedKey.seconds) && movingKeys.Count > 1)
                     {
-                        ShiftKeys(owner.selected, channel, movingKeys,
+                        ShiftKeys(owner.selected, (KeyChannel)KeyProperty, movingKeys,
                             SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), duplicateKey, dragRevision);
                         return;
                     }
@@ -347,9 +432,9 @@ namespace ImmPlayer
                 });
             }
 
-            private void PaintLayerKeys(Painter2D pen, TimelineData data, long start, long end, float pixels)
+            private void PaintLayerKeys(Painter2D pen, TimelineData data, long start, long end, float pixels, KeyChannel track)
             {
-                if (!data.Keys.TryGetValue(KeyProperty, out var keys)) return;
+                if (!data.Keys.TryGetValue((int)track, out var keys)) return;
                 foreach (var key in keys)
                 {
                     long tick = SequenceTick(key.seconds);
@@ -357,11 +442,12 @@ namespace ImmPlayer
                     if (tick > end) break;
                     bool selected = data == selectedKeyData && selectedKeyTicks.Contains(tick);
                     bool moving = selected && data == draggedData && movingKeys.Count > 0;
-                    float level = channel == KeyChannel.Visibility ? key.boolean :
-                        channel == KeyChannel.Opacity ? key.value : 0.5f;
+                    float level = track == KeyChannel.Visibility ? key.boolean :
+                        track == KeyChannel.Opacity ? key.value : 0.5f;
                     float y = 31 - 20 * Mathf.Clamp01(level);
                     if (!moving || duplicateKey)
-                        Diamond(tick, y, selected ? Color.white : new Color32(101, 225, 196, 255));
+                        Diamond(tick, y, selected ? Color.white :
+                            track == KeyChannel.Action ? ActionColor(key.ticks) : new Color32(101, 225, 196, 255));
                     if (moving)
                         Diamond(tick + SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), y,
                             occupied ? new Color32(255, 94, 98, 255) : new Color32(255, 184, 107, 255));

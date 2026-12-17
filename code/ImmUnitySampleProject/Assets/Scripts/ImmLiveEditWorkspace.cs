@@ -555,12 +555,13 @@ namespace ImmPlayer
                 float pixels = width / (end - start);
                 if (editingKeys)
                 {
-                    PaintLayerKeys(context.painter2D, data, start, end, pixels);
+                    PaintLayerKeys(context.painter2D, data, start, end, pixels, channel);
                     return;
                 }
                 if (data.Drawings.Length > 0)
                     PaintExposures(context.painter2D, node, data, start, end, pixels);
                 PaintClips(context.painter2D, node, data, start, end, pixels);
+                PaintActionGuides(context.painter2D, node, start, end, pixels);
             }
 
             private void PaintExposures(Painter2D painter, LayerNode node, TimelineData data,
@@ -671,9 +672,9 @@ namespace ImmPlayer
                         if (start)
                         {
                             Select(node);
-                            if (!editingKeys) PickClip(node, fraction);
+                            if (!editingKeys && !RootActions) PickClip(node, fraction);
                         }
-                        if (editingKeys && DragLayerKey(target, node, fraction, start)) return;
+                        if ((editingKeys || RootActions) && DragLayerKey(target, node, fraction, start)) return;
                     }
                     double seconds = owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange;
                     // A painted exposure owns its entire cell, including its right half.
@@ -688,7 +689,8 @@ namespace ImmPlayer
                 ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
                 {
                     if (target.parent?.userData is not LayerNode node) return false;
-                    if (!editingKeys) return GrabClip(target, node, fraction);
+                    if (!editingKeys && (rangeOpen || !owner.IsRootScope || node != owner.ScopeNode))
+                        return GrabClip(target, node, fraction);
                     if (!DragLayerKey(target, node, fraction, true)) return false;
                     Select(node);
                     return true;

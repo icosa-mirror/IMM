@@ -79,6 +79,9 @@ reusable by Open Brush.
    or after the active slot to adjust the length of a pose. Delete all frames
    keeps the first drawing and returns the layer to a static pose.
    Double all frames and Reverse all frames keep the playhead fixed.
+   Select Root in the main timeline to place Start (blue), Stop (red)
+   and Loop (green) at the playhead. Grip a marker to move it or use the
+   same copy gesture as other keys. Delete key removes the current marker.
    With panels hidden, the offhand displays the layer and local frame.
 3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
    actions To frame and To all copy selected strokes from one drawing.
