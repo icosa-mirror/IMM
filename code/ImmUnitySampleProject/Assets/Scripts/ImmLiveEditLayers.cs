@@ -579,6 +579,15 @@ namespace ImmPlayer
                 if (page != null) ClosePage();
                 if (Playing) owner.document.Pause();
                 ulong revision = owner.revisions.Presented;
+                // Count both the source and a replacement of comparable size.
+                if (lower == null && Ready && owner.selected == upper.Info.Id && CanFlatten(upper) &&
+                    owner.SupportsPaintLayerHistory(upper.Info.Id) &&
+                    N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, upper.Info.Id, out ulong groupBytes) == 0 &&
+                    groupBytes <= (HistoryByteLimit - 2 * sizeof(uint)) / 2)
+                {
+                    FlattenGroup(upper, revision, 2 * (long)groupBytes);
+                    return;
+                }
                 // Budget for the retained lower layer and its transformed strokes.
                 if (lower != null && Ready && owner.selected == upper.Info.Id && MergeSibling(upper) == lower &&
                     owner.SupportsPaintLayerHistory(lower.Info.Id) &&
@@ -624,7 +633,7 @@ namespace ImmPlayer
                 }).AddToClassList("delete-layer");
             }
 
-            private void FlattenGroup(LayerNode group, ulong revision)
+            private void FlattenGroup(LayerNode group, ulong revision, long retained = -1)
             {
                 int source = group.Info.Id;
                 // Resolve the optional export before creating anything. A negative
@@ -652,9 +661,19 @@ namespace ImmPlayer
                             if (owner.selected != id || owner.HistoryRevisions().Presented != expected)
                                 throw new InvalidOperationException("The destination changed.");
                             var handle = owner.timelineData[id].Drawings[0];
+                            if (retained >= 0)
+                            {
+                                owner.RecordTimelineBefore(source, AnimatedPaintProperty, passes: Array.Empty<DrawingPass>());
+                                var edit = owner.historyRecording;
+                                edit.FallbackLayer = id;
+                                edit.FlattenPair = true;
+                                edit.Before.LayerPresent = true;
+                                edit.BatchBytes = retained;
+                            }
                             N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(owner.Doc, id, handle, geometry,
                                 width, gamma, flipped));
-                            return N.ImmAuthoring_GroupFlatten(owner.Doc, source, id);
+                            return retained >= 0 ? N.ImmAuthoring_PaintLayerHistory(owner.Doc, source, 4) :
+                                N.ImmAuthoring_GroupFlatten(owner.Doc, source, id);
                         })));
 
                 void Collect(LayerNode node)

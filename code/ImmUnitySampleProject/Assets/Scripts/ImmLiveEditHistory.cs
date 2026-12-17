@@ -43,6 +43,7 @@ namespace ImmPlayer
             internal int OriginalViewRate;
             internal bool KeepPlaybackOnPublish;
             internal int? FallbackLayer;
+            internal bool FlattenPair;
             internal bool InitialClipPlacement;
             internal string Label;
             internal int Layer, Property;
@@ -261,7 +262,9 @@ namespace ImmPlayer
         private void ReleaseSuspendedLayer(TimelineEdit entry, bool undone)
         {
             if (!entry.FallbackLayer.HasValue || document == null) return;
-            if (!(undone ? entry.Before : entry.After).LayerPresent)
+            if (entry.FlattenPair && undone)
+                N.ImmAuthoring_PaintLayerHistory(Doc, entry.FallbackLayer.Value, 3);
+            else if (!(undone ? entry.Before : entry.After).LayerPresent)
                 N.ImmAuthoring_PaintLayerHistory(Doc, entry.Layer, 3);
         }
 
@@ -475,6 +478,8 @@ namespace ImmPlayer
                 if (entry.Property == AnimatedPaintProperty)
                 {
                     N.Check(QueuePass(entry, current, undo));
+                    if (entry.FlattenPair)
+                        return N.ImmAuthoring_PaintLayerHistory(Doc, undo ? entry.Layer : entry.FallbackLayer.Value, 2);
                     return entry.FallbackLayer.HasValue ? N.ImmAuthoring_PaintLayerHistory(Doc, entry.Layer, target.LayerPresent ? 2 : 1) : 0;
                 }
                 if (entry.Property == PivotProperty)

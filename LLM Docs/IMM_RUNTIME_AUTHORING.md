@@ -249,7 +249,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    children, faded children and non-paint leaves are excluded. A failure
    after creating the destination can leave an empty paint sibling. The
    group is only removed when its replacement drawing publishes.
-   Undo for Flatten remains open.
+   With subtree history and room in the undo budget, Flatten goes directly
+   to a replacement drawing. Undo restores the original group and selects it.
+   Redo returns to the same drawing. Older plugins and over-budget groups
+   retain the confirmation step and clear history.
    Use the layer arrows to reorder siblings. They enter expanded groups,
    pass collapsed groups and leave a group at its first or last child.
    Layer → Move and the arrows share the same undoable reparent operation.
