@@ -431,7 +431,6 @@ namespace ImmPlayer
                         if (bytes > HistoryByteLimit)
                             throw new InvalidOperationException("Too large to undo. Optimize a smaller area.");
                     }
-                    if (sweepTool == PaintTool.Recolour && !opacitySweep) edit.SweepInk = owner.brushColor;
                     if (maskedSweep)
                     {
                         edit.AcrossLayers = acrossLayers;

@@ -7,25 +7,18 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private readonly List<Color32> recentInk = new();
+        private const int SwatchCount = 16;
+        private readonly List<Color32> swatches = new();
         private float inkHue, inkSaturation, inkValue;
-
-        private void RememberInk(Color32 color)
-        {
-            color.a = 255;
-            recentInk.Remove(color);
-            recentInk.Insert(0, color);
-            if (recentInk.Count > 8) recentInk.RemoveAt(8);
-            artistPanel?.RefreshRecents();
-        }
 
         private sealed partial class TimelinePanel
         {
             private bool pickerOpen;
             private VisualElement picker, colorSample, hueMarker, toneMarker;
             private Button colorButton;
-            private readonly Button[] recentButtons = new Button[8];
-            private Label colorCode, recentTitle;
+            private readonly Button[] swatchButtons = new Button[SwatchCount];
+            private readonly Button[] quickSwatches = new Button[8];
+            private Label colorCode;
             private Texture2D tones, hues;
             private Color32[] pixels;
             private float displayedHue = -1;
@@ -42,7 +35,7 @@ namespace ImmPlayer
                 exposureBar.style.display = zoomBar.style.display = transport.style.display =
                     ruler.style.display = needle.style.display = DisplayStyle.None;
                 RefreshPicker();
-                RefreshRecents();
+                RefreshSwatches();
             }
 
             private void ChangeHSV(float hue, float saturation, float value)
@@ -86,37 +79,56 @@ namespace ImmPlayer
                 hueMarker.pickingMode = PickingMode.Ignore;
 
                 var details = Element(picker, "ink-details");
-                colorSample = Element(details, "ink-sample");
+                var sampleRow = Element(details, "bar");
+                colorSample = Element(sampleRow, "ink-sample");
                 colorCode = new Label();
                 colorCode.style.unityTextAlign = TextAnchor.MiddleCenter;
                 colorCode.style.flexGrow = 1;
                 colorSample.Add(colorCode);
-                recentTitle = new Label("Recent colours");
-                recentTitle.AddToClassList("ink-caption");
-                details.Add(recentTitle);
-                VisualElement row = null;
-                for (int i = 0; i < recentButtons.Length; i++)
-                {
-                    if (i % 4 == 0) row = Element(details, "bar");
-                    int index = i;
-                    var button = Control(row, "", () => SetInk(owner.recentInk[index]));
-                    button.style.flexGrow = 1;
-                    recentButtons[i] = button;
-                }
+                Control(sampleRow, "Add", AddSwatch).tooltip = "Add the current colour to the palette";
+                BuildSwatches(details, swatchButtons);
                 var hint = new Label("Drag to choose a colour.\nUse the stick for fine adjustments.");
                 hint.AddToClassList("ink-caption");
                 details.Add(hint);
             }
 
-            internal void RefreshRecents()
+            private void BuildSwatches(VisualElement parent, Button[] buttons)
             {
-                if (!pickerOpen) return;
-                recentTitle.text = owner.recentInk.Count == 0 ? "Paint to add recent colours" : "Recent colours";
-                for (int i = 0; i < recentButtons.Length; i++)
+                var row = parent;
+                for (int i = 0; i < buttons.Length; i++)
                 {
-                    bool active = i < owner.recentInk.Count;
-                    recentButtons[i].SetEnabled(active);
-                    if (active) recentButtons[i].style.backgroundColor = (Color)owner.recentInk[i];
+                    if (buttons == swatchButtons && i % 4 == 0) row = Element(parent, "bar");
+                    int index = i;
+                    var button = Control(row, "", () => SetInk(owner.swatches[index]));
+                    if (buttons == quickSwatches) button.style.width = 42;
+                    else button.style.flexGrow = 1;
+                    buttons[i] = button;
+                }
+            }
+
+            private void AddSwatch()
+            {
+                Color32 color = owner.brushColor;
+                color.a = 255;
+                if (owner.swatches.Contains(color)) return;
+                owner.swatches.Insert(0, color);
+                if (owner.swatches.Count > SwatchCount) owner.swatches.RemoveAt(SwatchCount);
+                RefreshSwatches();
+            }
+
+            private void RefreshSwatches()
+            {
+                for (int i = 0; i < swatchButtons.Length; i++)
+                {
+                    bool active = i < owner.swatches.Count;
+                    if (i < quickSwatches.Length)
+                    {
+                        quickSwatches[i].style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+                        if (active) quickSwatches[i].style.backgroundColor = (Color)owner.swatches[i];
+                    }
+                    if (swatchButtons[i] == null) continue;
+                    swatchButtons[i].SetEnabled(active);
+                    if (active) swatchButtons[i].style.backgroundColor = (Color)owner.swatches[i];
                 }
             }
 

@@ -58,6 +58,8 @@ reusable by Open Brush.
    layer keeps one drawing for the visible clip. A multi-frame layer splits
    the stroke at changes of drawing and carries the chosen brush duration
    across them. Neither requires stopping the transport to start painting.
+   Colour > Add keeps up to 16 distinct RGB swatches for the session.
+   Painting, undo and selecting a swatch keep the palette order intact.
    Review colour results, tool switching and brush guides next.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they

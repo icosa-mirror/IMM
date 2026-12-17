@@ -56,7 +56,6 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
             internal DrawingPass[] Passes;
             internal DrawingPass[] SelectionBeforeSweep, SelectionAfterSweep;
-            internal Color? SweepInk;
             internal long BatchBytes;
             internal bool Erased, Gamma, Flipped, GeometrySweep;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (RateLayers?.LongLength ?? 0) * sizeof(int) + (Stroke.Points?.LongLength ?? 0) * 80;
@@ -307,13 +306,6 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
-            if (recorded.Property == AnimatedPaintProperty && !recorded.Erased)
-                RememberInk(recorded.Passes[0].Strokes[0].Points[0].Color.gamma);
-            if (recorded.Property == PaintStrokeProperty && !recorded.Erased && recorded.StrokeBatch == null)
-                RememberInk(recorded.Stroke.Points[0].Color.gamma);
-            if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
-                RememberInk(recorded.After.Colors[0].gamma);
-            if (recorded.SweepInk.HasValue) RememberInk(recorded.SweepInk.Value);
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
             if (recorded.SelectionAfterSweep != null)
                 artistPanel?.RestoreSweepSelection(recorded, false, recorded.After.Revision);
