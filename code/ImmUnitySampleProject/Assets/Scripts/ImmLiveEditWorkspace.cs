@@ -150,6 +150,8 @@ namespace ImmPlayer
                 resetTransform.style.display = DisplayStyle.None;
                 if (spatial)
                 {
+                    timelineTab = Control(header, "Timeline", () => ShowTab(WorkspaceTab.Timeline));
+                    timelineTab.AddToClassList("primary");
                     BuildBrushBar();
                     Control(header, "View…", OpenViewPage);
                 }
@@ -258,12 +260,52 @@ namespace ImmPlayer
                 return button;
             }
 
+            private enum WorkspaceTab { Timeline, Tools, Colour }
+            private WorkspaceTab activeTab;
+            private Button timelineTab;
+            private VisualElement toolFooter;
+            private Label toolLayer;
+            private long toolFrame = -1;
+            private string toolLayerName;
             private VisualElement page;
+
+            private void ShowTab(WorkspaceTab tab)
+            {
+                activeTab = tab;
+                RefreshHeading();
+                bool timeline = tab == WorkspaceTab.Timeline;
+                bool tools = tab == WorkspaceTab.Tools;
+                timelineTab.EnableInClassList("primary", timeline);
+                brush.EnableInClassList("primary", tools);
+                colorButton.EnableInClassList("primary", pickerOpen);
+                brushBar.style.display = tools ? DisplayStyle.Flex : DisplayStyle.None;
+                if (pickerOpen && picker == null) BuildPicker();
+                if (picker != null) picker.style.display = pickerOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                if (pickerOpen)
+                {
+                    RefreshPicker();
+                    RefreshSwatches();
+                    RefreshBackgroundButton();
+                }
+                var parent = timeline ? layerBar : toolFooter;
+                if (feedback.parent != parent) parent.Add(feedback);
+                toolFooter.style.display = timeline ? DisplayStyle.None : DisplayStyle.Flex;
+                mode.style.display = layerBar.style.display = list.style.display =
+                    timeline ? DisplayStyle.Flex : DisplayStyle.None;
+                if (timeline) LayoutTimeline();
+                else
+                {
+                    LayoutDrawingBar(false);
+                    exposureBar.style.display = zoomBar.style.display = transport.style.display =
+                        ruler.style.display = needle.style.display = DisplayStyle.None;
+                }
+            }
 
             private bool BeginPage()
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
-                if (pickerOpen) SetPickerVisible(false);
+                if (picker != null) picker.style.display = DisplayStyle.None;
+                if (toolFooter != null) toolFooter.style.display = DisplayStyle.None;
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
                 LayoutDrawingBar(false);
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
@@ -291,7 +333,8 @@ namespace ImmPlayer
                 savingCopy = false;
                 if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
                 header.style.display = layerBar.style.display = list.style.display = DisplayStyle.Flex;
-                LayoutTimeline();
+                if (IsSpatial) ShowTab(activeTab);
+                else LayoutTimeline();
             }
 
             private VisualElement keyboard;
@@ -358,7 +401,7 @@ namespace ImmPlayer
                         foreach (var child in node.Children) Walk(child, depth + 1);
                 }
                 if (owner.ScopeNode != null) Walk(owner.ScopeNode, 0);
-                title.text = $"LAYERS   /   {rows.Count}";
+                RefreshHeading();
                 list.RefreshItems();
             }
 
@@ -908,9 +951,14 @@ namespace ImmPlayer
                 pen.Fill();
             }
 
+            private void RefreshHeading()
+            {
+                title.text = activeTab == WorkspaceTab.Timeline ? $"LAYERS   /   {rows.Count}" : brush.tooltip;
+            }
+
             private void ToggleMode()
             {
-                if (pickerOpen) SetPickerVisible(false);
+                if (activeTab != WorkspaceTab.Timeline) ShowTab(WorkspaceTab.Timeline);
                 layersOnly = !layersOnly;
                 if (layersOnly && recordArmed) ArmRecording(false);
                 LayoutTimeline();
@@ -1017,8 +1065,20 @@ namespace ImmPlayer
                 DrawSelection();
                 DrawGimbal();
                 updateSound?.Invoke();
-                if (page != null || pickerOpen) return;
+                if (page != null) return;
                 UpdateFeedback();
+                if (activeTab != WorkspaceTab.Timeline)
+                {
+                    string name = owner.treeNodes.TryGetValue(owner.selected, out var layer) ? layer.Info.Name : "No layer";
+                    long current = FrameAt(owner.timelinePlayTime);
+                    if (current != toolFrame || name != toolLayerName)
+                    {
+                        toolFrame = current;
+                        toolLayerName = name;
+                        toolLayer.text = $"{name}    /    Frame {current}";
+                    }
+                    return;
+                }
                 bool canCreate = CreationParent() != null;
                 bool moveStrokes = selectedCount > 0;
                 addPaint.text = moveStrokes ? "+ Move" : "+ Paint";

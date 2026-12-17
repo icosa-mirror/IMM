@@ -33,7 +33,6 @@ namespace ImmPlayer
 
             private void ShowSelectionActions(bool show)
             {
-                if (show && pickerOpen) SetPickerVisible(false);
                 scopeButton.style.display = frameScope.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 selectionActions.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 palette.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;

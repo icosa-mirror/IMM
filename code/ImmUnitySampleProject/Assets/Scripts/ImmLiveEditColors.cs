@@ -46,7 +46,7 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private bool pickerOpen;
+            private bool pickerOpen => activeTab == WorkspaceTab.Colour;
             private VisualElement picker, colorSample, hueMarker, toneMarker;
             private Button colorButton;
             private Button backgroundButton;
@@ -56,23 +56,6 @@ namespace ImmPlayer
             private Texture2D tones, hues;
             private Color32[] pixels;
             private float displayedHue = -1;
-
-            private void SetPickerVisible(bool open)
-            {
-                if (open && picker == null) BuildPicker();
-                pickerOpen = open;
-                if (picker != null) picker.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
-                colorButton.text = open ? "Done" : "Colour…";
-                colorButton.EnableInClassList("primary", open);
-                feedback.style.display = list.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
-                if (!open) { LayoutTimeline(); return; }
-                LayoutDrawingBar(false);
-                exposureBar.style.display = zoomBar.style.display = transport.style.display =
-                    ruler.style.display = needle.style.display = DisplayStyle.None;
-                RefreshPicker();
-                RefreshSwatches();
-                RefreshBackgroundButton();
-            }
 
             private void ChangeHSV(float hue, float saturation, float value)
             {
@@ -88,7 +71,9 @@ namespace ImmPlayer
 
             private void BuildPicker()
             {
-                picker = Element(brushBar, "ink-picker");
+                picker = Element(panel, "ink-picker");
+                panel.Insert(panel.IndexOf(toolFooter), picker);
+                picker.style.flexGrow = 1;
                 const int resolution = 64;
                 tones = GradientTexture(resolution, resolution);
                 pixels = new Color32[resolution * resolution];

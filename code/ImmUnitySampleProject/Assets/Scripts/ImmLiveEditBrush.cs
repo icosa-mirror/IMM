@@ -61,7 +61,8 @@ namespace ImmPlayer
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"{owner.brushWidth * 1000:0.#} mm";
                 string label = showingAltLine ? "Line (ALT)" : ToolName(owner.paintTool);
-                brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
+                brush.tooltip = $"{label}  {owner.brushWidth * 1000:0.#} mm";
+                if (activeTab != WorkspaceTab.Timeline) RefreshHeading();
             }
 
             private void SetOpacity(float value)
@@ -114,9 +115,9 @@ namespace ImmPlayer
             {
                 owner.brushColor = color;
                 if (pickerOpen) RefreshPicker();
-                brush.style.backgroundColor = color;
+                colorButton.style.backgroundColor = color;
                 opacityRamp.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b);
-                brush.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
+                colorButton.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
                 if (inkMaterial != null) inkMaterial.color = color;
             }
 
@@ -192,16 +193,19 @@ namespace ImmPlayer
                 panel.Add(brushBar);
                 brushBar.style.flexShrink = 0;
                 brushBar.style.display = DisplayStyle.None;
-                brush = Control(header, "Brush", () =>
-                {
-                    brushBar.style.display = brushBar.style.display.value == DisplayStyle.None
-                        ? DisplayStyle.Flex : DisplayStyle.None;
-                    SetPickerVisible(false);
-                });
+                brushBar.style.flexGrow = 1;
+                brush = Control(header, "Tools", () => ShowTab(WorkspaceTab.Tools));
+                colorButton = Control(header, "Colour", () => ShowTab(WorkspaceTab.Colour));
+                toolFooter = Element(panel, "bar");
+                toolFooter.style.display = DisplayStyle.None;
+                toolLayer = new Label { enableRichText = false };
+                toolLayer.AddToClassList("title");
+                toolLayer.AddToClassList("file-path");
+                toolFooter.Add(toolLayer);
 
                 var modes = Element(brushBar, "bar");
                 var tools = Element(brushBar, "bar");
-                var shapes = Element(tools, "bar");
+                var shapes = Element(brushBar, "bar");
                 var caption = toolCaption = new Label();
                 scopeButton = Control(tools, "Active layer", () =>
                 {
@@ -320,11 +324,11 @@ namespace ImmPlayer
                 deleteSelection.SetEnabled(false);
                 BuildSwatches(palette, quickSwatches);
                 RefreshSwatches();
-                colorButton = Control(palette, "Colour…", () => SetPickerVisible(!pickerOpen));
                 SetInk(owner.brushColor);
                 caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
-                colors.Add(caption);
+                caption.style.height = 44;
+                brushBar.Add(caption);
                 Button width = null, opacity = null, fade = null;
                 fade = Control(colors, "View fade", () =>
                 {
@@ -365,7 +369,7 @@ namespace ImmPlayer
                 {
                     if (pickerOpen || page != null || !Ready || posePending || recordingPose || opacityLayer >= 0) return;
                     SelectTool(owner.paintTool == PaintTool.Selection ? previousTool : PaintTool.Selection);
-                    Notice(brush.text);
+                    Notice(brush.tooltip);
                 };
 
                 void SetColourMode(BlendMode mode)

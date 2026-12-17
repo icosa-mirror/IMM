@@ -409,8 +409,7 @@ namespace ImmPlayer
 
             private void LayoutDrawingBar(bool separate)
             {
-                // The compact inspector and expanded brush controls only have
-                // room for one row. Reuse the same controls in both layouts.
+                // The compact inspector only has room for one row.
                 var parent = separate ? drawingBar : exposureBar;
                 if (frameTools.parent == parent) return;
                 drawingBar.style.display = separate ? DisplayStyle.Flex : DisplayStyle.None;
@@ -457,8 +456,7 @@ namespace ImmPlayer
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
                 bool group = track != null && owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                     node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group;
-                bool separate = editingKeys && IsSpatial && !rangeOpen &&
-                    brushBar.style.display.value == DisplayStyle.None && (group || track?.Drawings.Length > 0);
+                bool separate = editingKeys && IsSpatial && !rangeOpen && (group || track?.Drawings.Length > 0);
                 LayoutDrawingBar(separate);
                 bool showTools = !rangeOpen && (!editingKeys || separate);
                 groupTools.style.display = group && showTools ? DisplayStyle.Flex : DisplayStyle.None;
