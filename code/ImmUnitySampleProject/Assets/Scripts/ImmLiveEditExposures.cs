@@ -168,6 +168,38 @@ namespace ImmPlayer
                 while (target > 0 && frames[target - 1] == frames[target]) target--;
                 owner.Run(() => owner.FocusEditedSlot(owner.selected, target));
             }
+            private readonly Button slower, faster;
+            private readonly Label rateLabel;
+            private bool rateUnavailable, hasPaint;
+            private bool CanChangeRate => Ready && hasPaint && !Playing && !rateUnavailable &&
+                !recordingPose && opacityLayer < 0 && transformLayer < 0;
+
+            private void ChangeRate(int direction)
+            {
+                if (!CanChangeRate) return;
+                int fps = owner.timelineFrameRate;
+                do
+                {
+                    fps += direction;
+                    if (fps < 1 || fps >= 512) return;
+                } while (SequenceTicksPerSecond % fps != 0);
+
+                owner.Submit($"Set all paint layers to {fps} fps", () =>
+                {
+                    owner.RecordTimelineBefore(owner.selected, FrameRateProperty);
+                    var ids = owner.historyRecording.RateLayers;
+                    var rates = new uint[ids.Length];
+                    Array.Fill(rates, (uint)fps);
+                    try { return N.ImmAuthoring_PaintSetFrameRates(owner.Doc, ids, rates, (uint)ids.Length); }
+                    catch (EntryPointNotFoundException)
+                    {
+                        rateUnavailable = true;
+                        Notice("Changing FPS requires an updated IMM plugin.");
+                        throw new InvalidOperationException(feedback.text);
+                    }
+                });
+            }
+
             private float noticeUntil;
             private Label feedback;
             private int displayedRate;
@@ -175,16 +207,22 @@ namespace ImmPlayer
 
             private void UpdateFeedback()
             {
+                slower.SetEnabled(CanChangeRate && owner.timelineFrameRate > 1);
+                faster.SetEnabled(CanChangeRate && owner.timelineFrameRate < 504);
+                if (displayedRate != owner.timelineFrameRate)
+                {
+                    displayedRate = owner.timelineFrameRate;
+                    rateLabel.text = $"{displayedRate} fps";
+                    lastFrame = -1;
+                }
                 if (Time.unscaledTime < noticeUntil) return;
                 bool dirty = owner.revisions.Presented != owner.savedRevision;
-                if (noticeUntil == 0 && displayedRate == owner.timelineFrameRate &&
-                    displayedDirty == dirty && !string.IsNullOrEmpty(feedback.text)) return;
+                if (noticeUntil == 0 && displayedDirty == dirty && !string.IsNullOrEmpty(feedback.text)) return;
                 noticeUntil = 0;
-                displayedRate = owner.timelineFrameRate;
                 displayedDirty = dirty;
                 feedback.EnableInClassList("notice", false);
                 string name = System.IO.Path.GetFileName(owner.file);
-                feedback.text = $"{displayedRate} fps    /    {(dirty ? "Unsaved edits    /    " : "")}Source    {name}";
+                feedback.text = $"{(dirty ? "Unsaved edits    /    " : "")}Source    {name}";
             }
 
             private bool frameStickHeld = true, frameClickHeld = true;
@@ -286,6 +324,7 @@ namespace ImmPlayer
 
             internal void RefreshDocument()
             {
+                if (noticeUntil == 0) feedback.text = "";
                 RefreshRows();
                 fullRange = MeasureTimeline();
                 SetWindow(owner.timelineStart, owner.timelineRange);

@@ -108,6 +108,10 @@ namespace ImmPlayer
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(true));
                 addGroup = Control(layerBar, "+ Group", () => CreateLayer(false));
                 Control(layerBar, "Layer…", OpenLayerPage);
+                onion = Control(layerBar, "Onion skin", ToggleOnion);
+                onion.EnableInClassList("primary", owner.onionEnabled);
+                onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);
+                onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
                 feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
                 feedback.AddToClassList("feedback");
                 feedback.style.flexGrow = 1;

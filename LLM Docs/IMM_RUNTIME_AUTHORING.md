@@ -64,6 +64,10 @@ reusable by Open Brush.
    cycles through one, two or three neighbouring drawings per side and All.
    Numbered ranges use earlier and later tints. All shows each other drawing
    on the selected layer once in its own colours. Thin strips indicate holds.
+   While paused, use − and + beside FPS to change playback speed across
+   all paint layers, including hidden layers. Frame slots stay in order.
+   The clock, playback range and animation keys keep their times. Undo
+   restores individual rates, including mixed-rate scenes.
    Timing shows the active slot and how many slots share its drawing. The
    frame picker uses the same one-based slot numbers. Insert a hold before
    or after the active slot to adjust the length of a pose. Delete all frames
@@ -634,6 +638,12 @@ identity, and retires the old model/renderer slot. Clearing geometry to simulate
 not the supported deletion path.
 
 ### 8.2 Properties and keys
+
+`ImmAuthoring_PaintSetFrameRates` queues one standalone batch of unique
+static paint layer IDs and integer rates. Each rate must divide 12,600
+and be in the native tick table (1 through 504 fps). Publication resamples
+paint at the current time. Scene save includes each changed rate. Exit
+timeline preview before calling it. This entry point requires updated binaries.
 
 `LayerSetProperties` supports canonical visibility, opacity, and uniform-scale rigid transform,
 individually or together. The structure carries translation, unit quaternion, and positive uniform

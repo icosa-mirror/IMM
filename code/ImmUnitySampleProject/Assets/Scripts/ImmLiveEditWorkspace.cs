@@ -156,6 +156,7 @@ namespace ImmPlayer
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
                 transport.AddToClassList("frame-tools");
+                transport.AddToClassList("frame-tools");
                 Control(transport, "Start", () => Seek(loopRange ? rangeIn / (double)SequenceTicksPerSecond : 0));
                 previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
@@ -170,16 +171,18 @@ namespace ImmPlayer
                 clock = new Label();
                 clock.AddToClassList("title");
                 transport.Add(clock);
+                slower = Control(transport, "−", () => ChangeRate(-1));
+                rateLabel = new Label();
+                transport.Add(rateLabel);
+                faster = Control(transport, "+", () => ChangeRate(1));
+                slower.tooltip = "Decrease FPS for all paint layers";
+                faster.tooltip = "Increase FPS for all paint layers";
                 rangeButton = Control(transport, "Range", ToggleRange);
                 earlier = Control(transport, "‹", () => SetWindow(owner.timelineStart - shownRange, shownRange));
                 later = Control(transport, "›", () => SetWindow(owner.timelineStart + shownRange, shownRange));
                 earlier.tooltip = "Earlier";
                 later.tooltip = "Later";
                 Control(transport, "Fit", () => SetWindow(0, fullRange));
-                onion = Control(transport, "Onion skin", ToggleOnion);
-                onion.EnableInClassList("primary", owner.onionEnabled);
-                onionRange = Control(transport, OnionRangeLabel(), CycleOnionRange);
-                onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
 
                 var scaleRow = Element(panel, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
@@ -335,6 +338,7 @@ namespace ImmPlayer
             }
             private void RefreshRows()
             {
+                hasPaint = Array.Exists(owner.layers, layer => layer.Type == ImmDocument.LayerType.Paint);
                 rows.Clear();
                 void Walk(LayerNode node, int depth)
                 {
@@ -785,6 +789,7 @@ namespace ImmPlayer
             {
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
+                onion.style.display = onionRange.style.display = transport.style.display;
                 panel.style.width = IsSpatial ? 920 : layersOnly ? 610 : 960;
                 list.RefreshItems();
             }

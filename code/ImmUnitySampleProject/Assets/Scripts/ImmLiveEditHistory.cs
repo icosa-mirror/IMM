@@ -9,9 +9,11 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int SoundMixProperty = -13;
+        private const int FrameRateProperty = -15;
 
         private sealed class TimelineState
         {
+            internal uint[] Rates = Array.Empty<uint>();
             internal float SoundGain;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
@@ -30,11 +32,13 @@ namespace ImmPlayer
             internal N.Properties BaseProperties;
             internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
-            internal long Bytes => MovedBytes + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal long Bytes => MovedBytes + Rates.LongLength * sizeof(uint) + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
         {
+            internal int[] RateLayers;
+            internal int OriginalViewRate;
             internal string Label;
             internal int Layer, Property;
             internal ulong Drawing;
@@ -54,7 +58,7 @@ namespace ImmPlayer
             internal Color? SweepInk;
             internal long BatchBytes;
             internal bool Erased, Gamma, Flipped, GeometrySweep;
-            internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (Stroke.Points?.LongLength ?? 0) * 80;
+            internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (RateLayers?.LongLength ?? 0) * sizeof(int) + (Stroke.Points?.LongLength ?? 0) * 80;
         }
 
         private readonly List<TimelineEdit> timelineUndo = new List<TimelineEdit>();
@@ -90,7 +94,26 @@ namespace ImmPlayer
             if (!HistoryReady(before))
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
-            if (property == AnimatedPaintProperty) ReadPassInfo(entry, state);
+            if (property == FrameRateProperty)
+            {
+                if (entry.RateLayers == null)
+                {
+                    var ids = new List<int>();
+                    foreach (var item in layers)
+                        if (item.Type == ImmDocument.LayerType.Paint) ids.Add(item.Id);
+                    if (ids.Count == 0) throw new InvalidOperationException("Add a paint layer first.");
+                    entry.RateLayers = ids.ToArray();
+                    entry.OriginalViewRate = timelineFrameRate;
+                }
+                state.Rates = new uint[entry.RateLayers.Length];
+                for (int i = 0; i < state.Rates.Length; i++)
+                {
+                    N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, entry.RateLayers[i], out _, out _, out _,
+                        out state.Rates[i], out _, out _));
+                    if (state.Rates[i] == 0) throw new InvalidOperationException("Paint timing unavailable.");
+                }
+            }
+            else if (property == AnimatedPaintProperty) ReadPassInfo(entry, state);
             else if (property == PivotProperty) state.Pivot = ReadPivot(layer);
             else if (property == ClipProperty) state.Keys = ReadClipKeys(layer);
             else if (property == PlacementProperty)
@@ -179,6 +202,12 @@ namespace ImmPlayer
 
         private void FocusHistoryEdit(TimelineEdit edit, bool undo)
         {
+            if (edit.Property == FrameRateProperty)
+            {
+                timelineFrameRate = undo ? edit.OriginalViewRate : (int)edit.After.Rates[0];
+                artistPanel?.RefreshDocument();
+                return;
+            }
             if (edit.Property == PlacementProperty)
             {
                 artistPanel?.FocusLayer(edit.Layer, "Moved");
@@ -300,6 +329,9 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
+            if (a.Rates.Length != b.Rates.Length) return false;
+            for (int i = 0; i < a.Rates.Length; ++i)
+                if (a.Rates[i] != b.Rates[i]) return false;
             if (a.Drawings.Length != b.Drawings.Length) return false;
             for (int i = 0; i < a.Drawings.Length; ++i)
                 if (a.Drawings[i].StrokeCount != b.Drawings[i].StrokeCount) return false;
@@ -346,6 +378,8 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
+            if (entry.Property == FrameRateProperty && TimelinePreviewActive)
+            { Log("Exit timeline preview before changing the frame rate."); return; }
             if ((entry.Property == PointSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
                 entry.Property == MoveStrokeProperty || entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
@@ -369,10 +403,15 @@ namespace ImmPlayer
                     if (!CanEditTimelineKey(entry.Layer, key)) { Log("This imported key is read-only on this layer."); return; }
             }
             historyReplay = entry; replayIsUndo = undo;
-            RevealTimelineLayer(entry.Layer);
-            selected = entry.Layer;
+            if (entry.Property != FrameRateProperty)
+            {
+                RevealTimelineLayer(entry.Layer);
+                selected = entry.Layer;
+            }
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == FrameRateProperty)
+                    return N.ImmAuthoring_PaintSetFrameRates(Doc, entry.RateLayers, target.Rates, (uint)target.Rates.Length);
                 if (entry.Property == AnimatedPaintProperty) return QueuePass(entry, current, undo);
                 if (entry.Property == PivotProperty)
                 {
