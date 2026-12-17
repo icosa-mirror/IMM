@@ -77,6 +77,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel : IDisposable
         {
             private const int DefaultNameWidth = 388;
+            private ImmBrushGrid brushGrid;
             private int nameWidth = DefaultNameWidth;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
@@ -913,6 +914,7 @@ namespace ImmPlayer
                     if (handReadout != null) handReadout.style.display = DisplayStyle.None;
                     pointer?.CancelGesture();
                     ShowTip(null);
+                    brushGrid?.UpdateTip(null, Matrix4x4.identity);
                     return;
                 }
                 if (owner.selected != lastSelection)
@@ -925,6 +927,8 @@ namespace ImmPlayer
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (pointer != null) UpdateHandReadout();
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
+                brushGrid?.UpdateTip(page == null && !Posing && pointer?.BrushPose is Pose tip ?
+                    TipPosition(tip) : null, owner.navigation.View);
                 DrawOnion();
                 DrawSelection();
                 DrawGimbal();
@@ -961,6 +965,7 @@ namespace ImmPlayer
                 ClearPosePreview();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
+                brushGrid?.Dispose();
                 if (boxMesh != null) UnityEngine.Object.Destroy(boxMesh);
                 if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);
                 FinishOpacityRecording(false);

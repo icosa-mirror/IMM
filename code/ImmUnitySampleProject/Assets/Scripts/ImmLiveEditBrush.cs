@@ -210,7 +210,14 @@ namespace ImmPlayer
                 var lineHint = new Label("Panel trigger snaps to an axis    /    Grip moves the line start");
                 lineHint.style.flexGrow = 1;
                 guides.Add(lineHint);
-                brushGridButton = AddFloorGridButton(guides);
+                floorGridShortcut = AddFloorGridButton(guides);
+                Button gridGuide = null;
+                gridGuide = Control(guides, "Brush grid", () =>
+                {
+                    if (brushGrid == null) brushGrid = new ImmBrushGrid(owner.view);
+                    else { brushGrid.Dispose(); brushGrid = null; }
+                    gridGuide.EnableInClassList("primary", brushGrid != null);
+                });
                 var colors = Element(brushBar, "bar");
                 palette = Element(colors, "bar");
                 selectionActions = Element(colors, "bar");

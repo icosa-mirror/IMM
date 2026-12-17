@@ -11,7 +11,7 @@ namespace ImmPlayer
         {
             private Mesh grid;
             private Material gridMaterial;
-            private Button brushGridButton;
+            private Button floorGridShortcut;
 
             private Button AddFloorGridButton(VisualElement row)
             {
@@ -20,7 +20,7 @@ namespace ImmPlayer
                 {
                     ToggleGrid();
                     floor.EnableInClassList("primary", grid != null);
-                    brushGridButton?.EnableInClassList("primary", grid != null);
+                    floorGridShortcut?.EnableInClassList("primary", grid != null);
                 });
                 floor.EnableInClassList("primary", grid != null);
                 return floor;
