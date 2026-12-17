@@ -10,7 +10,43 @@ namespace ImmPlayer
     internal sealed class ImmWorkspacePointer
     {
         private readonly Transform rig, surface;
-        private readonly VisualElement panel;
+        internal sealed class Surface
+        {
+            internal Transform Pose;
+            internal VisualElement Panel;
+            internal bool ToolReady, SupportReady;
+        }
+        private readonly System.Collections.Generic.List<Surface> surfaces = new();
+        private readonly Surface main;
+        private Surface active, grabbed;
+        private VisualElement panel => active.Panel;
+        internal Func<Vector2, Surface> LiftPage;
+
+        internal Surface Register(Transform pose, VisualElement root)
+        {
+            var item = new Surface { Pose = pose, Panel = root };
+            surfaces.Add(item);
+            return item;
+        }
+
+        internal void Unregister(Surface item)
+        {
+            if (item == active)
+            {
+                contact = null;
+                Focus(main);
+            }
+            surfaces.Remove(item);
+        }
+
+        private void Focus(Surface item)
+        {
+            if (item == active) return;
+            PointerExit();
+            active = item;
+            if (cursor != null) panel.Add(cursor);
+            if (hint != null) panel.Add(hint);
+        }
         internal ScrollView ScrollTarget { get; set; }
 
         private readonly XRNode toolHand, panelHand;
@@ -24,7 +60,7 @@ namespace ImmPlayer
         {
             this.rig = rig;
             this.surface = surface;
-            this.panel = panel;
+            main = active = Register(surface, panel);
             ScrollTarget = scrollView;
             this.toolHand = toolHand;
             panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
@@ -60,7 +96,7 @@ namespace ImmPlayer
         internal void CancelGesture()
         {
             contact = null;
-            toolReady = supportReady = false;
+            ResetTouches();
             if (pivotCaptured) CancelPivot?.Invoke();
             pivotCaptured = false;
             ToolStick?.Invoke(default, false);
@@ -78,14 +114,17 @@ namespace ImmPlayer
         internal void SetPinned(bool pinned)
         {
             Pinned = pinned;
-            toolReady = supportReady = false;
+            ResetTouches();
         }
         internal static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
         internal bool TouchingPanel => contact.HasValue;
         private bool movingPanel;
         private Pose panelInGrip;
         private XRNode? contact;
-        private bool toolReady, supportReady;
+        private void ResetTouches()
+        {
+            foreach (var item in surfaces) item.ToolReady = item.SupportReady = false;
+        }
 
         internal bool RoutePanelGrip(bool held, Pose grip, Vector3? toolTip)
         {
@@ -95,19 +134,32 @@ namespace ImmPlayer
                 else
                 {
                     var pose = panelInGrip.GetTransformedBy(grip);
-                    surface.SetPositionAndRotation(pose.position, pose.rotation);
+                    grabbed.Pose.SetPositionAndRotation(pose.position, pose.rotation);
                 }
                 return true;
             }
-            if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured ||
-                panel.style.display.value == DisplayStyle.None || !panel.visible) return false;
+            if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured) return false;
             // A distant ray crossing the panel must not hijack a scene grab.
-            float depth = Vector3.Dot(tip - surface.position, surface.forward);
-            if (Mathf.Abs(depth) > 0.065f ||
-                !Inside(panel, surface.InverseTransformPoint(tip - depth * surface.forward))) return false;
+            float best = 0.065f;
+            grabbed = null;
+            Vector2 local = default;
+            foreach (var item in surfaces)
+            {
+                if (item.Panel.style.display.value == DisplayStyle.None || !item.Panel.visible) continue;
+                var plane = item.Pose;
+                float depth = Vector3.Dot(tip - plane.position, plane.forward);
+                if (Mathf.Abs(depth) > best) continue;
+                var point = plane.InverseTransformPoint(tip - depth * plane.forward);
+                if (!Inside(item.Panel, point)) continue;
+                grabbed = item;
+                best = Mathf.Abs(depth);
+                local = Local(item.Panel, point);
+            }
+            if (grabbed == null) return false;
+            if (grabbed == main) grabbed = LiftPage?.Invoke(local) ?? main;
             Quaternion inverse = Quaternion.Inverse(grip.rotation);
-            panelInGrip = new Pose(inverse * (surface.position - grip.position), inverse * surface.rotation);
-            SetPinned(true);
+            panelInGrip = new Pose(inverse * (grabbed.Pose.position - grip.position), inverse * grabbed.Pose.rotation);
+            if (grabbed == main) SetPinned(true);
             movingPanel = true;
             PointerExit();
             return true;
@@ -161,23 +213,24 @@ namespace ImmPlayer
             if (!mounted && !pointing)
             {
                 CancelGesture();
-                panel.style.visibility = Visibility.Hidden;
+                foreach (var item in surfaces) item.Panel.style.visibility = Visibility.Hidden;
                 return;
             }
 
             bool show = (mounted || Pinned) && !hidden;
-            panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
+            main.Panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
+            for (int i = 1; i < surfaces.Count; ++i)
+                surfaces[i].Panel.style.visibility = hidden ? Visibility.Hidden : Visibility.Visible;
             if (mounted)
             {
                 HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
             }
             if (!show || drawing || pivotCaptured || GrippingControl || toolDown || alternate)
-                toolReady = supportReady = false;
-            if (!navigating && !movingPanel && Pinned && show && !drawing && !pivotCaptured && !GrippingControl &&
+                ResetTouches();
+            if (!navigating && !movingPanel && !hidden && !drawing && !pivotCaptured && !GrippingControl &&
                 (contact.HasValue || (!pressed && !toolDown && !alternate)) &&
-                (Touch(panelHand, mounted, panelAim, ref supportReady) ||
-                 Touch(toolHand, pointing, aim, ref toolReady)))
+                TouchPanels(mounted, panelAim, pointing, aim))
             {
                 Alternate = false;
                 AlternatePressure = 0;
@@ -195,15 +248,28 @@ namespace ImmPlayer
             else UpdatePointer(device, aim, show);
         }
 
+        private bool TouchPanels(bool mounted, Pose panelAim, bool pointing, Pose aim)
+        {
+            for (int i = surfaces.Count - 1; i >= 0; i--)
+            {
+                var item = surfaces[i];
+                if ((item == main && !Pinned) || (contact.HasValue && active != item)) continue;
+                if (Touch(item, panelHand, mounted, panelAim, ref item.SupportReady) ||
+                    Touch(item, toolHand, pointing, aim, ref item.ToolReady)) return true;
+            }
+            return false;
+        }
+
         // Require an approach from the front. Pinning or moving the panel
         // across a stationary controller must not press a button.
-        private bool Touch(XRNode node, bool tracked, Pose aim, ref bool ready)
+        private bool Touch(Surface item, XRNode node, bool tracked, Pose aim, ref bool ready)
         {
             if (contact.HasValue && contact != node) return false;
             if (!tracked) { ready = false; return false; }
             Vector3 tip = TipPosition(aim);
-            float gap = Vector3.Dot(surface.position - tip, surface.forward);
-            Vector3 point = surface.InverseTransformPoint(tip + gap * surface.forward);
+            var plane = item.Pose;
+            float gap = Vector3.Dot(plane.position - tip, plane.forward);
+            Vector3 point = plane.InverseTransformPoint(tip + gap * plane.forward);
             if (contact == node)
             {
                 bool down = gap < 0.018f && gap > -0.08f && (drag != null || Inside(panel, point));
@@ -211,7 +277,7 @@ namespace ImmPlayer
                 if (!down)
                 {
                     contact = null;
-                    toolReady = supportReady = false;
+                    ResetTouches();
                     PointerExit();
                 }
                 return true;
@@ -219,7 +285,8 @@ namespace ImmPlayer
             if (gap > 0.018f) ready = true;
             if (!ready || gap > 0) return false;
             ready = false;
-            if (gap < -0.08f || !Inside(panel, point)) return false;
+            if (gap < -0.08f || Hit(item.Panel, point) == null) return false;
+            Focus(item);
             contact = node;
             controllers.HideRay();
             PointAt(point, true, default);
@@ -296,9 +363,22 @@ namespace ImmPlayer
             Vector3 origin = aim.position;
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
-            var plane = new Plane(surface.forward, surface.position);
-            bool hit = plane.Raycast(ray, out float distance) && mounted && !hidden;
-            Vector3 point = hit ? surface.InverseTransformPoint(ray.GetPoint(distance)) : default;
+            float distance = float.PositiveInfinity;
+            Vector3 point = default;
+            Surface target = null;
+            foreach (var item in surfaces)
+            {
+                if (hidden || (item == main && !mounted) || (drag != null && active != item)) continue;
+                var plane = new Plane(item.Pose.forward, item.Pose.position);
+                if (!plane.Raycast(ray, out float t) || t > distance) continue;
+                var candidate = item.Pose.InverseTransformPoint(ray.GetPoint(t));
+                if (drag == null && !Inside(item.Panel, candidate)) continue;
+                point = candidate;
+                distance = t;
+                target = item;
+            }
+            bool hit = target != null;
+            if (hit) Focus(target);
             bool overPanel = hit && Inside(panel, point);
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
@@ -548,7 +628,7 @@ namespace ImmPlayer
                 ControlY = position.y;
                 slider.Sample(position.x / drag.layout.width, down);
             }
-            if (drag == null && Mathf.Abs(scroll) > 0.2f)
+            if (active == main && drag == null && Mathf.Abs(scroll) > 0.2f)
                 ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
         }
     }

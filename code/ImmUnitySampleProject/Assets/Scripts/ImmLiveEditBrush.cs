@@ -114,7 +114,7 @@ namespace ImmPlayer
             private void ApplyInk(Color color)
             {
                 owner.brushColor = color;
-                if (pickerOpen) RefreshPicker();
+                if (ColourVisible) RefreshPicker();
                 colorButton.style.backgroundColor = color;
                 opacityRamp.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b);
                 colorButton.style.color = color.grayscale > 0.52f ? Color.black : Color.white;

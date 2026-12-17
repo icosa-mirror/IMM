@@ -242,6 +242,10 @@ namespace ImmPlayer
                 {
                     BuildWorkspaceFooter();
                     panel.style.paddingTop = 52;
+                    pageHandle = new Label("Timeline");
+                    pageHandle.AddToClassList("page-handle");
+                    panel.Add(pageHandle);
+                    pointer.LiftPage = LiftPage;
                     pinButton = Control(panel, "Pin", () => pointer.SetPinned(!pointer.Pinned));
                     pinButton.style.position = Position.Absolute;
                     pinButton.style.top = 4;
@@ -279,6 +283,43 @@ namespace ImmPlayer
             }
 
             private enum WorkspaceTab { Timeline, Tools, Colour }
+            private Label pageHandle;
+            private readonly Dictionary<WorkspaceTab, ImmWorkspacePointer.Surface> floating = new();
+            private bool ColourVisible => pickerOpen || floating.ContainsKey(WorkspaceTab.Colour);
+
+            private ImmWorkspacePointer.Surface LiftPage(Vector2 point)
+            {
+                if (page != null || activeTab == WorkspaceTab.Timeline || !pageHandle.layout.Contains(point))
+                    return null;
+                var tab = activeTab;
+                VisualElement content = tab == WorkspaceTab.Tools ? brushBar : picker;
+                var document = CreateSurface($"Workspace {tab}", surface.GetComponent<UIDocument>());
+                var window = Element(document.rootVisualElement, "workspace");
+                window.style.width = document.worldSpaceSize.x;
+                window.style.height = document.worldSpaceSize.y;
+                var top = Element(window, "bar");
+                var label = new Label(tab.ToString());
+                label.AddToClassList("title");
+                top.Add(label);
+                Control(top, "×", () => DockPage(tab)).tooltip = "Return page to workspace";
+                window.Add(content);
+                var item = pointer.Register(document.transform, window);
+                floating.Add(tab, item);
+                ShowTab(WorkspaceTab.Timeline);
+                return item;
+            }
+
+            private void DockPage(WorkspaceTab tab)
+            {
+                if (!floating.Remove(tab, out var item)) return;
+                pointer.Unregister(item);
+                var content = tab == WorkspaceTab.Tools ? brushBar : picker;
+                panel.Insert(panel.IndexOf(workspaceFooter), content);
+                item.Pose.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(item.Pose.gameObject);
+                if (page == null) ShowTab(tab);
+                else content.style.display = DisplayStyle.None;
+            }
             private WorkspaceTab activeTab;
             private Button timelineTab;
             private VisualElement workspaceFooter, timelineOptions;
@@ -322,17 +363,19 @@ namespace ImmPlayer
 
             private void ShowTab(WorkspaceTab tab)
             {
+                if (floating.ContainsKey(tab)) { DockPage(tab); return; }
                 activeTab = tab;
+                if (pageHandle != null) pageHandle.text = tab.ToString();
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;
                 bool tools = tab == WorkspaceTab.Tools;
                 timelineTab.EnableInClassList("primary", timeline);
                 brush.EnableInClassList("primary", tools);
                 colorButton.EnableInClassList("primary", pickerOpen);
-                brushBar.style.display = tools ? DisplayStyle.Flex : DisplayStyle.None;
+                brushBar.style.display = tools || floating.ContainsKey(WorkspaceTab.Tools) ? DisplayStyle.Flex : DisplayStyle.None;
                 if (pickerOpen && picker == null) BuildPicker();
-                if (picker != null) picker.style.display = pickerOpen ? DisplayStyle.Flex : DisplayStyle.None;
-                if (pickerOpen)
+                if (picker != null) picker.style.display = ColourVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (ColourVisible)
                 {
                     RefreshPicker();
                     RefreshSwatches();
@@ -356,9 +399,10 @@ namespace ImmPlayer
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
-                if (picker != null) picker.style.display = DisplayStyle.None;
+                if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
+                if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
                 if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
-                if (brushBar != null) brushBar.style.display = DisplayStyle.None;
+                if (brushBar != null && brushBar.parent == panel) brushBar.style.display = DisplayStyle.None;
                 LayoutDrawingBar(false);
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
                     layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
@@ -378,6 +422,7 @@ namespace ImmPlayer
                 helpOpen = false;
                 page.RemoveFromHierarchy();
                 page = null;
+                if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
                 fileList = null;
                 rates = null;
@@ -1036,19 +1081,28 @@ namespace ImmPlayer
             private int handSlot = -1, handCount = -1;
             private long handTimelineFrame = -1;
 
-            private void BuildHandReadout(UIDocument workspace)
+            private UIDocument CreateSurface(string name, UIDocument workspace)
             {
-                readoutSurface = new GameObject("Animation hand readout");
-                readoutSurface.SetActive(false);
-                readoutSurface.transform.localScale = surface.transform.localScale;
-                var readout = readoutSurface.AddComponent<UIDocument>();
-                readout.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                readout.worldSpaceSize = workspace.worldSpaceSize;
-                readout.panelSettings = settings;
-                readoutSurface.SetActive(true);
-                var root = readout.rootVisualElement;
+                var host = new GameObject(name);
+                host.SetActive(false);
+                host.transform.SetPositionAndRotation(surface.transform.position, surface.transform.rotation);
+                host.transform.localScale = surface.transform.localScale;
+                var document = host.AddComponent<UIDocument>();
+                document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
+                document.worldSpaceSize = workspace.worldSpaceSize;
+                document.panelSettings = settings;
+                host.SetActive(true);
+                var root = document.rootVisualElement;
                 root.pickingMode = PickingMode.Ignore;
                 root.styleSheets.Add(Resources.Load<StyleSheet>("ImmTimeline"));
+                return document;
+            }
+
+            private void BuildHandReadout(UIDocument workspace)
+            {
+                var readout = CreateSurface("Animation hand readout", workspace);
+                readoutSurface = readout.gameObject;
+                var root = readout.rootVisualElement;
                 handReadout = Element(root, "hand-readout");
                 handReadout.pickingMode = PickingMode.Ignore;
                 handReadout.style.display = DisplayStyle.None;
@@ -1113,6 +1167,7 @@ namespace ImmPlayer
                 DrawGrid();
                 DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                foreach (var item in floating.Values) item.Panel.style.display = panel.style.display;
                 if (!visible)
                 {
                     if (handReadout != null) handReadout.style.display = DisplayStyle.None;
@@ -1194,6 +1249,12 @@ namespace ImmPlayer
                 if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);
                 FinishOpacityRecording(false);
                 pointer?.Dispose();
+                foreach (var item in floating.Values)
+                {
+                    item.Pose.gameObject.SetActive(false);
+                    UnityEngine.Object.Destroy(item.Pose.gameObject);
+                }
+                floating.Clear();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
                 ClearPointSweep();

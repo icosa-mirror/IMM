@@ -64,9 +64,13 @@ controls and artwork. Keep items open until the interaction is verified.
    when the panel is hidden or pinned. Animated drawings also show their
    current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
+    Tools and Colour can be lifted by the centre of the title bar.
+    Timeline remains on the main surface. Each detached page can be
+    repositioned by grip and retains its controls and state.
 11. [ ] Keep several pages active together, including brush controls,
     camera view and the document's quick save action.
 12. [ ] Return an individual page to its original panel with its close control.
+    Use the detached page's × or select its original tab to dock it.
 13. [ ] Restore floating panel positions across sessions and provide a way
     to recover panels outside the reachable workspace.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
