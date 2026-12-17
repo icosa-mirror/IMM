@@ -1016,6 +1016,14 @@ namespace ImmPlayer
             return ImmNativePlugin.ClearLayerVisibilityOverride(DocumentId, layerId);
         }
 
+        /// <summary>Return the layer to authored opacity after a temporary preview.</summary>
+        public bool ClearLayerOpacityOverride(int layerId)
+        {
+            if (!IsLoaded || !IsSequenceReady()) return false;
+            try { return ImmNativePlugin.ClearLayerOpacityOverride(DocumentId, layerId); }
+            catch (System.EntryPointNotFoundException) { return false; }
+        }
+
         public bool SetLayerOpacity(int layerId, float opacity)
         {
             if (!IsLoaded) return false;

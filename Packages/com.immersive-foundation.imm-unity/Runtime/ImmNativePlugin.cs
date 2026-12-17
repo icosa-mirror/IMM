@@ -225,6 +225,10 @@ namespace ImmPlayer
 
         [DllImport(DllName)]
         [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool ClearLayerOpacityOverride(int docId, int layerId);
+
+        [DllImport(DllName)]
+        [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool SetLayerOpacity(int docId, int layerId, float opacity);
 
         [DllImport(DllName)]

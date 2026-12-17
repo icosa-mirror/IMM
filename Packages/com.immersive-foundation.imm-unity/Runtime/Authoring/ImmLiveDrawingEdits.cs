@@ -8,6 +8,9 @@ namespace ImmPlayer.Authoring
     /// <summary>
     /// Edits the live player document identified by ImmDocument.DocumentId. Methods return
     /// native ImmAuthoringResult codes (zero on success). One writer owns the pending batch.
+    /// Geometry edits on distinct existing drawings across paint layers can share a commit.
+    /// Queue one geometry edit per drawing at the same presented revision. Creation and
+    /// colour-only batches remain separate.
     /// Queue edits, then Commit once. On a queueing failure, DiscardPending before retrying.
     /// Poll GetCommitStatus until Presented or Rejected before recording undo or issuing more edits.
     /// Drawing handles belong to a paint layer and expire when editing detaches or the document unloads.
@@ -21,6 +24,30 @@ namespace ImmPlayer.Authoring
 #endif
         private const int InvalidArgument = -2;
         private const int Unsupported = -3;
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetPlaybackRange(int document, long startTicks, long endTicks);
+
+        /// <summary>Loop root playback in [startTicks, endTicks) at 12600 ticks per second.
+        /// Pass zero for both to clear. Does not affect paused seeks or saved data.</summary>
+        public static int SetPlaybackRange(int document, long startTicks, long endTicks)
+        {
+            try { return ImmAuthoring_SetPlaybackRange(document, startTicks, endTicks); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GroupSetTimeline(int document, int layer, int enabled, long durationTicks, uint repeat);
+
+        /// <summary>Queue a non-root group's sequence settings for the next commit.
+        /// Duration uses 12600 ticks per second. A positive duration and repeat zero loop indefinitely.</summary>
+        public static int SetGroupTimeline(int document, int layer, bool enabled, long durationTicks, uint repeat)
+        {
+            if (durationTicks < 0 || layer < 0) return InvalidArgument;
+            try { return ImmAuthoring_GroupSetTimeline(document, layer, enabled ? 1 : 0, durationTicks, repeat); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
@@ -218,6 +245,11 @@ namespace ImmPlayer.Authoring
         [DllImport(Library, EntryPoint = "ImmAuthoring_Commit")]
         public static extern int Commit(int document, out ulong revision);
 
+        /// <summary>Publish a visibility edit and its associated timing and pose keys on one layer atomically.
+        /// Queue visibility first. Action keys require a separate normal commit.</summary>
+        [DllImport(Library, EntryPoint = "ImmAuthoring_CommitClip")]
+        public static extern int CommitClip(int document, out ulong revision);
+
         public static int GetCommitStatus(int document, ulong revision, out CommitStatus status)
         {
             status = new CommitStatus { Size = (uint)Marshal.SizeOf<CommitStatus>(), Version = 1 };
@@ -232,6 +264,13 @@ namespace ImmPlayer.Authoring
 
         [DllImport(Library, EntryPoint = "ImmAuthoring_DrawingGetHandle")]
         public static extern int GetDrawing(int document, int layer, int drawingIndex, out ulong drawing);
+
+        /// <summary>Initialise a freshly reserved handle before mapping it to blank frames in the same commit.</summary>
+        public static int SetBlankDrawingGeometry(int document, int layer, ulong drawing)
+        {
+            var blank = new Geometry { Size = (uint)Marshal.SizeOf<Geometry>(), Version = 1, BiggestStroke = 1 };
+            return ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref blank);
+        }
 
         [DllImport(Library, EntryPoint = "ImmAuthoring_DrawingCreate")]
         public static extern int CreateDrawing(int document, int layer, out ulong drawing);
@@ -473,30 +512,52 @@ namespace ImmPlayer.Authoring
             return ReplaceStrokes(document, layer, drawing, revision, indices, selected, biggestStroke, gamma) == 0;
         }
 
-        internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
-            int[] indices, Stroke[] resultForInsertion, float biggestStroke, bool gamma, int[] removed)
+        /// <summary>Insert one stroke per increasing final index at the expected revision.</summary>
+        public static int InsertStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] strokes, float biggestStroke, bool gamma = false, bool flipped = false)
         {
-            if (removed != null ? s_SpliceUnavailable : s_BatchEditsUnavailable) return false;
+            if (!ValidIndices(indices) || strokes?.Length != indices.Length) return InvalidArgument;
+            if (s_BatchEditsUnavailable) return Unsupported;
             try
             {
-                if (resultForInsertion == null)
-                    return ImmAuthoring_DrawingEraseStrokes(document, layer, drawing, revision, indices,
-                        (uint)indices.Length, biggestStroke) == 0;
-
-                var inserted = new Stroke[indices.Length];
-                for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
-                if (removed != null)
-                    return SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted,
-                        biggestStroke, gamma) == 0;
-                return QueueDrawingGeometry(document, layer, drawing, inserted, biggestStroke, gamma, false,
-                    revision, insertionIndices: indices) == 0;
+                return QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped,
+                    revision, insertionIndices: indices);
             }
             catch (EntryPointNotFoundException)
             {
-                if (removed != null) s_SpliceUnavailable = true;
-                else s_BatchEditsUnavailable = true;
-                return false;
+                s_BatchEditsUnavailable = true;
+                return Unsupported;
             }
+        }
+
+        /// <summary>Remove increasing original indices together at the expected revision.</summary>
+        public static int EraseStrokes(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, float biggestStroke)
+        {
+            if (!ValidIndices(indices)) return InvalidArgument;
+            if (s_BatchEditsUnavailable) return Unsupported;
+            try
+            {
+                return ImmAuthoring_DrawingEraseStrokes(document, layer, drawing, revision, indices,
+                    (uint)indices.Length, biggestStroke);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                s_BatchEditsUnavailable = true;
+                return Unsupported;
+            }
+        }
+
+        internal static bool TryEditSections(int document, int layer, ulong drawing, ulong revision,
+            int[] indices, Stroke[] resultForInsertion, float biggestStroke, bool gamma, int[] removed)
+        {
+            if (resultForInsertion == null)
+                return EraseStrokes(document, layer, drawing, revision, indices, biggestStroke) == 0;
+            var inserted = new Stroke[indices.Length];
+            for (int i = 0; i < indices.Length; ++i) inserted[i] = resultForInsertion[indices[i]];
+            return removed != null
+                ? SpliceStrokes(document, layer, drawing, revision, removed, indices, inserted, biggestStroke, gamma) == 0
+                : InsertStrokes(document, layer, drawing, revision, indices, inserted, biggestStroke, gamma) == 0;
         }
 
         private static bool s_SpliceUnavailable;

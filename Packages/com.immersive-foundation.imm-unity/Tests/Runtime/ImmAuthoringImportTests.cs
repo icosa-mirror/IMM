@@ -15,6 +15,51 @@ namespace ImmPlayer.Tests
     public sealed class ImmAuthoringImportTests
     {
         [Test]
+        public void SharedPaintDocumentPreservesLayerLocalDrawingsAndHolds()
+        {
+            ImmLivePaintTrack.Drawing Drawing(long id, float offset)
+            {
+                var stroke = new ImmLiveDrawingEdits.Stroke(BrushSectionType.Segment, VisibilityType.Always,
+                    StrokePoints(offset, Color.red));
+                return new ImmLivePaintTrack.Drawing(id, 1, new[] { stroke }, 1f);
+            }
+
+            var held = new ImmLivePaintTrack.Layer(7, new[] { Drawing(1, 0f) }, new long[] { 1, 1, 1 });
+            var moving = new ImmLivePaintTrack.Layer(3, new[] { Drawing(1, 1f), Drawing(2, 2f) },
+                new long[] { 1, 2, 2 });
+            var layers = new[] { held, moving };
+            ImmLivePaintTrack.ValidateLayers(layers);
+            Assert.That(ImmLivePaintTrack.SameExposure(layers, 0, 1), Is.False);
+            Assert.That(ImmLivePaintTrack.SameExposure(layers, 1, 2), Is.True);
+
+            var bytes = ImmLivePaintTrack.Compile(layers, 30, default);
+            var imported = ImmAuthoringImporter.ImportFromMemory(bytes);
+            using (imported.Document)
+            {
+                AssertLossless(imported);
+                var paint = Require(imported.Document.CreateSnapshot()).Layers
+                    .Where(layer => layer.Drawings.Count > 0).ToArray();
+                Assert.That(paint.Select(layer => layer.Properties.Name), Is.EqualTo(new[] { held.Name, moving.Name }));
+                var a = paint[0].Frames.Select(frame => frame.DrawingId).ToArray();
+                var b = paint[1].Frames.Select(frame => frame.DrawingId).ToArray();
+                Assert.That(a, Is.EqualTo(new[] { a[0], a[0], a[0] }));
+                Assert.That(b, Is.EqualTo(new[] { b[0], b[1], b[1] }));
+                Assert.That(b[0], Is.Not.EqualTo(b[1]));
+                Assert.That(a[0], Is.Not.EqualTo(b[0]));
+            }
+        }
+
+        [Test]
+        public void SharedPaintDocumentRequiresDistinctTracksOnOneClock()
+        {
+            var drawing = new ImmLivePaintTrack.Drawing(1, 1, Array.Empty<ImmLiveDrawingEdits.Stroke>(), 0);
+            var a = new ImmLivePaintTrack.Layer(1, new[] { drawing }, new long[] { 1 });
+            var b = new ImmLivePaintTrack.Layer(2, new[] { drawing }, new long[] { 1, 1 });
+            Assert.Throws<ArgumentException>(() => ImmLivePaintTrack.ValidateLayers(new[] { a, a }));
+            Assert.Throws<ArgumentException>(() => ImmLivePaintTrack.ValidateLayers(new[] { a, b }));
+        }
+
+        [Test]
         public void StrokeReaderLegacyAndAuthoringStructLayoutsAreStable()
         {
             Assert.That(Marshal.SizeOf(typeof(StrokeLayerInfo)), Is.EqualTo(316));
