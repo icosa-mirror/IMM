@@ -653,6 +653,20 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ++orderedChildren;
     }
     requireRepeat(orderedChildren == 3, "publish exactly one new child");
+    float bgR = 0, bgG = 0, bgB = 0;
+    requireRepeat(ImmAuthoring_GetBackgroundColor(doc, &bgR, &bgG, &bgB) == 0, "read document background");
+    requireRepeat(ImmAuthoring_SetBackgroundColor(doc, -1, 0, 0) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject invalid background");
+    requireRepeat(ImmAuthoring_SetBackgroundColor(doc, 0.125f, 0.25f, 0.5f) == 0, "queue document background");
+    float oldR = 0, oldG = 0, oldB = 0;
+    requireRepeat(ImmAuthoring_GetBackgroundColor(doc, &oldR, &oldG, &oldB) == 0 &&
+        oldR == bgR && oldG == bgG && oldB == bgB, "hide unpublished background");
+    present();
+    const auto checkBackground = [&](int id) {
+        return ImmAuthoring_GetBackgroundColor(id, &bgR, &bgG, &bgB) == 0 &&
+            bgR == 0.125f && bgG == 0.25f && bgB == 0.5f;
+    };
+    requireRepeat(checkBackground(doc), "publish document background");
     const int32_t rateLayers[] = {layer, child};
     const uint32_t invalidRates[] = {25, 23};
     const uint32_t paintRates[] = {25, 28};
@@ -740,6 +754,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         "merge publishes all strokes and removes only the lower layer");
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
+    requireRepeat(checkBackground(scene), "preserve edited background in saved scene");
     int parent = -1, moved = -1, newPaint = -1, start = -1;
     for (int i = 0; i < player.GetLayerCount(scene); ++i)
     {

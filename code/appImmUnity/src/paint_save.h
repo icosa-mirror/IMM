@@ -246,6 +246,17 @@ namespace ImmPaintSave
         }
         if (!sequence || sequenceEnd > table || tableEnd > resource || tableEnd - table < 4)
             return IMM_AUTHORING_UNSUPPORTED;
+        // Both the prefix and full scene writers copy these bytes from the private snapshot.
+        if (snapshot.backgroundEdited)
+        {
+            if (sequenceEnd - sequence < 16) return IMM_AUTHORING_VALIDATION_FAILED;
+            const auto length = read<uint32_t>(src, sequence);
+            if (length > sequenceEnd - sequence - 16) return IMM_AUTHORING_VALIDATION_FAILED;
+            const size_t offset = sequence + 4 + length;
+            put(src, offset, snapshot.background.x);
+            put(src, offset + 4, snapshot.background.y);
+            put(src, offset + 8, snapshot.background.z);
+        }
         const uint32_t count = read<uint32_t>(src, table);
         if (4ull + 20ull * count != tableEnd - table) return IMM_AUTHORING_VALIDATION_FAILED;
         std::vector<Resource> assets;

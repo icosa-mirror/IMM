@@ -379,6 +379,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetName(int32_
 // identities are consumed, exact/future identities armed.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_KeySet(int32_t docId, int32_t layerId,
     const ImmAuthoringKey * key);
+// Document background in linear RGB. Set queues one edit, published by Commit.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetBackgroundColor(int32_t docId,
+    float * red, float * green, float * blue);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetBackgroundColor(int32_t docId,
+    float red, float green, float blue);
 // One atomic edit. Each static paint layer must occur once at most.
 // Preserve drawing slots and the current clock time when retiming playback.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSetFrameRates(int32_t docId,

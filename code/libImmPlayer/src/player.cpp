@@ -798,6 +798,25 @@ namespace ImmPlayer
         return doc->QueueFrameSequence(layerId, std::move(drawingIds));
     }
 
+    int32_t Player::GetBackgroundColor(int docId, ImmCore::vec3 & color)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        color = doc->GetSequence()->GetBackgroundColor();
+        return 0;
+    }
+
+    int32_t Player::QueueBackgroundColor(int docId, const ImmCore::vec3 & color)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        return doc->QueueBackgroundColor(color);
+    }
+
     int32_t Player::QueuePaintFrameRates(int docId, const int32_t * ids, const uint32_t * rates, uint32_t count)
     {
         std::lock_guard<std::mutex> guard(mMutex);

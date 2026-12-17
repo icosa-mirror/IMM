@@ -733,6 +733,7 @@ namespace ImmPlayer
         mSuppress360Backdrops = options.suppress360Backdrops;
         mRetainStrokePoints = options.retainStrokePoints;
         mSceneEdited = false;
+        mBackgroundEdited = false;
         mWasPaused = false;
         mDocumentToWorld = trans3d::identity();
         mMasterVolume = 1.0f;
@@ -1892,6 +1893,12 @@ namespace ImmPlayer
                 else
                 {
                     uint32_t edited = 0;
+                    if (mPendingPresentation.mSetBackground)
+                    {
+                        mSequence.SetBackgroundColor(mPendingPresentation.mBackground);
+                        mBackgroundEdited = true;
+                        ++mEvaluationRevision;
+                    }
                     if (mPendingPresentation.mSetLayerVisibility)
                     {
                         layer->SetCanonicalVisible(mPendingPresentation.mLayerVisible);
@@ -2415,6 +2422,8 @@ namespace ImmPlayer
 
         // Capture under the player lock. No player-owned pointers survive encoding.
         out.source.assign(mMemoryData, mMemoryData + mMemorySize);
+        out.backgroundEdited = mBackgroundEdited;
+        if (mBackgroundEdited) out.background = mSequence.GetBackgroundColor();
         if (mSceneEdited)
         {
             const auto *initial = mSequence.GetInitialSpawnAreaBaseline();
@@ -2896,7 +2905,7 @@ namespace ImmPlayer
         if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
             (!mOpenFrameMappings.empty() || !mOpenFrameSequences.empty()) || !mOpenDrawingDeletions.empty() ||
             (!mOpenLayerPropertyEdits.empty() && (mOpenLayerPropertyEdits[0].mLayerId != layerId ||
-                !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
+                mOpenLayerPropertyEdits[0].mSetBackground || !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
             !mOpenAnimationKeyEdits.empty() ||
             !mOpenInitialSpawnAreaEdits.empty() || !mOpenSpawnAreaEdits.empty() ||
             !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() ||
@@ -2915,6 +2924,22 @@ namespace ImmPlayer
             if (rate.layer->GetType() != Layer::Type::Paint || !rate.layer->GetLoaded() ||
                 !dynamic_cast<LayerPaintStatic *>((LayerPaint *)rate.layer->GetImplementation())) return -3;
         }
+        return 0;
+    }
+
+    int32_t Document::QueueBackgroundColor(const vec3 & color)
+    {
+        if (!mEditing || !mSequence.GetRoot()) return -4;
+        const auto valid = [](float v) { return std::isfinite(v) && v >= 0.0f && v <= 1.0f; };
+        if (!valid(color.x) || !valid(color.y) || !valid(color.z)) return -2;
+        LayerPropertyEdit edit{};
+        edit.mLayerId = mSequence.GetRoot()->GetID();
+        const int status = iCheckPropertyQueue(edit.mLayerId);
+        if (status) return status;
+        if (!mOpenLayerPropertyEdits.empty() || mTimelinePreview) return -7;
+        edit.mSetBackground = true;
+        edit.mBackground = color;
+        mOpenLayerPropertyEdits.push_back(std::move(edit));
         return 0;
     }
 
@@ -4531,6 +4556,8 @@ namespace ImmPlayer
             mPendingPresentation.mLayerVisible = edit.mVisible;
             mPendingPresentation.mSetLayerOpacity = edit.mSetOpacity;
             mPendingPresentation.mLayerOpacity = edit.mOpacity;
+            mPendingPresentation.mSetBackground = edit.mSetBackground;
+            mPendingPresentation.mBackground = edit.mBackground;
             mPendingPresentation.mSetLayerTransform = edit.mSetTransform;
             mPendingPresentation.mLayerTransform = edit.mTransform;
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;

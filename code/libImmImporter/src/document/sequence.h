@@ -51,6 +51,7 @@ public:
 	uint16_t GetCaps(void) const;
 	Layer *  GetRoot(void) const;
     ImmCore::vec3 GetBackgroundColor(void) const;
+    void SetBackgroundColor(const ImmCore::vec3 &color) { mBackgroundColor = color; }
 
 	// pure memory manager. Does not handle hierarchy or resource allocations
     Layer* CreateLayer(Layer* parent);

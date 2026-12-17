@@ -260,6 +260,8 @@ namespace ImmPlayer {
 
         struct PaintSave
         {
+            bool backgroundEdited = false;
+            ImmCore::vec3 background = ImmCore::vec3(0.0f);
             struct Drawing
             {
                 uint64_t offset = 0, size = 0;
@@ -335,6 +337,7 @@ namespace ImmPlayer {
             int64_t durationTicks = 0;
             uint32_t repeat = 1;
         };
+        int32_t QueueBackgroundColor(const ImmCore::vec3 & color);
         int32_t QueuePaintFrameRates(const int32_t * ids, const uint32_t * rates, uint32_t count);
         int32_t QueueLayerProperties(uint32_t layerId, bool setVisibility, bool visible,
             bool setOpacity, float opacity, bool setTransform,
@@ -460,6 +463,8 @@ namespace ImmPlayer {
 
         struct LayerPropertyEdit
         {
+            bool mSetBackground = false;
+            ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             uint32_t mLayerId = 0;
             bool mSetMix = false;
             SoundMix mMix;
@@ -626,6 +631,8 @@ namespace ImmPlayer {
             bool mSetLayerVisibility = false;
             bool mLayerVisible = false;
             bool mSetLayerOpacity = false;
+            bool mSetBackground = false;
+            ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             float mLayerOpacity = 1.0f;
             bool mSetLayerTransform = false;
             ImmCore::trans3d mLayerTransform = ImmCore::trans3d::identity();
@@ -708,6 +715,7 @@ namespace ImmPlayer {
         bool         mSuppress360Backdrops;
         bool         mRetainStrokePoints = false;
         bool         mSceneEdited = false;
+        bool         mBackgroundEdited = false;
         std::vector<uint8_t> mEditableFile;
         bool         mWasPaused;
         bool         mHasAudio = false;

@@ -673,6 +673,11 @@ evaluated transform together. The six floats use min/max pairs in X, Y, Z
 order. A layer with no current bounds returns `IMM_AUTHORING_NOT_FOUND`.
 The sample falls back to layer info and transform queries on older plugins.
 
+`ImmAuthoring_GetBackgroundColor` reads the presented document's linear RGB.
+`ImmAuthoring_SetBackgroundColor` queues a standalone edit outside preview
+with finite components in [0, 1]. Both save paths use the edited RGB in the
+private snapshot. The APIs are optional on older binaries.
+
 `ImmAuthoring_PaintSetFrameRates` queues one standalone batch of unique
 static paint layer IDs and integer rates. Each rate must divide 12,600
 and be in the native tick table (1 through 504 fps). Publication resamples

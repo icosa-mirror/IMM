@@ -2717,6 +2717,26 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetBackgroundColor(
+    int32_t docId, float * red, float * green, float * blue)
+{
+    if (!red || !green || !blue) return IMM_AUTHORING_INVALID_ARGUMENT;
+    ImmCore::vec3 color;
+    const int32_t result = iPlayer().GetBackgroundColor(docId, color);
+    if (result != 0) return result;
+    *red = color.x;
+    *green = color.y;
+    *blue = color.z;
+    return 0;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetBackgroundColor(
+    int32_t docId, float red, float green, float blue)
+{
+    try { return iPlayer().QueueBackgroundColor(docId, ImmCore::vec3(red, green, blue)); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintSetFrameRates(
     int32_t docId, const int32_t * layerIds, const uint32_t * rates, uint32_t count)
 {
