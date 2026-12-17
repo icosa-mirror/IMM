@@ -268,6 +268,7 @@ namespace ImmPlayer.Authoring
         {
             internal readonly int Id;
             internal string Name => FormattableString.Invariant($"Paint{Id}");
+            internal string GroupName => FormattableString.Invariant($"Track{Id}");
             // Host labels can repeat across tracks and drawings. Use unique names in
             // the generated document to bind each slot without relying on importer order.
             internal string MediaName(int slot) => FormattableString.Invariant($"Media{Id}_{slot}");
@@ -313,6 +314,8 @@ namespace ImmPlayer.Authoring
         private sealed class Binding
         {
             internal readonly int NativeId;
+            internal readonly int PoseId;
+            internal ImmAuthoringTransform Pose = ImmAuthoringTransform.Identity;
             internal readonly Dictionary<long, ulong> Handles = new Dictionary<long, ulong>();
 
             internal readonly int[] MediaIds;
@@ -322,14 +325,19 @@ namespace ImmPlayer.Authoring
                 var paint = native[layer.Name];
                 if (paint.Type != ImmDocument.LayerType.Paint)
                     throw new InvalidOperationException($"Expected paint layer {layer.Name}.");
-                NativeId = paint.Id;
+                NativeId = PoseId = paint.Id;
                 MediaIds = new int[layer.Media.Length];
+                if (MediaIds.Length == 0) return;
+                var group = native[layer.GroupName];
+                if (group.Type != ImmDocument.LayerType.Group || group.Id != paint.ParentId)
+                    throw new InvalidOperationException($"Expected track group {layer.GroupName}.");
+                PoseId = group.Id;
                 for (int slot = 0; slot < MediaIds.Length; ++slot)
                 {
                     var entry = native[layer.MediaName(slot)];
                     var type = layer.Media[slot].Properties.SoundAudio != null
                         ? ImmDocument.LayerType.Sound : ImmDocument.LayerType.Picture;
-                    if (entry.Type != type)
+                    if (entry.Type != type || entry.ParentId != PoseId)
                         throw new InvalidOperationException($"Expected {type} layer {entry.Name}.");
                     MediaIds[slot] = entry.Id;
                 }
@@ -396,8 +404,7 @@ namespace ImmPlayer.Authoring
             var before = layer.Media[slot].Properties;
             var allowed = before;
             var pose = properties.Transform;
-            if (!pose.IsFinite() || pose.Flip != ImmAuthoringFlip.None ||
-                !Mathf.Approximately(Quaternion.Dot(pose.Rotation, pose.Rotation), 1f)) return false;
+            if (!ValidPose(pose)) return false;
             allowed.Transform = pose;
             if (before.PictureImage != null)
             {
@@ -421,11 +428,7 @@ namespace ImmPlayer.Authoring
             int id = _bindings[index].MediaIds[slot];
             try
             {
-                // These coordinates are already IMM-local. The Unity bridge multiplies
-                // its input by flipZ on the right, so cancel that conversion here.
-                if (move && !_document.SetLayerTransform(id, Matrix4x4.TRS(pose.Position,
-                        pose.Rotation, new Vector3(pose.Scale, pose.Scale, -pose.Scale))))
-                    throw new InvalidOperationException($"Could not move media layer {id}.");
+                if (move) SetPose(id, pose);
                 // Hidden pictures stay hidden until SetOpacity restores the latest value.
                 if (fade && _visible && !_document.SetLayerOpacity(id, properties.Opacity))
                     throw new InvalidOperationException($"Could not fade picture layer {id}.");
@@ -592,15 +595,47 @@ namespace ImmPlayer.Authoring
 
         /// <summary>Show the evaluated drawing, or keep the layer hidden while the host renders its fallback.
         /// A host that only calls this method can still start a seek here.</summary>
-        public bool TryPresent(int frame, Matrix4x4 documentToWorld)
+        public bool TryPresent(int frame, Matrix4x4 documentToWorld) =>
+            TryPresent(frame, documentToWorld, null);
+
+        private static bool ValidPose(ImmAuthoringTransform pose) =>
+            pose.IsFinite() && pose.Flip == ImmAuthoringFlip.None &&
+            Mathf.Approximately(Quaternion.Dot(pose.Rotation, pose.Rotation), 1f);
+
+        private void SetPose(int id, ImmAuthoringTransform pose)
         {
-            if (!PrepareFrame(frame))
+            // These coordinates are already IMM-local. The Unity bridge multiplies
+            // its input by flipZ on the right, so cancel that conversion here.
+            if (!_document.SetLayerTransform(id, Matrix4x4.TRS(pose.Position,
+                    pose.Rotation, new Vector3(pose.Scale, pose.Scale, -pose.Scale))))
+                throw new InvalidOperationException($"Could not move layer {id}.");
+        }
+
+        /// <summary>Apply one document-local pose in IMM coordinates per track, in SetTracks
+        /// order. Null restores identity poses. A held drawing can move without a new seek.</summary>
+        public bool TryPresent(int frame, Matrix4x4 documentToWorld, ImmAuthoringTransform[] poses)
+        {
+            if (!PrepareFrame(frame) || (poses != null && poses.Length != _bindings.Length))
             {
                 Hide();
                 return false;
             }
             try
             {
+                for (int i = 0; i < _bindings.Length; ++i)
+                {
+                    var binding = _bindings[i];
+                    var pose = poses == null ? ImmAuthoringTransform.Identity : poses[i];
+                    if (pose.Scale == binding.Pose.Scale && pose.Position.Equals(binding.Pose.Position) &&
+                        pose.Rotation.Equals(binding.Pose.Rotation) && pose.Flip == binding.Pose.Flip) continue;
+                    if (!ValidPose(pose))
+                    {
+                        Hide();
+                        return false;
+                    }
+                    SetPose(binding.PoseId, pose);
+                    binding.Pose = pose;
+                }
                 if (!_visible || _matrix != documentToWorld)
                 {
                     _document.SetTransform(documentToWorld);
@@ -711,7 +746,8 @@ namespace ImmPlayer.Authoring
             {
                 var native = _document.GetLayersManaged();
                 var byName = native.Where(l => l.Type == ImmDocument.LayerType.Paint ||
-                    l.Type == ImmDocument.LayerType.Sound || l.Type == ImmDocument.LayerType.Picture)
+                    l.Type == ImmDocument.LayerType.Sound || l.Type == ImmDocument.LayerType.Picture ||
+                    (l.Type == ImmDocument.LayerType.Group && !string.IsNullOrEmpty(l.Name)))
                     .ToDictionary(l => l.Name);
                 _bindings = _installing.Select(layer => new Binding(layer, byName)).ToArray();
                 _hasAudio = native.Any(l => l.Type == ImmDocument.LayerType.Sound);
@@ -760,7 +796,11 @@ namespace ImmPlayer.Authoring
             {
                 foreach (var track in layers)
                 {
-                    long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(track.Name)));
+                    // Keep the common paint-only case flat. Pictures and sounds need a
+                    // shared parent so moving the track preserves their own local edits.
+                    long parent = track.Media.Length == 0 ? 0 :
+                        Value(graph.CreateGroupLayer(0, ImmAuthoringLayerProperties.Default(track.GroupName)));
+                    long layer = Value(graph.CreatePaintLayer(parent, ImmAuthoringLayerProperties.Default(track.Name)));
                     for (int slot = 0; slot < track.Media.Length; ++slot)
                     {
                         token.ThrowIfCancellationRequested();
@@ -769,8 +809,8 @@ namespace ImmPlayer.Authoring
                         properties.Name = track.MediaName(slot);
                         properties.Visible = true;
                         long media = properties.SoundAudio != null
-                            ? Value(graph.CreateSoundLayer(0, properties))
-                            : Value(graph.CreatePictureLayer(0, properties));
+                            ? Value(graph.CreateSoundLayer(parent, properties))
+                            : Value(graph.CreatePictureLayer(parent, properties));
                         bool visible = false;
                         for (int frame = 0; frame < track.Frames.Length; ++frame)
                         {
