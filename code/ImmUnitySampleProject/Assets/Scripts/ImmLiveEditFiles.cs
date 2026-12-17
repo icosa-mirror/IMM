@@ -80,6 +80,36 @@ namespace ImmPlayer
             private static readonly int[] BlankRates = { 8, 12, 15, 18, 24, 25, 30, 60 };
             private int blankRate = 24;
 
+            private readonly VisualElement documentActions;
+
+            private void ConfirmQuit()
+            {
+                if (!BeginPage()) return;
+                bool edited = owner.revisions.Presented != owner.savedRevision;
+                var prompt = new Label(edited ? "Quit with unsaved edits?" : "Quit the editor?");
+                prompt.AddToClassList("title");
+                page.Add(prompt);
+                var actions = Element(page, "bar");
+                Control(actions, "Cancel", ClosePage);
+                if (edited && owner.canSavePaint)
+                    Control(actions, "Save copy", () => { ClosePage(); OpenFiles(true); });
+                Control(actions, edited ? "Discard edits and quit" : "Quit", () =>
+                {
+                    if (owner.loading || owner.awaitingCommit || owner.pending != 0) return;
+                    if (!edited && owner.revisions.Presented != owner.savedRevision)
+                    {
+                        ClosePage();
+                        ConfirmQuit();
+                        return;
+                    }
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.isPlaying = false;
+#else
+                    Application.Quit();
+#endif
+                });
+            }
+
             internal void OpenFiles(bool save, int? importInto = null, bool picture = false)
             {
                 if (!BeginPage()) return;

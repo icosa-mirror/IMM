@@ -155,8 +155,16 @@ namespace ImmPlayer
                     BuildBrushBar();
                     Control(header, "View…", OpenViewPage);
                 }
-                Control(header, "Open", () => OpenFiles(false));
-                Control(header, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
+                documentActions = spatial ? Element(panel, "bar") : header;
+                if (spatial)
+                {
+                    documentActions.style.position = Position.Absolute;
+                    documentActions.style.left = 8;
+                    documentActions.style.top = 4;
+                }
+                Control(documentActions, "Open", () => OpenFiles(false));
+                Control(documentActions, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
+                if (spatial) Control(documentActions, "Quit", ConfirmQuit);
                 mode = Control(header, "Layers only", ToggleMode);
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
                 else Control(header, "Inspector", owner.CloseTimelinePanel);
@@ -347,6 +355,7 @@ namespace ImmPlayer
             private bool BeginPage()
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
+                if (IsSpatial) documentActions.style.display = DisplayStyle.None;
                 if (picker != null) picker.style.display = DisplayStyle.None;
                 if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
@@ -369,6 +378,7 @@ namespace ImmPlayer
                 helpOpen = false;
                 page.RemoveFromHierarchy();
                 page = null;
+                if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
                 fileList = null;
                 rates = null;
                 keyboard = null;
