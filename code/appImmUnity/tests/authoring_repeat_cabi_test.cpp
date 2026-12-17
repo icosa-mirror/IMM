@@ -653,6 +653,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ++orderedChildren;
     }
     requireRepeat(orderedChildren == 3, "publish exactly one new child");
+    const int32_t rateLayers[] = {layer, child};
+    const uint32_t invalidRates[] = {25, 23};
+    const uint32_t paintRates[] = {25, 28};
+    requireRepeat(ImmAuthoring_PaintSetFrameRates(doc, rateLayers, invalidRates, 2) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject an invalid second frame rate before queuing either layer");
+    requireRepeat(ImmAuthoring_PaintSetFrameRates(doc, rateLayers, paintRates, 2) == 0,
+        "retime imported and newly created paint in one edit");
+    present();
     requireRepeat(ImmAuthoring_LayerDestroy(doc, removed) == 0, "delete group before save");
     present();
     requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_SPAWN_AREA, "Start", 5, &spawn) == 0,
@@ -719,6 +727,10 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
     }
     requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
+    Player::LayerTimeline restoredTiming{};
+    requireRepeat(player.GetLayerTimeline(scene, moved, restoredTiming) == 0 && restoredTiming.paintFrameRate == 25 &&
+        player.GetLayerTimeline(scene, newPaint, restoredTiming) == 0 && restoredTiming.paintFrameRate == 28,
+        "restore the individual frame rates of both layers");
     requireRepeat(player.GetInitialSpawnAreaLayerId(scene) == start, "restored initial spawn");
     requireRepeat(ImmAuthoring_LayerGetPivot(scene, moved, &pivot) == 0 && pivot.ty == 0.25f &&
         ImmAuthoring_LayerGetProperties(scene, moved, &props) == 0 && props.opacity == 0.375f && props.tx == 3.5f &&

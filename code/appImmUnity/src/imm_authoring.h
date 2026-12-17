@@ -374,6 +374,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetName(int32_
 // identities are consumed, exact/future identities armed.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_KeySet(int32_t docId, int32_t layerId,
     const ImmAuthoringKey * key);
+// One atomic edit. Each static paint layer must occur once at most.
+// Preserve drawing slots and the current clock time when retiming playback.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSetFrameRates(int32_t docId,
+    const int32_t * layerIds, const uint32_t * rates, uint32_t count);
 // Canonical static-paint repeat count; zero repeats indefinitely. Publication
 // re-evaluates active Loop keys without replacing the canonical value.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSetMaxRepeatCount(int32_t docId,

@@ -2703,6 +2703,20 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintSetFrameRates(
+    int32_t docId, const int32_t * layerIds, const uint32_t * rates, uint32_t count)
+{
+    if (!layerIds || !rates || !count) return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        return iPlayer().QueuePaintFrameRates(docId, layerIds, rates, count);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return IMM_AUTHORING_OUT_OF_MEMORY;
+    }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintSetMaxRepeatCount(
     int32_t docId, int32_t layerId, uint32_t count)
 {

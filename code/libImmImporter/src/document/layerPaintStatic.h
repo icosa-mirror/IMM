@@ -63,6 +63,7 @@ namespace ImmImporter
         unsigned int GetVersion(void) const override;
         unsigned int GetMaxRepeatCount(void) const override;
         unsigned int GetFrameRate(void) const override;
+        void SetFrameRate(uint32_t fps) { mFrameRate = fps; }
 
         // for deserializing... (ugly!)
         Drawing * NewDrawing(void) override;

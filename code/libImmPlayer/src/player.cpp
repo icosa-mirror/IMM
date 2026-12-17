@@ -798,6 +798,13 @@ namespace ImmPlayer
         return doc->QueueFrameSequence(layerId, std::move(drawingIds));
     }
 
+    int32_t Player::QueuePaintFrameRates(int docId, const int32_t * ids, const uint32_t * rates, uint32_t count)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueuePaintFrameRates(ids, rates, count) : -1;
+    }
+
     int32_t Player::QueueLayerProperties(int docId, uint32_t layerId,
         bool setVisibility, bool visible, bool setOpacity, float opacity,
         bool setTransform, const ImmCore::trans3d & transform)

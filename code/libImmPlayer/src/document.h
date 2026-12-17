@@ -335,6 +335,7 @@ namespace ImmPlayer {
             int64_t durationTicks = 0;
             uint32_t repeat = 1;
         };
+        int32_t QueuePaintFrameRates(const int32_t * ids, const uint32_t * rates, uint32_t count);
         int32_t QueueLayerProperties(uint32_t layerId, bool setVisibility, bool visible,
             bool setOpacity, float opacity, bool setTransform,
             const ImmCore::trans3d & transform, bool setPaintRepeat = false,
@@ -449,6 +450,14 @@ namespace ImmPlayer {
             uint64_t mDrawingId = 0;
         };
 
+        struct PaintRate
+        {
+            uint32_t id, fps;
+            ImmImporter::Layer * layer;
+        };
+        int32_t iCheckPropertyQueue(uint32_t layerId);
+        int32_t iResolvePaintRates(std::vector<PaintRate> & rates);
+
         struct LayerPropertyEdit
         {
             uint32_t mLayerId = 0;
@@ -464,6 +473,7 @@ namespace ImmPlayer {
             GroupTiming mGroupTiming;
             bool mSetPaintRepeat = false;
             uint32_t mPaintRepeat = 0;
+            std::vector<PaintRate> mPaintRates;
             std::wstring mName;
             bool mSetPivot = false;
             ImmCore::trans3d mPivot = ImmCore::trans3d::identity();
@@ -623,6 +633,7 @@ namespace ImmPlayer {
             GroupTiming mGroupTiming;
             bool mSetPaintRepeat = false;
             uint32_t mPaintRepeat = 0;
+            std::vector<PaintRate> mPaintRates;
             ImmImporter::Layer * mLayer = nullptr;
             std::vector<ImmImporter::Layer *> mDeletedLayers;
             std::vector<ImmImporter::Drawing *> mDeletedDrawings;

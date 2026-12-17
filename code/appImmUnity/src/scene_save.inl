@@ -175,9 +175,12 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             if (node.descriptor)
             {
                 if (sourceEnd - sourceData < 20) return IMM_AUTHORING_VALIDATION_FAILED;
-                out.insert(out.end(), src.begin() + sourceData, src.begin() + sourceData + 8);
+                out.insert(out.end(), src.begin() + sourceData, src.begin() + sourceData + 4);
             }
-            else { append(out, 1u); append(out, static_cast<uint16_t>(node.fps)); append(out, uint16_t(1)); }
+            else append(out, 1u);
+            if (node.descriptor && read<uint16_t>(src, sourceData + 4) == node.fps)
+                out.insert(out.end(), src.begin() + sourceData + 4, src.begin() + sourceData + 8);
+            else { append(out, static_cast<uint16_t>(node.fps)); append(out, uint16_t(1)); }
             append(out, paint.repeat);
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));

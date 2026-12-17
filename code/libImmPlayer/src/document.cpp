@@ -1852,8 +1852,9 @@ namespace ImmPlayer
                 }
                 if (rename && std::getenv("IMM_LIVE_EDIT_HOLD_LAYER_RENAME") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
-                if ((mPendingPresentation.mSetGroupTiming && mTimelinePreview) ||
-                    ((rename || mPendingPresentation.mSetLayerPivot || mPendingPresentation.mSetGroupTiming) &&
+                const bool retiming = !mPendingPresentation.mPaintRates.empty();
+                if (((mPendingPresentation.mSetGroupTiming || retiming) && mTimelinePreview) ||
+                    ((rename || mPendingPresentation.mSetLayerPivot || mPendingPresentation.mSetGroupTiming || retiming) &&
                         IsLoadingAsync(&mSequence)))
                 {
                     iRejectCommit(revision, -7, 0, layerId);
@@ -1863,7 +1864,7 @@ namespace ImmPlayer
                 if (mPendingPresentation.mSetPaintRepeat &&
                     std::getenv("IMM_LIVE_EDIT_HOLD_PAINT_PLAYBACK_KEYS") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
-                if ((mPendingPresentation.mSetGroupTiming || mPendingPresentation.mSetPaintRepeat || rename || mPendingPresentation.mSetLayerPivot) &&
+                if ((mPendingPresentation.mSetGroupTiming || mPendingPresentation.mSetPaintRepeat || retiming || rename || mPendingPresentation.mSetLayerPivot) &&
                     std::getenv("IMM_LIVE_EDIT_FAIL_PRESENT") != nullptr)
                 {
                     iRejectCommit(revision, -10, 0, layerId);
@@ -1903,6 +1904,17 @@ namespace ImmPlayer
                     {
                         for (const auto & name : mPendingPresentation.mPreparedLayerFullNames) name->Publish();
                         edited |= PreviewNavigation;
+                        ++mEvaluationRevision;
+                    }
+                    if (retiming)
+                    {
+                        for (const auto & rate : mPendingPresentation.mPaintRates)
+                        {
+                            auto * paint = static_cast<LayerPaintStatic *>((LayerPaint *)rate.layer->GetImplementation());
+                            paint->SetFrameRate(rate.fps);
+                            rate.layer->ReevaluatePaintPlaybackAt(mLastCPUTime, log);
+                        }
+                        mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
                     if (mPendingPresentation.mSetPaintRepeat)
@@ -2864,21 +2876,65 @@ namespace ImmPlayer
         }
     }
 
-    int32_t Document::QueueLayerProperties(uint32_t layerId,
-        bool setVisibility, bool visible, bool setOpacity, float opacity,
-        bool setTransform, const trans3d & transform, bool setPaintRepeat, uint32_t paintRepeat,
-        const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing, const SoundMix * mix)
+    int32_t Document::iCheckPropertyQueue(uint32_t layerId)
     {
         if (!mEditing)
             return -4;
         if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
             (!mOpenFrameMappings.empty() || !mOpenFrameSequences.empty()) || !mOpenDrawingDeletions.empty() ||
-            (!mOpenLayerPropertyEdits.empty() && mOpenLayerPropertyEdits[0].mLayerId != layerId) ||
+            (!mOpenLayerPropertyEdits.empty() && (mOpenLayerPropertyEdits[0].mLayerId != layerId ||
+                !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
             !mOpenAnimationKeyEdits.empty() ||
             !mOpenInitialSpawnAreaEdits.empty() || !mOpenSpawnAreaEdits.empty() ||
             !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() ||
             !mOpenLayerReparents.empty())
             return -7;
+        return 0;
+    }
+
+    int32_t Document::iResolvePaintRates(std::vector<PaintRate> & rates)
+    {
+        if (mTimelinePreview || IsLoadingAsync(&mSequence)) return -7;
+        for (auto & rate : rates)
+        {
+            rate.layer = iFindAuthoringLayerById(mSequence.GetRoot(), rate.id);
+            if (!rate.layer) return -1;
+            if (rate.layer->GetType() != Layer::Type::Paint || !rate.layer->GetLoaded() ||
+                !dynamic_cast<LayerPaintStatic *>((LayerPaint *)rate.layer->GetImplementation())) return -3;
+        }
+        return 0;
+    }
+
+    int32_t Document::QueuePaintFrameRates(const int32_t * ids, const uint32_t * rates, uint32_t count)
+    {
+        if (!ids || !rates || !count) return -2;
+        const int32_t status = iCheckPropertyQueue(ids[0]);
+        if (status) return status;
+        if (!mOpenLayerPropertyEdits.empty()) return -7;
+        LayerPropertyEdit edit{};
+        edit.mLayerId = ids[0];
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            // piTick asserts for rates outside its table.
+            if (ids[i] < 0 || !rates[i] || rates[i] > 504 || !piTick::IsFramerateAllowed(rates[i])) return -2;
+            const uint32_t id = static_cast<uint32_t>(ids[i]);
+            for (const auto & rate : edit.mPaintRates)
+                if (rate.id == id) return -2;
+            edit.mPaintRates.push_back({id, rates[i], nullptr});
+        }
+        const int32_t result = iResolvePaintRates(edit.mPaintRates);
+        if (result) return result;
+        mOpenLayerPropertyEdits.push_back(std::move(edit));
+        return 0;
+    }
+
+    int32_t Document::QueueLayerProperties(uint32_t layerId,
+        bool setVisibility, bool visible, bool setOpacity, float opacity,
+        bool setTransform, const trans3d & transform, bool setPaintRepeat, uint32_t paintRepeat,
+        const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing, const SoundMix * mix)
+    {
+        const int32_t status = iCheckPropertyQueue(layerId);
+        if (status) return status;
         Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
         if (layer == nullptr)
             return -1;
@@ -4332,7 +4388,12 @@ namespace ImmPlayer
             batch.mFrameMappings.empty() && batch.mGeometryEdits.empty() &&
             batch.mDrawingCreations.empty())
         {
-            const LayerPropertyEdit & edit = batch.mLayerPropertyEdits[0];
+            LayerPropertyEdit & edit = batch.mLayerPropertyEdits[0];
+            if (!edit.mPaintRates.empty())
+            {
+                const int32_t result = iResolvePaintRates(edit.mPaintRates);
+                if (result) { iRejectCommit(batch.mRevision, result, 0, edit.mLayerId); return; }
+            }
             Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), edit.mLayerId);
             if (layer == nullptr)
             {
@@ -4374,7 +4435,7 @@ namespace ImmPlayer
                 iRejectCommit(batch.mRevision, -3, 0, edit.mLayerId);
                 return;
             }
-            if ((edit.mSetGroupTiming || edit.mSetPaintRepeat || !edit.mName.empty() || edit.mSetPivot) && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
+            if ((edit.mSetGroupTiming || edit.mSetPaintRepeat || !edit.mPaintRates.empty() || !edit.mName.empty() || edit.mSetPivot) && std::getenv("IMM_LIVE_EDIT_FAIL_PREPARE_CPU") != nullptr)
             {
                 iRejectCommit(batch.mRevision, -10, 0, edit.mLayerId);
                 return;
@@ -4403,6 +4464,7 @@ namespace ImmPlayer
             mPendingPresentation.mGroupTiming = edit.mGroupTiming;
             mPendingPresentation.mSetPaintRepeat = edit.mSetPaintRepeat;
             mPendingPresentation.mPaintRepeat = edit.mPaintRepeat;
+            mPendingPresentation.mPaintRates = std::move(edit.mPaintRates);
             mPendingPresentation.mLayer = layer;
             return;
         }
