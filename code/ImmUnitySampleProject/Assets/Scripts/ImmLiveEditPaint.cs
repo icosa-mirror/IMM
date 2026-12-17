@@ -98,7 +98,7 @@ namespace ImmPlayer
             private Material outlineMaterial;
             private Transform coreTip;
             private bool outlineShown;
-            private BrushSectionType tipShape;
+            private bool boxShown;
 
             private void CreateOutline()
             {
@@ -145,12 +145,13 @@ namespace ImmPlayer
                 var shape = owner.TargetsStroke ? BrushSectionType.Circle : owner.brushShape;
                 bool outline = owner.TargetsStroke;
                 if (outline && outlineMesh == null) CreateOutline();
-                bool box = shape == BrushSectionType.Square || shape == BrushSectionType.Segment;
-                if (tipFilter.sharedMesh == null || shape != tipShape || outline != outlineShown)
+                bool box = shape == BrushSectionType.Square ||
+                    (shape == BrushSectionType.Segment && !owner.roundedEnds);
+                if (tipFilter.sharedMesh == null || box != boxShown || outline != outlineShown)
                 {
                     tipFilter.sharedMesh = outline ? outlineMesh : Resources.GetBuiltinResource<Mesh>(box ? "Cube.fbx" : "Sphere.fbx");
                     tipRenderer.sharedMaterial = outline ? outlineMaterial : InkMaterial;
-                    tipShape = shape;
+                    boxShown = box;
                     outlineShown = outline;
                 }
                 if (coreTip != null)
@@ -160,7 +161,7 @@ namespace ImmPlayer
                     if (core) coreTip.localScale = Vector3.one * InnerRadius;
                 }
                 float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
-                tipObject.transform.localScale = new Vector3(1, height, box ? 0.2f : 1) * (2 * owner.brushWidth);
+                tipObject.transform.localScale = new Vector3(1, height, 1) * (2 * owner.brushWidth);
             }
 
             private Material InkMaterial => inkMaterial ??= new Material(
