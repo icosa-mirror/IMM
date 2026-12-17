@@ -143,7 +143,7 @@ namespace ImmPlayer
                 coreTip.gameObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
             }
 
-            private static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
+            private static Vector3 TipPosition(Pose aim) => ImmWorkspacePointer.TipPosition(aim);
 
             private void ShowTip(Pose? aim)
             {

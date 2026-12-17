@@ -55,6 +55,9 @@ controls and artwork. Keep items open until the interaction is verified.
    A timeline grip control takes precedence over lifting the panel.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
+   Approach the pinned panel from the front and touch it with either
+   controller tip. The touching hand owns the button or slider until
+   withdrawal. The drawing hand can also point and use its trigger.
 9. [ ] Show the frame number and loop progress on the non-dominant hand
    independently of panel placement.
    A separate hand surface shows the timeline frame and active layer

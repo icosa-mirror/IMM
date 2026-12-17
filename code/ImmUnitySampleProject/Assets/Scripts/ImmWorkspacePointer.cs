@@ -59,6 +59,8 @@ namespace ImmPlayer
 
         internal void CancelGesture()
         {
+            contact = null;
+            toolReady = supportReady = false;
             if (pivotCaptured) CancelPivot?.Invoke();
             pivotCaptured = false;
             ToolStick?.Invoke(default, false);
@@ -73,9 +75,17 @@ namespace ImmPlayer
         internal bool ShowHandReadout { get; private set; }
         internal Pose HandSurface { get; private set; }
         internal bool Pinned { get; private set; }
-        internal void SetPinned(bool pinned) => Pinned = pinned;
+        internal void SetPinned(bool pinned)
+        {
+            Pinned = pinned;
+            toolReady = supportReady = false;
+        }
+        internal static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
+        internal bool TouchingPanel => contact.HasValue;
         private bool movingPanel;
         private Pose panelInGrip;
+        private XRNode? contact;
+        private bool toolReady, supportReady;
 
         internal bool RoutePanelGrip(bool held, Pose grip, Vector3? toolTip)
         {
@@ -162,12 +172,58 @@ namespace ImmPlayer
                 HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
             }
-            if (navigating || movingPanel || !pointing)
+            if (!show || drawing || pivotCaptured || GrippingControl || toolDown || alternate)
+                toolReady = supportReady = false;
+            if (!navigating && !movingPanel && Pinned && show && !drawing && !pivotCaptured && !GrippingControl &&
+                (contact.HasValue || (!pressed && !toolDown && !alternate)) &&
+                (Touch(panelHand, mounted, panelAim, ref supportReady) ||
+                 Touch(toolHand, pointing, aim, ref toolReady)))
+            {
+                Alternate = false;
+                AlternatePressure = 0;
+                ToolTrigger = false;
+                if (!contact.HasValue) pressed = toolDown;
+                ToolStick?.Invoke(default, false);
+                primaryHeld = secondaryHeld = true;
+                return;
+            }
+            if (contact.HasValue || navigating || movingPanel || !pointing)
             {
                 CancelGesture();
                 device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
             }
             else UpdatePointer(device, aim, show);
+        }
+
+        // Require an approach from the front. Pinning or moving the panel
+        // across a stationary controller must not press a button.
+        private bool Touch(XRNode node, bool tracked, Pose aim, ref bool ready)
+        {
+            if (contact.HasValue && contact != node) return false;
+            if (!tracked) { ready = false; return false; }
+            Vector3 tip = TipPosition(aim);
+            float gap = Vector3.Dot(surface.position - tip, surface.forward);
+            Vector3 point = surface.InverseTransformPoint(tip + gap * surface.forward);
+            if (contact == node)
+            {
+                bool down = gap < 0.018f && gap > -0.08f && (drag != null || Inside(panel, point));
+                PointAt(point, down, default);
+                if (!down)
+                {
+                    contact = null;
+                    toolReady = supportReady = false;
+                    PointerExit();
+                }
+                return true;
+            }
+            if (gap > 0.018f) ready = true;
+            if (!ready || gap > 0) return false;
+            ready = false;
+            if (gap < -0.08f || !Inside(panel, point)) return false;
+            contact = node;
+            controllers.HideRay();
+            PointAt(point, true, default);
+            return true;
         }
 
         private bool Track(XRNode node, InputDevice device, out Pose grip, out Pose aim)

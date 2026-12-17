@@ -376,6 +376,11 @@ namespace ImmPlayer
                 // A take ends at the loop boundary. Do not overwrite it on the next pass.
                 if (waitForGripRelease && (left || right)) return true;
                 waitForGripRelease = false;
+                if (pointer?.TouchingPanel == true)
+                {
+                    waitForGripRelease = left || right;
+                    return true;
+                }
                 bool tool = owner.leftHanded ? left : right;
                 // Retain the grip until release even if the trigger is released
                 // first, so finishing a line cannot start dragging the workspace.
