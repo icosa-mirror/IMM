@@ -383,6 +383,7 @@ namespace ImmPlayer.Authoring
         private readonly Dictionary<int, ExportSoundProperties> _pendingLoops = new();
         private ulong _loopCommit;
         private Layer[] _target, _installing, _presented, _committing;
+        private Queue<int> _remainingRemaps;
         private Task<byte[]> _compile;
         private ImmDocument _document;
         private ulong _commit, _seek, _nativePresented;
@@ -575,8 +576,19 @@ namespace ImmPlayer.Authoring
                     else
                     {
                         if (status.State != ImmLiveDrawingEdits.CommitState.Presented) return;
-                        _presented = _committing;
                         _nativePresented = _commit;
+                        if (_remainingRemaps != null && _remainingRemaps.Count > 0)
+                        {
+                            // Keep the entire snapshot hidden until its last layer is ready.
+                            // A newer SetTracks (including Undo) may already have replaced _target.
+                            int index = _remainingRemaps.Dequeue();
+                            int doc = _document.DocumentId;
+                            if (TryQueueFrameMapping(doc, _bindings[index], _committing[index]))
+                                CommitOrRebuild(doc, _committing);
+                            return;
+                        }
+                        _remainingRemaps = null;
+                        _presented = _committing;
                         _tailUndo = _pendingTailUndo;
                     }
                     _committing = null;
@@ -913,6 +925,7 @@ namespace ImmPlayer.Authoring
 
             // Decide whether the entire gesture can be submitted before queueing anything.
             var edits = new List<(int Index, Drawing Drawing)>();
+            Queue<int> additionalRemaps = null;
             int structural = -1;
             long? removed = null;
             bool remap = false;
@@ -937,13 +950,14 @@ namespace ImmPlayer.Authoring
                 if (!before.Frames.SequenceEqual(after.Frames))
                 {
                     // An audio document also owns a fixed playback range.
-                    if (structural >= 0 || (_hasAudio && (before.Frames.Length != after.Frames.Length ||
-                        !KeepsSoundExposures(before, after))))
+                    if (_hasAudio && (before.Frames.Length != after.Frames.Length ||
+                        !KeepsSoundExposures(before, after)))
                     {
                         Unload();
                         return;
                     }
-                    structural = i;
+                    if (structural < 0) structural = i;
+                    else (additionalRemaps ??= new Queue<int>()).Enqueue(i);
                     remap = true;
                 }
                 foreach (var id in handles.Keys)
@@ -959,6 +973,13 @@ namespace ImmPlayer.Authoring
                 }
             }
 
+            // IMM accepts one frame table per commit. Only chain pure timing edits
+            // so every drawing handle stays valid throughout the sequence.
+            if (additionalRemaps != null && (edits.Count != 0 || removed.HasValue))
+            {
+                Unload();
+                return;
+            }
             if (edits.Count == 0 && structural < 0)
             {
                 _presented = _target;
@@ -988,6 +1009,7 @@ namespace ImmPlayer.Authoring
                 Unload();
                 return;
             }
+            _remainingRemaps = additionalRemaps;
             QueueLayerEdit(binding, _presented[index], _target[index], change, create, removed, remap);
         }
 
@@ -1007,10 +1029,23 @@ namespace ImmPlayer.Authoring
                     return;
                 }
             }
-            CommitOrRebuild(doc);
+            CommitOrRebuild(doc, _target);
         }
 
-        private void CommitOrRebuild(int doc)
+        private bool TryQueueFrameMapping(int doc, Binding binding, Layer after)
+        {
+            var frames = after.Frames.Select(id => binding.Handles[id]).ToArray();
+            if (ImmLiveDrawingEdits.SetFrameSequence(doc, binding.NativeId, frames) != 0)
+            {
+                ImmLiveDrawingEdits.DiscardPending(doc);
+                Unload();
+                return false;
+            }
+            binding.UsePictureOverrides(after);
+            return true;
+        }
+
+        private void CommitOrRebuild(int doc, Layer[] snapshot)
         {
             if (ImmLiveDrawingEdits.Commit(doc, out _commit) != 0)
             {
@@ -1018,7 +1053,7 @@ namespace ImmPlayer.Authoring
                 Unload();
                 return;
             }
-            _committing = _target;
+            _committing = snapshot;
         }
 
         private void QueueLayerEdit(Binding binding, Layer before, Layer after, Drawing drawing,
@@ -1067,18 +1102,14 @@ namespace ImmPlayer.Authoring
                     }
                 }
             }
-            if (remap)
-            {
-                Check(ImmLiveDrawingEdits.SetFrameSequence(doc, layer, after.Frames.Select(id => handles[id]).ToArray()));
-                binding.UsePictureOverrides(after);
-            }
+            if (remap && !TryQueueFrameMapping(doc, binding, after)) return;
             if (removed.HasValue)
             {
                 Check(ImmLiveDrawingEdits.DestroyDrawing(doc, layer, handles[removed.Value]));
                 handles.Remove(removed.Value);
                 if (_pendingTailUndo.Layer == layer && _pendingTailUndo.Drawing == removed.Value) _pendingTailUndo = default;
             }
-            CommitOrRebuild(doc);
+            CommitOrRebuild(doc, _target);
             // Replacing geometry preserves the selected drawing handle. Structural edits
             // can change what the last seek selected and must be evaluated again.
             if (remap || create || removed.HasValue) _evaluatedFrame = -1;
@@ -1143,6 +1174,7 @@ namespace ImmPlayer.Authoring
                 _manager.UnloadDocument(_document);
             _document = null;
             _presented = _installing = _committing = null;
+            _remainingRemaps = null;
             _bindings = null;
             _hasAudio = _playingAudio = false;
             _loopCommit = 0;
