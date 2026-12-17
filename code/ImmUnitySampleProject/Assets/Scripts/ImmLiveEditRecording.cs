@@ -12,6 +12,7 @@ namespace ImmPlayer
         {
             private Button recordButton;
             private bool recordArmed, recordingPose;
+            private bool waitForGripRelease, waitForOpacityRelease;
             private long lastRecordTick;
             private ulong recordRevision;
             private readonly List<N.Key> recordedKeys = new();
@@ -19,36 +20,58 @@ namespace ImmPlayer
 
             private bool CanToggleRecording()
             {
-                if (recordingPose || opacityLayer >= 0) return false;
+                if (layerGrip != null || recordingPose || opacityLayer >= 0 || posePending) return false;
                 if (recordArmed) return true;
-                if (!Ready || Playing || rangeOpen || layersOnly || SelectionLocked ||
-                    !owner.timelineClockValid || !owner.IsRootScope) return false;
-                if (editingKeys && channel is KeyChannel.Transform or KeyChannel.Opacity)
-                    return CanWriteKey();
-                return Posing && owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Transform);
+                return Ready && !rangeOpen && !layersOnly && owner.timelineClockValid && owner.IsRootScope;
             }
 
             private void ToggleRecording()
             {
                 if (!CanToggleRecording()) return;
-                if (!recordArmed && (!editingKeys || channel is not (KeyChannel.Transform or KeyChannel.Opacity)))
-                {
-                    if (!editingKeys) ToggleKeys();
-                    SelectKeyTrack(KeyChannel.Transform);
-                }
                 ArmRecording(!recordArmed);
             }
 
+            private long opacityTick = -1;
+            private int opacityTarget = -1;
+
             private void ArmRecording(bool armed)
             {
-                if (armed && channel == KeyChannel.Transform) SetTransformTarget(owner.selected);
+                if (armed == recordArmed) return;
+                if (armed && KeyingPose && !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Transform))
+                    SetTransformTarget(owner.selected);
                 recordArmed = armed;
                 recordButton.EnableInClassList("primary", armed);
                 recordButton.text = armed ? "REC" : "Rec";
-                keyTick = -1;
-                if (armed) Notice(channel == KeyChannel.Opacity
-                    ? "Drag the opacity slider to record a fade. Release to finish."
-                    : "Hold a grip to record motion. Release to finish.");
+                opacityTick = keyTick = -1;
+                // Keep the same slider and gesture callbacks available outside key editing.
+                var slider = fadeFill.parent;
+                slider.RemoveFromHierarchy();
+                if (armed) layerBar.Insert(layerBar.IndexOf(feedback), slider);
+                else keyTools.Insert(keyTools.IndexOf(curve), slider);
+                slider.style.flexBasis = armed ? 162 : 116;
+                slider.style.flexGrow = armed ? 0 : 1;
+                slider.style.display = armed || channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
+                slider.SetEnabled(!armed);
+                if (armed) Notice("Drag opacity or grip a transform target. Play for continuous recording.");
+            }
+
+            private bool CanRecord(KeyChannel property) => recordArmed && Ready && owner.IsRootScope &&
+                owner.timelineClockValid && !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, (int)property);
+
+            private void UpdateRecording()
+            {
+                if (recordArmed && (owner.TimelinePreviewActive || !owner.IsRootScope) &&
+                    !recordingPose && opacityLayer < 0) ArmRecording(false);
+                recordButton.SetEnabled(CanToggleRecording());
+                if (!recordArmed || opacityLayer >= 0) return;
+                bool enabled = !recordingPose && CanRecord(KeyChannel.Opacity);
+                fadeFill.parent.SetEnabled(enabled);
+                if (!enabled) { opacityTick = -1; return; }
+                long tick = owner.timelineClock.local;
+                if (opacityTick == tick && opacityTarget == owner.selected) return;
+                opacityTick = tick;
+                opacityTarget = owner.selected;
+                SetFade(owner.document.GetLayerDiagnostics(opacityTarget)?.Opacity ?? 1f);
             }
 
             private void BeginPoseRecording(Matrix4x4 local)
@@ -65,22 +88,25 @@ namespace ImmPlayer
                 recordedKeys.Clear();
                 previewLocal = local;
                 SamplePose(local);
-                owner.document.Resume();
             }
+
+            // A paused gesture edits the precise playhead, including a subframe key.
+            // During playback sample once per frame, even with a faster headset refresh.
+            private double RecordingTime() => Playing
+                ? FrameAt(owner.timelinePlayTime) / (double)owner.timelineFrameRate
+                : owner.timelineClock.local / (double)SequenceTicksPerSecond;
 
             private void SamplePose(Matrix4x4 local)
             {
                 lastRecordTick = owner.timelineClock.local;
-                long frame = FrameAt(owner.timelinePlayTime);
-                double seconds = frame / (double)owner.timelineFrameRate;
                 var key = new N.Key
                 {
                     size = 80, version = 1, property = (int)KeyChannel.Transform,
-                    seconds = seconds, interpolation = 1
+                    seconds = RecordingTime(), interpolation = 1
                 };
                 SetPoseKey(ref key, local);
                 RecordSample(key);
-                poseHint.text = $"REC    F{frame}";
+                poseHint.text = $"REC    F{FrameAt(owner.timelinePlayTime)}";
             }
 
             private void RecordSample(N.Key key)
@@ -92,24 +118,17 @@ namespace ImmPlayer
                     recordedKeys.Add(key);
             }
 
-            private void StopRecording()
-            {
-                recordingPose = false;
-                owner.document?.Pause();
-                ArmRecording(false);
-            }
-
             private int opacityLayer = -1;
 
             private void DragOpacity(float fraction)
             {
+                if (waitForOpacityRelease) return;
                 float amount = Mathf.Round(Mathf.InverseLerp(0.04f, 0.96f, fraction) * 100) / 100;
                 SetFade(amount);
                 if (!recordArmed) return;
                 if (opacityLayer < 0)
                 {
-                    if (!Ready || Playing || SelectionLocked || !owner.IsRootScope ||
-                        !owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Opacity)) return;
+                    if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
                     if (loopRange && (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut))
                     {
                         Notice("Start inside the work range");
@@ -126,28 +145,33 @@ namespace ImmPlayer
                     recordRevision = owner.revisions.Presented;
                     recordedKeys.Clear();
                     lastRecordTick = owner.timelineClock.local;
-                    owner.document.Resume();
                 }
                 if (owner.timelineClock.local < lastRecordTick)
                 {
+                    waitForOpacityRelease = true;
                     FinishOpacityRecording(true);
                     return;
                 }
                 if (owner.selected != opacityLayer || !Ready ||
                     !owner.document.SetLayerOpacity(opacityLayer, amount))
                 {
+                    waitForOpacityRelease = true;
                     FinishOpacityRecording(false);
                     return;
                 }
                 lastRecordTick = owner.timelineClock.local;
-                long frame = FrameAt(owner.timelinePlayTime);
-                double seconds = frame / (double)owner.timelineFrameRate;
                 fadeLabel.text = $"REC {amount * 100:0}%";
                 RecordSample(new N.Key
                 {
                     size = 80, version = 1, property = (int)KeyChannel.Opacity,
-                    seconds = seconds, interpolation = 1, value = amount
+                    seconds = RecordingTime(), interpolation = 1, value = amount
                 });
+            }
+
+            private void ReleaseOpacity(bool commit)
+            {
+                waitForOpacityRelease = false;
+                FinishOpacityRecording(commit);
             }
 
             private void FinishOpacityRecording(bool commit)
@@ -156,7 +180,7 @@ namespace ImmPlayer
                 int layer = opacityLayer;
                 opacityLayer = -1;
                 owner.document?.ClearLayerOpacityOverride(layer);
-                StopRecording();
+                opacityTick = -1;
                 if (commit && recordedKeys.Count > 0 && owner.selected == layer)
                     SubmitRecording(layer, KeyChannel.Opacity);
             }
@@ -170,6 +194,7 @@ namespace ImmPlayer
                 {
                     owner.RecordTimelineBefore(layer, property);
                     var edit = owner.historyRecording;
+                    edit.KeepPlaybackOnPublish = true;
                     if (edit.Before.Revision != recordRevision)
                         throw new InvalidOperationException("Layer changed while recording motion.");
                     edit.OriginalKeyTime = recordedKeys[0].seconds;
@@ -197,7 +222,7 @@ namespace ImmPlayer
 
             private void FinishPoseRecording()
             {
-                StopRecording();
+                recordingPose = false;
                 if (!poseChanged) { ClearPosePreview(); return; }
                 SubmitRecording(poseLayer, KeyChannel.Transform);
                 posePending = owner.pending != 0 || owner.awaitingCommit;

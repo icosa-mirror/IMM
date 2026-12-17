@@ -46,7 +46,6 @@ namespace ImmPlayer
                 title.style.display = id < 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 resetTransform.style.display = id < 0 ? DisplayStyle.None : DisplayStyle.Flex;
                 if (id >= 0) ClearSelection();
-                else if (recordArmed && channel == KeyChannel.Transform) ArmRecording(false);
                 keyTick = -1;
                 list.RefreshItems();
             }
@@ -61,8 +60,8 @@ namespace ImmPlayer
                     return;
                 }
                 Select(node);
-                if (Playing) owner.document.Pause();
-                if (HasPoseKeys())
+                if (Playing && !recordArmed) owner.document.Pause();
+                if (HasPoseKeys() && !recordArmed)
                 {
                     if (layersOnly) ToggleMode();
                     if (rangeOpen) ToggleRange();
@@ -109,7 +108,7 @@ namespace ImmPlayer
                     if (RouteSelectionGrip(left, a, right, b, stick)) return true;
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
                         !owner.timelineClockValid || pickerOpen || ink.Count != 0 || pointTargets.Count != 0 ||
-                        selection.Count > 0 || Playing) return false;
+                        selection.Count > 0 || (Playing && !recordArmed)) return false;
                     try
                     {
                         var hand = left ? a : b;
@@ -131,7 +130,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!Posing || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
-                        (!recordingPose && Playing) || ink.Count != 0 || pointTargets.Count != 0)
+                        (!recordArmed && Playing) || opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
                     {
                         if (!posePending) ClearPosePreview();
                         return true;
@@ -144,14 +143,18 @@ namespace ImmPlayer
                             Notice("ALT grip duplication requires a paint layer.");
                             return true;
                         }
-                        if (KeyingPose && (keyTick < 0 || !owner.CanEditTimelineChannel(transformLayer, KeyProperty))) return true;
-                        if (!KeyingPose && HasPoseKeys()) { Notice("Select Transform in Keys"); return true; }
+                        if (recordArmed)
+                        {
+                            if (!CanRecord(KeyChannel.Transform)) { Notice("Cannot record this transform."); return true; }
+                        }
+                        else if (KeyingPose && (keyTick < 0 || !owner.CanEditTimelineChannel(transformLayer, KeyProperty))) return true;
+                        else if (!KeyingPose && HasPoseKeys()) { Notice("Select Transform in Keys"); return true; }
                         if (owner.document.GetLayerDiagnostics(transformLayer)?.IsWorldVisible != true)
                         { Notice("Show the layer before moving it"); return true; }
                         var local = ReadLocalPose(transformLayer, out worldToParent);
                         startWorld = worldToParent.inverse * local;
                         poseLayer = transformLayer;
-                        if (KeyingPose && recordArmed) BeginPoseRecording(local);
+                        if (recordArmed) BeginPoseRecording(local);
                         if (poseLayer < 0) return true;
                         var pivot = owner.pivot;
                         var center = owner.pivotSupported ? new Vector3(pivot.tx, pivot.ty, pivot.tz) : Vector3.zero;
@@ -159,6 +162,7 @@ namespace ImmPlayer
                     }
                     if (recordingPose && owner.timelineClock.local < lastRecordTick)
                     {
+                        waitForGripRelease = left || right;
                         layerGrip = null;
                         FinishPoseRecording();
                         return true;
@@ -212,7 +216,7 @@ namespace ImmPlayer
             private bool CanChangeTransform() =>
                 Ready && transformLayer >= 0 && transformLayer == owner.selected &&
                 selection.Count == 0 && !SelectionLocked && !recordingPose && !posePending &&
-                (KeyingPose ? CanWriteKey() : !HasPoseKeys());
+                (recordArmed ? CanRecord(KeyChannel.Transform) : KeyingPose ? CanWriteKey() : !HasPoseKeys());
 
             private void ChangeTransform(int flipAxis)
             {
@@ -223,7 +227,7 @@ namespace ImmPlayer
                     return;
                 }
                 if (!CanChangeTransform()) return;
-                if (Playing) owner.document.Pause();
+                if (Playing && !recordArmed) owner.document.Pause();
                 var result = Matrix4x4.identity;
                 if (flipAxis >= 0)
                 {
@@ -236,7 +240,14 @@ namespace ImmPlayer
                     reflection[flipAxis] = -1;
                     result = local * pivot * Matrix4x4.Scale(reflection) * pivot.inverse;
                 }
-                if (KeyingPose) SetLayerKey(result);
+                if (recordArmed)
+                {
+                    recordRevision = owner.revisions.Presented;
+                    recordedKeys.Clear();
+                    SamplePose(result);
+                    SubmitRecording(transformLayer, KeyChannel.Transform);
+                }
+                else if (KeyingPose) SetLayerKey(result);
                 else CommitBasePose(transformLayer, result);
             }
 
@@ -266,7 +277,7 @@ namespace ImmPlayer
             {
                 layerGrip = null;
                 if (poseLayer < 0) return;
-                if (recordingPose) StopRecording();
+                recordingPose = false;
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
                 poseLayer = -1;
                 poseChanged = posePending = false;

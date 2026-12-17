@@ -67,7 +67,7 @@ namespace ImmPlayer
                 frame = default;
                 inverse = default;
                 if (!showGimbal || !IsSpatial || page != null || pickerOpen || !owner.visible ||
-                    !Ready || Playing || !owner.timelineClockValid ||
+                    !Ready || (Playing && (!recordArmed || !Posing)) || !owner.timelineClockValid ||
                     (!(acrossLayers && selection.Count > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
                     return false;
                 if (selection.Count != 0)
@@ -242,7 +242,7 @@ namespace ImmPlayer
                 var tip = TipPose(aim);
                 if (!movingPivot)
                 {
-                    if (!held || gimbal.Active != Handle.None || !GetGimbalFrame(out var frame, out pivotInverse))
+                    if (!held || Playing || gimbal.Active != Handle.None || !GetGimbalFrame(out var frame, out pivotInverse))
                         return false;
                     var handle = ImmTransformGimbal.Pick(frame, tip.position);
                     if (handle == Handle.None || ImmTransformGimbal.Rotates(handle)) return false;
@@ -287,6 +287,9 @@ namespace ImmPlayer
 
             internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
+                // A take ends at the loop boundary. Do not overwrite it on the next pass.
+                if (waitForGripRelease && (left || right)) return true;
+                waitForGripRelease = false;
                 bool tool = owner.leftHanded ? left : right;
                 // Retain the grip until release even if the trigger is released
                 // first, so finishing a line cannot start dragging the workspace.

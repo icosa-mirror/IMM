@@ -516,7 +516,6 @@ namespace ImmPlayer
             private void Select(LayerNode node)
             {
                 if (owner.selected == node.Info.Id) return;
-                if (recordArmed) ArmRecording(false);
                 if (transformLayer >= 0) SetTransformTarget(-1);
                 owner.selected = node.Info.Id;
                 owner.selectedTimelineKey = null;
@@ -876,7 +875,7 @@ namespace ImmPlayer
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();
                 UpdateExposureBar();
-                if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
+                if (IsSpatial) UpdateRecording();
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();

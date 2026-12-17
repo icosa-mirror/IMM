@@ -277,7 +277,7 @@ namespace ImmPlayer
                 SelectTool(owner.paintTool);
                 toggleSelection = () =>
                 {
-                    if (pickerOpen || page != null || !Ready || posePending || recordArmed) return;
+                    if (pickerOpen || page != null || !Ready || posePending || recordingPose || opacityLayer >= 0) return;
                     SelectTool(owner.paintTool == PaintTool.Selection ? previousTool : PaintTool.Selection);
                     Notice(brush.text);
                 };

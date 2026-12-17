@@ -30,8 +30,7 @@ namespace ImmPlayer
             {
                 selectedKeyTicks.Clear();
                 editingKeys = !editingKeys;
-                if (!editingKeys) ArmRecording(false);
-                if (editingKeys && Playing) owner.document.Pause();
+                if (editingKeys && Playing && !recordArmed) owner.document.Pause();
                 keyMode.text = editingKeys ? "Frames" : "Keys";
                 previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
                 nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
@@ -59,7 +58,7 @@ namespace ImmPlayer
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
                 // Leave room for a controller ray to hit either endpoint inside the track.
-                BrushSlider(keyTools, DragOpacity, out fadeFill, out fadeLabel, FinishOpacityRecording);
+                BrushSlider(keyTools, DragOpacity, out fadeFill, out fadeLabel, ReleaseOpacity);
                 fadeFill.parent.style.flexBasis = 116;
                 curve = Control(keyTools, "Linear", () => ShowCurveChoices(true));
                 curve.tooltip = "Choose key interpolation";
@@ -107,7 +106,6 @@ namespace ImmPlayer
             {
                 selectedKeyTicks.Clear();
                 channel = next;
-                ArmRecording(false);
                 keyTick = -1;
                 opacityMode.EnableInClassList("primary", channel == KeyChannel.Opacity);
                 visibilityMode.EnableInClassList("primary", channel == KeyChannel.Visibility);
@@ -115,7 +113,7 @@ namespace ImmPlayer
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
-                fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!recordArmed) fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                 list.RefreshItems();
             }
 
@@ -145,7 +143,10 @@ namespace ImmPlayer
                     nextDrawing.SetEnabled(false);
                     if (recordingPose) return;
                     if (Playing || track == null)
-                        poseHint.text = fadeLabel.text = visibleValue.text = Playing ? "Pause to edit keys" : "Select a layer";
+                    {
+                        poseHint.text = visibleValue.text = Playing ? "Pause to edit keys" : "Select a layer";
+                        if (!recordArmed) fadeLabel.text = poseHint.text;
+                    }
                     return;
                 }
                 long tick = SequenceTick(owner.timelinePlayTime);
@@ -170,12 +171,12 @@ namespace ImmPlayer
                     return;
                 }
                 curve.SetEnabled(writable);
-                fadeFill.parent.SetEnabled(writable);
+                if (!recordArmed) fadeFill.parent.SetEnabled(writable);
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
                 curve.text = Curves[fadeCurve];
                 if (channel == KeyChannel.Transform)
                     poseHint.text = recordArmed ? "Grip to record" : Posing ? "Grip to pose" : "Current pose";
-                else SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
+                else if (!recordArmed) SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
             }
 
             private void SeekLayerKey(int direction)

@@ -39,6 +39,7 @@ namespace ImmPlayer
         {
             internal int[] RateLayers;
             internal int OriginalViewRate;
+            internal bool KeepPlaybackOnPublish;
             internal string Label;
             internal int Layer, Property;
             internal ulong Drawing;
@@ -313,7 +314,7 @@ namespace ImmPlayer
             if (recorded.Property == StrokeColorsProperty && artistPanel != null && recorded.After.Colors.Length > 0)
                 RememberInk(recorded.After.Colors[0].gamma);
             if (recorded.SweepInk.HasValue) RememberInk(recorded.SweepInk.Value);
-            FocusHistoryEdit(recorded, false);
+            if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
             if (recorded.SelectionAfterSweep != null)
                 artistPanel?.RestoreSweepSelection(recorded, false, recorded.After.Revision);
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);

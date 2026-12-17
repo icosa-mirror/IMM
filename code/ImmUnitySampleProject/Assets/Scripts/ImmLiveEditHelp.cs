@@ -75,7 +75,9 @@ namespace ImmPlayer
                 else Row(support, "Hold trigger", modifier);
                 Row(support, "Trigger + grip", "Duplicate a timeline key");
 
-                var nav = new Label(owner.paintTool == PaintTool.Selection && !posing
+                var nav = new Label(recordArmed
+                    ? "REC · Drag opacity or grip a transform target. Pause for one key or play for a continuous take."
+                    : owner.paintTool == PaintTool.Selection && !posing
                     ? animateDuplicates ? "ALT grip adds a pose. Push the tool stick right to repeat on another frame."
                         : allFrames ? "All frames is on. Brush edits affect selected strokes across the animation."
                         : "Enable All frames to select across drawings, or hold the trigger while stepping."
