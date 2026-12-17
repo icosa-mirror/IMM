@@ -69,6 +69,9 @@ controls and artwork. Keep items open until the interaction is verified.
     repositioned by grip and retains its controls and state.
 11. [ ] Keep several pages active together, including brush controls,
     camera view and the document's quick save action.
+    Quick copy opens Save as on first use for each document. Subsequent
+    presses create timestamped IMM copies in the chosen folder. Save as
+    changes the destination. Neither action overwrites an existing file.
 12. [ ] Return an individual page to its original panel with its close control.
     Use the detached page's × or select its original tab to dock it.
 13. [ ] Restore floating panel positions across sessions and provide a way
@@ -78,7 +81,7 @@ controls and artwork. Keep items open until the interaction is verified.
     guide opens on the hand. Done restores the pinned pose. Reset panels
     returns detached pages and clears the saved arrangement.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
-    The VR document bar groups Open, Save copy and Quit. Quit asks for
+    The VR document bar groups Open, Quick copy, Save as and Quit. Quit asks for
     confirmation. With unsaved edits, Save copy opens the existing file
     browser and leaves the editor open. Discard edits and quit exits.
 

@@ -7,9 +7,28 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private string quickCopyBase;
+
         private sealed partial class TimelinePanel
         {
             private Button renameCopy;
+            private string suggestedSaveName;
+
+            private void QuickCopy()
+            {
+                if (string.IsNullOrEmpty(owner.quickCopyBase))
+                {
+                    OpenFiles(true);
+                    return;
+                }
+                try
+                {
+                    string path = $"{owner.quickCopyBase}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.imm";
+                    owner.WritePaintCopy(path);
+                    Notice($"Saved {Path.GetFileName(path)}");
+                }
+                catch (Exception error) { Notice(error.Message); }
+            }
 
             private string SaveFolder()
             {
@@ -24,7 +43,7 @@ namespace ImmPlayer
             private void PrepareSaveName()
             {
                 string stem = DocumentStem(owner.loadedPath);
-                inputText = $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}";
+                suggestedSaveName = inputText = $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}";
             }
 
             private void ShowSaveName()
@@ -43,6 +62,8 @@ namespace ImmPlayer
                 {
                     string name = $"{inputText.Trim()}.imm";
                     owner.WritePaintCopy(Path.Combine(folder, name));
+                    string stem = inputText.Trim() == suggestedSaveName ? DocumentStem(owner.loadedPath) : inputText.Trim();
+                    owner.quickCopyBase = Path.Combine(folder, stem);
                     owner.lastSaveFolder = owner.lastFolder = folder;
                     ClosePage();
                     Notice($"Saved {name}");

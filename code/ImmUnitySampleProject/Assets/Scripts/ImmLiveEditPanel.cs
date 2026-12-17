@@ -714,6 +714,7 @@ namespace ImmPlayer
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
                 document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
                 savedRevision = 0;
+                quickCopyBase = null;
                 loadedPath = source;
             });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }

@@ -165,7 +165,13 @@ namespace ImmPlayer
                     documentActions.style.top = 4;
                 }
                 Control(documentActions, "Open", () => OpenFiles(false));
-                Control(documentActions, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
+                if (spatial)
+                {
+                    var quick = Control(documentActions, "Quick copy", QuickCopy);
+                    quick.tooltip = "Save a new timestamped IMM copy in the last chosen folder";
+                    quick.SetEnabled(owner.canSavePaint);
+                }
+                Control(documentActions, spatial ? "Save as…" : "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 if (spatial) Control(documentActions, "Quit", ConfirmQuit);
                 mode = Control(header, "Layers only", ToggleMode);
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
