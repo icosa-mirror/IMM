@@ -98,7 +98,7 @@ namespace ImmPlayer
             }
 
             private readonly List<PointTarget> pointTargets = new();
-            private PointTarget liveTarget;
+            private readonly List<PointTarget> liveTargets = new();
             private long sweepTick;
             private Vector3 lastSweepTip;
             private bool erasing, opacitySweep, maskedSweep;
@@ -111,7 +111,7 @@ namespace ImmPlayer
             {
                 foreach (var target in pointTargets) target.Preview?.Dispose();
                 pointTargets.Clear();
-                liveTarget = null;
+                liveTargets.Clear();
             }
 
             private void BeginPointSweep(Vector3 tip, PaintTool tool)
@@ -126,40 +126,59 @@ namespace ImmPlayer
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
                 if (maskedSweep && !SelectionCurrent()) { Notice("Selection changed. Select the strokes again."); return; }
-                bool live = (tool is PaintTool.Nudge or PaintTool.Erase or PaintTool.Recolour or
-                        PaintTool.Thickness or PaintTool.Grab) &&
-                    Playing && owner.timelineClockValid &&
-                    owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                bool live = tool != PaintTool.Optimize && Playing && owner.timelineClockValid;
+                bool CanFollow(int layer) => owner.timelineData.TryGetValue(layer, out var data) &&
                     (tool != PaintTool.Grab || data.Drawings.Length == 1) &&
-                    (!maskedSweep || !acrossLayers) &&
-                    owner.treeNodes.TryGetValue(owner.selected, out var node) &&
+                    owner.treeNodes.TryGetValue(layer, out var node) &&
                     owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
                     CanPaintExposure(data, phase);
-                if (maskedSweep && !live)
+                if (maskedSweep)
                 {
-                    if (Playing) owner.document.Pause();
                     inkRevision = selectionRevision;
                     inkLayer = selectionLayer;
-                    foreach (var pair in selectedDrawings)
+                    if (live)
                     {
-                        int layer = pair.Value.Layer;
-                        if (VisibleDrawing(layer, out ulong visible, out var inverse) && (allFrames || visible == pair.Key))
-                            AddTarget(layer, pair.Key, visible, inverse, pair.Value);
+                        var layers = new HashSet<int>();
+                        foreach (var hits in selectedDrawings.Values) layers.Add(hits.Layer);
+                        foreach (int layer in layers)
+                        {
+                            if (!VisibleDrawing(layer, out ulong handle, out var placement)) continue;
+                            if (!CanFollow(layer))
+                            {
+                                if (tool != PaintTool.Grab) continue;
+                                // Grab binds the original points for the whole gesture.
+                                ClearPointSweep();
+                                live = false;
+                                break;
+                            }
+                            liveTargets.Add(EnterLiveDrawing(layer, handle, placement, placement.MultiplyPoint3x4(tip)));
+                        }
+                    }
+                    if (!live)
+                    {
+                        if (Playing) owner.document.Pause();
+                        foreach (var pair in selectedDrawings)
+                        {
+                            int layer = pair.Value.Layer;
+                            if (VisibleDrawing(layer, out ulong visible, out var inverse) && (allFrames || visible == pair.Key))
+                                AddTarget(layer, pair.Key, visible, inverse, pair.Value);
+                        }
                     }
                     if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");
                 }
                 else
                 {
+                    live = live && CanFollow(owner.selected);
                     if (!ResolvePaintTarget(live)) return;
-                    if (maskedSweep && selectionRevision != inkRevision) { Notice("Selection changed. Select the strokes again."); return; }
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
                     if (live)
-                    {
-                        EnterLiveDrawing(drawing, worldToInk, worldToInk.MultiplyPoint3x4(tip));
-                        sweepTick = owner.timelineClock.local;
-                        lastSweepTip = tip;
-                    }
+                        liveTargets.Add(EnterLiveDrawing(inkLayer, drawing, worldToInk, worldToInk.MultiplyPoint3x4(tip)));
                     else AddTarget(inkLayer, drawing, drawing, worldToInk, null);
+                }
+                if (live)
+                {
+                    sweepTick = owner.timelineClock.local;
+                    lastSweepTip = tip;
                 }
 
                 void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask)
@@ -185,7 +204,7 @@ namespace ImmPlayer
                     ClearPointSweep();
                     return;
                 }
-                if (liveTarget != null)
+                if (liveTargets.Count != 0)
                 {
                     SampleLiveSweep(tip, pressure);
                     return;
@@ -210,12 +229,12 @@ namespace ImmPlayer
                 if (pressure <= 0) CommitPointSweep();
             }
 
-            private void EnterLiveDrawing(ulong drawing, Matrix4x4 inverse, Vector3 edge)
+            private PointTarget EnterLiveDrawing(int layer, ulong drawing, Matrix4x4 inverse, Vector3 edge)
             {
-                liveTarget = pointTargets.Find(target => target.Source.Drawing == drawing);
+                var liveTarget = pointTargets.Find(target => target.Layer == layer && target.Source.Drawing == drawing);
                 if (liveTarget == null)
                 {
-                    liveTarget = new PointTarget { Layer = inkLayer, VisibleAtStart = drawing };
+                    liveTarget = new PointTarget { Layer = layer, VisibleAtStart = drawing };
                     if (maskedSweep) selectedDrawings.TryGetValue(drawing, out liveTarget.Mask);
                     pointTargets.Add(liveTarget);
                 }
@@ -224,51 +243,63 @@ namespace ImmPlayer
                 if (maskedSweep && liveTarget.Mask == null)
                 {
                     liveTarget.Source = new SweepTarget { Drawing = drawing, Previous = edge };
-                    return;
+                    return liveTarget;
                 }
                 // Colour weights blend from the original, even on revisiting linked drawings.
-                liveTarget.Source = ReadSweepTarget(inkLayer, drawing, inkRevision, edge,
+                liveTarget.Source = ReadSweepTarget(layer, drawing, inkRevision, edge,
                     sweepTool is PaintTool.Nudge or PaintTool.Thickness ? liveTarget.Changes : null);
                 if (sweepTool == PaintTool.Grab) BindGrab(liveTarget);
+                return liveTarget;
             }
 
             private void SampleLiveSweep(Vector3 tip, float pressure)
             {
-                if (SelectionLocked || !owner.timelineClockValid ||
-                    !owner.timelineData.TryGetValue(inkLayer, out var data) ||
-                    !owner.treeNodes.TryGetValue(inkLayer, out var node))
+                if ((!maskedSweep && SelectionLocked) || !owner.timelineClockValid)
                 {
                     ClearPointSweep();
                     return;
                 }
                 long now = owner.timelineClock.local;
-                if (pressure <= 0 || !Playing || owner.workspaceHidden.Contains(inkLayer) ||
-                    owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
-                    !TryWorldToInk(inkLayer, out var inverse) ||
-                    !owner.SampleExposure(node, data, now, out int slot, out _, out _, out var phase) ||
-                    !CanPaintExposure(data, phase))
+                bool active = false;
+                if (pressure > 0 && Playing)
                 {
-                    FinishSweep();
-                    return;
+                    for (int i = 0; i < liveTargets.Count; i++)
+                    {
+                        if (liveTargets[i] == null) continue;
+                        liveTargets[i] = SampleLiveLayer(liveTargets[i], now, tip, pressure);
+                        active |= liveTargets[i] != null;
+                    }
                 }
+                lastSweepTip = tip;
+                sweepTick = now;
+                if (active) return;
+                CommitPointSweep();
+                ClearPointSweep();
+            }
+
+            private PointTarget SampleLiveLayer(PointTarget liveTarget, long now, Vector3 tip, float pressure)
+            {
+                int layer = liveTarget.Layer;
+                if (owner.workspaceHidden.Contains(layer) ||
+                    !owner.timelineData.TryGetValue(layer, out var data) ||
+                    !owner.treeNodes.TryGetValue(layer, out var node) ||
+                    owner.document.GetLayerDiagnostics(layer)?.IsWorldVisible != true ||
+                    !TryWorldToInk(layer, out var inverse) ||
+                    !owner.SampleExposure(node, data, now, out int slot, out _, out _, out var phase) ||
+                    !CanPaintExposure(data, phase)) return null;
                 // Only hand motion pushes or pulls points. Other brushes also
                 // affect artwork passing under a stationary hand.
                 bool displace = sweepTool is PaintTool.Nudge or PaintTool.Grab;
                 Vector3 from = displace ? inverse.MultiplyPoint3x4(lastSweepTip) : liveTarget.Source.Previous;
                 liveTarget.Source.Previous = from;
                 liveTarget.Inverse = inverse;
-                lastSweepTip = tip;
                 Vector3 local = inverse.MultiplyPoint3x4(tip);
                 float influence = pressure * sweepStrength;
                 float consumed = 0;
-                if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing))
-                {
-                    FinishSweep();
-                    return;
-                }
+                if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
                 ChangeDrawing(slot, now);
                 Apply(local, true, 1);
-                sweepTick = now;
+                return liveTarget;
 
                 void Apply(Vector3 point, bool preview, float fraction)
                 {
@@ -305,13 +336,7 @@ namespace ImmPlayer
                     liveTarget.Preview?.Dispose();
                     liveTarget.Preview = null;
                     liveTarget.Source.Strokes = null;
-                    EnterLiveDrawing(drawing, inverse, edge);
-                }
-
-                void FinishSweep()
-                {
-                    CommitPointSweep();
-                    ClearPointSweep();
+                    liveTarget = EnterLiveDrawing(layer, drawing, inverse, edge);
                 }
             }
 
@@ -471,7 +496,7 @@ namespace ImmPlayer
                     owner.RecordTimelineBefore(inkLayer, PointSweepProperty, passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
-                    edit.KeepPlaybackOnPublish = liveTarget != null;
+                    edit.KeepPlaybackOnPublish = liveTargets.Count != 0;
                     for (int i = 0; i < edits.Count; i++)
                     {
                         if (edits[i] != null) continue;

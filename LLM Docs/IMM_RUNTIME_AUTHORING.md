@@ -82,10 +82,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and pauses on multi-frame layers to preserve the original point binding.
    Each gesture has one undo entry. Repeated exposures
    share the strongest colour or erasure influence at each point. Masked
-   Colorize, Erase, Thickness and Nudge keep playing on the active layer.
-   Each drawing uses its own selected indices. Unselected frames advance
-   the gesture without applying it. Cross-layer masks and multi-drawing
-   Grab still pause. Optimize simplifies points under the brush or across
+   Colorize, Erase, Thickness and Nudge keep playing across selected layers.
+   Each layer visible at trigger down follows its own exposures until the
+   clip ends or becomes hidden. Each drawing uses its own selected indices.
+   Unselected frames advance the gesture without applying it. Grab pauses
+   for multi-drawing layers. Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
    main thread. Quick delete acts on the selection or active drawing.
