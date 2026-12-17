@@ -105,6 +105,18 @@ namespace ImmImporter
         return index < mStrokeRanges.size() ? &mStrokeRanges[index] : nullptr;
     }
 
+    uint64_t DrawingStatic::GetStrokeStorageBytes() const
+    {
+        uint64_t bytes = sizeof(StrokeRange) * mStrokeRanges.capacity();
+        if (mSources)
+        {
+            bytes += sizeof(Sources) + sizeof(Sources::value_type) * mSources->capacity();
+            for (const auto & source : *mSources)
+                if (source) bytes += sizeof(*source) + source->mPoints.capacity() * sizeof(source->mPoints[0]);
+        }
+        return bytes;
+    }
+
     void DrawingStatic::PublishStrokeColors(const StrokeRange &range, const MyVertexFormat *vertices)
     {
         auto *first = mGeometry.mBuffers[range.brush].mPoints.GetAddress(range.start);

@@ -155,6 +155,7 @@ namespace ImmImporter
         };
         bool SetGripMask(const uint32_t * strokes, uint32_t count);
         const StrokeRange *GetStrokeRange(uint32_t index) const;
+        uint64_t GetStrokeStorageBytes() const;
         static void SetVertexColor(MyVertexFormat &vertex, const vec3 &rgb, uint8_t alpha, ColorSpace colorSpace);
         void PublishStrokeColors(const StrokeRange &range, const MyVertexFormat *vertices);
 

@@ -3615,9 +3615,7 @@ namespace ImmPlayer
                 bytes += buffer.mPoints.GetMaxLength() * sizeof(*buffer.mPoints.GetAddress(0));
                 bytes += buffer.mIndices.GetMaxLength() * sizeof(*buffer.mIndices.GetAddress(0));
             }
-            if (drawing->mSources)
-                for (const auto & source : *drawing->mSources)
-                    if (source) bytes += sizeof(*source) + source->mPoints.capacity() * sizeof(source->mPoints[0]);
+            bytes += drawing->GetStrokeStorageBytes();
         }
         return 0;
     }

@@ -217,7 +217,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Create, duplicate and delete each support one-step undo for ordinary
    groups containing only paint and nested ordinary groups. The layer bar
    trash button deletes eligible groups and paint layers immediately when
-   they fit the history budget. The next sibling becomes active, falling back
+   they fit the history budget. This estimate includes allocated stroke ranges
+   and source slots even for drawings with many short strokes.
+   The next sibling becomes active, falling back
    to the previous sibling or parent. Undo restores the original row,
    drawings and keys. Mixed groups, picture, spawn area and over-budget deletions
    still require confirmation and clear history. Delete clip remains a
