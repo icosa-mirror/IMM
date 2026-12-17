@@ -354,6 +354,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: >
           python tests/tools/delete_ci_artifacts.py
+          --require-successful-jobs
           --name BaselineContent-sample1
           --name PackageSourceLayout
           --name MatrixStatus

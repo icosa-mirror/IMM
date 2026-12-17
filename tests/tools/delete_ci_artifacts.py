@@ -65,6 +65,28 @@ def delete_url(url: str, token: str) -> int:
         raise
 
 
+def jobs_allow_cleanup(run_url: str, token: str) -> bool:
+    # A cancelled hosted job inside a reusable workflow can surface as
+    # skipped in needs.*.result. Check the actual jobs before deleting inputs.
+    page = 1
+    seen = 0
+    while True:
+        data = request_json(f"{run_url}/jobs?filter=latest&per_page=100&page={page}", token)
+        jobs = data["jobs"]
+        for job in jobs:
+            if job["status"] == "in_progress" and job["name"] == "Clean up intermediate evidence after successful validation":
+                continue
+            if job["conclusion"] not in ("success", "skipped"):
+                print(f"Keeping retry artifacts for {job['name']} ({job['conclusion'] or job['status']})")
+                return False
+        seen += len(jobs)
+        if seen == data["total_count"]:
+            return seen > 0
+        if len(jobs) < 100 or seen > data["total_count"]:
+            return False
+        page += 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
@@ -72,6 +94,7 @@ def main() -> int:
     parser.add_argument("--token", default=os.environ.get("GITHUB_TOKEN", ""))
     parser.add_argument("--name", action="append", default=[])
     parser.add_argument("--prefix", action="append", default=[])
+    parser.add_argument("--require-successful-jobs", action="store_true")
     args = parser.parse_args()
 
     if not args.repo or not args.run_id or not args.token:
@@ -84,7 +107,11 @@ def main() -> int:
         print("No artifact names or prefixes requested; skipping artifact cleanup")
         return 0
 
-    api_root = f"https://api.github.com/repos/{args.repo}/actions/runs/{args.run_id}/artifacts?per_page=100"
+    run_url = f"https://api.github.com/repos/{args.repo}/actions/runs/{args.run_id}"
+    if args.require_successful_jobs and not jobs_allow_cleanup(run_url, args.token):
+        print("Skipping cleanup until all upstream jobs have succeeded or been skipped")
+        return 0
+    api_root = f"{run_url}/artifacts?per_page=100"
     deleted = 0
     page = 1
     while True:

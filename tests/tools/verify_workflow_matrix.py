@@ -1294,6 +1294,7 @@ def main() -> int:
         "vars.CI_VALIDATION_DEBUG_ARTIFACTS != 'true'",
         "needs: [build, macos, godot, sync-unity, web, core, device, engine, gpu, ios, validation-evidence]",
         "python tests/tools/delete_ci_artifacts.py",
+        "--require-successful-jobs",
     ]
     for contract in required_cleanup_contract:
         if contract not in cleanup:
