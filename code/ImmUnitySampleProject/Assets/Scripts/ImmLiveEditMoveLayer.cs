@@ -25,7 +25,7 @@ namespace ImmPlayer
                 duplicateLayer.SetEnabled(copy);
                 mergeLayer.SetEnabled(copy && (group || node.Parent.Children[^1] != node));
                 mergeLayer.tooltip = group ? "Flatten group" : "Merge selected layer with the layer below";
-                deleteLayer.SetEnabled(canMove && !node.Info.IsTimeline &&
+                deleteLayer.SetEnabled(canMove &&
                     node.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group or
                         ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture);
                 bool canExit = canMove && node.Parent != owner.ScopeNode && node.Parent.Parent != null;

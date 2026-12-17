@@ -220,14 +220,16 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    With native paint layer history, Undo removes the blank layer and
    returns to the previous row. Redo selects the restored layer. Initial
    placement at the playhead is part of this same undo step.
-   Create, duplicate and delete each support one-step undo for ordinary
-   groups containing only paint and nested ordinary groups. The layer bar
+   Create, duplicate and delete each support one-step undo for paint-only
+   groups and sequences without action keys, including nested sequences.
+   Deleting a sequence requires retained history and sufficient undo space.
+   The layer bar
    trash button deletes eligible groups and paint layers immediately when
    they fit the history budget. This estimate includes allocated stroke ranges
    and source slots even for drawings with many short strokes.
    The next sibling becomes active, falling back
    to the previous sibling or parent. Undo restores the original row,
-   drawings and keys. Mixed groups, picture, spawn area and over-budget deletions
+   drawings and keys. Mixed groups without sequences, picture, spawn area and over-budget ordinary deletions
    still require confirmation and clear history. Delete clip remains a
    separate command.
    Move to layer and Copy to layer combine selected strokes into one static

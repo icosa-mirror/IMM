@@ -360,8 +360,12 @@ namespace ImmPlayer
                 int previous = owner.selected;
                 owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name, id =>
                 {
-                    if (type != NewLayer.Sequence)
-                        owner.RememberAddedLayer(id, previous, type == NewLayer.Group ? "Create group" : "Create paint layer");
+                    owner.RememberAddedLayer(id, previous, type switch
+                    {
+                        NewLayer.Group => "Create group",
+                        NewLayer.Sequence => "Create sequence",
+                        _ => "Create paint layer"
+                    });
                     if (tick > 0) owner.PositionNewClip(id, tick);
                 });
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
@@ -403,7 +407,7 @@ namespace ImmPlayer
                 Control(top, "Move…", () => OpenMovePage(selected))
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
                 Control(top, "Delete", () => DeleteLayer(selected))
-                    .SetEnabled(selected.Parent != null && selected != owner.ScopeNode && CanDelete(selected));
+                    .SetEnabled(selected.Parent != null && selected != owner.ScopeNode && CanDelete(selected, retainSequences: true));
                 Control(top, "Cancel", ClosePage);
                 if (Locked(selected)) return;
 
@@ -503,7 +507,8 @@ namespace ImmPlayer
                     folded.Add(copyRoot);
                     owner.Refresh();
                     FocusLayer(copyRoot, "Duplicated");
-                    owner.RememberAddedLayer(copyRoot, node.Info.Id, "Duplicate group", motion);
+                    owner.RememberAddedLayer(copyRoot, node.Info.Id,
+                        node.Info.IsTimeline ? "Duplicate sequence" : "Duplicate group", motion);
                     RememberLayerMotion(copyRoot, motion);
                 }
             }
@@ -793,18 +798,22 @@ namespace ImmPlayer
                 { throw new InvalidOperationException("Merge down requires an updated IMM plugin."); }
             }
 
-            private bool CanDelete(LayerNode node)
+            private bool CanDelete(LayerNode node, bool retainSequences = false)
             {
-                if (node.Info.IsTimeline || Locked(node)) return false;
+                if (Locked(node) || (node.Info.IsTimeline && !retainSequences)) return false;
                 if (node.Info.Type == ImmDocument.LayerType.Group)
-                    return node.Children.TrueForAll(CanDelete);
+                {
+                    foreach (var child in node.Children)
+                        if (!CanDelete(child, retainSequences)) return false;
+                    return true;
+                }
                 return node.Info.Type == ImmDocument.LayerType.Paint ||
                     node.Info.Type is ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture;
             }
 
             private void DeleteLayer(LayerNode node)
             {
-                if (!Movable(node) || !CanDelete(node) || owner.selected != node.Info.Id) return;
+                if (!Movable(node) || !CanDelete(node, retainSequences: true) || owner.selected != node.Info.Id) return;
                 if (page != null) ClosePage();
                 int layer = node.Info.Id;
                 bool group = node.Info.Type == ImmDocument.LayerType.Group;
@@ -829,6 +838,13 @@ namespace ImmPlayer
                         });
                         return;
                     }
+                }
+                // Destructive removal cannot detach a timeline clock. Only the
+                // retained path above can safely remove a nested sequence.
+                if (!CanDelete(node))
+                {
+                    Notice("Sequence needs undo space, paint-only content and no action keys.");
+                    return;
                 }
                 if (!BeginPage()) return;
                 ulong revision = owner.revisions.Presented;
