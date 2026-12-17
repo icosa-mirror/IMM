@@ -43,6 +43,7 @@ namespace ImmPlayer
             internal int OriginalViewRate;
             internal bool KeepPlaybackOnPublish;
             internal int? CreatedFrom;
+            internal bool InitialClipPlacement;
             internal string Label;
             internal int Layer, Property;
             internal ulong Drawing;
@@ -340,6 +341,9 @@ namespace ImmPlayer
             recorded.After = CaptureTimelineState(recorded);
             if (recorded.Property == StrokeColorsProperty) inspectedStroke.revision = recorded.After.Revision;
             historyPresented = revisions.Presented;
+            // Initial clip placement belongs to the retained layer, including its keys.
+            if (recorded.InitialClipPlacement && timelineUndo.Count > 0 &&
+                timelineUndo[^1].CreatedFrom.HasValue && timelineUndo[^1].Layer == recorded.Layer) return;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
             artistPanel?.FollowPoseRevision(recorded, recorded.Before.Revision);
@@ -348,6 +352,11 @@ namespace ImmPlayer
             if (recorded.SelectionAfterEdit != null)
                 artistPanel?.RestoreStrokeSelection(recorded, false, recorded.After.Revision);
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
+            StoreTimelineEdit(recorded);
+        }
+
+        private void StoreTimelineEdit(TimelineEdit recorded)
+        {
             DiscardRedo();
             if (recorded.Bytes > HistoryByteLimit)
             { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }

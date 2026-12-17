@@ -179,6 +179,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    act on selected drawings across frames when All frames is enabled.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
    Clear the selection first to create a blank paint layer.
+   With native paint layer history, Undo removes the blank layer and
+   returns to the previous row. Redo selects the restored layer. Initial
+   placement at the playhead is part of this same undo step.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo removes the destination, returns to
    the source row and restores any moved strokes. Redo restores the same

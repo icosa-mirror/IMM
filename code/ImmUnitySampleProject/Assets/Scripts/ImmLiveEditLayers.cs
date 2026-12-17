@@ -44,6 +44,20 @@ namespace ImmPlayer
 
         private delegate int CreateLayerOperation(out int id);
 
+        private void RememberPaintLayer(int layer, int previous)
+        {
+            if (!SupportsPaintLayerHistory(layer)) return;
+            // No source drawings change when adding a blank layer.
+            var edit = new TimelineEdit
+            {
+                Label = "Create paint layer", Property = AnimatedPaintProperty,
+                Layer = layer, CreatedFrom = previous, Passes = Array.Empty<DrawingPass>(),
+                Before = new TimelineState()
+            };
+            edit.After = CaptureTimelineState(edit);
+            StoreTimelineEdit(edit);
+        }
+
         private void QueueLayerCreation(string label, CreateLayerOperation create, Action<int> created = null)
         {
             Submit(label, () =>
@@ -189,8 +203,12 @@ namespace ImmPlayer
                     return;
                 }
                 string name = NextLayerName(parent, type.ToString());
-                owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name,
-                    tick > 0 ? id => owner.PositionNewClip(id, tick) : null);
+                int previous = owner.selected;
+                owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name, id =>
+                {
+                    if (type == NewLayer.Paint) owner.RememberPaintLayer(id, previous);
+                    if (tick > 0) owner.PositionNewClip(id, tick);
+                });
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
             }
 
