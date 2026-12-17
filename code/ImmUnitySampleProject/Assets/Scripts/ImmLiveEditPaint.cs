@@ -324,8 +324,8 @@ namespace ImmPlayer
             private void AppendSample(PaintPoint sample)
             {
                 if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
-                bool size = owner.widthTaper == Taper.Auto;
-                bool opacity = owner.opacityTaper == Taper.Auto;
+                bool size = !straight && owner.widthTaper == Taper.Auto;
+                bool opacity = !straight && owner.opacityTaper == Taper.Auto;
                 if ((!size && !opacity) || ink.Count == 0)
                 {
                     ink.Add(sample);
@@ -338,7 +338,7 @@ namespace ImmPlayer
                 float gap = Vector3.Distance(previous.Position, sample.Position);
                 float length = previous.Length + gap;
                 float reach = 3 * inkWidth;
-                // A straight line or a single long input step still needs a full-strength centre.
+                // A single long input step still needs a full-strength centre.
                 if (first == 0 || gap > reach)
                 {
                     float edge = Mathf.Min(0.5f, reach / gap);
@@ -427,9 +427,9 @@ namespace ImmPlayer
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
                             Normal = worldToInk.MultiplyVector(aim.up).normalized,
-                            Width = inkWidth * (owner.widthTaper == Taper.Pressure ? pressure : 1),
+                            Width = inkWidth * (!straight && owner.widthTaper == Taper.Pressure ? pressure : 1),
                             Color = owner.brushColor.linear,
-                            Alpha = owner.brushOpacity * (owner.opacityTaper == Taper.Pressure ? pressure : 1)
+                            Alpha = owner.brushOpacity * (!straight && owner.opacityTaper == Taper.Pressure ? pressure : 1)
                         };
                         if (pass != null) { SamplePass(sample); return; }
                         if (straight)

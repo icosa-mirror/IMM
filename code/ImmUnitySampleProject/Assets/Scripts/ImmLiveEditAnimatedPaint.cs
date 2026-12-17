@@ -129,9 +129,10 @@ namespace ImmPlayer
             private VisualElement durationRow, durationFill;
             private Label durationLabel;
 
-            private void BuildAnimatedDuration()
+            private void BuildAnimatedDuration(VisualElement parent)
             {
-                durationRow = Element(brushBar, "bar");
+                durationRow = Element(parent, "bar");
+                durationRow.style.flexGrow = 1;
                 durationRow.Add(new Label("Animated brush duration"));
                 BrushSlider(durationRow, SetDuration, out durationFill, out durationLabel);
                 SetDuration(owner.animatedDuration);

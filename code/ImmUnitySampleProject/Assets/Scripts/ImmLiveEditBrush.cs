@@ -205,7 +205,12 @@ namespace ImmPlayer
                 var optimize = Element(tools, "bar");
                 Control(optimize, "Optimize current layer", () => OptimizeLayers(false));
                 Control(optimize, "Optimize all layers", () => OptimizeLayers(true));
-                BuildAnimatedDuration();
+                var guides = Element(brushBar, "bar");
+                BuildAnimatedDuration(guides);
+                var lineHint = new Label("Panel trigger snaps to an axis    /    Grip moves the line start");
+                lineHint.style.flexGrow = 1;
+                guides.Add(lineHint);
+                brushGridButton = AddFloorGridButton(guides);
                 var colors = Element(brushBar, "bar");
                 palette = Element(colors, "bar");
                 selectionActions = Element(colors, "bar");
@@ -294,10 +299,12 @@ namespace ImmPlayer
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
                     durationRow.style.display = tool == PaintTool.Brush ? DisplayStyle.Flex : DisplayStyle.None;
+                    lineHint.style.display = tool == PaintTool.Line ? DisplayStyle.Flex : DisplayStyle.None;
+                    width.style.display = opacity.style.display = durationRow.style.display;
                     optimize.style.display = tool == PaintTool.Optimize ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
-                    shapes.style.display = opacityFill.parent.style.display =
-                        width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                    guides.style.display = shapes.style.display = opacityFill.parent.style.display =
+                        fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Sweep or hold to thicken / Panel trigger to thin" :
                         tool == PaintTool.Optimize ? "Sweep to simplify · Layer actions skip locked layers" :

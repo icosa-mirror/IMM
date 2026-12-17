@@ -10,6 +10,20 @@ namespace ImmPlayer
         {
             private Mesh grid;
             private Material gridMaterial;
+            private Button brushGridButton;
+
+            private Button AddFloorGridButton(VisualElement row)
+            {
+                Button floor = null;
+                floor = Control(row, "Floor grid", () =>
+                {
+                    ToggleGrid();
+                    floor.EnableInClassList("primary", grid != null);
+                    brushGridButton?.EnableInClassList("primary", grid != null);
+                });
+                floor.EnableInClassList("primary", grid != null);
+                return floor;
+            }
 
             private void ToggleGrid()
             {
@@ -141,13 +155,7 @@ namespace ImmPlayer
                     OpenTransformPage();
                 });
                 var guides = Element(page, "bar");
-                Button floor = null;
-                floor = Control(guides, "Floor grid", () =>
-                {
-                    ToggleGrid();
-                    floor.EnableInClassList("primary", grid != null);
-                });
-                floor.EnableInClassList("primary", grid != null);
+                AddFloorGridButton(guides);
                 guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
 
                 var timeline = Element(page, "bar");
