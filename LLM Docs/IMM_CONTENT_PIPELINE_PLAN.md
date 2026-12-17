@@ -183,6 +183,14 @@ The preferred first candidate is:
 
 ## 4. Delivery tracks and dependencies
 
+The [Editor app roadmap](IMM_RUNTIME_AUTHORING.md#editor-app-roadmap)
+sets the 17 December 2026 feature order. Audio authoring comes first, followed
+by reference media, advanced painting, advanced selection and editing, camera
+and presentation authoring, then export. The first dependency is a path from
+WAV import to a sound layer in the open document and an IMM save that preserves
+the scene. Offline media creation and live layer editing have separate APIs.
+
+
 Current execution order (2026-10-23):
 
 1. Fix known regressions and restore full CI; regressions interrupt later work.
@@ -217,8 +225,8 @@ real-world rename acceptance. Its cause has not been established.
 4. Existing static group/paint/spawn lifecycle, names, pivots, common properties,
    reflections, paint repeat and frame tables are implemented within their stated
    limits. Their remaining cache/backend/latency acceptance is separate from new
-   implementation work. Picture/model/sound/effect lifecycle is outside agreed
-   live scope. M3 save and M4 managed preview cutover follow these M2 requirements.
+   implementation work. Picture/model/sound/effect lifecycle was outside the original
+   live scope. The Editor roadmap adds sound first, then reference media. M3 save and M4 managed preview cutover follow these M2 requirements.
 
 | Milestone | Work and dependency | Exit evidence |
 |---|---|---|

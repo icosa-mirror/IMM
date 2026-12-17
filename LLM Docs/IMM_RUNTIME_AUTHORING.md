@@ -11,6 +11,47 @@ It replaces the previous engine plan, live-editor roadmap, and live-document arc
 Implemented behavior, recorded validation, and future requirements are distinguished below.
 This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
+## Editor app roadmap
+
+Agreed 17 December 2026. This is the development order for the Unity Editor UI
+sample. Each item describes planned functionality. Use Quill's documented
+workflows as the interaction reference and create original UI and assets.
+Keep document operations in the reusable IMM API so Open Brush can use them.
+
+1. **Audio authoring.** Import audio into the open document as sound layers.
+   Draw waveforms against the timeline, trim and offset clips, set gain and mute,
+   position sources in 3D and hear audio while scrubbing. Start with PCM16 WAV.
+   Follow the [sound layer controls](https://quill.art/tutorials_audio.html)
+   for the speaker beside the layer name, reimport, stopped preview, solo,
+   looping, mono spatialization and distance attenuation. Keep the existing
+   document playback volume independent of the saved mix.
+2. **Reference media.** Import image layers and 3D reference models, position,
+   scale and lock them, adjust opacity and preserve their media on save.
+3. **Advanced painting.** Add nudge, smoothing, stroke optimisation, symmetrical
+   painting, brush presets and persistent colour palettes.
+4. **Advanced selection and editing.** Extend selection across nested groups,
+   copy and paste animation between layers, move selections to new layers with
+   their timing intact and sculpt or recolour across frames.
+5. **Camera and presentation authoring.** Add camera layers, animated camera
+   paths, shot sequencing and transitions. Expand existing spawn controls to
+   author viewer starting positions and playback behaviour.
+6. **Export.** Write Quill-compatible projects, render video and image sequences,
+   and export standalone presentations. Keep Save Copy as the IMM save path.
+
+### Audio delivery order
+
+1. Decode a selected WAV once, preserve sample rate and channel layout, and
+   add a named sound layer to the active timeline. Preserve existing scene
+   content, use the native playback clock and include sound in saved copies.
+2. Use the source samples to build waveform peaks per channel. Project the
+   visible interval through the same local times, holds and loops as playback.
+3. Edit source trim separately from timeline placement. Expose per-layer
+   controls and maintain a single undo step per gesture. Keep preview, solo
+   and scrubbing transient.
+4. Extend import to other supported formats and add spatial authoring. Preserve
+   unsupported media when editing other layers, or report a save limitation
+   before writing a partial document.
+
 ## 1. Current position
 
 2026-10-24 test-editor checkpoint: the D3D12 Unity sample now exposes a timeline
