@@ -230,6 +230,7 @@ namespace ImmPlayer
                 BuildLayerBar();
                 BuildExposureBar();
                 BuildRange();
+                if (spatial) BuildWorkspaceFooter();
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
@@ -263,11 +264,44 @@ namespace ImmPlayer
             private enum WorkspaceTab { Timeline, Tools, Colour }
             private WorkspaceTab activeTab;
             private Button timelineTab;
-            private VisualElement toolFooter;
+            private VisualElement workspaceFooter, timelineOptions;
             private Label toolLayer;
             private long toolFrame = -1;
             private string toolLayerName;
             private VisualElement page;
+
+            private void BuildWorkspaceFooter()
+            {
+                workspaceFooter = Element(panel, "bar");
+                workspaceFooter.style.height = 38;
+                toolLayer = new Label { enableRichText = false };
+                toolLayer.AddToClassList("title");
+                toolLayer.AddToClassList("file-path");
+                toolLayer.style.display = DisplayStyle.None;
+                workspaceFooter.Add(toolLayer);
+                timelineOptions = Element(workspaceFooter, "bar");
+                timelineOptions.style.height = 38;
+                timelineOptions.Add(fadeFill.parent);
+                Button snap = null, start = null;
+                snap = Control(timelineOptions, "Snap to frames", () =>
+                {
+                    owner.snapKeys = !owner.snapKeys;
+                    snap.EnableInClassList("primary", owner.snapKeys);
+                });
+                snap.EnableInClassList("primary", owner.snapKeys);
+                start = Control(timelineOptions, "", () =>
+                {
+                    startAtPlayhead = !startAtPlayhead;
+                    RefreshStart();
+                });
+                RefreshStart();
+                void RefreshStart()
+                {
+                    start.text = startAtPlayhead ? "New clips · Playhead" : "New clips · Beginning";
+                    start.EnableInClassList("primary", startAtPlayhead);
+                }
+                workspaceFooter.Add(feedback);
+            }
 
             private void ShowTab(WorkspaceTab tab)
             {
@@ -287,9 +321,9 @@ namespace ImmPlayer
                     RefreshSwatches();
                     RefreshBackgroundButton();
                 }
-                var parent = timeline ? layerBar : toolFooter;
-                if (feedback.parent != parent) parent.Add(feedback);
-                toolFooter.style.display = timeline ? DisplayStyle.None : DisplayStyle.Flex;
+                workspaceFooter.style.display = DisplayStyle.Flex;
+                toolLayer.style.display = timeline ? DisplayStyle.None : DisplayStyle.Flex;
+                timelineOptions.style.display = timeline ? DisplayStyle.Flex : DisplayStyle.None;
                 mode.style.display = layerBar.style.display = list.style.display =
                     timeline ? DisplayStyle.Flex : DisplayStyle.None;
                 if (timeline) LayoutTimeline();
@@ -305,7 +339,7 @@ namespace ImmPlayer
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 if (picker != null) picker.style.display = DisplayStyle.None;
-                if (toolFooter != null) toolFooter.style.display = DisplayStyle.None;
+                if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
                 LayoutDrawingBar(false);
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =

@@ -196,12 +196,6 @@ namespace ImmPlayer
                 brushBar.style.flexGrow = 1;
                 brush = Control(header, "Tools", () => ShowTab(WorkspaceTab.Tools));
                 colorButton = Control(header, "Colour", () => ShowTab(WorkspaceTab.Colour));
-                toolFooter = Element(panel, "bar");
-                toolFooter.style.display = DisplayStyle.None;
-                toolLayer = new Label { enableRichText = false };
-                toolLayer.AddToClassList("title");
-                toolLayer.AddToClassList("file-path");
-                toolFooter.Add(toolLayer);
 
                 var modes = Element(brushBar, "bar");
                 var tools = Element(brushBar, "bar");

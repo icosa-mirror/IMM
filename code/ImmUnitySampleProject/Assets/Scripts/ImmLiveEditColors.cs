@@ -71,8 +71,9 @@ namespace ImmPlayer
 
             private void BuildPicker()
             {
-                picker = Element(panel, "ink-picker");
-                panel.Insert(panel.IndexOf(toolFooter), picker);
+                picker = new VisualElement();
+                picker.AddToClassList("ink-picker");
+                panel.Insert(panel.IndexOf(workspaceFooter), picker);
                 picker.style.flexGrow = 1;
                 const int resolution = 64;
                 tones = GradientTexture(resolution, resolution);

@@ -186,6 +186,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    restores individual rates, including mixed-rate scenes.
    Grip the double arrow beside Zoom and drag to trade layer name space
    for timeline width. The visible time interval stays fixed.
+   The VR timeline footer keeps layer opacity, Snap to frames and the
+   new-clip start choice together. Choose Beginning or Playhead before
+   adding a paint layer, group or sequence.
    Timing shows the active slot and how many slots share its drawing. The
    frame picker uses the same one-based slot numbers. Insert a hold before
    or after the active slot to adjust the length of a pose. Delete all frames

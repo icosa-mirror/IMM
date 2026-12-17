@@ -257,26 +257,6 @@ namespace ImmPlayer
                 AddFloorGridButton(guides);
                 guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
 
-                var timeline = Element(page, "bar");
-                timeline.Add(new Label("Timeline    "));
-                Button snap = null, start = null;
-                snap = Control(timeline, "Snap to frames", () =>
-                {
-                    owner.snapKeys = !owner.snapKeys;
-                    snap.EnableInClassList("primary", owner.snapKeys);
-                });
-                snap.EnableInClassList("primary", owner.snapKeys);
-                start = Control(timeline, "", () =>
-                {
-                    startAtPlayhead = !startAtPlayhead;
-                    RefreshStart();
-                });
-                RefreshStart();
-                void RefreshStart()
-                {
-                    start.text = startAtPlayhead ? "New clips · Playhead" : "New clips · Beginning";
-                    start.EnableInClassList("primary", startAtPlayhead);
-                }
                 BuildOnionOptions();
                 BuildPlaybackVolume();
             }
