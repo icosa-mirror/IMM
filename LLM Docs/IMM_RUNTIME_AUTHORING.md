@@ -13,6 +13,10 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+Tap the transport clock to switch the readout and ruler together between
+timecode (hours, minutes, seconds and frames) and zero-based frame numbers.
+Zooming preserves the chosen units.
+
 Drawing metadata now reports the first stroke's colour space and flipped flag
 for edits that rebuild a drawing. Mixed formats still require per-stroke reads.
 

@@ -86,7 +86,9 @@ namespace ImmPlayer
             private readonly Button earlier, later, previousDrawing, nextDrawing;
             private const double MinRange = 1.0 / 60;
             private double fullRange;
-            private readonly Label title, clock;
+            private readonly Label title;
+            private readonly Button clock;
+            private bool showFrameNumbers;
             private readonly Button play, mode;
             private readonly ListView list;
             private readonly ImmWorkspacePointer pointer;
@@ -171,9 +173,9 @@ namespace ImmPlayer
                 Control(transport, "+1f", () => Step(1));
                 nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
                 Control(transport, "»", () => JumpToStartMarker(true)).tooltip = "Next Start or end";
-                clock = new Label();
+                clock = Control(transport, "", ToggleClock);
                 clock.AddToClassList("title");
-                transport.Add(clock);
+                clock.tooltip = "Show frame numbers on the clock and ruler";
                 slower = Control(transport, "−", () => ChangeRate(-1));
                 rateLabel = new Label();
                 transport.Add(rateLabel);
@@ -835,6 +837,22 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
+            private void ToggleClock()
+            {
+                showFrameNumbers = !showFrameNumbers;
+                clock.tooltip = showFrameNumbers ? "Show timecode on the clock and ruler" :
+                    "Show frame numbers on the clock and ruler";
+                lastFrame = -1;
+                if (shownRange > 0) UpdateRuler();
+            }
+
+            private string Timecode(long frame)
+            {
+                int fps = owner.timelineFrameRate;
+                long seconds = frame / fps;
+                return $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}.{frame % fps:00}";
+            }
+
             private void UpdateRuler()
             {
                 rulerRate = owner.timelineFrameRate;
@@ -842,21 +860,23 @@ namespace ImmPlayer
                 double span = shownRange * rulerRate;
                 long first = FrameAt(shownStart);
                 double labelWidth = first + span >= 1000 ? 36 : first + span >= 100 ? 28 : 20;
-                bool frames = span >= 1 && span <= ticks.Length && first + span <= 9999 &&
+                bool frames = showFrameNumbers && span >= 1 && span <= ticks.Length && first + span <= 9999 &&
                     ruler.layout.width >= span * labelWidth;
+                int divisions = Math.Clamp((int)Math.Floor(Math.Min(4, span)), 1, 4);
                 for (int i = 0; i < ticks.Length; i++)
                 {
                     Label label = ticks[i];
                     double left = (first + i - shownStart * rulerRate) / span;
                     double center = left + 0.5 / span;
-                    bool show = frames ? center >= 0 && center < 1 : i < 5;
+                    bool show = frames ? center >= 0 && center < 1 : i <= divisions;
                     label.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                     if (!show) continue;
                     label.style.position = frames ? Position.Absolute : Position.Relative;
                     label.style.left = frames ? Length.Percent((float)(left * 100)) : 0;
                     label.style.width = frames ? new StyleLength(Length.Percent((float)(100 / span))) : StyleKeyword.Auto;
                     label.style.unityTextAlign = TextAnchor.MiddleCenter;
-                    label.text = frames ? $"{first + i}" : $"{shownStart + shownRange * i / 4:0.###}s";
+                    long mark = frames ? first + i : FrameAt(shownStart + shownRange * i / divisions);
+                    label.text = showFrameNumbers ? $"{mark}" : Timecode(mark);
                 }
             }
 
@@ -1009,7 +1029,7 @@ namespace ImmPlayer
                 if (frame != lastFrame && draggedTrack == null && clipTrack == null)
                 {
                     lastFrame = frame;
-                    clock.text = $"{owner.timelinePlayTime:0.000} s   F{frame}";
+                    clock.text = showFrameNumbers ? $"{frame:D8}" : Timecode(frame);
                 }
                 double fraction = (owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange;
                 needle.style.display = fraction >= 0 && fraction <= 1 ? DisplayStyle.Flex : DisplayStyle.None;
