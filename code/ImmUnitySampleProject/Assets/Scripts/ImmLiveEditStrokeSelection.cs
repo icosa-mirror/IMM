@@ -322,7 +322,7 @@ namespace ImmPlayer
                     selectionDrawing = drawing;
                     selection = selectedDrawings.TryGetValue(drawing, out var hits) ? hits : new SortedList<int, Stroke>();
                 }
-                repeatCopy.SetEnabled(false);
+                repeatCopy.SetEnabled(copyTransform.HasValue && selection.Count > 0);
                 bool single = !acrossLayers && selectedDrawings.Count == 1 && selection.Count > 0;
                 copySelection.SetEnabled(single);
                 if (selection.Count > 0) selectionGhost.SetSelection(selection.Values);
@@ -340,6 +340,7 @@ namespace ImmPlayer
                 copySelection?.SetEnabled(false);
                 copyToLayer?.SetEnabled(false);
                 moveToLayer?.SetEnabled(false);
+                copyTransform = null;
                 repeatCopy?.SetEnabled(false);
             }
 
@@ -348,6 +349,7 @@ namespace ImmPlayer
                 selectedCount = 0;
                 foreach (var hits in selectedDrawings.Values) selectedCount += hits.Count;
                 if (selectedCount == 0) { ClearSelection(); return; }
+                copyTransform = null;
                 repeatCopy.SetEnabled(false);
                 selectionGhost ??= new StrokeGhost();
                 SyncSelectionDrawing(true);
@@ -383,7 +385,7 @@ namespace ImmPlayer
                     if (edit.CopyTransform is Matrix4x4 transform)
                     {
                         copyTransform = transform;
-                        repeatCopy.SetEnabled(true);
+                        repeatCopy.SetEnabled(selection.Count > 0);
                     }
                     return;
                 }
@@ -420,13 +422,15 @@ namespace ImmPlayer
             }
 
             private Button copySelection, pasteSelection, repeatCopy, copyToLayer, moveToLayer;
-            private Matrix4x4 copyTransform;
+            private bool animateDuplicates;
+            private Matrix4x4? copyTransform;
 
             private void RepeatCopy()
             {
-                if (!Ready || !SelectionCurrent() || selection.Count == 0 || (!acrossLayers && !ResolvePaintTarget())) return;
+                if (!copyTransform.HasValue || !Ready || !SelectionCurrent() || selection.Count == 0 ||
+                    (!acrossLayers && !ResolvePaintTarget())) return;
                 if (Playing) owner.document.Pause();
-                MoveSelection(copyTransform, true);
+                MoveSelection(copyTransform.Value, true);
             }
             private Stroke[] clipboard;
             private Matrix4x4 clipboardToDocument;
@@ -603,11 +607,64 @@ namespace ImmPlayer
                 });
             }
 
+            private void AnimateDuplicate(Matrix4x4 local, float scale)
+            {
+                int slot = CurrentSlot();
+                if (!owner.canSavePaint || slot < 0 || selectedDrawings.Count != 1 ||
+                    !selectedDrawings.TryGetValue(owner.timelineData[selectionLayer].Drawings[slot], out var hits) ||
+                    hits.Layer != selectionLayer)
+                {
+                    Notice("Select strokes from one drawing on the active paint layer.");
+                    return;
+                }
+                owner.Submit("Animate duplicate", () =>
+                {
+                    owner.RecordTimelineBefore(selectionLayer, -1);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != selectionRevision)
+                        throw new InvalidOperationException("The selected drawing changed.");
+                    var frames = edit.Before.Frames;
+                    int destination = AdjacentDrawing(frames, slot, 1);
+                    if (destination < 0) destination = frames.Length;
+                    var placement = ToSelection(selectionLayer);
+                    var motion = placement.inverse * local * placement;
+                    var strokes = new Stroke[hits.Count];
+                    var indices = new int[hits.Count];
+                    float width = 0;
+                    for (int i = 0; i < strokes.Length; i++)
+                    {
+                        indices[i] = i;
+                        strokes[i] = TransformStroke(hits.Values[i], motion, scale);
+                        foreach (var point in strokes[i].Points) width = Mathf.Max(width, point.Width);
+                        edit.BatchBytes += strokes[i].Points.LongLength * 80;
+                    }
+                    ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, selectionLayer,
+                        frames[slot], selectionRevision, out var info));
+                    ulong drawing = owner.CreatePaintDrawing(strokes, width, info.ColorSpace != 0, info.Flipped != 0);
+                    var result = new List<ulong>(frames);
+                    result.Insert(destination, drawing);
+                    edit.OriginalSlot = slot;
+                    edit.ResultSlot = destination;
+                    edit.SelectionSlot = destination;
+                    edit.AcrossLayers = acrossLayers;
+                    edit.CopyTransform = local;
+                    edit.SelectionPivot = PlacePivot(local, selectionPivot);
+                    edit.Passes = new[] { new DrawingPass
+                        { Layer = selectionLayer, Drawing = drawing, Strokes = strokes, Indices = indices } };
+                    return ImmLiveDrawingEdits.SetFrameSequence(owner.Doc, selectionLayer, result.ToArray());
+                });
+            }
+
             private void MoveSelection(Matrix4x4 local, bool copyStroke)
             {
                 if (!SelectionCurrent() || selection.Count == 0) return;
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) return;
+                if (copyStroke && animateDuplicates)
+                {
+                    AnimateDuplicate(local, scale);
+                    return;
+                }
                 owner.Submit($"{(copyStroke ? "Copy" : "Move")} {selectedCount} strokes", () =>
                 {
                     var edit = RecordSelectedDrawings(copyStroke ? AnimatedPaintProperty : MoveStrokeProperty);

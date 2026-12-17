@@ -112,6 +112,14 @@ namespace ImmPlayer
                     toggle.EnableInClassList("primary", showGimbal);
                 });
                 toggle.EnableInClassList("primary", showGimbal);
+                Button animate = null;
+                animate = Control(bar, "Animate duplicates", () =>
+                {
+                    animateDuplicates = !animateDuplicates;
+                    animate.EnableInClassList("primary", animateDuplicates);
+                });
+                animate.tooltip = "ALT grip and Transform again create a new drawing for each copy";
+                animate.EnableInClassList("primary", animateDuplicates);
                 bar.Add(new Label("    Rotation snap    "));
                 var choices = new[] { 1, 5, 15, 30, 45, 90 };
                 var buttons = new Button[choices.Length];

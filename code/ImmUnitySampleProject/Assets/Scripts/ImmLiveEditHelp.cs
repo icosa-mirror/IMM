@@ -72,7 +72,8 @@ namespace ImmPlayer
                 Row(support, "Trigger + grip", "Duplicate a timeline key");
 
                 var nav = new Label(owner.paintTool == PaintTool.Selection && !posing
-                    ? allFrames ? "All frames is on. Brush edits affect selected strokes across the animation."
+                    ? animateDuplicates ? "ALT grip adds a pose. Push the tool stick right to repeat on another frame."
+                        : allFrames ? "All frames is on. Brush edits affect selected strokes across the animation."
                         : "Enable All frames to select across drawings, or hold the trigger while stepping."
                     : posing ? "Turn off the four-arrow button beside the layer name to navigate the scene." :
                     "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");

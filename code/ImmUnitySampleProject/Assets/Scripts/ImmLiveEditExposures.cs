@@ -90,10 +90,14 @@ namespace ImmPlayer
             for (int i = 0; i < strokes.Length; i++)
                 N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, from, source, revision, i, out strokes[i], out _));
 
-            // Publish geometry and exposure mapping together. Redo reuses the same handle.
+            return CreatePaintDrawing(strokes, info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
+        }
+
+        // Publish geometry and exposure mapping together. Redo reuses the same handle.
+        private ulong CreatePaintDrawing(ImmLiveDrawingEdits.Stroke[] strokes, float width, bool gamma, bool flipped)
+        {
             N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, selected, out ulong copy));
-            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, copy, strokes,
-                info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0));
+            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, copy, strokes, width, gamma, flipped));
             return copy;
         }
 
