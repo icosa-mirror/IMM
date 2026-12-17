@@ -637,9 +637,22 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_PAINT, "New", 3, &child) == 0,
         "create saved paint");
     present();
-    requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_GROUP, "Deleted", 7, &removed) == 0,
-        "create disposable group");
+    requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 3, "Deleted", 7, &removed)
+        == IMM_AUTHORING_INVALID_ARGUMENT, "reject insertion past the last child");
+    requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 1, "Deleted", 7, &removed) == 0,
+        "insert disposable group between the paint layers");
     present();
+    int orderedChildren = 0;
+    for (int i = 0; i < player.GetLayerCount(doc); ++i)
+    {
+        Player::LayerInfo item{};
+        requireRepeat(player.GetLayerInfoByIndex(doc, i, item), "read inserted hierarchy");
+        if (item.parentId != group) continue;
+        const int expected[] = { layer, removed, child };
+        requireRepeat(orderedChildren < 3 && item.id == expected[orderedChildren], "preserve sibling order");
+        ++orderedChildren;
+    }
+    requireRepeat(orderedChildren == 3, "publish exactly one new child");
     requireRepeat(ImmAuthoring_LayerDestroy(doc, removed) == 0, "delete group before save");
     present();
     requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_SPAWN_AREA, "Start", 5, &spawn) == 0,

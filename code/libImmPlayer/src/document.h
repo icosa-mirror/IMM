@@ -353,9 +353,9 @@ namespace ImmPlayer {
             ImmImporter::LayerSpawnArea::TrackingLevel tracking,
             const ImmCore::trans3d & transform);
         int32_t QueueGroupLayerCreation(uint32_t parentLayerId, std::wstring name,
-            uint32_t * layerIdOut);
+            uint32_t * layerIdOut, int32_t childIndex = -1);
         int32_t QueuePaintLayerCreation(uint32_t parentLayerId, std::wstring name,
-            uint32_t * layerIdOut);
+            uint32_t * layerIdOut, int32_t childIndex = -1);
         int32_t GetSoundMix(uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
         int32_t QueueSoundMix(uint32_t layerId, float gain, int32_t loop);
         int32_t SetSoundMonitor(uint32_t layerId, int32_t muted, int32_t solo, float previewGain);
@@ -501,6 +501,7 @@ namespace ImmPlayer {
             uint32_t mParentLayerId = 0;
             std::wstring mName;
             ImmImporter::Layer::Type mType = ImmImporter::Layer::Type::Group;
+            uint32_t mChildIndex = 0;
             uint32_t mRate = 0, mChannels = 0;
             std::vector<uint8_t> mPcm{};
         };
@@ -645,7 +646,7 @@ namespace ImmPlayer {
         PendingPresentation mPendingPresentation;
 
         int32_t iQueueLayerCreation(uint32_t parentLayerId, std::wstring name,
-            ImmImporter::Layer::Type type, uint32_t * layerIdOut);
+            ImmImporter::Layer::Type type, uint32_t * layerIdOut, int32_t childIndex = -1);
         void iBuildDrawingHandleMap(ImmImporter::Layer * layer);
         const DrawingHandleEntry * iFindDrawingHandle(uint32_t layerId, uint64_t drawingId) const;
         const DrawingCreation * iFindOpenDrawingCreation(uint32_t layerId, uint64_t drawingId) const;

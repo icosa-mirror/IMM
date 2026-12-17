@@ -341,6 +341,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundCreatePcm16(in
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreate(int32_t docId,
     int32_t parentLayerId, int32_t layerType, const char * nameUtf8, uint32_t nameLength,
     int32_t * layerIdOut);
+// Insert paint or group before the zero-based child index. -1 appends as in LayerCreate.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreateAt(int32_t docId,
+    int32_t parentLayerId, int32_t layerType, int32_t childIndex, const char * nameUtf8,
+    uint32_t nameLength, int32_t * layerIdOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerDestroy(int32_t docId,
     int32_t layerId);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerReparent(int32_t docId,

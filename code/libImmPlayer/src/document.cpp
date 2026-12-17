@@ -1637,7 +1637,9 @@ namespace ImmPlayer
                 }
                 bool published = parent != nullptr && created != nullptr &&
                     mSequence.PublishPreparedLayer(created);
-                if (published && !parent->PublishPreparedChild(created))
+                const uint32_t index = mPendingPresentation.mLayerChildIndex;
+                if (published && !(index == parent->GetNumChildren() ? parent->PublishPreparedChild(created) :
+                                  parent->InsertPreparedChild(created, index)))
                 {
                     mSequence.RollbackPreparedLayer(created);
                     published = false;
@@ -3139,15 +3141,15 @@ namespace ImmPlayer
     }
 
     int32_t Document::QueueGroupLayerCreation(uint32_t parentLayerId,
-        std::wstring name, uint32_t * layerIdOut)
+        std::wstring name, uint32_t * layerIdOut, int32_t childIndex)
     {
-        return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Group, layerIdOut);
+        return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Group, layerIdOut, childIndex);
     }
 
     int32_t Document::QueuePaintLayerCreation(uint32_t parentLayerId,
-        std::wstring name, uint32_t * layerIdOut)
+        std::wstring name, uint32_t * layerIdOut, int32_t childIndex)
     {
-        return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Paint, layerIdOut);
+        return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Paint, layerIdOut, childIndex);
     }
 
     int32_t Document::GetSoundMix(uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)
@@ -3246,7 +3248,7 @@ namespace ImmPlayer
     }
 
     int32_t Document::iQueueLayerCreation(uint32_t parentLayerId,
-        std::wstring name, Layer::Type type, uint32_t * layerIdOut)
+        std::wstring name, Layer::Type type, uint32_t * layerIdOut, int32_t childIndex)
     {
         if (!mEditing)
             return -4;
@@ -3264,11 +3266,13 @@ namespace ImmPlayer
             return -1;
         if (parent->GetType() != Layer::Type::Group)
             return -3;
+        const uint32_t index = childIndex < 0 ? parent->GetNumChildren() : static_cast<uint32_t>(childIndex);
+        if (childIndex < -1 || index > parent->GetNumChildren()) return -2;
         if (mNextLayerHandle > static_cast<uint32_t>(INT32_MAX))
             return -5;
         const uint32_t layerId = mNextLayerHandle;
         mOpenLayerCreations.push_back(LayerCreation{
-            layerId, parentLayerId, std::move(name), type });
+            layerId, parentLayerId, std::move(name), type, index });
         mNextLayerHandle++;
         *layerIdOut = layerId;
         return 0;
@@ -4114,6 +4118,7 @@ namespace ImmPlayer
             mPendingPresentation.mObject = creation.mLayerId;
             mPendingPresentation.mIsLayerCreation = true;
             mPendingPresentation.mLayerCreationParent = parent;
+            mPendingPresentation.mLayerChildIndex = creation.mChildIndex;
             mPendingPresentation.mCreatedLayer = std::move(layer);
             return;
         }

@@ -1146,25 +1146,25 @@ namespace ImmPlayer
     }
 
     int32_t Player::QueueGroupLayerCreation(int docId, uint32_t parentLayerId,
-        std::wstring name, uint32_t & layerIdOut)
+        std::wstring name, uint32_t & layerIdOut, int32_t childIndex)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
         return doc->QueueGroupLayerCreation(
-            parentLayerId, std::move(name), &layerIdOut);
+            parentLayerId, std::move(name), &layerIdOut, childIndex);
     }
 
     int32_t Player::QueuePaintLayerCreation(int docId, uint32_t parentLayerId,
-        std::wstring name, uint32_t & layerIdOut)
+        std::wstring name, uint32_t & layerIdOut, int32_t childIndex)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
         return doc->QueuePaintLayerCreation(
-            parentLayerId, std::move(name), &layerIdOut);
+            parentLayerId, std::move(name), &layerIdOut, childIndex);
     }
 
     int32_t Player::GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)

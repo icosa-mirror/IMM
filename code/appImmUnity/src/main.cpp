@@ -2450,6 +2450,15 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
     int32_t docId, int32_t parentLayerId, int32_t layerType, const char * nameUtf8,
     uint32_t nameLength, int32_t * layerIdOut)
 {
+    return ImmAuthoring_LayerCreateAt(docId, parentLayerId, layerType, -1, nameUtf8, nameLength, layerIdOut);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerCreateAt(
+    int32_t docId, int32_t parentLayerId, int32_t layerType, int32_t childIndex,
+    const char * nameUtf8, uint32_t nameLength, int32_t * layerIdOut)
+{
+    if (childIndex < -1 || (childIndex >= 0 && layerType == IMM_AUTHORING_LAYER_SPAWN_AREA))
+        return IMM_AUTHORING_INVALID_ARGUMENT;
     if (parentLayerId < 0 || nameUtf8 == nullptr || nameLength == 0 ||
         nameLength > 4096 || layerIdOut == nullptr)
         return IMM_AUTHORING_INVALID_ARGUMENT;
@@ -2465,10 +2474,10 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
         int32_t result;
         if (layerType == IMM_AUTHORING_LAYER_GROUP)
             result = iPlayer().QueueGroupLayerCreation(
-                docId, static_cast<uint32_t>(parentLayerId), std::move(name), layerId);
+                docId, static_cast<uint32_t>(parentLayerId), std::move(name), layerId, childIndex);
         else if (layerType == IMM_AUTHORING_LAYER_PAINT)
             result = iPlayer().QueuePaintLayerCreation(
-                docId, static_cast<uint32_t>(parentLayerId), std::move(name), layerId);
+                docId, static_cast<uint32_t>(parentLayerId), std::move(name), layerId, childIndex);
         else
             result = iPlayer().QueueSpawnLayerCreation(
                 docId, static_cast<uint32_t>(parentLayerId), std::move(name), layerId);

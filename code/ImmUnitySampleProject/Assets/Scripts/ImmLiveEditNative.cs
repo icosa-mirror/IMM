@@ -69,6 +69,7 @@ namespace ImmPlayer
         [DllImport(Library)] internal static extern int ImmAuthoring_TimelinePreviewControl(int doc, int layer, int action, long ticks);
         [DllImport(Library)] internal static extern int ImmAuthoring_KeyRemove(int doc, int layer, int property, double seconds);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerCreate(int doc, int parent, int type, byte[] name, uint count, out int layer);
+        [DllImport(Library)] internal static extern int ImmAuthoring_LayerCreateAt(int doc, int parent, int type, int index, byte[] name, uint count, out int layer);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerDestroy(int doc, int layer);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerReparent(int doc, int layer, int parent, int index);
         [DllImport(Library)] internal static extern int ImmAuthoring_PaintSetMaxRepeatCount(int doc, int layer, uint count);

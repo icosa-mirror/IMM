@@ -21,8 +21,20 @@ namespace ImmPlayer
         private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null)
         {
             var bytes = Encoding.UTF8.GetBytes(name);
-            QueueLayerCreation("Create layer", (out int id) =>
-                N.ImmAuthoring_LayerCreate(Doc, parentId, type, bytes, (uint)bytes.Length, out id), created);
+            int index = -1;
+            if (treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId)
+                index = active.Parent.Children.IndexOf(active);
+            QueueLayerCreation("Create layer", Create, created);
+
+            int Create(out int id)
+            {
+                if (index >= 0)
+                {
+                    try { return N.ImmAuthoring_LayerCreateAt(Doc, parentId, type, index, bytes, (uint)bytes.Length, out id); }
+                    catch (EntryPointNotFoundException) { /* Older plugins append. */ }
+                }
+                return N.ImmAuthoring_LayerCreate(Doc, parentId, type, bytes, (uint)bytes.Length, out id);
+            }
         }
 
         private delegate int CreateLayerOperation(out int id);
