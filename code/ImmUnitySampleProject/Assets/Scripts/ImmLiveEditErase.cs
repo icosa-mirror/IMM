@@ -34,6 +34,7 @@ namespace ImmPlayer
                 {
                     owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing, hit.Index);
                     var entry = owner.historyRecording;
+                    entry.KeepPlaybackOnPublish = Playing;
                     if (entry.Before.Revision != inkRevision)
                         throw new System.InvalidOperationException("Drawing changed before editing the stroke.");
                     entry.Stroke = hit.Stroke;
@@ -48,7 +49,7 @@ namespace ImmPlayer
             {
                 drawing = 0;
                 hit = new StrokeHit { DistanceSquared = radius * radius };
-                if (!ResolvePaintTarget()) return false;
+                if (!ResolvePaintTarget(running: true)) return false;
                 N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out drawing));
                 FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), false, ref hit);
                 if (!hit.Found) Notice("No stroke near tip");

@@ -143,8 +143,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
    main thread. Quick delete acts on the selection or active drawing.
-   Deleting selected strokes keeps playback running. All affected
-   drawings are edited together in one undo entry.
+   Quick delete keeps playback running, including when the tip misses.
+   With no selection it targets the drawing sampled at the button press.
+   A selection spanning several drawings is deleted in one undo entry.
    The eyedropper also samples world-space 2D pictures with a matching
    native plugin. Capped cylinders, capped ellipses and rounded ribbons
    store their ends as stroke points. Line snaps to the workspace axes.
