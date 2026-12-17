@@ -231,9 +231,9 @@ Layer* Sequence::CreateLayer(Layer* parent)
     return la;
 }
 
-bool Sequence::PrepareLayerPublication(void)
+bool Sequence::PrepareLayerPublication(uint32_t count)
 {
-    return mLayers.SetMaxLengthNoShrink(mLayers.GetLength() + 1);
+    return mLayers.SetMaxLengthNoShrink(mLayers.GetLength() + count);
 }
 
 bool Sequence::PublishPreparedLayer(Layer * layer)

@@ -676,6 +676,18 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) == 0 &&
         restoredHandle == childHandle, "restore original drawing handle");
+    uint64_t groupBytes = 0, firstHandle = 0;
+    requireRepeat(ImmAuthoring_GetPaintLayerHistoryBytes(doc, group, &groupBytes) == 0 &&
+        groupBytes > retainedBytes && ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &firstHandle) == 0 &&
+        ImmAuthoring_PaintLayerHistory(doc, group, 1) == 0, "suspend group and both paint children");
+    present();
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &restoredHandle) != 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) != 0 &&
+        ImmAuthoring_PaintLayerHistory(doc, group, 2) == 0, "suspended descendants are absent");
+    present();
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &restoredHandle) == 0 &&
+        restoredHandle == firstHandle && ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) == 0 &&
+        restoredHandle == childHandle, "restore both descendant drawing handles");
     requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 3, "Deleted", 7, &removed)
         == IMM_AUTHORING_INVALID_ARGUMENT, "reject insertion past the last child");
     requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 1, "Deleted", 7, &removed) == 0,

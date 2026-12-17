@@ -547,6 +547,7 @@ namespace ImmPlayer {
         struct RetainedPaint
         {
             ImmImporter::Layer * layer = nullptr;
+            std::vector<ImmImporter::Layer *> layers;
             uint32_t parentId = 0, index = 0;
             bool discard = false;
             std::vector<DrawingHandleEntry> handles;
@@ -685,6 +686,7 @@ namespace ImmPlayer {
             bool mGPUPrepared = false;
         };
         PendingPresentation mPendingPresentation;
+        int32_t iCollectPaintHistory(ImmImporter::Layer * layer, uint64_t & bytes, RetainedPaint * saved);
         int32_t iPreparePaintHistory(PendingPresentation & pending, const LayerReparent & edit);
         bool iPresentPaintHistory(LayerRendererPaint * paint, ImmCore::piLog * log);
         void iReleaseDiscardedPaint(LayerRendererPaint * paint, ImmCore::piLog * log);

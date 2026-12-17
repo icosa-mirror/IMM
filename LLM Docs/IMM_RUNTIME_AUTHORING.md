@@ -13,6 +13,10 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+Native paint history can suspend and restore whole paint-only groups,
+including nested groups. It retains child ordering, drawing handles and
+animation keys. Sequence groups and non-paint leaves are excluded.
+
 Point at global FPS and move the tool stick up or down to step through
 supported rates. A tap advances one rate. Desktop users can scroll the field.
 

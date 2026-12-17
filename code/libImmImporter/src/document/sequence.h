@@ -55,7 +55,7 @@ public:
 
 	// pure memory manager. Does not handle hierarchy or resource allocations
     Layer* CreateLayer(Layer* parent);
-    bool PrepareLayerPublication(void);
+    bool PrepareLayerPublication(uint32_t count = 1);
     bool PublishPreparedLayer(Layer * layer);
     bool RollbackPreparedLayer(Layer * layer);
     bool RemovePublishedLayer(Layer * layer);
