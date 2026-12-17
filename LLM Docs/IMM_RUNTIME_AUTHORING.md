@@ -82,7 +82,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and pauses on multi-frame layers to preserve the original point binding.
    Each gesture has one undo entry. Repeated exposures
    share the strongest colour or erasure influence at each point. Masked
-   sweeps still pause. Optimize simplifies points under the brush or across
+   sweeps keep playing when the selection belongs to the active single-drawing
+   layer. Multi-drawing and cross-layer masks still pause. Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
    main thread. Quick delete acts on the selection or active drawing.

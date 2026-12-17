@@ -125,10 +125,20 @@ namespace ImmPlayer
                 opacitySweep = erasing || sweepMode == BlendMode.Opacity;
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
+                bool live = (tool is PaintTool.Nudge or PaintTool.Erase or PaintTool.Recolour or
+                        PaintTool.Thickness or PaintTool.Grab) &&
+                    Playing && owner.timelineClockValid &&
+                    owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                    (tool != PaintTool.Grab || data.Drawings.Length == 1) &&
+                    (!maskedSweep || (data.Drawings.Length == 1 && selectedDrawings.Count == 1 &&
+                        selectedDrawings.ContainsKey(data.Drawings[0]))) &&
+                    owner.treeNodes.TryGetValue(owner.selected, out var node) &&
+                    owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
+                    CanPaintExposure(data, phase);
                 if (maskedSweep)
                 {
                     if (!SelectionCurrent()) { Notice("Selection changed. Select the strokes again."); return; }
-                    if (Playing) owner.document.Pause();
+                    if (Playing && !live) owner.document.Pause();
                     inkRevision = selectionRevision;
                     inkLayer = selectionLayer;
                     foreach (var pair in selectedDrawings)
@@ -141,23 +151,15 @@ namespace ImmPlayer
                 }
                 else
                 {
-                    bool live = (tool is PaintTool.Nudge or PaintTool.Erase or PaintTool.Recolour or
-                            PaintTool.Thickness or PaintTool.Grab) &&
-                        Playing && owner.timelineClockValid &&
-                        owner.timelineData.TryGetValue(owner.selected, out var data) &&
-                        (tool != PaintTool.Grab || data.Drawings.Length == 1) &&
-                        owner.treeNodes.TryGetValue(owner.selected, out var node) &&
-                        owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
-                        CanPaintExposure(data, phase);
                     if (!ResolvePaintTarget(live)) return;
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
                     AddTarget(inkLayer, drawing, drawing, worldToInk, null);
-                    if (live)
-                    {
-                        liveTarget = pointTargets[0];
-                        sweepTick = owner.timelineClock.local;
-                        lastSweepTip = tip;
-                    }
+                }
+                if (live && pointTargets.Count != 0)
+                {
+                    liveTarget = pointTargets[0];
+                    sweepTick = owner.timelineClock.local;
+                    lastSweepTip = tip;
                 }
 
                 void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask)
