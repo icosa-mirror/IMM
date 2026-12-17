@@ -144,7 +144,7 @@ namespace ImmPlayer
                 resetTransform = Control(layerHeading, "", () => SetTransformTarget(-1));
                 resetTransform.generateVisualContent += PaintTransform;
                 resetTransform.AddToClassList("primary");
-                resetTransform.tooltip = "Return to scene navigation";
+                resetTransform.tooltip = "Clear layer transform target";
                 resetTransform.style.display = DisplayStyle.None;
                 if (spatial)
                 {
@@ -437,7 +437,7 @@ namespace ImmPlayer
                 var transform = row[5];
                 transform.SetEnabled(node.Parent != null && !Locked(node) && IsSpatial);
                 transform.EnableInClassList("primary", node.Info.Id == transformLayer);
-                transform.tooltip = node.Info.Id == transformLayer ? "Navigate scene" : "Transform layer with grips";
+                transform.tooltip = node.Info.Id == transformLayer ? "Clear layer transform target" : "Set layer transform target";
                 transform.MarkDirtyRepaint();
                 var boundary = (Button)row[6];
                 boundary.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;

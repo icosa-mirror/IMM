@@ -38,7 +38,11 @@ namespace ImmPlayer
             {
                 if (armed == recordArmed) return;
                 if (armed && KeyingPose && !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Transform))
+                {
+                    // A selection would intercept the grips needed to record this layer.
+                    ClearSelection();
                     SetTransformTarget(owner.selected);
+                }
                 recordArmed = armed;
                 recordButton.EnableInClassList("primary", armed);
                 recordButton.text = armed ? "REC" : "Rec";

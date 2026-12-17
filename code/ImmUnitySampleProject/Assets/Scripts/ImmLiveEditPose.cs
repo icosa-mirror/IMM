@@ -46,7 +46,6 @@ namespace ImmPlayer
                 temporaryTarget = false;
                 title.style.display = id < 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 resetTransform.style.display = id < 0 ? DisplayStyle.None : DisplayStyle.Flex;
-                if (id >= 0) ClearSelection();
                 keyTick = -1;
                 list.RefreshItems();
             }
@@ -70,7 +69,7 @@ namespace ImmPlayer
                 if (node.Info.Id == transformLayer)
                 {
                     SetTransformTarget(-1);
-                    Notice("Grips navigate the scene");
+                    Notice(selection.Count > 0 ? "Grip moves the selection. Clear it to navigate." : "Grips navigate the scene");
                     return;
                 }
                 Select(node);
@@ -83,7 +82,7 @@ namespace ImmPlayer
                     SelectKeyTrack(KeyChannel.Transform);
                 }
                 SetTransformTarget(owner.selected);
-                Notice($"Grip to transform {node.Info.Name}");
+                Notice(selection.Count > 0 ? $"Clear the selection to grip {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
 
             private bool HasPoseKeys() => owner.timelineData.TryGetValue(owner.selected, out var data) &&
