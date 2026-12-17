@@ -80,14 +80,16 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    hand path. Nudge, Colorize, Erase and Thicken/Thin can span successive
    drawings during playback. A visible final hold remains editable for
    Paint and point tools without inserting a drawing or pausing playback.
-   Grab keeps its original binding and ends when the drawing changes.
+   Grab binds points when each drawing appears under the hand and keeps
+   those weights through consecutive holds of that drawing. On a return
+   to an earlier drawing it binds against the edits already made.
    Each gesture has one undo entry. Repeated exposures
    share the strongest colour or erasure influence at each point. Masked
-   Colorize, Erase, Thickness and Nudge keep playing across selected layers.
+   Colorize, Erase, Thickness, Grab and Nudge keep playing across selected layers.
    Each layer visible at trigger down follows its own exposures until the
    clip ends or becomes hidden. Each drawing uses its own selected indices.
-   Unselected frames advance the gesture without applying it. Grab pauses
-   on multi-drawing layers before the final hold. Optimize simplifies points under the brush or across
+   Unselected frames advance the gesture without applying it.
+   Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
    main thread. Quick delete acts on the selection or active drawing.

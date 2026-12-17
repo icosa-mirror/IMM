@@ -139,7 +139,7 @@ namespace ImmPlayer
                 if (preview) PreviewSculpt(target, owner.view);
             }
 
-            // Grab binds points once. Passing through another stroke while pulling
+            // Grab binds points once per exposure. Passing through another stroke while pulling
             // must not acquire new points or change the original falloff.
             private void BindGrab(PointTarget target)
             {
@@ -164,7 +164,7 @@ namespace ImmPlayer
                 }
             }
 
-            private void PullGrab(PointTarget target, Vector3 tip, float pressure)
+            private void PullGrab(PointTarget target, Vector3 tip, float pressure, bool preview = true)
             {
                 Vector3 delta = tip - target.Source.Previous;
                 target.Source.Previous = tip;
@@ -177,7 +177,7 @@ namespace ImmPlayer
                             points[i].Position += delta * (pressure * pair.Value[i]);
                     }
                 }
-                PreviewSculpt(target, owner.view);
+                if (preview) PreviewSculpt(target, owner.view);
             }
 
             private static void UpdateStrokeLengths(PointTarget target)

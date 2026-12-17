@@ -129,8 +129,7 @@ namespace ImmPlayer
                 bool live = tool != PaintTool.Optimize && Playing && owner.timelineClockValid;
                 bool CanFollow(int layer) => owner.timelineData.TryGetValue(layer, out var data) &&
                     owner.treeNodes.TryGetValue(layer, out var node) &&
-                    owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
-                    (tool != PaintTool.Grab || data.Drawings.Length == 1 || phase == ExposurePhase.Tail);
+                    owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out _);
                 if (maskedSweep)
                 {
                     inkRevision = selectionRevision;
@@ -142,14 +141,7 @@ namespace ImmPlayer
                         foreach (int layer in layers)
                         {
                             if (!VisibleDrawing(layer, out ulong handle, out var placement)) continue;
-                            if (!CanFollow(layer))
-                            {
-                                if (tool != PaintTool.Grab) continue;
-                                // Grab binds the original points for the whole gesture.
-                                ClearPointSweep();
-                                live = false;
-                                break;
-                            }
+                            if (!CanFollow(layer)) continue;
                             liveTargets.Add(EnterLiveDrawing(layer, handle, placement, placement.MultiplyPoint3x4(tip)));
                         }
                     }
@@ -246,8 +238,13 @@ namespace ImmPlayer
                 }
                 // Colour weights blend from the original, even on revisiting linked drawings.
                 liveTarget.Source = ReadSweepTarget(layer, drawing, inkRevision, edge,
-                    sweepTool is PaintTool.Nudge or PaintTool.Thickness ? liveTarget.Changes : null);
-                if (sweepTool == PaintTool.Grab) BindGrab(liveTarget);
+                    sweepTool is PaintTool.Nudge or PaintTool.Thickness or PaintTool.Grab ? liveTarget.Changes : null);
+                if (sweepTool == PaintTool.Grab)
+                {
+                    // A loop can bring this drawing back under a different part of the hand path.
+                    liveTarget.Strength.Clear();
+                    BindGrab(liveTarget);
+                }
                 return liveTarget;
             }
 
@@ -285,8 +282,6 @@ namespace ImmPlayer
                     owner.document.GetLayerDiagnostics(layer)?.IsWorldVisible != true ||
                     !TryWorldToInk(layer, out var inverse) ||
                     !owner.SampleExposure(node, data, now, out int slot, out _, out _, out _)) return null;
-                // A loop or seek must not bind a second drawing to the same grab.
-                if (sweepTool == PaintTool.Grab && data.Drawings[slot] != liveTarget.Source.Drawing) return null;
                 // Only hand motion pushes or pulls points. Other brushes also
                 // affect artwork passing under a stationary hand.
                 bool displace = sweepTool is PaintTool.Nudge or PaintTool.Grab;
@@ -296,7 +291,7 @@ namespace ImmPlayer
                 Vector3 local = inverse.MultiplyPoint3x4(tip);
                 float influence = pressure * sweepStrength;
                 float consumed = 0;
-                if (sweepTool != PaintTool.Grab && !VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
+                if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
                 ChangeDrawing(slot, now);
                 Apply(local, true, 1);
                 return liveTarget;
@@ -310,7 +305,7 @@ namespace ImmPlayer
                         liveTarget.Source.Previous = point;
                         return;
                     }
-                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, influence);
+                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, influence, preview);
                     else if (sweepTool is PaintTool.Nudge or PaintTool.Thickness)
                     {
                         // Thickness accumulates with elapsed time. Nudge already
