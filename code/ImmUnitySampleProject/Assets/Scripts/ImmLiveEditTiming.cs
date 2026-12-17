@@ -45,7 +45,7 @@ namespace ImmPlayer
 
         // A new layer replaces its placeholder frame. Timing inserts after a chosen slot.
         private void CopyFrameSequence((int layer, ulong[] frames) source, int? after, bool linked, ulong revision,
-            Action<ulong> completed = null)
+            Action<ulong> completed = null, UnityEngine.Matrix4x4? layerMotion = null)
         {
             int destination = selected;
             var originals = new Queue<ulong>();
@@ -101,6 +101,7 @@ namespace ImmPlayer
                 var edit = historyRecording;
                 if (edit.Before.Revision != expected || (after.HasValue && SourceSlot() < 0))
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
+                edit.LayerMotion = layerMotion;
                 if (!linked) CopyNext(expected);
                 var frames = after.HasValue ? edit.Before.Frames : Array.Empty<ulong>();
                 int start = after.HasValue ? after.Value + 1 : 0;

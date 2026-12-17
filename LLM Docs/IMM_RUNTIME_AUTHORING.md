@@ -120,7 +120,10 @@ reusable by Open Brush.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo restores the stroke content and leaves
    the new layer empty. Transform again repeats a selection edit across
-   layers and drawings. Auto select can target a layer or group or stay
+   layers and drawings. After ALT grip duplicates a targeted paint layer
+   or paint group, Transform again or a right stick flick repeats that
+   offset on the new copy until the target or revision changes.
+   Auto select can target a layer or group or stay
    off. Follow the [transform workflow](https://quill.art/tutorials_transform.html)
    for ALT grip. Animate duplicates advances the selection copy to the
    next frame. Duplicate on a paint layer creates an independent sibling

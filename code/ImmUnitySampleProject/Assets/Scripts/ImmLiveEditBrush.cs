@@ -27,7 +27,7 @@ namespace ImmPlayer
                     {
                         if (Mathf.Abs(axis.x) < 0.7f) return;
                         toolGesture = StickGesture.Consumed;
-                        if (Ready && axis.x > 0 && repeatCopy.enabledSelf && SelectionCurrent()) RepeatCopy();
+                        if (Ready && axis.x > 0 && CanRepeatTransform()) RepeatTransform();
                         else if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
                         return;
                     }

@@ -232,8 +232,8 @@ namespace ImmPlayer
                 Control(bar, "Transform again", () =>
                 {
                     ClosePage();
-                    RepeatCopy();
-                }).SetEnabled(copyTransform.HasValue && selection.Count > 0 && SelectionCurrent());
+                    RepeatTransform();
+                }).SetEnabled(CanRepeatTransform());
 
                 var snap = Element(parent, "bar");
                 snap.Add(new Label("Rotation snapping steps    "));

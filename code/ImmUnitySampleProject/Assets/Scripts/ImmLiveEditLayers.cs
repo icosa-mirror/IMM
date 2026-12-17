@@ -60,7 +60,8 @@ namespace ImmPlayer
         }
 
         private void PopulateLayer(int id, int sourceId, TimelineData source,
-            N.Properties properties, N.Pivot pivot, N.Key[] keys, Action<ulong> completed)
+            N.Properties properties, N.Pivot pivot, N.Key[] keys, Action<ulong> completed,
+            Matrix4x4? layerMotion = null)
         {
             if (selected != id || !timelineData.TryGetValue(id, out var target))
                 throw new InvalidOperationException("The new layer is unavailable.");
@@ -114,7 +115,7 @@ namespace ImmPlayer
             void CopyDrawings(ulong revision)
             {
                 if (selected != id) throw new InvalidOperationException("The destination changed.");
-                if (paint) CopyFrameSequence((sourceId, source.Drawings), null, false, revision, completed);
+                if (paint) CopyFrameSequence((sourceId, source.Drawings), null, false, revision, completed, layerMotion);
                 else completed(revision);
             }
         }
@@ -272,6 +273,29 @@ namespace ImmPlayer
                 return true;
             }
 
+            private Matrix4x4? lastLayerMotion;
+            private ulong motionRevision;
+
+            internal void RememberLayerMotion(int id, Matrix4x4 motion)
+            {
+                if (transformLayer != id || owner.selected != id || motion == Matrix4x4.identity) return;
+                lastLayerMotion = motion;
+                motionRevision = owner.revisions.Presented;
+            }
+
+            private bool CanRepeatTransform() => selection.Count > 0
+                ? copyTransform.HasValue && SelectionCurrent()
+                : lastLayerMotion.HasValue && motionRevision == owner.revisions.Presented &&
+                  transformLayer >= 0 && transformLayer == owner.selected && !recordArmed &&
+                  owner.treeNodes.TryGetValue(transformLayer, out var node) && CanDuplicateLayer(node);
+
+            private void RepeatTransform()
+            {
+                if (!Ready || !CanRepeatTransform()) return;
+                if (selection.Count > 0) RepeatCopy();
+                else DuplicateLayer(owner.treeNodes[transformLayer], lastLayerMotion.Value);
+            }
+
             private void DuplicateLayer(LayerNode node, Matrix4x4 motion)
             {
                 if (!Ready || !CanDuplicateLayer(node)) return;
@@ -301,6 +325,7 @@ namespace ImmPlayer
                     folded.Add(copyRoot);
                     owner.Refresh();
                     FocusLayer(copyRoot, "Duplicated");
+                    RememberLayerMotion(copyRoot, motion);
                 }
             }
 
@@ -337,7 +362,7 @@ namespace ImmPlayer
                 int type = node.Info.Type == ImmDocument.LayerType.Paint ? 1 : 0;
                 owner.AddWorkspaceLayer(parent, type, name,
                     id => owner.PopulateLayer(id, sourceId, source, properties, pivot, keys,
-                        completed == null ? null : _ => completed(node, id)), append);
+                        completed == null ? null : _ => completed(node, id), motion), append);
             }
 
             private static string NextLayerName(LayerNode parent, string stem)

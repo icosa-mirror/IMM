@@ -41,6 +41,7 @@ namespace ImmPlayer
 
             private void SetTransformTarget(int id)
             {
+                lastLayerMotion = null;
                 transformLayer = id;
                 temporaryTarget = false;
                 title.style.display = id < 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -58,6 +59,7 @@ namespace ImmPlayer
                     SetTransformTarget(-1);
                     return;
                 }
+                lastLayerMotion = null;
                 transformLayer = node.Info.Id;
                 keyTick = -1;
             }

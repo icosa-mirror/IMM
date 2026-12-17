@@ -49,6 +49,7 @@ namespace ImmPlayer
             internal int? SelectionSlot;
             internal bool AcrossLayers;
             internal Matrix4x4? CopyTransform;
+            internal Matrix4x4? LayerMotion;
             internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
@@ -314,6 +315,8 @@ namespace ImmPlayer
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
+            if (recorded.LayerMotion.HasValue)
+                artistPanel?.RememberLayerMotion(recorded.Layer, recorded.LayerMotion.Value);
             if (recorded.SelectionAfterEdit != null)
                 artistPanel?.RestoreStrokeSelection(recorded, false, recorded.After.Revision);
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
