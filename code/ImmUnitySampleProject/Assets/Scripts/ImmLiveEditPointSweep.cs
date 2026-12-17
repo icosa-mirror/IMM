@@ -82,6 +82,7 @@ namespace ImmPlayer
                 internal int Layer;
                 internal Matrix4x4 Inverse;
                 internal SweepTarget Source;
+                internal ulong VisibleAtStart;
                 internal DrawingHits Mask;
                 internal readonly SortedList<int, Stroke> Changes = new();
                 internal readonly Dictionary<int, float[]> Strength = new();
@@ -119,22 +120,22 @@ namespace ImmPlayer
                     foreach (var pair in selectedDrawings)
                     {
                         int layer = pair.Value.Layer;
-                        if (VisibleDrawing(layer, out ulong visible, out var inverse) && visible == pair.Key)
-                            AddTarget(layer, visible, inverse, pair.Value);
+                        if (VisibleDrawing(layer, out ulong visible, out var inverse) && (allFrames || visible == pair.Key))
+                            AddTarget(layer, pair.Key, visible, inverse, pair.Value);
                     }
                     if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");
                 }
                 else if (ResolvePaintTarget())
                 {
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
-                    AddTarget(inkLayer, drawing, worldToInk, null);
+                    AddTarget(inkLayer, drawing, drawing, worldToInk, null);
                 }
 
-                void AddTarget(int layer, ulong drawing, Matrix4x4 inverse, DrawingHits mask)
+                void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask)
                 {
                     var target = new PointTarget
                     {
-                        Layer = layer, Inverse = inverse, Mask = mask,
+                        Layer = layer, Inverse = inverse, Mask = mask, VisibleAtStart = visible,
                         Source = ReadSweepTarget(layer, drawing, inkRevision, inverse.MultiplyPoint3x4(tip))
                     };
                     if (tool == PaintTool.Grab) BindGrab(target);
@@ -157,7 +158,7 @@ namespace ImmPlayer
                 {
                     // Playback is paused during a sweep. Recheck the frame before publishing.
                     if (pressure <= 0 && (!VisibleDrawing(target.Layer, out ulong drawing, out _) ||
-                        drawing != target.Source.Drawing))
+                        drawing != target.VisibleAtStart))
                     {
                         ClearPointSweep();
                         return;
@@ -220,6 +221,7 @@ namespace ImmPlayer
                         changed = true;
                     }
                 }
+                if (target.VisibleAtStart != source.Drawing) return;
                 if (changed)
                 {
                     target.Preview ??= new StrokeGhost();

@@ -32,7 +32,7 @@ namespace ImmPlayer
 
             private static void PreviewSculpt(PointTarget target, Camera view)
             {
-                if (target.Changes.Count == 0) return;
+                if (target.VisibleAtStart != target.Source.Drawing || target.Changes.Count == 0) return;
                 target.Preview ??= new StrokeGhost();
                 target.Preview.SetSelection(target.Changes.Values);
                 target.Preview.Render(target.Inverse.inverse, view);
