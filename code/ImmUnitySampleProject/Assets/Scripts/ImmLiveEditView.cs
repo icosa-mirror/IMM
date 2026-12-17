@@ -237,9 +237,9 @@ namespace ImmPlayer
                     { enableRichText = false };
                 detail.AddToClassList("timing-note");
                 page.Add(detail);
-                Control(actions, "Fit scene", () => Focus(owner.ScopeNode));
+                Control(actions, "Fit scene", () => CentreView(owner.ScopeNode, detail));
                 owner.treeNodes.TryGetValue(owner.selected, out var selected);
-                Control(actions, "Focus layer", () => Focus(selected)).SetEnabled(selected != null);
+                Control(actions, "Focus layer", () => CentreView(selected, detail)).SetEnabled(selected != null);
                 Control(actions, "Reset view", () =>
                 {
                     owner.ResetWorkspaceView();
@@ -279,19 +279,21 @@ namespace ImmPlayer
                 }
                 BuildOnionOptions();
                 BuildPlaybackVolume();
+            }
 
-                void Focus(LayerNode node)
+            private void CentreView(LayerNode node, Label detail = null)
+            {
+                if (node == null) return;
+                if (!ReadLayerBox(node, out var bounds, out var placement) ||
+                    !owner.navigation.Focus(bounds, placement, owner.view.transform))
                 {
-                    if (node == null) return;
-                    if (!ReadLayerBox(node, out var bounds, out var placement) ||
-                        !owner.navigation.Focus(bounds, placement, owner.view.transform))
-                    {
-                        detail.text = $"No drawable bounds for {node.Info.Name}.";
-                        return;
-                    }
-                    owner.document.SetTransform(owner.navigation.View);
-                    ClosePage();
+                    string message = $"No drawable bounds for {node.Info.Name}.";
+                    if (detail != null) detail.text = message;
+                    else Notice(message);
+                    return;
                 }
+                owner.document.SetTransform(owner.navigation.View);
+                if (page != null) ClosePage();
             }
         }
     }

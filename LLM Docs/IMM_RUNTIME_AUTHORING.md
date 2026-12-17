@@ -218,6 +218,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    spanning several drawings copy in place on each source and keep the
    playhead fixed. Undoing a grip copy, animated duplicate or To frame
    restores the source selection and pivot. Redo selects the copies.
+   Centre the selected layer directly from the layer bar, including locked
+   layers. This shares the View page's focus action and leaves layer poses intact.
    Duplicate and Merge down are on the layer bar and in the Layer menu.
    For a group the merge control opens Flatten. Hover over the icons
    for their names. Duplicate on a paint layer creates an independent sibling
@@ -237,7 +239,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    children, faded children and non-paint leaves are excluded. A failure
    after creating the destination can leave an empty paint sibling. The
    group is only removed when its replacement drawing publishes.
-   Reversible merge and flatten operations remain open.
+   Undo for Flatten remains open.
    Use the layer arrows to reorder siblings. They enter expanded groups,
    pass collapsed groups and leave a group at its first or last child.
    Layer → Move and the arrows share the same undoable reparent operation.

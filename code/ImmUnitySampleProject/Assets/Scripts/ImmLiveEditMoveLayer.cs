@@ -19,6 +19,7 @@ namespace ImmPlayer
             private void UpdateLayerArrows()
             {
                 bool canMove = owner.treeNodes.TryGetValue(owner.selected, out var node) && Movable(node);
+                centreLayer.SetEnabled(node != null && owner.view != null && owner.document != null);
                 bool group = canMove && node.Info.Type == ImmDocument.LayerType.Group;
                 bool copy = canMove && owner.canSavePaint && (group || node.Info.Type == ImmDocument.LayerType.Paint);
                 duplicateLayer.SetEnabled(copy);

@@ -138,7 +138,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown, deleteLayer;
+            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown, deleteLayer, centreLayer;
             private Button duplicateLayer, mergeLayer;
 
             // ImmAuthoringLayerType values accepted by LayerCreateAt.
@@ -159,7 +159,11 @@ namespace ImmPlayer
                     if (Playing) owner.document.Pause();
                     OpenFiles(false, parent.Info.Id, picture: true);
                 });
-                Control(layerBar, "Layer…", OpenLayerPage);
+                centreLayer = LayerButton("Centre selected layer in view", LayerIcon.Centre, () =>
+                {
+                    if (owner.treeNodes.TryGetValue(owner.selected, out var node)) CentreView(node);
+                });
+                Control(layerBar, "Layer…", OpenLayerPage).tooltip = "Rename or edit selected layer";
                 layerUp = Control(layerBar, "↑", () => StepLayer(-1));
                 layerDown = Control(layerBar, "↓", () => StepLayer(1));
                 layerUp.tooltip = "Move selected layer up";
@@ -200,7 +204,7 @@ namespace ImmPlayer
                 layerBar.Add(feedback);
             }
 
-            private enum LayerIcon { Group, Sequence, Picture, Duplicate, Merge, Trash, Onion }
+            private enum LayerIcon { Group, Sequence, Picture, Centre, Duplicate, Merge, Trash, Onion }
 
             private Button LayerButton(string label, LayerIcon icon, Action action)
             {
@@ -247,6 +251,14 @@ namespace ImmPlayer
                     case LayerIcon.Duplicate:
                         Box(-4, -9, 13, 14);
                         Start(-7, -5); To(-9, -5); To(-9, 10); To(4, 10); To(4, 8);
+                        break;
+                    case LayerIcon.Centre:
+                        Start(-10, -4); To(-10, -9); To(-5, -9);
+                        Start(10, -4); To(10, -9); To(5, -9);
+                        Start(-10, 4); To(-10, 9); To(-5, 9);
+                        Start(10, 4); To(10, 9); To(5, 9);
+                        Start(-5, 0); To(5, 0);
+                        Start(0, -5); To(0, 5);
                         break;
                     case LayerIcon.Merge:
                         Start(-10, -9); To(-10, -3); To(-5, -3);
