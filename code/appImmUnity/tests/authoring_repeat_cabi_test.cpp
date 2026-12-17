@@ -656,6 +656,17 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_LayerCreate(doc, group, IMM_AUTHORING_LAYER_PAINT, "New", 3, &child) == 0,
         "create saved paint");
     present();
+    uint64_t childHandle = 0, restoredHandle = 0;
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &childHandle) == 0 &&
+        ImmAuthoring_PaintLayerHistory(doc, child, 1) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) == 0 && restoredHandle == childHandle,
+        "layer remains published until suspension");
+    present();
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) != 0 &&
+        ImmAuthoring_PaintLayerHistory(doc, child, 2) == 0, "suspended layer is absent from the document");
+    present();
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) == 0 &&
+        restoredHandle == childHandle, "restore original drawing handle");
     requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 3, "Deleted", 7, &removed)
         == IMM_AUTHORING_INVALID_ARGUMENT, "reject insertion past the last child");
     requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_GROUP, 1, "Deleted", 7, &removed) == 0,

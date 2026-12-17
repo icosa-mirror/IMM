@@ -373,6 +373,7 @@ namespace ImmPlayer {
         int32_t QueueSpawnLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut);
         int32_t QueueLayerDeletion(uint32_t layerId, int32_t mergeInto = -1, bool flatten = false);
+        int32_t PaintLayerHistory(uint32_t layerId, int32_t action);
         int32_t QueueLayerReparent(uint32_t layerId, uint32_t parentLayerId,
             uint32_t childIndex);
         bool GetAuthoringRevisions(AuthoringRevisions * revisionsOut) const;
@@ -539,7 +540,18 @@ namespace ImmPlayer {
             uint32_t mLayerId = 0;
             uint32_t mParentLayerId = 0;
             uint32_t mChildIndex = 0;
+            int32_t mHistoryAction = 0;
         };
+
+        struct RetainedPaint
+        {
+            ImmImporter::Layer * layer = nullptr;
+            uint32_t parentId = 0, index = 0;
+            bool discard = false;
+            std::vector<DrawingHandleEntry> handles;
+            std::vector<ImmImporter::Drawing *> drawings;
+        };
+        std::vector<RetainedPaint> mRetainedPaint;
 
         struct PreparedLayerFullName
         {
@@ -614,6 +626,8 @@ namespace ImmPlayer {
             uint64_t mCreatedPaintDrawingHandle = 0;
             bool mIsLayerDeletion = false;
             bool mIsLayerReparent = false;
+            RetainedPaint mSuspendPaint;
+            size_t mRestorePaint = SIZE_MAX;
             bool mHasPreparedSpawnAreas = false;
             std::vector<ImmImporter::Layer *> mPreparedSpawnAreas;
             ImmImporter::LayerSpawnArea::Volume mSpawnAreaVolume = {};
@@ -670,6 +684,9 @@ namespace ImmPlayer {
             bool mGPUPrepared = false;
         };
         PendingPresentation mPendingPresentation;
+        int32_t iPreparePaintHistory(PendingPresentation & pending, const LayerReparent & edit);
+        bool iPresentPaintHistory(LayerRendererPaint * paint, ImmCore::piLog * log);
+        void iReleaseDiscardedPaint(LayerRendererPaint * paint, ImmCore::piLog * log);
 
         int32_t iQueueLayerCreation(uint32_t parentLayerId, std::wstring name,
             ImmImporter::Layer::Type type, uint32_t * layerIdOut, int32_t childIndex = -1);

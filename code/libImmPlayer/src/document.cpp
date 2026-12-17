@@ -1424,6 +1424,8 @@ namespace ImmPlayer
         piRenderer* renderer, piLog *log, Drawing::ColorSpace colorSpace)
     {
         Document::LoadingState st = mState.mLoadingState;
+        if (st == LoadingState::Loaded && !HasPendingEdits() && !mRetainedPaint.empty())
+            iReleaseDiscardedPaint(layerPaintRender, log);
         if (mEditing && st == LoadingState::Loaded && mPendingPresentation.mRevision != 0)
         {
             const uint64_t revision = mPendingPresentation.mRevision;
@@ -2128,7 +2130,8 @@ namespace ImmPlayer
                         static_cast<unsigned long long>(presentedDrawing));
                 }
             }
-            else if (!mPendingPresentation.mDrawingUpdates.empty())
+            else if (!mPendingPresentation.mDrawingUpdates.empty() || mPendingPresentation.mSuspendPaint.layer ||
+                mPendingPresentation.mRestorePaint != SIZE_MAX)
             {
                 auto & pending = mPendingPresentation;
                 const uint32_t count = static_cast<uint32_t>(pending.mDrawingUpdates.size());
@@ -2154,8 +2157,10 @@ namespace ImmPlayer
                 }
                 if (std::getenv("IMM_LIVE_EDIT_HOLD_GPU_PREPARED") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
-                if (!layerPaintRender || !layerPaintRender->PresentDrawingBatch(
-                    pending.mDrawingUpdates.data(), count, revision, log))
+                const bool history = pending.mSuspendPaint.layer || pending.mRestorePaint != SIZE_MAX;
+                const bool published = history ? iPresentPaintHistory(layerPaintRender, log) :
+                    layerPaintRender && layerPaintRender->PresentDrawingBatch(pending.mDrawingUpdates.data(), count, revision, log);
+                if (!published)
                 {
                     iRejectCommit(revision, -10, 0, pending.mObject);
                     iDiscardPendingPresentation(layerPaintRender, renderer, log);
@@ -2367,6 +2372,7 @@ namespace ImmPlayer
 
         mDrawingHandles.clear();
         mCommitStatuses.clear();
+        for (auto & entry : mRetainedPaint) entry.discard = true;
         iEndTimelinePreview(mLastCPUTime);
         mSequence.ResetDefaultActionHistory();
         iUpdateSoundMonitors(mSequence.GetRoot(), false, true);
@@ -3533,6 +3539,146 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::PaintLayerHistory(uint32_t layerId, int32_t action)
+    {
+        if (!mEditing) return -4;
+        if (action == 3)
+        {
+            for (auto & entry : mRetainedPaint)
+                if (!entry.discard && entry.layer->GetID() == layerId)
+                {
+                    if (HasPendingEdits() || !mOpenLayerReparents.empty()) return -7;
+                    entry.discard = true;
+                    return 0;
+                }
+            return -1;
+        }
+        if (action != 1 && action != 2) return -2;
+        if (mTimelinePreview || IsLoadingAsync(&mSequence) || HasPendingEdits() ||
+            !mOpenDrawingCreations.empty() || !mOpenFrameMappings.empty() || !mOpenFrameSequences.empty() ||
+            !mOpenDrawingDeletions.empty() || !mOpenLayerPropertyEdits.empty() || !mOpenAnimationKeyEdits.empty() ||
+            !mOpenInitialSpawnAreaEdits.empty() || !mOpenSpawnAreaEdits.empty() ||
+            !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() || !mOpenLayerReparents.empty()) return -7;
+        for (const auto & geometry : mOpenGeometryEdits)
+            if (geometry.mLayerId == layerId) return -7;
+        LayerReparent edit{};
+        edit.mLayerId = layerId;
+        edit.mHistoryAction = action;
+        mOpenLayerReparents.push_back(edit);
+        return 0;
+    }
+
+    int32_t Document::iPreparePaintHistory(PendingPresentation & pending, const LayerReparent & edit)
+    {
+        if (mTimelinePreview || IsLoadingAsync(&mSequence)) return -7;
+        auto * root = mSequence.GetRoot();
+        Layer * layer = iFindAuthoringLayerById(root, edit.mLayerId);
+        try
+        {
+            if (edit.mHistoryAction == 2)
+            {
+                if (layer) return -4;
+                for (size_t i = 0; i < mRetainedPaint.size(); ++i)
+                {
+                    auto & saved = mRetainedPaint[i];
+                    if (saved.discard || saved.layer->GetID() != edit.mLayerId) continue;
+                    Layer * parent = iFindAuthoringLayerById(root, saved.parentId);
+                    if (!parent || parent != saved.layer->GetParent() || saved.index > parent->GetNumChildren()) return -4;
+                    if (!mSequence.PrepareLayerPublication() || !parent->PrepareChildPublication()) return -5;
+                    mDrawingHandles.reserve(mDrawingHandles.size() + saved.handles.size());
+                    pending.mRestorePaint = i;
+                    return 0;
+                }
+                return -1;
+            }
+            if (!layer) return -1;
+            Layer * parent = layer->GetParent();
+            if (!parent || layer->GetType() != Layer::Type::Paint || layer->GetIsTimeline() ||
+                !layer->GetLoaded()) return -3;
+            if (iHasInstanceReferenceToSubtree(root, layer)) return -6;
+            auto * paint = dynamic_cast<LayerPaintStatic *>(static_cast<LayerPaint *>(layer->GetImplementation()));
+            if (!paint || !mSequence.CanRemovePublishedLayers(&layer, 1)) return -3;
+            auto & saved = pending.mSuspendPaint;
+            saved.layer = layer;
+            saved.parentId = parent->GetID();
+            while (saved.index < parent->GetNumChildren() && parent->GetChild(saved.index) != layer) ++saved.index;
+            if (saved.index == parent->GetNumChildren()) return -4;
+            for (const auto & handle : mDrawingHandles)
+                if (handle.mLayer == layer) saved.handles.push_back(handle);
+            for (uint32_t i = 0; i < paint->GetNumDrawings(); ++i)
+                saved.drawings.push_back(paint->GetDrawing(i));
+            mRetainedPaint.reserve(mRetainedPaint.size() + 1);
+            return 0;
+        }
+        catch (const std::bad_alloc &) { return -5; }
+    }
+
+    bool Document::iPresentPaintHistory(LayerRendererPaint * paint, piLog * log)
+    {
+        auto & pending = mPendingPresentation;
+        const bool restore = pending.mRestorePaint != SIZE_MAX;
+        auto & saved = restore ? mRetainedPaint[pending.mRestorePaint] : pending.mSuspendPaint;
+        Layer * layer = saved.layer;
+        Layer * parent = iFindAuthoringLayerById(mSequence.GetRoot(), saved.parentId);
+        if (mTimelinePreview || !parent || layer->GetParent() != parent) return false;
+        if (restore)
+        {
+            if (!mSequence.PublishPreparedLayer(layer)) return false;
+            if (!parent->InsertPreparedChild(layer, saved.index))
+            {
+                mSequence.RollbackPreparedLayer(layer);
+                return false;
+            }
+        }
+        else if (!parent->RemovePublishedChild(layer)) return false;
+
+        // A move also updates the source drawings. Roll the tree back if their swap fails.
+        if (!pending.mDrawingUpdates.empty() && (!paint || !paint->PresentDrawingBatch(
+            pending.mDrawingUpdates.data(), static_cast<uint32_t>(pending.mDrawingUpdates.size()), pending.mRevision, log)))
+        {
+            if (restore)
+            {
+                parent->RemovePublishedChild(layer);
+                mSequence.RollbackPreparedLayer(layer);
+            }
+            else parent->InsertPreparedChild(layer, saved.index);
+            return false;
+        }
+        if (restore)
+        {
+            for (const auto & handle : saved.handles) mDrawingHandles.push_back(handle);
+            mRetainedPaint.erase(mRetainedPaint.begin() + pending.mRestorePaint);
+        }
+        else
+        {
+            mSequence.RemovePreparedLayers(&layer, 1);
+            size_t kept = 0;
+            for (const auto & handle : mDrawingHandles)
+                if (handle.mLayer != layer) mDrawingHandles[kept++] = handle;
+            mDrawingHandles.resize(kept);
+            mRetainedPaint.push_back(std::move(saved));
+        }
+        ++mEvaluationRevision;
+        mSceneEdited = true;
+        return true;
+    }
+
+    void Document::iReleaseDiscardedPaint(LayerRendererPaint * paint, piLog * log)
+    {
+        for (size_t i = mRetainedPaint.size(); i > 0; --i)
+        {
+            auto & saved = mRetainedPaint[i - 1];
+            if (!saved.discard) continue;
+            if (!saved.drawings.empty() && (!paint || !paint->PrepareDrawingsDeletion(
+                saved.drawings.data(), static_cast<uint32_t>(saved.drawings.size()), log))) continue;
+            static_cast<LayerPaintStatic *>(saved.layer->GetImplementation())->ReleaseDrawingsForRetirement();
+            for (auto * drawing : saved.drawings) paint->PresentDrawingDeletion(drawing, log);
+            saved.layer->Deinit(log);
+            delete saved.layer;
+            mRetainedPaint.erase(mRetainedPaint.begin() + i - 1);
+        }
+    }
+
     int32_t Document::QueueLayerReparent(uint32_t layerId, uint32_t parentLayerId,
         uint32_t childIndex)
     {
@@ -3936,7 +4082,9 @@ namespace ImmPlayer
             return;
         }
 
-        if (batch.mLayerReparents.size() == 1 && batch.mLayerDeletions.empty() &&
+        const bool paintHistory = batch.mLayerReparents.size() == 1 &&
+            batch.mLayerReparents.front().mHistoryAction != 0;
+        if (!paintHistory && batch.mLayerReparents.size() == 1 && batch.mLayerDeletions.empty() &&
             batch.mLayerCreations.empty() && batch.mSpawnAreaEdits.empty() &&
             batch.mInitialSpawnAreaEdits.empty() && batch.mAnimationKeyEdits.empty() &&
             batch.mLayerPropertyEdits.empty() && batch.mDrawingDeletions.empty() &&
@@ -4805,11 +4953,11 @@ namespace ImmPlayer
             !batch.mSpawnAreaEdits.empty() ||
             !batch.mLayerCreations.empty() ||
             !batch.mLayerDeletions.empty() ||
-            !batch.mLayerReparents.empty() ||
+            (!batch.mLayerReparents.empty() && !paintHistory) ||
             !batch.mDrawingDeletions.empty() ||
             (!batch.mFrameMappings.empty() && !hasCreationFrameMapping) ||
             (!batch.mFrameSequences.empty() && !hasCreationFrameSequence) ||
-            batch.mGeometryEdits.empty() ||
+            (batch.mGeometryEdits.empty() && !paintHistory) ||
             batch.mDrawingCreations.size() > 1 ||
             layerPaintRender == nullptr)
         {
@@ -4817,9 +4965,15 @@ namespace ImmPlayer
             return;
         }
 
-        if (batch.mGeometryEdits.size() > 1 || rebase)
+        if (batch.mGeometryEdits.size() > 1 || rebase || paintHistory)
         {
             PendingPresentation staged;
+            if (paintHistory)
+            {
+                const auto & edit = batch.mLayerReparents.front();
+                const int32_t result = iPreparePaintHistory(staged, edit);
+                if (result) { iRejectCommit(batch.mRevision, result, 0, edit.mLayerId); return; }
+            }
             if (rebase)
             {
                 const auto & edit = batch.mLayerPropertyEdits.front();
@@ -4835,7 +4989,7 @@ namespace ImmPlayer
                 staged.mLayerTransform = edit.mTransform;
             }
             staged.mRevision = batch.mRevision;
-            staged.mObject = batch.mGeometryEdits.front().mDrawingId;
+            staged.mObject = paintHistory ? batch.mLayerReparents.front().mLayerId : batch.mGeometryEdits.front().mDrawingId;
             if (status) status->mObject = staged.mObject;
             try
             {
@@ -5065,7 +5219,8 @@ namespace ImmPlayer
             mOpenSpawnAreaEdits.empty() && mOpenInitialSpawnAreaEdits.empty() &&
             mOpenAnimationKeyEdits.empty() && mOpenLayerPropertyEdits.empty() &&
             mOpenDrawingDeletions.empty() && mOpenFrameMappings.empty() &&
-            mOpenGeometryEdits.empty() && mOpenDrawingCreations.empty();
+            (mOpenGeometryEdits.empty() || mOpenLayerReparents.front().mHistoryAction != 0) &&
+            mOpenDrawingCreations.empty();
         const bool frameSequenceShape = mOpenFrameSequences.size() == 1 && mOpenFrameMappings.empty() &&
             mOpenLayerPropertyEdits.empty() && mOpenAnimationKeyEdits.empty() &&
             mOpenInitialSpawnAreaEdits.empty() && mOpenSpawnAreaEdits.empty() &&
@@ -5136,6 +5291,7 @@ namespace ImmPlayer
             !mPendingPresentation.mIsSpawnAreaEdit &&
             !mPendingPresentation.mIsLayerCreation &&
             !mPendingPresentation.mIsLayerDeletion &&
+            !mPendingPresentation.mSuspendPaint.layer && mPendingPresentation.mRestorePaint == SIZE_MAX &&
             !mPendingPresentation.mIsLayerReparent)
             layerPaintRender->CancelDrawingReplacement(
                 renderer, mPendingPresentation.mRendererToken, log);
@@ -5389,6 +5545,14 @@ namespace ImmPlayer
         // player
         mPlayerManager.Deinit();
 
+        for (auto & saved : mRetainedPaint)
+        {
+            layerPaintRender->UnloadInCPU(log, saved.layer);
+            saved.layer->Deinit(log);
+            delete saved.layer;
+        }
+        mRetainedPaint.clear();
+
         // sequence
         mSequence.Deinit(log);
 
@@ -5490,6 +5654,8 @@ namespace ImmPlayer
             }
             return true;
         };
+        for (auto & saved : mRetainedPaint)
+            if (!unloadInGPU(saved.layer, 0, 0, false)) return false;
         if (!mSequence.Recurse(unloadInGPU, false, false, false, false))
         {
             log->Printf(LT_ERROR, L"Error unloading in GPU [%d]...", mID);

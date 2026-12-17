@@ -1266,6 +1266,13 @@ namespace ImmPlayer
         return doc->QueueLayerDeletion(layerId, mergeInto, flatten);
     }
 
+    int32_t Player::PaintLayerHistory(int docId, uint32_t layerId, int32_t action)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->PaintLayerHistory(layerId, action) : -1;
+    }
+
     int32_t Player::QueueLayerReparent(int docId, uint32_t layerId,
         uint32_t parentLayerId, uint32_t childIndex)
     {

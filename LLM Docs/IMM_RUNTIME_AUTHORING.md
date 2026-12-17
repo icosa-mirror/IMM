@@ -37,6 +37,13 @@ reusable by Open Brush.
 
 ### Creation priorities
 
+Native paint layer history can suspend and restore a paint layer without
+changing its layer ID, drawing handles or sibling position. Only published
+layers participate in the scene and save operations. A history operation
+can include source drawing edits on other layers for transfers. Discard
+suspended entries when their redo history is invalidated. Detaching the
+editor or unloading the document also releases them.
+
 Paint layer origin changes can use a single native revision. Queue replacements
 for existing drawings of one paint layer first, then its base transform and
 pivot together. The renderer publishes the coordinates after all drawing swaps
