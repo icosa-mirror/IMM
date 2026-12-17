@@ -141,7 +141,7 @@ namespace ImmPlayer
                 inverse = default;
                 if (!owner.timelineData.TryGetValue(layer, out var data) || data.Drawings.Length == 0 ||
                     !owner.treeNodes.TryGetValue(layer, out var node) || Locked(node) ||
-                    owner.workspaceHidden.Contains(layer) ||
+                    Hidden(node) ||
                     !owner.TrySampleSequence(node, data, SequenceTick(owner.timelinePlayTime), out int slot,
                         out _, out _)) return false;
                 var state = owner.document.GetLayerDiagnostics(layer);
@@ -264,8 +264,8 @@ namespace ImmPlayer
             {
                 if (owner.selected != selectionLayer || owner.revisions.Presented != selectionRevision) return false;
                 foreach (var hits in selectedDrawings.Values)
-                    if (owner.workspaceHidden.Contains(hits.Layer) ||
-                        !owner.treeNodes.TryGetValue(hits.Layer, out var node) || Locked(node)) return false;
+                    if (!owner.treeNodes.TryGetValue(hits.Layer, out var node) ||
+                        Hidden(node) || Locked(node)) return false;
                 return true;
             }
 

@@ -403,9 +403,7 @@ namespace ImmPlayer
                 padlock.EnableInClassList("locked", inherited || owner.workspaceLocked.Contains(node.Info.Id));
                 padlock.tooltip = inherited ? "Parent group locked" : "Toggle workspace lock";
                 padlock.MarkDirtyRepaint();
-                for (var ancestor = node.Parent; ancestor != null && !hidden; ancestor = ancestor.Parent)
-                    hidden = owner.workspaceHidden.Contains(ancestor.Info.Id);
-                name.style.opacity = hidden ? 0.5f : 1;
+                name.style.opacity = hidden || Hidden(node.Parent) ? 0.5f : 1;
                 var transform = row[4];
                 transform.SetEnabled(node.Parent != null && !Locked(node) && IsSpatial);
                 transform.EnableInClassList("primary", node.Info.Id == transformLayer);
@@ -417,6 +415,13 @@ namespace ImmPlayer
                 row[6].style.opacity = hidden ? 0.4f : 1;
                 row[6].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 row[6].MarkDirtyRepaint();
+            }
+
+            private bool Hidden(LayerNode node)
+            {
+                for (; node != null; node = node.Parent)
+                    if (owner.workspaceHidden.Contains(node.Info.Id)) return true;
+                return false;
             }
 
             private bool Locked(LayerNode node)
