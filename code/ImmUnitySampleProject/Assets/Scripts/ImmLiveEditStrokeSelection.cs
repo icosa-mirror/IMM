@@ -420,7 +420,7 @@ namespace ImmPlayer
                 }
                 if (!Ready || !SyncSelectionDrawing() || selection.Count == 0) return;
                 if (page == null && SelectionInverse(out var inverse))
-                    selectionGhost.Render(inverse.inverse, owner.view);
+                    selectionGhost.RenderSelection(inverse.inverse, owner.view, moving: false);
             }
 
             private Button copySelection, pasteSelection, repeatCopy, copyToLayer, moveToLayer;

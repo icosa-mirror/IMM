@@ -94,7 +94,7 @@ namespace ImmPlayer
                     if (gimbal.Active == ImmTransformGimbal.Handle.None)
                         selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
                     var preview = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
-                    selectionGhost.Render(preview * selectionInverse.inverse, owner.view);
+                    selectionGhost.RenderSelection(preview * selectionInverse.inverse, owner.view, moving: true);
                     return true;
                 }
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;

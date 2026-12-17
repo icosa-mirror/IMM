@@ -177,6 +177,16 @@ namespace ImmPlayer
                 Render(placement, view);
             }
 
+            private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
+
+            internal void RenderSelection(Matrix4x4 placement, Camera view, bool moving)
+            {
+                // Keep the moving copy legible. At rest let the underlying ink show through.
+                float opacity = moving ? 1f : 0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI);
+                material.SetFloat(PreviewOpacity, opacity);
+                Render(placement, view);
+            }
+
             internal void Render(Matrix4x4 placement, Camera view)
             {
                 if (mesh.vertexCount == 0) return;

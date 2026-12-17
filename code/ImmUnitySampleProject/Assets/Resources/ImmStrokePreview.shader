@@ -4,6 +4,7 @@ Shader "Hidden/IMM/StrokePreview"
     {
         _Cull ("Cull", Float) = 0
         _ZWrite ("Write depth", Float) = 1
+        _PreviewOpacity ("Preview opacity", Range(0, 1)) = 1
     }
     SubShader
     {
@@ -18,6 +19,9 @@ Shader "Hidden/IMM/StrokePreview"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float _PreviewOpacity;
+            CBUFFER_END
             struct Attributes
             {
                 float3 positionOS : POSITION;
@@ -37,6 +41,7 @@ Shader "Hidden/IMM/StrokePreview"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.positionCS = TransformObjectToHClip(v.positionOS);
                 o.color = v.color;
+                o.color.a *= _PreviewOpacity;
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
