@@ -163,6 +163,9 @@ reusable by Open Brush.
    and its animation keys. The layer and its drawings remain available.
    Undo restores the clip. A layer with no clips stays hidden until a new
    clip starts.
+   Range > Current span uses the selected layer's active clip, clipped to
+   the current parent occurrence. Open clips use the visible document's
+   full duration. Set out excludes the playhead tick from playback.
    Selected keys also support batch deletion and interpolation changes.
    In View, Snap to frames controls timing edits and
    new paint, group and sequence clips can start at the playhead.

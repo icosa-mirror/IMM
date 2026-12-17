@@ -27,8 +27,9 @@ namespace ImmPlayer
                 rangeLabel = new Label();
                 rangeLabel.AddToClassList("title");
                 rangeBar.Add(rangeLabel);
-                Control(rangeBar, "Set in", () => SetRange(AtFrame(0), rangeOut));
-                Control(rangeBar, "Set out", () => SetRange(rangeIn, AtFrame(1)));
+                Control(rangeBar, "Set in", () => SetRange(owner.timelineClock.local, rangeOut));
+                Control(rangeBar, "Set out", () => SetRange(rangeIn, owner.timelineClock.local));
+                Control(rangeBar, "Current span", UseClipRange).tooltip = "Set the range to the clip at the playhead";
                 Control(rangeBar, "Use view", UseViewRange);
                 rangeLoop = Control(rangeBar, "Loop range", () =>
                 {
@@ -45,8 +46,35 @@ namespace ImmPlayer
                 Control(rangeBar, "Done", ToggleRange);
             }
 
-            private long AtFrame(int offset) => SequenceTick(
-                (FrameAt(owner.timelinePlayTime) + offset) / (double)owner.timelineFrameRate);
+            private void UseClipRange()
+            {
+                if (!owner.timelineClockValid || !owner.IsRootScope ||
+                    !owner.treeNodes.TryGetValue(owner.selected, out var node) || node == owner.ScopeNode)
+                { Notice("Select a layer with a clip"); return; }
+
+                long now = owner.timelineClock.local;
+                long start = 0, end = long.MaxValue;
+                // Intersect the clip with this occurrence of each enclosing group.
+                // A nested loop or trimmed parent can hide part of the source span.
+                for (var current = node; current != owner.ScopeNode; current = current.Parent)
+                {
+                    if (current == null || !owner.timelineData.TryGetValue(current.Info.Id, out var data) ||
+                        !owner.MapToParentTime(current.Parent, now, out long local, out long next, out bool frozen) ||
+                        frozen || !ActiveClip(data, local, out var span, out _))
+                    { Notice("Move the playhead inside the clip"); return; }
+                    start = Math.Max(start, now - (local - span.Start));
+                    end = Math.Min(end, Math.Min(next, ProjectChange(now, local, span.End)));
+                    if (current != node && data.IsTimeline)
+                    {
+                        if (SequenceKeyAt(data, 8, local, out var offset, out _))
+                            start = Math.Max(start, now - (local - SequenceTick(offset.seconds)));
+                        if (SequenceKeyAt(data, 7, local, out var repeat, out _))
+                            start = Math.Max(start, now - (local - SequenceTick(repeat.seconds)));
+                    }
+                }
+                if (end == long.MaxValue) end = SequenceTick(fullRange);
+                SetRange(start, end);
+            }
 
             private void ToggleRange()
             {
@@ -83,7 +111,7 @@ namespace ImmPlayer
                 rangeButton.EnableInClassList("primary", rangeOpen || loopRange);
                 rangeLoop.EnableInClassList("primary", loopRange);
                 double rate = owner.timelineFrameRate / (double)SequenceTicksPerSecond;
-                rangeLabel.text = $"Work range    F{Math.Round(rangeIn * rate)} – F{Math.Round(rangeOut * rate) - 1}";
+                rangeLabel.text = $"Work range    F{Math.Floor(rangeIn * rate)} – F{Math.Floor((rangeOut - 1) * rate)}";
                 double left = (rangeIn / (double)SequenceTicksPerSecond - shownStart) / shownRange;
                 double right = (rangeOut / (double)SequenceTicksPerSecond - shownStart) / shownRange;
                 rangeBand.style.display = (rangeOpen || loopRange) && left < 1 && right > 0
