@@ -54,6 +54,10 @@ reusable by Open Brush.
    The eyedropper also samples world-space 2D pictures with a matching
    native plugin. Capped cylinders, capped ellipses and rounded ribbons
    store their ends as stroke points. Line snaps to the workspace axes.
+   Painting during playback follows the sampled layer transform. A single-frame
+   layer keeps one drawing for the visible clip. A multi-frame layer splits
+   the stroke at changes of drawing and carries the chosen brush duration
+   across them. Neither requires stopping the transport to start painting.
    Review colour results, tool switching and brush guides next.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they

@@ -145,16 +145,21 @@ namespace ImmPlayer
                 }
             }
 
+            // The timeline draws a tail after the first slot even on static paint.
+            // A visible single drawing stays editable for the whole clip.
+            private static bool CanPaintExposure(TimelineData data, ExposurePhase phase) =>
+                data.Drawings.Length == 1 || phase != ExposurePhase.Tail;
+
             private bool StartPass()
             {
                 if (!Playing || owner.paintTool != PaintTool.Brush || pointer.Alternate ||
                     !owner.timelineData.TryGetValue(owner.selected, out var data) ||
-                    data.Drawings.Length < 2 || data.FrameRate == 0 ||
+                    data.Drawings.Length == 0 || data.FrameRate == 0 ||
                     SequenceTicksPerSecond % data.FrameRate != 0) return false;
                 var node = owner.treeNodes[owner.selected];
                 long root = owner.timelineClock.local;
                 if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out var phase) ||
-                    phase == ExposurePhase.Tail) return false;
+                    !CanPaintExposure(data, phase)) return false;
                 pass = new BrushPass
                 {
                     Data = data, Node = node, Root = root, Drawing = data.Drawings[slot],
@@ -184,7 +189,7 @@ namespace ImmPlayer
                         return false;
                     if (next <= cursor || next > now) break;
                     if (!owner.SampleExposure(node, data, next, out int slot, out _, out _, out var phase) ||
-                        phase == ExposurePhase.Tail) return false;
+                        !CanPaintExposure(data, phase)) return false;
                     visit(slot, next);
                     cursor = next;
                 }
@@ -198,7 +203,7 @@ namespace ImmPlayer
                     throw new InvalidOperationException("The layer changed during the stroke.");
                 long now = owner.timelineClock.local;
                 if (!Playing || !owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out var phase) ||
-                    phase == ExposurePhase.Tail)
+                    !CanPaintExposure(pass.Data, phase))
                 {
                     FinishPass();
                     return;
@@ -292,9 +297,10 @@ namespace ImmPlayer
             {
                 StoreExposure();
                 var frames = pass.Frames;
+                bool single = pass.Data.Drawings.Length == 1;
                 CancelPaint();
                 if (!Ready || owner.selected != inkLayer || SelectionLocked) return;
-                owner.PublishPass(inkLayer, inkRevision, frames);
+                owner.PublishPass(inkLayer, inkRevision, frames, single ? "Paint stroke" : "Animated brush");
             }
         }
     }
