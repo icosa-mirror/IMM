@@ -144,6 +144,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
    main thread. Quick delete acts on the selection or active drawing.
    Quick delete keeps playback running, including when the tip misses.
+   With no selection, its tip skips fully transparent layers, erased
+   portions of strokes and directional paint facing away from the viewer.
+   The eyedropper uses the same stroke hit test across visible layers.
    With no selection it targets the drawing sampled at the button press.
    A selection spanning several drawings is deleted in one undo entry.
    The eyedropper also samples world-space 2D pictures with a matching

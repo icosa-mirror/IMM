@@ -50,8 +50,13 @@ namespace ImmPlayer
                 drawing = 0;
                 hit = new StrokeHit { DistanceSquared = radius * radius };
                 if (!ResolvePaintTarget(running: true)) return false;
+                if (owner.document.GetLayerDiagnostics(inkLayer)?.WorldOpacity <= 0)
+                {
+                    Notice("Layer is transparent");
+                    return false;
+                }
                 N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out drawing));
-                FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), false, ref hit);
+                FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), ref hit);
                 if (!hit.Found) Notice("No stroke near tip");
                 return hit.Found;
             }
@@ -119,26 +124,22 @@ namespace ImmPlayer
                     var state = owner.document.GetLayerDiagnostics(layer);
                     if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
                         !TryWorldToInk(layer, out var inverse)) continue;
-                    FindStroke(layer, data.Drawings[slot], revision, inverse, point, true, ref hit);
+                    FindStroke(layer, data.Drawings[slot], revision, inverse, point, ref hit);
                     if (hit.DistanceSquared == 0) break;
                 }
                 return hit;
             }
 
             private void FindStroke(int layer, ulong drawing, ulong revision, Matrix4x4 inverse,
-                Vector3 position, bool picking, ref StrokeHit hit)
+                Vector3 position, ref StrokeHit hit)
             {
                 int doc = owner.Doc;
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
                 Vector3 tip = inverse.MultiplyPoint3x4(position);
                 float scaleSquared = inverse.MultiplyVector(Vector3.right).sqrMagnitude;
-                DrawingHits mask = null;
-                if (!picking && selectedCount > 0 && SelectionCurrent() &&
-                    !selectedDrawings.TryGetValue(drawing, out mask)) return;
                 // Compare in metres across layers. Prefer newer strokes within a layer on a tie.
                 for (int i = (int)info.StrokeCount - 1; i >= 0 && hit.DistanceSquared > 0; i--)
                 {
-                    if (mask != null && !mask.ContainsKey(i)) continue;
                     N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
                         i, out var stroke, out var metadata));
                     for (int j = 1; j < stroke.Points.Length; j++)
@@ -146,8 +147,8 @@ namespace ImmPlayer
                         var a = stroke.Points[j - 1];
                         var b = stroke.Points[j];
                         float distance = DistanceSquared(tip, a, b, stroke.Brush, out float t) / scaleSquared;
-                        if (distance >= hit.DistanceSquared || (picking && Mathf.Lerp(a.Alpha, b.Alpha, t) <= 0)) continue;
-                        if (picking && stroke.Visibility == VisibilityType.FadePow2)
+                        if (distance >= hit.DistanceSquared || Mathf.Lerp(a.Alpha, b.Alpha, t) <= 0) continue;
+                        if (stroke.Visibility == VisibilityType.FadePow2)
                         {
                             var eye = inverse.MultiplyPoint3x4(owner.view.transform.position);
                             var ray = Vector3.Lerp(a.Position, b.Position, t) - eye;
