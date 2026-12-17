@@ -48,7 +48,10 @@ reusable by Open Brush.
    and brush shape but keep separate opacity settings.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's
    width and opacity. A line started this way stays straight through
-   release. ALT on the dedicated Line tool snaps to the axes.
+   release. ALT on the dedicated Line tool snaps to the axes. Both ways
+   of drawing lines distribute editable points along the full segment,
+   so a later sweep can erase, recolour or sculpt the middle. The preview
+   and saved stroke share the same points and rounded-end budget.
    Colorize has 14 blend modes. Opacity restores points toward fully opaque
    using pressure and Strength, independent of Paint opacity.
    Holding Colorize or Erase in place builds up the effect over time.

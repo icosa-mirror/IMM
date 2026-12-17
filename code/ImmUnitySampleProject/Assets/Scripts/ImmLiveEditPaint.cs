@@ -283,14 +283,30 @@ namespace ImmPlayer
                     end.Position = lineStart.Position + gridToInk.MultiplyVector(snapped);
                 }
                 float minimum = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
-                if ((end.Position - lineStart.Position).sqrMagnitude < minimum * minimum)
+                float length = Vector3.Distance(end.Position, lineStart.Position);
+                if (length < minimum)
                 {
                     if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
                     preview.Hide();
                     return;
                 }
                 if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
-                AppendSample(end);
+                // The editing tools operate on points. Keep the middle of a
+                // straight stroke editable even when it was drawn in one step.
+                float spacing = Mathf.Max(minimum, inkWidth);
+                int segments = Mathf.CeilToInt(Mathf.Clamp(length / spacing, 1, SampleLimit - 1));
+                for (int i = 1; i < segments; ++i)
+                {
+                    float t = i / (float)segments;
+                    var point = lineStart;
+                    point.Position = Vector3.Lerp(lineStart.Position, end.Position, t);
+                    point.Normal = Vector3.Slerp(lineStart.Normal, end.Normal, t);
+                    if (owner.viewFade) point.Direction = ViewDirection(point.Position);
+                    ink.Add(point);
+                }
+                if (owner.viewFade) end.Direction = ViewDirection(end.Position);
+                ink.Add(end);
+                PreviewInk(0);
             }
 
             private Vector3 ViewDirection(Vector3 position)
