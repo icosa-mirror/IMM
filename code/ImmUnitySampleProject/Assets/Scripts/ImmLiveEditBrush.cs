@@ -123,8 +123,8 @@ namespace ImmPlayer
                     SetPickerVisible(false);
                 });
 
+                var modes = Element(brushBar, "bar");
                 var tools = Element(brushBar, "bar");
-                var modes = Element(tools, "bar");
                 var shapes = Element(tools, "bar");
                 var caption = toolCaption = new Label();
                 scopeButton = Control(tools, "Active layer", () =>
@@ -193,11 +193,14 @@ namespace ImmPlayer
                 {
                     strengths[owner.paintTool] = value;
                     strengthFill.style.width = Length.Percent(value * 100);
-                    strengthLabel.text = $"Strength {value:P0}";
+                    strengthLabel.text = owner.paintTool == PaintTool.Optimize ? $"Threshold {value:P0}" : $"Strength {value:P0}";
                 }
                 SetWidth(owner.brushWidth);
                 SetOpacity(owner.brushOpacity);
 
+                var optimize = Element(tools, "bar");
+                Control(optimize, "Optimize current layer", () => OptimizeLayers(false));
+                Control(optimize, "Optimize all layers", () => OptimizeLayers(true));
                 BuildAnimatedDuration();
                 var colors = Element(brushBar, "bar");
                 palette = Element(colors, "bar");
@@ -260,7 +263,7 @@ namespace ImmPlayer
                 }
 
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
-                    Control(modes, ToolName(tool), () => SelectTool(tool));
+                    Control(modes, ToolName(tool), () => SelectTool(tool)).style.flexGrow = 1;
                 PaintTool previousTool = PaintTool.Brush;
                 SelectTool(owner.paintTool);
                 toggleSelection = () =>
@@ -287,11 +290,13 @@ namespace ImmPlayer
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
                     durationRow.style.display = tool == PaintTool.Brush ? DisplayStyle.Flex : DisplayStyle.None;
+                    optimize.style.display = tool == PaintTool.Optimize ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
                     shapes.style.display = opacityFill.parent.style.display =
                         width.style.display = opacity.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
                     caption.text = tool == PaintTool.Thickness ? "Sweep or hold to thicken / Panel trigger to thin" :
+                        tool == PaintTool.Optimize ? "Sweep to simplify · Layer actions skip locked layers" :
                         tool == PaintTool.Nudge ? "Sweep to push points in the direction of motion" :
                         "Tap a stroke on the selected layer";
                     bool selecting = tool == PaintTool.Selection;

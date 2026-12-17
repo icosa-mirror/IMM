@@ -32,6 +32,7 @@ namespace ImmPlayer
                     PaintTool.Erase => ("Sweep to erase stroke points", null),
                     PaintTool.Thickness => ("Sweep or hold to thicken", "Sweep or hold to thin"),
                     PaintTool.Nudge => ("Push points in the direction of your sweep", null),
+                    PaintTool.Optimize => ("Sweep to simplify strokes at the chosen threshold", null),
                     _ => ("Paint with pressure", null)
                 };
                 string activeTool = ToolName(owner.paintTool);

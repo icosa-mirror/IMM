@@ -69,10 +69,18 @@ namespace ImmPlayer
                         current.Revision, pass.Indices, target[i]);
                 else
                     result = ReplaceDrawingStrokes(pass.Layer, pass.Drawing, current.Revision,
-                        current.Drawings[i], pass.Indices, target[i], info.BiggestStroke);
+                        current.Drawings[i], pass.Indices, target[i], info.BiggestStroke,
+                        PointCountChanged(current.Sweep[i], target[i]));
                 if (result != 0) return result;
             }
             return 0;
+        }
+
+        private static bool PointCountChanged(Stroke[] before, Stroke[] after)
+        {
+            for (int i = 0; i < before.Length; i++)
+                if (before[i].Points.Length != after[i].Points.Length) return true;
+            return false;
         }
 
         private sealed partial class TimelinePanel
@@ -192,6 +200,7 @@ namespace ImmPlayer
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
                     float influence = pressure * sweepStrength;
                     if (tool == PaintTool.Grab) PullGrab(target, local, influence);
+                    else if (tool == PaintTool.Optimize) SweepOptimize(target, local);
                     else if (tool is PaintTool.Thickness or PaintTool.Nudge) SweepSculpt(target, local, influence);
                     else SweepColour(target, local, influence);
                 }
@@ -371,7 +380,7 @@ namespace ImmPlayer
                 {
                     var changes = target.Changes;
                     if (changes.Count == 0) continue;
-                    if (sweepTool is PaintTool.Grab or PaintTool.Nudge) UpdateStrokeLengths(target);
+                    if (sweepTool is PaintTool.Grab or PaintTool.Nudge or PaintTool.Optimize) UpdateStrokeLengths(target);
                     var pass = new DrawingPass { Layer = target.Layer, Drawing = target.Source.Drawing };
                     var removed = new HashSet<int>();
                     if (erasing)
@@ -403,6 +412,7 @@ namespace ImmPlayer
                     PaintTool.Grab => "Grab points",
                     PaintTool.Thickness => "Adjust thickness",
                     PaintTool.Nudge => "Nudge points",
+                    PaintTool.Optimize => "Optimize strokes",
                     PaintTool.Erase => "Erase points",
                     _ => opacitySweep ? "Paint opacity" : "Recolour points"
                 };
@@ -411,7 +421,16 @@ namespace ImmPlayer
                     owner.RecordTimelineBefore(inkLayer, PointSweepProperty, passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
-                    edit.GeometrySweep = sweepTool is PaintTool.Thickness or PaintTool.Grab or PaintTool.Nudge;
+                    edit.GeometrySweep = sweepTool is PaintTool.Thickness or PaintTool.Grab or PaintTool.Nudge or PaintTool.Optimize;
+                    if (sweepTool == PaintTool.Optimize)
+                    {
+                        long bytes = edit.Before.Bytes + sizeof(uint);
+                        foreach (var drawing in edits)
+                            foreach (var stroke in drawing) bytes += stroke.Points.LongLength * 80;
+                        if (maskedSweep) bytes += selectedCount * 2L * sizeof(int);
+                        if (bytes > HistoryByteLimit)
+                            throw new InvalidOperationException("Too large to undo. Optimize a smaller area.");
+                    }
                     if (sweepTool == PaintTool.Recolour && !opacitySweep) edit.SweepInk = owner.brushColor;
                     if (maskedSweep)
                     {

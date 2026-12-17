@@ -17,7 +17,8 @@ namespace ImmPlayer
 
             private BlendMode colourMode;
             private readonly System.Collections.Generic.Dictionary<PaintTool, float> strengths = new();
-            private float Strength(PaintTool tool) => strengths.TryGetValue(tool, out float value) ? value : 1;
+            private float Strength(PaintTool tool) => strengths.TryGetValue(tool, out float value) ? value :
+                tool == PaintTool.Optimize ? 0.2f : 1;
 
             // Stroke colours are linear. Evaluate the colour operations in display RGB,
             // then mix by the brush influence in the same linear space as normal paint.

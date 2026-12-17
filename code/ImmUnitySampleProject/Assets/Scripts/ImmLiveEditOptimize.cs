@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using ImmPlayer.Authoring;
+using ImmPlayer.Exporter;
+using UnityEngine;
+using Stroke = ImmPlayer.Authoring.ImmLiveDrawingEdits.Stroke;
+using N = ImmPlayer.ImmLiveEditNative;
+
+namespace ImmPlayer
+{
+    public sealed partial class ImmLiveEditPanel
+    {
+        private sealed partial class TimelinePanel
+        {
+            // Split at the largest interpolation error, measuring distances relative
+            // to the local stroke width. Untouched points partition a spot edit.
+            private static Stroke SimplifyStroke(Stroke stroke, float threshold, float[] touched = null)
+            {
+                var points = stroke.Points;
+                if (threshold <= 0 || points.Length < 3) return stroke;
+                var keep = new bool[points.Length];
+                var spans = new Stack<(int first, int last)>();
+                int previous = 0;
+                keep[0] = true;
+                for (int i = 1; i < points.Length; i++)
+                {
+                    if (i < points.Length - 1 && (touched == null || touched[i] > 0)) continue;
+                    keep[i] = true;
+                    if (i > previous + 1) spans.Push((previous, i));
+                    previous = i;
+                }
+
+                while (spans.Count > 0)
+                {
+                    var (first, last) = spans.Pop();
+                    var a = points[first];
+                    var b = points[last];
+                    var segment = b.Position - a.Position;
+                    float length2 = segment.sqrMagnitude;
+                    float worst = threshold * threshold;
+                    int split = -1;
+                    for (int i = first + 1; i < last; i++)
+                    {
+                        var p = points[i];
+                        float t = length2 > 0
+                            ? Mathf.Clamp01(Vector3.Dot(p.Position - a.Position, segment) / length2)
+                            : (i - first) / (float)(last - first);
+                        float width = Mathf.Lerp(a.Width, b.Width, t);
+                        float radius = Mathf.Max(1e-7f, Mathf.Max(width, p.Width));
+                        float error = (p.Position - (a.Position + t * segment)).sqrMagnitude;
+                        float dw = width - p.Width;
+                        error = (error + dw * dw) * 4 / (radius * radius);
+                        // Preserve ribbon twists, colour transitions, erasures and draw timing.
+                        float alpha = p.Alpha - Mathf.Lerp(a.Alpha, b.Alpha, t);
+                        Vector4 rgb = p.Color - Color.Lerp(a.Color, b.Color, t);
+                        float time = p.Time - Mathf.Lerp(a.Time, b.Time, t);
+                        error = Mathf.Max(error, 16 * (rgb.sqrMagnitude + alpha * alpha));
+                        error = Mathf.Max(error, 4 * (p.Normal - Vector3.Lerp(a.Normal, b.Normal, t)).sqrMagnitude);
+                        error = Mathf.Max(error, 4 * (p.Direction - Vector3.Lerp(a.Direction, b.Direction, t)).sqrMagnitude);
+                        error = Mathf.Max(error, 400 * time * time);
+                        if (error <= worst) continue;
+                        worst = error;
+                        split = i;
+                    }
+                    if (split < 0) continue;
+                    keep[split] = true;
+                    if (split > first + 1) spans.Push((first, split));
+                    if (last > split + 1) spans.Push((split, last));
+                }
+
+                int count = 0;
+                foreach (bool retained in keep) if (retained) count++;
+                if (count == points.Length) return stroke;
+                var result = new PaintPoint[count];
+                int next = 0;
+                for (int i = 0; i < points.Length; i++)
+                    if (keep[i]) result[next++] = points[i];
+                return new Stroke(stroke.Brush, stroke.Visibility, result);
+            }
+
+            private void SweepOptimize(PointTarget target, Vector3 tip)
+            {
+                var source = target.Source;
+                Vector3 from = source.Previous;
+                source.Previous = tip;
+                Vector3 delta = tip - from;
+                float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
+                var path = new Bounds(from, Vector3.zero);
+                path.Encapsulate(tip);
+                path.Expand(2 * radius);
+                for (int index = 0; index < source.Strokes.Length; index++)
+                {
+                    var (stroke, bounds) = source.Strokes[index];
+                    if (!bounds.Intersects(path) || (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
+                    target.Strength.TryGetValue(index, out var touched);
+                    bool changed = false;
+                    var points = stroke.Points;
+                    for (int i = 1; i < points.Length - 1; i++)
+                    {
+                        if (touched != null && touched[i] > 0) continue;
+                        if (SweepFalloff(points[i].Position, from, delta, delta.sqrMagnitude, radius + points[i].Width) <= 0)
+                            continue;
+                        touched ??= target.Strength[index] = new float[points.Length];
+                        touched[i] = 1;
+                        changed = true;
+                    }
+                    if (!changed) continue;
+                    var simplified = SimplifyStroke(stroke, sweepStrength, touched);
+                    if (simplified.Points.Length < points.Length) target.Changes[index] = simplified;
+                    else target.Changes.Remove(index);
+                }
+                PreviewSculpt(target, owner.view);
+            }
+
+            private void OptimizeLayers(bool all)
+            {
+                if (!Ready || pointTargets.Count > 0 || ink.Count > 0) return;
+                if (Playing) owner.document.Pause();
+                sweepTool = PaintTool.Optimize;
+                sweepStrength = Strength(sweepTool);
+                erasing = maskedSweep = false;
+                inkLayer = owner.selected;
+                var visited = new HashSet<ulong>();
+                try
+                {
+                    inkRevision = owner.HistoryRevisions().Presented;
+                    long bytes = 0;
+                    foreach (var pair in owner.timelineData)
+                    {
+                        int layer = pair.Key;
+                        if ((!all && layer != inkLayer) || !owner.treeNodes.TryGetValue(layer, out var node) ||
+                            Locked(node)) continue;
+                        foreach (ulong drawing in pair.Value.Drawings)
+                        {
+                            if (!visited.Add(drawing)) continue;
+                            N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, drawing, inkRevision, out var info));
+                            var target = new PointTarget { Layer = layer, Source = new SweepTarget { Drawing = drawing } };
+                            for (int i = 0; i < info.StrokeCount; i++)
+                            {
+                                N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, layer, drawing, inkRevision, i, out var stroke, out _));
+                                var reduced = SimplifyStroke(stroke, sweepStrength);
+                                if (reduced.Points.Length == stroke.Points.Length) continue;
+                                bytes += (stroke.Points.LongLength + reduced.Points.LongLength) * 80;
+                                if (bytes > HistoryByteLimit)
+                                    throw new InvalidOperationException("Too large to undo. Optimize a smaller area.");
+                                target.Changes.Add(i, reduced);
+                            }
+                            if (target.Changes.Count > 0) pointTargets.Add(target);
+                        }
+                    }
+                    if (pointTargets.Count == 0) Notice("No points to remove at this threshold.");
+                    else CommitPointSweep();
+                }
+                catch (Exception error) { Notice(error.Message); }
+                finally { ClearPointSweep(); }
+            }
+        }
+    }
+}

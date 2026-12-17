@@ -40,14 +40,15 @@ namespace ImmPlayer
         }
 
         private int ReplaceDrawingStrokes(int layer, ulong drawing, ulong revision,
-            ImmLiveDrawingEdits.StrokeInfo info, int[] indices, Stroke[] replacements, float? restoreScale = null)
+            ImmLiveDrawingEdits.StrokeInfo info, int[] indices, Stroke[] replacements, float? restoreScale = null,
+            bool pointCountChanged = false)
         {
             float scale = restoreScale ?? info.BiggestStroke;
             foreach (var replacement in replacements)
                 foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
-            if (scale != info.BiggestStroke)
+            if (pointCountChanged || scale != info.BiggestStroke)
             {
-                // Repack every stroke when growing the drawing scale or restoring it on undo.
+                // Native range replacements require the same point count and packing scale.
                 var strokes = new Stroke[info.StrokeCount];
                 int next = 0;
                 for (int i = 0; i < strokes.Length; i++)
