@@ -474,6 +474,8 @@ namespace ImmPlayer
             return iValidateTimelineAction(layer, sequence->GetRoot(), nullptr);
         if (property == Layer::AnimProperty::Visibility)
             return iValidateVisibility(sequence, layer);
+        if (property == Layer::AnimProperty::Offset && layer->GetType() == Layer::Type::Sound)
+            return iValidateVisibility(sequence, layer);
         if ((property == Layer::AnimProperty::Loop || property == Layer::AnimProperty::Offset) &&
             layer->GetType() == Layer::Type::Group &&
             (layer->GetParent() == nullptr || layer->GetIsTimeline()) &&
@@ -1775,8 +1777,10 @@ namespace ImmPlayer
                         if (tracks.Has(Layer::AnimProperty::DrawInTime)) fields |= PreviewDrawInTime;
                         if (tracks.Has(Layer::AnimProperty::Transform)) fields |= PreviewTransform;
                         if (tracks.Has(Layer::AnimProperty::Opacity)) fields |= PreviewOpacity;
-                        if (playbackKey) fields |= layer->GetType() == Layer::Type::Paint ?
-                            PreviewPaintPlayback : PreviewTimelinePlayback;
+                        // Visibility already reevaluates the full sound playback state.
+                        if (playbackKey && layer->GetType() != Layer::Type::Sound)
+                            fields |= layer->GetType() == Layer::Type::Paint ?
+                                PreviewPaintPlayback : PreviewTimelinePlayback;
                         iRefreshTimelineEdit(layer, fields, mLastCPUTime, log);
                         ++mEvaluationRevision;
                     }

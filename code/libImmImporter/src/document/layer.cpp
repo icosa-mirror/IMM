@@ -1161,6 +1161,10 @@ void Layer::SetTransformOverride(bool enabled, const trans3d & mat)
                 mStartOffset = piTick(int64_t(activeKey->mValue.mInt));
         }
 
+        // A sound can change source position without changing visibility.
+        // Recheck the source clock on edits and when crossing an offset key.
+        if (!propertyOnly && !reevaluatePaint && isSoundLayer)
+            mPlaybackControlChanged |= refreshPlayback || oldOffset != mStartOffset;
         if (!propertyOnly && !reevaluatePaint && (isTimeline || isRoot))
             mPlaybackControlChanged |= oldRepeat != mEvaluatedMaxRepeatCount || oldOffset != mStartOffset;
         const auto withinRepeatWindow = [&]() {
@@ -1428,7 +1432,8 @@ void Layer::SetTransformOverride(bool enabled, const trans3d & mat)
                     {
                         mStartTime = startTime;
                         ls->SetPlaying(true, piTick::ToMicroSeconds(timeSinceStart));
-                        if (context != nullptr) ls->SetForceRestart(true);
+                        if (context != nullptr || refreshPlayback || oldOffset != mStartOffset)
+                            ls->SetForceRestart(true);
 #ifdef _DEBUG
                         log->Printf(LT_DEBUG, L"[LayerSetState] Starting sound %s", mName.GetS());
 #endif
@@ -1524,7 +1529,8 @@ void Layer::SetTransformOverride(bool enabled, const trans3d & mat)
                 {
                     mStartTime = startTime;
                     ls->SetPlaying(ls->GetSourcePlaying(), piTick::ToMicroSeconds(timelineTime + mStartOffset));
-                    if (context != nullptr) ls->SetForceRestart(true);
+                    if (context != nullptr || refreshPlayback || oldOffset != mStartOffset)
+                        ls->SetForceRestart(true);
                 }
             }
         }
