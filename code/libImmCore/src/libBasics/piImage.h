@@ -78,7 +78,7 @@ public:
 
     // serializers
     bool ReadFromDisk( const wchar_t * path );
-    bool ReadFromMemory(const piTArray<uint8_t> *data, const wchar_t *ext);
+    bool ReadFromMemory(const piTArray<uint8_t> *data, const wchar_t *ext, uint32_t maxSide = 0);
 
     bool WriteToDisk(const wchar_t *name, int channel, const wchar_t *ext) const;
     bool WriteToFile(piFile * file, int channel, const wchar_t *ext) const;
@@ -93,13 +93,13 @@ private:
     bool iPNGSaveToMemory(const piImage *src, int channel, piTArray<uint8_t> *data) const;
     bool iPNGSaveToDisk(const piImage * src, int channel, const wchar_t * path) const;
 	bool iPNGLoadFromDisk( piImage * src, const wchar_t * path);
-    bool iPNGLoadFromMemory( piImage *img, const uint8_t *ptr, uint64_t size);
+    bool iPNGLoadFromMemory( piImage *img, const uint8_t *ptr, uint64_t size, uint32_t maxSide);
 
     bool iJPGSaveToStream(const piImage *src, int channel, piOStream & st) const;
     bool iJPGSaveToMemory(const piImage *src, int channel, piTArray<uint8_t> *data) const;
     bool iJPGSaveToDisk(const piImage * src, int channel, const wchar_t * path) const;
     bool iJPGLoadFromDisk( piImage *image, const wchar_t *name );
-    bool iJPGLoadFromMemory(piImage *image, const uint8_t *data, uint64_t size);
+    bool iJPGLoadFromMemory(piImage *image, const uint8_t *data, uint64_t size, uint32_t maxSide);
 
 private:
     uint32_t    mNumChannels;

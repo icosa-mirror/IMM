@@ -708,16 +708,16 @@ bool piImage::ReadFromDisk( const wchar_t * path )
     return true;
 }
 
-bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext)
+bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext, uint32_t maxSide)
 {
     bool res = false;
     if( ext[0]=='j' && ext[1]=='p' && ext[2]=='g' )
     {
-        res = iJPGLoadFromMemory(this, data->GetAddress(0), data->GetLength() );
+        res = iJPGLoadFromMemory(this, data->GetAddress(0), data->GetLength(), maxSide );
     }
     else if( ext[0]=='p' && ext[1]=='n' && ext[2]=='g' )
     {
-        res = iPNGLoadFromMemory(this, data->GetAddress(0), data->GetLength() );
+        res = iPNGLoadFromMemory(this, data->GetAddress(0), data->GetLength(), maxSide );
     }
     return res;
 }
@@ -929,7 +929,7 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
        inputStream->pos += byteCountToRead;
     }
 
-    bool piImage::iPNGLoadFromMemory( piImage *img, const uint8_t *ptr, uint64_t size)
+    bool piImage::iPNGLoadFromMemory( piImage *img, const uint8_t *ptr, uint64_t size, uint32_t maxSide)
     {
 		if (!ptr || size < 8) return false;
 		const unsigned char *header = (const unsigned char*)ptr;
@@ -969,6 +969,8 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
 		const int color_type = png_get_color_type(png_ptr, info_ptr);
 		const int bit_depth = png_get_bit_depth(png_ptr, info_ptr);
 
+        if (maxSide && (uint32_t(xres) > maxSide || uint32_t(yres) > maxSide))
+            png_error(png_ptr, "[IMM_IMAGE_READ] Picture exceeds import dimensions");
         if (bit_depth > 8) // currently do not support higher bit depth.
             png_error(png_ptr, "[IMM_IMAGE_READ] Unsupported PNG bit depth");
         if (color_type == PNG_COLOR_TYPE_GRAY && bit_depth < 8)
@@ -1215,7 +1217,7 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
         return true;
     }
 
-    bool piImage::iJPGLoadFromMemory(ImmCore::piImage *image, const uint8_t *data, uint64_t size)
+    bool piImage::iJPGLoadFromMemory(ImmCore::piImage *image, const uint8_t *data, uint64_t size, uint32_t maxSide)
     {
         struct jpeg_decompress_struct cinfo;
         struct my_error_mgr jerr;
@@ -1233,14 +1235,24 @@ bool piImage::ReadFromMemory( const piTArray<uint8_t> * data, const wchar_t *ext
         jpeg_mem_src(&cinfo, (unsigned char*)data, static_cast<unsigned long>(size));
 
         jpeg_read_header(&cinfo, TRUE);
-
+        // The destination is always RGB. Expand grayscale and reject CMYK/YCCK.
+        if ((maxSide && (cinfo.image_width > maxSide || cinfo.image_height > maxSide)) ||
+            (cinfo.num_components != 1 && cinfo.num_components != 3))
+        {
+            jpeg_destroy_decompress(&cinfo);
+            return false;
+        }
+        cinfo.out_color_space = JCS_RGB;
         jpeg_start_decompress(&cinfo);
 
         int row_stride = cinfo.output_width * cinfo.output_components;
 
         piImage::Format format = piImage::FORMAT_I_RGB;
         if (!image->Init(piImage::TYPE_2D, cinfo.output_width, cinfo.output_height, 1, 1, &format))
-            return 0;
+        {
+            jpeg_destroy_decompress(&cinfo);
+            return false;
+        }
 
         // Make a one-row-high sample array that will go away when done with image
         JSAMPARRAY buffer = (*cinfo.mem->alloc_sarray)((j_common_ptr) &cinfo, JPOOL_IMAGE, row_stride, 1);
