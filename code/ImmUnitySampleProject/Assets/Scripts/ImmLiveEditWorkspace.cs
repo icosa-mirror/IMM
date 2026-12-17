@@ -256,7 +256,11 @@ namespace ImmPlayer
                     pointer.LiftPage = LiftPage;
                     pointer.LayoutChanged = SaveLayout;
                     pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
-                    var preferences = Control(documentActions, "Settings", OpenSettings);
+                    var preferences = Control(panel, "Settings", OpenSettings);
+                    settingsButton = preferences;
+                    preferences.style.position = Position.Absolute;
+                    preferences.style.top = 4;
+                    preferences.style.right = 128;
                     preferences.tooltip = "Drawing hand, button feedback and panel layout";
                     pinButton = Control(panel, "Pin", () =>
                     {
@@ -266,7 +270,9 @@ namespace ImmPlayer
                     pinButton.style.position = Position.Absolute;
                     pinButton.style.top = 4;
                     pinButton.style.right = 8;
-                    pinButton.style.width = 106;
+                    pinButton.style.width = 114;
+                    pinButton.style.paddingLeft = 31;
+                    pinButton.generateVisualContent += DrawMountIcon;
                 }
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
@@ -495,6 +501,7 @@ namespace ImmPlayer
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
+                if (settingsButton != null) settingsButton.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
                 if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
@@ -530,6 +537,7 @@ namespace ImmPlayer
                 page = null;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
+                if (settingsButton != null) settingsButton.style.display = DisplayStyle.Flex;
                 fileList = null;
                 rates = null;
                 keyboard = null;
@@ -1180,7 +1188,36 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
-            private Button pinButton;
+            private Button pinButton, settingsButton;
+
+            private static void DrawMountIcon(MeshGenerationContext context)
+            {
+                var button = context.visualElement;
+                var pen = context.painter2D;
+                bool pinned = button.ClassListContains("primary");
+                pen.strokeColor = pinned ? new Color32(11, 33, 38, 255) : new Color32(223, 233, 237, 255);
+                pen.lineWidth = 1.8f;
+                var centre = new Vector2(17, button.layout.height * 0.5f);
+                void Move(float x, float y) => pen.MoveTo(centre + new Vector2(x, y));
+                void Line(float x, float y) => pen.LineTo(centre + new Vector2(x, y));
+                pen.BeginPath();
+                if (pinned)
+                {
+                    Move(-3, 10);
+                    Line(-10, 1); Line(-8, -1); Line(-5, 2);
+                    Line(-5, -8); Line(-2, -8); Line(-2, 0);
+                    Move(-2, -7); Line(-2, -11); Line(1, -11); Line(1, 0);
+                    Move(1, -8); Line(4, -8); Line(4, 1);
+                    Move(4, -5); Line(7, -5); Line(7, 5); Line(4, 10); Line(-3, 10);
+                }
+                else
+                {
+                    Move(-6, -10); Line(6, -10); Line(4, -7); Line(4, -1);
+                    Line(8, 3); Line(-8, 3); Line(-4, -1); Line(-4, -7); Line(-6, -10);
+                    Move(0, 3); Line(0, 11);
+                }
+                pen.Stroke();
+            }
             private GameObject readoutSurface;
             private VisualElement handReadout, handProgress;
             private Label handLayer, handFrame;
@@ -1225,6 +1262,7 @@ namespace ImmPlayer
             private void UpdateHandReadout()
             {
                 pinButton.text = pointer.Pinned ? "To hand" : "Pin";
+                pinButton.EnableInClassList("primary", pointer.Pinned);
                 pinButton.tooltip = pointer.Pinned ? "Return panel to the non-dominant hand" : "Keep panel in place";
                 if (!pointer.ShowHandReadout || !owner.treeNodes.TryGetValue(owner.selected, out var node))
                 {

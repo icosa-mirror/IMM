@@ -53,7 +53,7 @@ controls and artwork. Keep items open until the interaction is verified.
 
 6. [ ] Pin the full panel in space from its upper corner. Replace the pin
    with a hand control to reattach it to the non-dominant hand.
-   Pin and To hand are available at the top right in VR. Pinning holds
+   Pin and To hand have distinct icons at the top right in VR. Pinning holds
    the workspace at its current world pose until reattached.
 7. [ ] Detach and reposition the panel by gripping its body anywhere.
    Grip near the panel with the drawing hand to lift it off the other
@@ -80,6 +80,8 @@ controls and artwork. Keep items open until the interaction is verified.
     Quick copy opens Save as on first use for each document. Subsequent
     presses create timestamped IMM copies in the chosen folder. Save as
     changes the destination. Neither action overwrites an existing file.
+    A camera monitor still needs an authored camera source. The current
+    runtime exposes spawn areas, which represent viewer entry points.
 12. [ ] Return an individual page to its original panel with its close control.
     Use the detached page's × or select its original tab to dock it.
 13. [ ] Restore floating panel positions across sessions and provide a way

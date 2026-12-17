@@ -16,8 +16,8 @@
 .page-handle {
     position: absolute;
     top: 4px;
-    left: 402px;
-    right: 210px;
+    left: 344px;
+    right: 244px;
     height: 42px;
     font-size: 21px;
     -unity-text-align: middle-center;
