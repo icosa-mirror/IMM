@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using ImmPlayer.Authoring;
 using UnityEngine;
 using UnityEngine.UIElements;
 using N = ImmPlayer.ImmLiveEditNative;
@@ -9,6 +11,15 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int PivotProperty = -11;
+        private const int OriginProperty = -17;
+
+        private int QueueOrigin(TimelineEdit entry, TimelineState current, ImmLiveDrawingEdits.Stroke[] strokes,
+            N.Properties properties, N.Pivot pivot)
+        {
+            N.Check(ReplaceMovedStrokes(entry, current, strokes));
+            N.Check(QueueBaseProperties(entry.Layer, current.BaseProperties, properties));
+            return N.ImmAuthoring_LayerSetPivot(Doc, entry.Layer, ref pivot);
+        }
 
         private N.Pivot ReadPivot(int layer)
         {
@@ -117,7 +128,8 @@ namespace ImmPlayer
                 var detail = new Label();
                 detail.AddToClassList("timing-note");
                 Button flipX = null, flipY = null, flipZ = null, reset = null, resetPivot = null;
-                Button automatic = null;
+                Button automatic = null, origin = null;
+                VisualElement pivots = null;
                 automatic = Control(header, "", () =>
                 {
                     autoTransform = autoTransform switch
@@ -153,7 +165,8 @@ namespace ImmPlayer
                 flipY = Control(actions, "Flip Y", () => Apply(1));
                 flipZ = Control(actions, "Flip Z", () => Apply(2));
                 reset = Control(actions, "Reset transform", () => Apply(-1));
-                resetPivot = Control(actions, "Reset pivot", () =>
+                pivots = Element(page, "bar");
+                resetPivot = Control(pivots, "Reset pivot", () =>
                 {
                     if (!CanResetPivot()) return;
                     if (!owner.treeNodes.TryGetValue(transformLayer, out var node) ||
@@ -166,12 +179,28 @@ namespace ImmPlayer
                     CommitPivot(transformLayer, new Pose(bounds.center, Quaternion.identity), "Reset pivot");
                 });
                 resetPivot.tooltip = "Centre the pivot on the layer without moving the artwork";
+                origin = Control(pivots, "Make pivot origin", () =>
+                {
+                    if (!CanMakeOrigin()) return;
+                    ClosePage();
+                    MakePivotOrigin(transformLayer);
+                });
+                origin.tooltip = "Use the pivot as the local origin without moving the artwork. Requires a paused paint layer without transform keys.";
                 RefreshActions();
                 page.Add(detail);
 
                 bool CanResetPivot() => Ready && transformLayer >= 0 && owner.selected == transformLayer &&
                     owner.pivotSupported && !Playing && selection.Count == 0 && !SelectionLocked &&
                     !movingPivot && !recordingPose && !posePending;
+
+                bool CanMakeOrigin()
+                {
+                    var p = owner.pivot;
+                    return CanResetPivot() && !owner.TimelinePreviewActive && !HasPoseKeys() &&
+                        owner.timelineData.TryGetValue(transformLayer, out var data) && data.Drawings.Length > 0 &&
+                        p.flip == 0 && p.scale == 1 &&
+                        (p.tx != 0 || p.ty != 0 || p.tz != 0 || p.qx != 0 || p.qy != 0 || p.qz != 0);
+                }
 
                 void RefreshActions()
                 {
@@ -180,9 +209,10 @@ namespace ImmPlayer
                     flipY.SetEnabled(layer);
                     flipZ.SetEnabled(layer);
                     reset.SetEnabled(layer || (Ready && transformLayer < 0));
-                    resetPivot.style.display = transformLayer >= 0 && selection.Count == 0 ?
+                    pivots.style.display = transformLayer >= 0 && selection.Count == 0 ?
                         DisplayStyle.Flex : DisplayStyle.None;
                     resetPivot.SetEnabled(CanResetPivot());
+                    origin.SetEnabled(CanMakeOrigin());
                 }
 
                 void Apply(int axis)
@@ -294,6 +324,37 @@ namespace ImmPlayer
                 if (pivotForSelection) selectionPivot = pivotPreview;
                 else CommitPivot(pivotLayer, pivotPreview, "Move pivot");
                 return true;
+            }
+
+            private void MakePivotOrigin(int layer)
+            {
+                owner.Submit("Make pivot origin", () =>
+                {
+                    var passes = new List<DrawingPass>();
+                    ulong revision = owner.HistoryRevisions().Presented;
+                    // Linked exposures share a drawing. Rebase its strokes exactly once.
+                    foreach (ulong handle in new HashSet<ulong>(owner.timelineData[layer].Drawings))
+                    {
+                        N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, handle, revision, out var info));
+                        if (info.StrokeCount == 0) continue;
+                        var indices = new int[checked((int)info.StrokeCount)];
+                        for (int i = 0; i < indices.Length; ++i) indices[i] = i;
+                        passes.Add(new DrawingPass { Layer = layer, Drawing = handle, Indices = indices });
+                    }
+                    owner.RecordTimelineBefore(layer, OriginProperty, passes: passes.ToArray());
+                    var edit = owner.historyRecording;
+                    var before = edit.Before;
+                    if (before.Revision != revision) throw new InvalidOperationException("Layer changed during edit.");
+                    var b = before.BaseProperties;
+                    var p = before.Pivot;
+                    var local = PoseMatrix(b.tx, b.ty, b.tz, b.qx, b.qy, b.qz, b.qw, b.scale, b.flip);
+                    var offset = PoseMatrix(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, 1, 0);
+                    var inverse = offset.inverse;
+                    var strokes = Array.ConvertAll(before.MovedStrokes, stroke => TransformStroke(stroke, inverse));
+                    var identity = N.Pivot.Empty;
+                    identity.qw = identity.scale = 1;
+                    return owner.QueueOrigin(edit, before, strokes, WithPose(b, local * offset), identity);
+                });
             }
 
             private void CommitPivot(int layer, Pose pose, string label)

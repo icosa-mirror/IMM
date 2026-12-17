@@ -263,25 +263,29 @@ namespace ImmPlayer
                 else CommitBasePose(transformLayer, result);
             }
 
-            private void CommitBasePose(int layer, Matrix4x4 local)
+            private static N.Properties WithPose(N.Properties values, Matrix4x4 local)
             {
                 var pose = new N.Key();
                 SetPoseKey(ref pose, local);
+                values.tx = pose.tx;
+                values.ty = pose.ty;
+                values.tz = pose.tz;
+                values.qx = pose.qx;
+                values.qy = pose.qy;
+                values.qz = pose.qz;
+                values.qw = pose.qw;
+                values.scale = pose.scale;
+                values.flip = pose.flip;
+                return values;
+            }
+
+            private void CommitBasePose(int layer, Matrix4x4 local)
+            {
                 owner.Submit("Transform layer", () =>
                 {
                     owner.RecordTimelineBefore(layer, BaseLayerProperty);
                     var original = owner.historyRecording.Before.BaseProperties;
-                    var values = original;
-                    values.tx = pose.tx;
-                    values.ty = pose.ty;
-                    values.tz = pose.tz;
-                    values.qx = pose.qx;
-                    values.qy = pose.qy;
-                    values.qz = pose.qz;
-                    values.qw = pose.qw;
-                    values.scale = pose.scale;
-                    values.flip = pose.flip;
-                    return owner.QueueBaseProperties(layer, original, values);
+                    return owner.QueueBaseProperties(layer, original, WithPose(original, local));
                 });
             }
 

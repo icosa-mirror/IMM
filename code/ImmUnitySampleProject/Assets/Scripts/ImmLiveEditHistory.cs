@@ -134,11 +134,18 @@ namespace ImmPlayer
             }
             else if (property == LayerNameProperty)
                 state.LayerName = N.ReadName(Doc, layer);
-            else if (property == MoveStrokeProperty && entry.Passes != null)
+            else if ((property == MoveStrokeProperty || property == OriginProperty) && entry.Passes != null)
             {
+                if (property == OriginProperty)
+                {
+                    state.Pivot = ReadPivot(layer);
+                    state.BaseProperties = N.Properties.Empty;
+                    N.Check(N.ImmAuthoring_LayerGetProperties(Doc, layer, ref state.BaseProperties));
+                }
                 ReadPassInfo(entry, state);
                 int count = 0;
                 foreach (var pass in entry.Passes) count += pass.Indices.Length;
+                if (property == OriginProperty) state.MovedBytes = count * (long)sizeof(int);
                 state.MovedStrokes = new ImmLiveDrawingEdits.Stroke[count];
                 int offset = 0;
                 foreach (var pass in entry.Passes)
@@ -148,6 +155,8 @@ namespace ImmPlayer
                         index, out var stroke, out _));
                     state.MovedStrokes[offset++] = stroke;
                     state.MovedBytes += stroke.Points.LongLength * 80;
+                    if (property == OriginProperty && state.Bytes * 2 + entry.BatchBytes > HistoryByteLimit)
+                        throw new InvalidOperationException("This layer is too large to change origin with undo.");
                 }
             }
             else if (property == MoveStrokeProperty)
@@ -389,8 +398,9 @@ namespace ImmPlayer
             if (entry.Property == FrameRateProperty && TimelinePreviewActive)
             { Log("Exit timeline preview before changing the frame rate."); return; }
             if ((entry.Property == PointSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
-                entry.Property == MoveStrokeProperty || entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
-            { Log("Exit timeline preview before changing stroke colours."); return; }
+                entry.Property == MoveStrokeProperty || entry.Property == OriginProperty ||
+                entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
+            { Log("Exit timeline preview before editing strokes."); return; }
             TimelineState current = CaptureTimelineState(entry);
             if (!SameTimelineState(current, undo ? entry.After : entry.Before))
             { ClearTimelineHistory("History cleared because this track changed elsewhere."); Run(Refresh); return; }
@@ -441,6 +451,8 @@ namespace ImmPlayer
                     return QueueStrokeColors(entry, current.Revision, target.Colors);
                 if (entry.Property == MoveStrokeProperty)
                     return ReplaceMovedStrokes(entry, current, target.MovedStrokes);
+                if (entry.Property == OriginProperty)
+                    return QueueOrigin(entry, current, target.MovedStrokes, target.BaseProperties, target.Pivot);
                 if (entry.Property == PaintStrokeProperty)
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)

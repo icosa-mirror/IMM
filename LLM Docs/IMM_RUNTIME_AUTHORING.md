@@ -43,6 +43,13 @@ pivot together. The renderer publishes the coordinates after all drawing swaps
 succeed. This combination excludes transform keys, timeline preview, drawing
 creation and unrelated layer properties.
 
+Transform > Make pivot origin keeps the artwork in place across the paint
+layer's frame table. It applies the inverse pivot to each distinct drawing
+once, including linked holds, and resets the pivot to identity. Undo restores
+the stroke coordinates, base pose and pivot together. The command requires a
+paused layer with no stroke selection and a rigid pivot. It refuses edits
+that exceed the undo budget. Groups and keyed transforms remain pending.
+
 In VR, rest the pointer over a control with help text for 0.6 seconds
 to read its hint. Pressing, dragging or leaving the control dismisses it.
 

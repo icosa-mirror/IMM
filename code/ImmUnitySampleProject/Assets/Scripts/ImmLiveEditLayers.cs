@@ -344,18 +344,8 @@ namespace ImmPlayer
                 var keys = owner.ReadClipKeys(sourceId);
                 if (motion != Matrix4x4.identity)
                 {
-                    var pose = new N.Key();
-                    SetPoseKey(ref pose, motion * PoseMatrix(properties.tx, properties.ty, properties.tz,
+                    properties = WithPose(properties, motion * PoseMatrix(properties.tx, properties.ty, properties.tz,
                         properties.qx, properties.qy, properties.qz, properties.qw, properties.scale, properties.flip));
-                    properties.tx = pose.tx;
-                    properties.ty = pose.ty;
-                    properties.tz = pose.tz;
-                    properties.qx = pose.qx;
-                    properties.qy = pose.qy;
-                    properties.qz = pose.qz;
-                    properties.qw = pose.qw;
-                    properties.scale = pose.scale;
-                    properties.flip = pose.flip;
                     for (int i = 0; i < keys.Length; i++)
                     {
                         ref var key = ref keys[i];
