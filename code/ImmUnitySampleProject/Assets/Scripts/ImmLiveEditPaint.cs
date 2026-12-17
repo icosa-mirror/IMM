@@ -130,7 +130,7 @@ namespace ImmPlayer
 
             private void ShowTip(Pose? aim)
             {
-                if (!aim.HasValue || ink.Count >= 2 || Posing)
+                if (!aim.HasValue || ink.Count >= 2 || poseLayer >= 0)
                 {
                     if (tipObject != null) tipObject.SetActive(false);
                     return;
@@ -397,7 +397,7 @@ namespace ImmPlayer
             {
                 try
                 {
-                    if (Posing || poseLayer >= 0) return;
+                    if (poseLayer >= 0 || posePending || recordingPose) return;
                     if (UsesPointSweep(owner.paintTool))
                     {
                         PointToolInput(aim, pressure, start, owner.paintTool);

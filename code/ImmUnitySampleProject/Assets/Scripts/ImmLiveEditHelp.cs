@@ -21,7 +21,7 @@ namespace ImmPlayer
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;
                 var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
-                bool posing = transformLayer >= 0 && transformLayer == owner.selected;
+                bool posing = transformLayer >= 0 && transformLayer == owner.selected && selection.Count == 0;
                 var (action, modifier) = owner.paintTool switch
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
@@ -36,15 +36,15 @@ namespace ImmPlayer
                     _ => ("Paint with pressure", null)
                 };
                 string activeTool = ToolName(owner.paintTool);
-                title.text = $"CONTROLLER GUIDE    /    {(posing ? "Layer transform" : activeTool)}";
-                Row(tool, posing ? "Grip" : "Trigger", posing ? "Move and rotate layer" : action);
+                title.text = $"CONTROLLER GUIDE    /    {activeTool}";
+                Row(tool, "Trigger", action);
                 Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour from paint or a 2D picture");
                 if (posing || selection.Count > 0)
                 {
                     Row(tool, "Stick click", "Show / hide gimbal");
-                    Row(tool, "Grip handle", "Move on axis, plane or ring");
-                    Row(tool, "Trigger", "Move pivot / snap ring drag");
+                    Row(tool, "Grip", posing ? "Move layer / constrain on handle" : "Move selection / constrain on handle");
+                    Row(tool, "On handle", "Trigger moves pivot / snaps ring drag");
                 }
                 else if (owner.paintTool == PaintTool.Line)
                     Row(tool, "Grip", "Move the origin while drawing a line");
@@ -54,7 +54,7 @@ namespace ImmPlayer
                     AutoTarget.Group => "Target parent group under hand",
                     _ => "Transform active layer or view"
                 });
-                Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
+                Row(tool, "Stick ↑ ↓", posing ? "Brush size / grip to scale layer" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / Redo or Transform again");
                 if (!posing && selection.Count == 0)
                 {

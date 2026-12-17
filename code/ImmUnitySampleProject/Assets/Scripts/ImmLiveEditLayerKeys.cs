@@ -15,7 +15,8 @@ namespace ImmPlayer
             private bool RootActions => !editingKeys && !rangeOpen && owner.IsRootScope &&
                 owner.ScopeNode?.Info.Id == owner.selected;
             private int KeyProperty => RootActions ? (int)KeyChannel.Action : (int)channel;
-            private bool Posing => transformLayer >= 0 && transformLayer == owner.selected && page == null && !pickerOpen;
+            private bool Posing => transformLayer >= 0 && transformLayer == owner.selected &&
+                selection.Count == 0 && page == null && !pickerOpen;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };

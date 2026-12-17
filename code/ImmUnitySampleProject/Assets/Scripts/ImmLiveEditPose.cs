@@ -50,6 +50,18 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
+            private void FollowTransformTarget(LayerNode node)
+            {
+                if (transformLayer < 0 || transformLayer == owner.selected) return;
+                if (temporaryTarget || node?.Parent == null || Locked(node))
+                {
+                    SetTransformTarget(-1);
+                    return;
+                }
+                transformLayer = node.Info.Id;
+                keyTick = -1;
+            }
+
             private void ToggleTransform(LayerNode node)
             {
                 if (!Ready || Locked(node) || node.Parent == null) return;

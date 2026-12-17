@@ -123,7 +123,11 @@ reusable by Open Brush.
    Layer → Move and the arrows share the same undoable reparent operation.
    Indexed creation inserts before the active sibling and inherits the frame
    rate when both layers are paint. Older plugins append using the scene
-   rate. View > Transform includes free
+   rate. With a layer targeted for transform, the grip moves the layer
+   while the trigger still uses the drawing tool away from the gimbal.
+   Changing tools keeps the target. Selecting another unlocked non-root
+   layer transfers the grip target. A stroke selection takes precedence.
+   View > Transform includes free
    grip constraints, Camera yaw only for comfort, rotation snap steps,
    axis flips and reset. Layer > Duplicate
    and ALT-grip copy nested groups of paint layers, including sequences,

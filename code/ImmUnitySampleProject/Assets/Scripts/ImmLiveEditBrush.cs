@@ -31,7 +31,7 @@ namespace ImmPlayer
                         else if (Ready) owner.Run(() => owner.ReplayTimelineHistory(axis.x < 0));
                         return;
                     }
-                    if (Posing || Mathf.Abs(axis.y) < 0.35f) return;
+                    if (poseLayer >= 0 || Mathf.Abs(axis.y) < 0.35f) return;
                     toolGesture = StickGesture.Size;
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
@@ -294,7 +294,6 @@ namespace ImmPlayer
 
                 void SelectTool(PaintTool tool)
                 {
-                    if (transformLayer >= 0) SetTransformTarget(-1);
                     if (tool == PaintTool.Selection && owner.paintTool != tool) previousTool = owner.paintTool;
                     owner.paintTool = tool;
                     for (int i = 0; i < modes.childCount; i++)

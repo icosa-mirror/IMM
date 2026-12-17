@@ -539,8 +539,8 @@ namespace ImmPlayer
             private void Select(LayerNode node)
             {
                 if (owner.selected == node.Info.Id) return;
-                if (transformLayer >= 0) SetTransformTarget(-1);
                 owner.selected = node.Info.Id;
+                FollowTransformTarget(node);
                 owner.selectedTimelineKey = null;
                 owner.Run(owner.ReadSelected);
                 if (owner.timelineData.TryGetValue(owner.selected, out var data) && data.FrameRate > 0)
@@ -920,14 +920,15 @@ namespace ImmPlayer
                 if (owner.selected != lastSelection)
                 {
                     lastFrame = -1;
-                    if (transformLayer >= 0 && transformLayer != owner.selected) SetTransformTarget(-1);
+                    owner.treeNodes.TryGetValue(owner.selected, out var activeLayer);
+                    FollowTransformTarget(activeLayer);
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (pointer != null) UpdateHandReadout();
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
-                brushGrid?.UpdateTip(page == null && !Posing && pointer?.BrushPose is Pose tip ?
+                brushGrid?.UpdateTip(page == null && poseLayer < 0 && pointer?.BrushPose is Pose tip ?
                     TipPosition(tip) : null, owner.navigation.View);
                 DrawOnion();
                 DrawSelection();
