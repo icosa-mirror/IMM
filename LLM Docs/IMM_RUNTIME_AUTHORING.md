@@ -50,8 +50,11 @@ reusable by Open Brush.
    sweeps still pause. Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
    repeats and rejects edits beyond the undo budget. Bulk scans run on the
-   main thread. Review the colour result, tool switching, eyedropper
-   on images, quick delete across layers and feedback at the brush tip.
+   main thread. Quick delete acts on the selection or active drawing.
+   The eyedropper also samples world-space 2D pictures with a matching
+   native plugin. Capped cylinders, capped ellipses and rounded ribbons
+   store their ends as stroke points. Line snaps to the workspace axes.
+   Review colour results, tool switching and brush guides next.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
@@ -65,6 +68,8 @@ reusable by Open Brush.
    frame picker uses the same one-based slot numbers. Insert a hold before
    or after the active slot to adjust the length of a pose. Delete all frames
    keeps the first drawing and returns the layer to a static pose.
+   Double all frames and Reverse all frames keep the playhead fixed.
+   With panels hidden, the offhand displays the layer and local frame.
 3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
    actions To frame and To all copy selected strokes from one drawing.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
