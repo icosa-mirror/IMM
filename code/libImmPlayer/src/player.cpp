@@ -1318,6 +1318,36 @@ namespace ImmPlayer
         return true;
     }
 
+    bool Player::SamplePicture2D(int docId, int layerId, float x, float y, uint32_t & rgba) const
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId))
+            return false;
+        Document *doc = (Document *)mDocuments.GetAddress(docId);
+        if (!doc || doc->GetLoadingState() != Document::LoadingState::Loaded) return false;
+        if (IsLoadingAsync(doc->GetSequence())) return false;
+        Layer *layer = iFindLayerById(doc->GetSequence(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Picture || !layer->GetLoaded()) return false;
+        auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+        if (!picture || picture->GetType() != LayerPicture::Image2D || picture->GetIsViewerLocked()) return false;
+        auto *image = picture->GetImage();
+        const int width = image->GetXRes(), height = image->GetYRes();
+        if (width <= 0 || height <= 0 || image->GetFormat(0) != ImmCore::piImage::Format::FORMAT_I_RGBA)
+            return false;
+        const auto *pixels = static_cast<const uint8_t *>(image->GetData(0));
+        if (!pixels) return false;
+
+        // Match the picture quad. Its half-height is one and texture V runs downward.
+        const float aspect = float(width) / float(height);
+        if (!(x >= -aspect && x <= aspect && y >= -1.0f && y <= 1.0f)) return false;
+        const int column = static_cast<int>((0.5f + 0.5f * x / aspect) * width);
+        const int row = static_cast<int>((0.5f - 0.5f * y) * height);
+        const size_t index = size_t(row >= height ? height - 1 : row) * width + (column >= width ? width - 1 : column);
+        const auto *p = pixels + 4 * index;
+        rgba = uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+        return true;
+    }
+
     bool Player::GetLayerDiagnostics(int docId, int layerId, LayerDiagnostics & outDiag) const
     {
         std::lock_guard<std::mutex> guard(mMutex);

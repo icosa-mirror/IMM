@@ -243,6 +243,10 @@ namespace ImmPlayer
         [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool GetLayerDiagnostics(int docId, int layerId, out LayerDiagnosticsNative diag);
 
+        [DllImport(DllName)]
+        [return: MarshalAs(UnmanagedType.I1)]
+        internal static extern bool SamplePicture2D(int docId, int layerId, float x, float y, out uint rgba);
+
         #endregion
 
         #region Playback Control

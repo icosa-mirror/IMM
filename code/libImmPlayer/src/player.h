@@ -293,6 +293,7 @@ namespace ImmPlayer {
         };
 
         bool GetLayerDiagnostics(int docId, int layerId, LayerDiagnostics & outDiag) const;
+        bool SamplePicture2D(int docId, int layerId, float x, float y, uint32_t & rgba) const;
 
         struct PerformanceInfo
         {

@@ -2252,6 +2252,11 @@ static_assert(offsetof(SerializedLayerDiagnostics, opacity) == 12, "Managed diag
 static_assert(offsetof(SerializedLayerDiagnostics, worldOpacity) == 20, "Managed diagnostics world opacity offset changed");
 static_assert(offsetof(SerializedLayerDiagnostics, transformOverrideEnabled) == 40, "Managed diagnostics tail offset changed");
 
+extern "C" bool UNITY_INTERFACE_EXPORT SamplePicture2D(int docId, int layerId, float x, float y, uint32_t *rgba)
+{
+    return rgba && iPlayer().SamplePicture2D(docId, layerId, x, y, *rgba);
+}
+
 extern "C" bool UNITY_INTERFACE_EXPORT GetLayerDiagnostics(int docId, int layerId, SerializedLayerDiagnostics *outDiag)
 {
     if (outDiag == nullptr)

@@ -67,19 +67,40 @@ namespace ImmPlayer
                 internal Color Color;
             }
 
-            private void PickFromStroke(Pose aim)
+            private void PickColour(Pose aim)
             {
                 if (page != null || ink.Count != 0 || !Ready || !owner.timelineClockValid) return;
                 try
                 {
-                    var hit = PickPaint(TipPosition(aim));
-                    if (!hit.Found) { Notice("No paint near tip"); return; }
+                    var point = TipPosition(aim);
+                    var hit = PickPaint(point);
+                    if (hit.DistanceSquared > 0) PickPicture(point, ref hit);
+                    if (!hit.Found) { Notice("No paint or picture near tip"); return; }
                     var color = hit.Color.gamma;
                     color.a = 1;
                     SetInk(color);
                     Notice($"Picked #{ColorUtility.ToHtmlStringRGB(color)}");
                 }
                 catch (System.Exception error) { Notice(error.Message); }
+            }
+
+            private void PickPicture(Vector3 point, ref StrokeHit hit)
+            {
+                foreach (var node in owner.treeNodes.Values)
+                {
+                    if (node.Info.Type != ImmDocument.LayerType.Picture || Hidden(node)) continue;
+                    int layer = node.Info.Id;
+                    var state = owner.document.GetLayerDiagnostics(layer);
+                    if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
+                        !TryWorldToInk(layer, out var inverse)) continue;
+                    Vector3 local = inverse.MultiplyPoint3x4(point);
+                    float distance = local.z * local.z / inverse.MultiplyVector(Vector3.forward).sqrMagnitude;
+                    if (distance >= hit.DistanceSquared ||
+                        !owner.document.TrySamplePicture2D(layer, local, out var pixel) || pixel.a == 0) continue;
+                    hit = new StrokeHit { Found = true, Layer = layer, DistanceSquared = distance,
+                        Color = ((Color)pixel).linear };
+                    if (distance == 0) break;
+                }
             }
 
             private StrokeHit PickPaint(Vector3 point)
@@ -91,8 +112,8 @@ namespace ImmPlayer
                 {
                     int layer = pair.Key;
                     var data = pair.Value;
-                    if (data.Drawings.Length == 0 || owner.workspaceHidden.Contains(layer) ||
-                        !owner.treeNodes.TryGetValue(layer, out var node) ||
+                    if (data.Drawings.Length == 0 ||
+                        !owner.treeNodes.TryGetValue(layer, out var node) || Hidden(node) ||
                         !owner.TrySampleSequence(node, data, time, out int slot, out _, out _)) continue;
                     var state = owner.document.GetLayerDiagnostics(layer);
                     if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||

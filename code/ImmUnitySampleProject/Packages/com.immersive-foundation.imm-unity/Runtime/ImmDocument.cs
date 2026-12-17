@@ -1052,6 +1052,25 @@ namespace ImmPlayer
             return SetLayerTransform(layerId, transform.localToWorldMatrix);
         }
 
+        /// <summary>Read a source pixel in layer-local coordinates on a world-space 2D picture.</summary>
+        public bool TrySamplePicture2D(int layerId, Vector2 localPoint, out Color32 color)
+        {
+            color = default;
+            if (!IsLoaded || !IsSequenceReady()) return false;
+            try
+            {
+                if (!ImmNativePlugin.SamplePicture2D(DocumentId, layerId, localPoint.x, localPoint.y, out uint rgba))
+                    return false;
+                color = new Color32((byte)rgba, (byte)(rgba >> 8), (byte)(rgba >> 16), (byte)(rgba >> 24));
+                return true;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Older player plugins can still sample paint strokes.
+                return false;
+            }
+        }
+
         public LayerDiagnostics? GetLayerDiagnostics(int layerId)
         {
             if (!IsLoaded) return null;
