@@ -149,6 +149,9 @@ namespace ImmPlayer
             timelineReadError = "";
             foreach (var layer in layers)
             {
+                if (soundWaves.TryGetValue(layer.Id, out var wave) && wave != null &&
+                    ImmLiveDrawingEdits.GetSoundMix(Doc, layer.Id, out var mix) == 0)
+                    soundWaves[layer.Id] = wave.WithLooping(mix.Loop);
                 int result = N.ImmAuthoring_LayerGetTimeline(Doc, layer.Id, out int isTimeline,
                     out double duration, out double offset, out uint fps, out uint frames, out uint repeats);
                 if (result != 0) { timelineReadError = $"Some tracks unavailable: {N.Result(result)}"; continue; }

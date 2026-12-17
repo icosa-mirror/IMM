@@ -8,8 +8,12 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private const int SoundMixProperty = -13;
+
         private sealed class TimelineState
         {
+            internal float SoundGain;
+            internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
@@ -135,6 +139,12 @@ namespace ImmPlayer
                 state.Frames = new ulong[checked((int)count)];
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
+            }
+            else if (property == SoundMixProperty)
+            {
+                N.Check(ImmLiveDrawingEdits.GetSoundMix(Doc, layer, out var mix));
+                state.SoundGain = mix.Gain;
+                state.SoundLoop = mix.Loop;
             }
             else if (property == GroupTimingProperty)
             {
@@ -277,6 +287,7 @@ namespace ImmPlayer
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
+            if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop) return false;
             if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
@@ -363,6 +374,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == SoundMixProperty)
+                    return ImmLiveDrawingEdits.SetSoundMix(Doc, entry.Layer, target.SoundGain, target.SoundLoop);
                 if (entry.Property == GroupTimingProperty)
                     return ImmLiveDrawingEdits.SetGroupTimeline(Doc, entry.Layer, target.IsSequence, target.DurationTicks, target.Repeat);
                 if (entry.Property == -2) return N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, entry.Layer, target.Repeat);

@@ -25,6 +25,56 @@ namespace ImmPlayer.Authoring
         private const int InvalidArgument = -2;
         private const int Unsupported = -3;
 
+        public readonly struct SoundMix
+        {
+            public readonly float Gain;
+            public readonly bool Loop, Muted, Solo;
+
+            internal SoundMix(float gain, int loop, int muted, int solo)
+            {
+                Gain = gain;
+                Loop = loop != 0;
+                Muted = muted != 0;
+                Solo = solo != 0;
+            }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetSoundMix(int document, int layerId,
+            out float gain, out int loop, out int muted, out int solo);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueueSoundMix(int document, int layerId, float gain, int loop);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetSoundMonitor(int document, int layerId,
+            int muted, int solo, float previewGain);
+
+        public static int GetSoundMix(int document, int layerId, out SoundMix mix)
+        {
+            mix = default;
+            try
+            {
+                int result = ImmAuthoring_GetSoundMix(document, layerId, out float gain, out int loop,
+                    out int muted, out int solo);
+                if (result == 0) mix = new SoundMix(gain, loop, muted, solo);
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Queue gain (0 to 1) and looping. Commit separately.</summary>
+        public static int SetSoundMix(int document, int layerId, float gain, bool loop)
+        {
+            try { return ImmAuthoring_QueueSoundMix(document, layerId, gain, loop ? 1 : 0); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Immediate session-only monitoring. Omit previewGain to return to authored gain.</summary>
+        public static int SetSoundMonitor(int document, int layerId, bool muted, bool solo, float previewGain = -1)
+        {
+            try { return ImmAuthoring_SetSoundMonitor(document, layerId, muted ? 1 : 0, solo ? 1 : 0, previewGain); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         [DllImport(Library)]
         private static extern int ImmAuthoring_SoundGetPeaks(int document, int layerId,
             [Out] uint[] info, uint bins, [Out] float[] peaks, uint capacity);
@@ -34,7 +84,15 @@ namespace ImmPlayer.Authoring
         {
             public int Channels { get; }
             public double DurationSeconds { get; }
-            public bool Looping { get; }
+            public bool Looping { get; private set; }
+
+            public SoundWaveform WithLooping(bool looping)
+            {
+                if (Looping == looping) return this;
+                var updated = (SoundWaveform)MemberwiseClone();
+                updated.Looping = looping;
+                return updated;
+            }
             public int BinCount => Peaks.Length / Channels;
             public float[] Peaks { get; }
 

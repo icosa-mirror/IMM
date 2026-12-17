@@ -259,6 +259,7 @@ namespace ImmPlayer
 
             private void ClosePage()
             {
+                CloseSound();
                 owner.CancelImport();
                 folderRequest++;
                 helpOpen = false;
@@ -347,12 +348,15 @@ namespace ImmPlayer
                 row.AddToClassList("layer");
                 var eye = Control(row, "", () => ToggleVisibility(((LayerNode)row.userData).Info.Id));
                 eye.generateVisualContent += PaintEye;
-                Control(row, "", () =>
+                var fold = Control(row, "", () =>
                 {
-                    int id = ((LayerNode)row.userData).Info.Id;
+                    var node = (LayerNode)row.userData;
+                    if (node.Info.Type == ImmDocument.LayerType.Sound) { OpenSound(node); return; }
+                    int id = node.Info.Id;
                     if (!folded.Add(id)) folded.Remove(id);
                     RefreshRows();
                 });
+                fold.generateVisualContent += PaintSpeaker;
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
                 name.AddToClassList("name");
                 var padlock = Control(row, "", () => ToggleLock((LayerNode)row.userData));
@@ -380,8 +384,12 @@ namespace ImmPlayer
                 eye.SetEnabled(!owner.TimelinePreviewActive);
                 eye.MarkDirtyRepaint();
                 var fold = (Button)row[1];
-                fold.text = folded.Contains(node.Info.Id) ? "+" : "−";
-                fold.style.visibility = node.Children.Count == 0 ? Visibility.Hidden : Visibility.Visible;
+                bool sound = node.Info.Type == ImmDocument.LayerType.Sound;
+                fold.text = sound ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
+                fold.tooltip = sound ? "Sound settings" : "";
+                fold.EnableInClassList("speaker", sound);
+                fold.style.visibility = sound || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+                fold.MarkDirtyRepaint();
                 int indent = Math.Min(64, depth * 14);
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
@@ -794,6 +802,7 @@ namespace ImmPlayer
                 DrawOnion();
                 DrawSelection();
                 DrawGimbal();
+                updateSound?.Invoke();
                 if (page != null || pickerOpen) return;
                 UpdateFeedback();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
@@ -815,6 +824,7 @@ namespace ImmPlayer
 
             public void Dispose()
             {
+                CloseSound();
                 owner.CancelImport();
                 folderRequest++;
                 ClearPosePreview();
