@@ -1161,10 +1161,13 @@ void Layer::SetTransformOverride(bool enabled, const trans3d & mat)
                 mStartOffset = piTick(int64_t(activeKey->mValue.mInt));
         }
 
-        // A sound can change source position without changing visibility.
-        // Recheck the source clock on edits and when crossing an offset key.
+        // A visibility span samples its source offset when the voice starts. An
+        // offset key for the next span must not interrupt a voice already playing.
+        // Explicit edits still retime it immediately. Unkeyed voices have no span
+        // boundary, so they continue to follow the offset track directly.
         if (!propertyOnly && !reevaluatePaint && isSoundLayer)
-            mPlaybackControlChanged |= refreshPlayback || oldOffset != mStartOffset;
+            mPlaybackControlChanged |= refreshPlayback ||
+                (oldOffset != mStartOffset && GetNumAnimKeys(AnimProperty::Visibility) == 0);
         if (!propertyOnly && !reevaluatePaint && (isTimeline || isRoot))
             mPlaybackControlChanged |= oldRepeat != mEvaluatedMaxRepeatCount || oldOffset != mStartOffset;
         const auto withinRepeatWindow = [&]() {
