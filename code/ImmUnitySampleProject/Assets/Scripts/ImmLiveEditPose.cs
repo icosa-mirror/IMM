@@ -115,7 +115,7 @@ namespace ImmPlayer
                 if (!LayerTargetActive && layerGrip == null)
                 {
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
-                        !owner.timelineClockValid || pickerOpen || ink.Count != 0 || pointTargets.Count != 0 ||
+                        !owner.timelineClockValid || ink.Count != 0 || pointTargets.Count != 0 ||
                         selection.Count > 0 || (Playing && !recordArmed)) return false;
                     try
                     {

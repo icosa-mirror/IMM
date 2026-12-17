@@ -102,6 +102,8 @@ controls and artwork. Keep items open until the interaction is verified.
     crowding. Keep frequent controls in predictable positions.
 16. [ ] Review page grouping and action placement, including the separate
     Tools, Colour and Timeline pages already present.
+    Colour leaves the Selection shortcut, gimbal and grip transform
+    targets available whether the picker is attached or floating.
 17. [ ] Give the colour picker a square saturation/value area without
     stretching it when panel dimensions change.
     The tone pad uses the smaller of available height and remaining
