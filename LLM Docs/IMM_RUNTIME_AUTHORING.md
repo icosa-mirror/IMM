@@ -31,6 +31,8 @@ controls and artwork. Keep items open until the interaction is verified.
    yaw has no stable direction. The next valid pose resets the baseline.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
+   The non-dominant trigger remains available for multi-selecting keys
+   while the drawing hand taps a pinned timeline.
 
 #### Painting
 

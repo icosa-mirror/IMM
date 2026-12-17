@@ -232,14 +232,12 @@ namespace ImmPlayer
                 HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
             }
-            if (!show || drawing || pivotCaptured || GrippingControl || toolDown || alternate)
+            if (hidden || drawing || pivotCaptured || GrippingControl || toolDown)
                 ResetTouches();
             if (!navigating && !movingPanel && !hidden && !drawing && !pivotCaptured && !GrippingControl &&
-                (contact.HasValue || (!pressed && !toolDown && !alternate)) &&
+                (contact.HasValue || (!pressed && !toolDown)) &&
                 TouchPanels(mounted, panelAim, pointing, aim))
             {
-                Alternate = false;
-                AlternatePressure = 0;
                 ToolTrigger = false;
                 if (!contact.HasValue) pressed = toolDown;
                 ToolStick?.Invoke(default, false);
@@ -260,7 +258,7 @@ namespace ImmPlayer
             {
                 var item = surfaces[i];
                 if ((item == main && !Pinned) || (contact.HasValue && active != item)) continue;
-                if (Touch(item, panelHand, mounted, panelAim, ref item.SupportReady) ||
+                if (Touch(item, panelHand, mounted && (!Alternate || contact == panelHand), panelAim, ref item.SupportReady) ||
                     Touch(item, toolHand, pointing, aim, ref item.ToolReady)) return true;
             }
             return false;
