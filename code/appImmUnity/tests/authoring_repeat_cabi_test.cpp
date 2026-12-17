@@ -776,6 +776,27 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
         countAt(layer, first) == 2 && countAt(child, second) == 2, "publish both layers together");
     std::puts("[IMM_MULTI_LAYER_SELECTION] atomic=1 rollback=1");
+    auto oneStroke = geometry;
+    oneStroke.elementCount = 1;
+    const auto queueTransferUndo = [&]() {
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &oneStroke) == 0 &&
+            ImmAuthoring_PaintLayerHistory(doc, child, 1) == 0, "queue source edit with layer suspension");
+    };
+    queueTransferUndo();
+    rejectBatch();
+    requireRepeat(countAt(layer, first) == 2 && countAt(child, second) == 2,
+        "failed transfer undo keeps both layers intact");
+    queueTransferUndo();
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(layer, first) == 1 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) != 0,
+        "source change and suspension publish together");
+    requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &geometry) == 0 &&
+        ImmAuthoring_PaintLayerHistory(doc, child, 2) == 0, "queue source edit with layer restore");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        countAt(layer, first) == 2 && countAt(child, second) == 2, "redo restores both original handles");
+    std::puts("[IMM_PAINT_LAYER_HISTORY] atomic=1 rollback=1 handles=1");
     int below = -1;
     requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_PAINT, 2, "Below", 5, &below) == 0,
         "insert a paint layer just below the merge target");
