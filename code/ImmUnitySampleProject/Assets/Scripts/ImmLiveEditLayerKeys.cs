@@ -22,7 +22,8 @@ namespace ImmPlayer
             private Label poseHint;
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
-            private Button keyMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
+            private VisualElement keyModes;
+            private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
             private Button allKeys, reverseKeys;
             private Label fadeLabel;
             private bool editingKeys;
@@ -115,7 +116,7 @@ namespace ImmPlayer
                 selectedKeyTicks.Clear();
                 editingKeys = !editingKeys;
                 if (editingKeys && Playing && !recordArmed) owner.document.Pause();
-                keyMode.text = editingKeys ? "Frames" : "Keys";
+                UpdateKeyModes();
                 previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
                 nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
                 ShowCurveChoices(false);
@@ -126,16 +127,20 @@ namespace ImmPlayer
 
             private void BuildKeyBar()
             {
-                keyMode = Control(exposureBar, "Keys", ToggleKeys);
+                keyModes = Element(exposureBar, "bar");
+                keyModes.AddToClassList("key-tools");
+                framesMode = Control(keyModes, "Frames", ToggleKeys);
+                poseMode = LayerButton("Show transform keys", LayerIcon.Transform,
+                    () => OpenKeyTrack(KeyChannel.Transform), keyModes);
+                opacityMode = LayerButton("Show opacity keys", LayerIcon.Opacity,
+                    () => OpenKeyTrack(KeyChannel.Opacity), keyModes);
                 keyTools = Element(exposureBar, "bar");
                 keyTools.style.flexGrow = 1;
                 keyTools.style.minWidth = 0;
                 keyTools.style.flexBasis = 0;
                 keyTools.AddToClassList("key-tools");
                 keyTools.style.display = DisplayStyle.None;
-                opacityMode = Control(keyTools, "Opacity", () => SelectKeyTrack(KeyChannel.Opacity));
                 visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
-                poseMode = Control(keyTools, "Transform", () => SelectKeyTrack(KeyChannel.Transform));
                 allKeys = Control(keyTools, "All keys", SelectAllKeys);
                 allKeys.tooltip = "Select all keys on this track and go to the first";
                 reverseKeys = Control(keyTools, "Reverse", ReverseSelectedKeys);
@@ -190,14 +195,28 @@ namespace ImmPlayer
                 curve.text = Curves[choice];
             }
 
+            private void OpenKeyTrack(KeyChannel next)
+            {
+                if (editingKeys && channel == next) return;
+                if (!editingKeys) ToggleKeys();
+                else ShowCurveChoices(false);
+                SelectKeyTrack(next);
+            }
+
+            private void UpdateKeyModes()
+            {
+                framesMode.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
+                opacityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Opacity);
+                visibilityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Visibility);
+                poseMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Transform);
+            }
+
             private void SelectKeyTrack(KeyChannel next)
             {
                 selectedKeyTicks.Clear();
                 channel = next;
                 keyTick = -1;
-                opacityMode.EnableInClassList("primary", channel == KeyChannel.Opacity);
-                visibilityMode.EnableInClassList("primary", channel == KeyChannel.Visibility);
-                poseMode.EnableInClassList("primary", channel == KeyChannel.Transform);
+                UpdateKeyModes();
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;

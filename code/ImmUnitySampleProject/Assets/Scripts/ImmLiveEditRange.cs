@@ -94,7 +94,7 @@ namespace ImmPlayer
                 rangeOpen = !rangeOpen;
                 if (rangeOpen && Playing) owner.document.Pause();
                 rangeBar.style.display = rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
-                keyMode.style.display = frameTools.style.display = undo.style.display = redo.style.display =
+                keyModes.style.display = frameTools.style.display = undo.style.display = redo.style.display =
                     rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 if (rangeOpen && rangeOut == 0) UseViewRange();
                 else RefreshRange();

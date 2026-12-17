@@ -204,12 +204,12 @@ namespace ImmPlayer
                 layerBar.Add(feedback);
             }
 
-            private enum LayerIcon { Group, Sequence, Picture, Centre, Duplicate, Merge, Trash, Onion }
+            private enum LayerIcon { Group, Sequence, Picture, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity }
 
-            private Button LayerButton(string label, LayerIcon icon, Action action)
+            private Button LayerButton(string label, LayerIcon icon, Action action, VisualElement bar = null)
             {
-                var button = Control(layerBar, "", action);
-                button.name = $"Layer{icon}";
+                var button = Control(bar ?? layerBar, "", action);
+                button.name = bar == null ? $"Layer{icon}" : $"Track{icon}";
                 button.tooltip = label;
                 button.generateVisualContent += context => DrawLayerIcon(context, icon);
                 return button;
@@ -251,6 +251,18 @@ namespace ImmPlayer
                     case LayerIcon.Duplicate:
                         Box(-4, -9, 13, 14);
                         Start(-7, -5); To(-9, -5); To(-9, 10); To(4, 10); To(4, 8);
+                        break;
+                    case LayerIcon.Transform:
+                        Start(-10, 0); To(10, 0);
+                        Start(0, -10); To(0, 10);
+                        Start(-7, -3); To(-10, 0); To(-7, 3);
+                        Start(7, -3); To(10, 0); To(7, 3);
+                        Start(-3, -7); To(0, -10); To(3, -7);
+                        Start(-3, 7); To(0, 10); To(3, 7);
+                        break;
+                    case LayerIcon.Opacity:
+                        Box(-10, -7, 20, 14);
+                        for (int x = -8; x <= 0; x += 2) { Start(x, -7); To(x, 7); }
                         break;
                     case LayerIcon.Centre:
                         Start(-10, -4); To(-10, -9); To(-5, -9);

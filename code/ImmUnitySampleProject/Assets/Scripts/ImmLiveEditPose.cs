@@ -78,8 +78,7 @@ namespace ImmPlayer
                 {
                     if (layersOnly) ToggleMode();
                     if (rangeOpen) ToggleRange();
-                    if (!editingKeys) ToggleKeys();
-                    SelectKeyTrack(KeyChannel.Transform);
+                    OpenKeyTrack(KeyChannel.Transform);
                 }
                 SetTransformTarget(owner.selected);
                 Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");

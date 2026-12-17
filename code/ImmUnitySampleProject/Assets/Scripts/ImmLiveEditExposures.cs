@@ -334,7 +334,8 @@ namespace ImmPlayer
                 holdBefore.tooltip = "Insert a hold before this frame";
                 hold = Control(frameTools, "Hold ›", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
                 hold.tooltip = "Insert a hold after this frame";
-                duplicate = Control(frameTools, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
+                duplicate = LayerButton("Duplicate drawing", LayerIcon.Duplicate,
+                    () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)), frameTools);
                 copyToFrame = Control(frameTools, "To frame", () => CopyToFrames(false));
                 copyToFrame.tooltip = "Copy selected strokes to the drawing at the playhead";
                 copyToAll = Control(frameTools, "To all", () => CopyToFrames(true));

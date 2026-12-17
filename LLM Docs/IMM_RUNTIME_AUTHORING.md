@@ -275,7 +275,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
-   replaying the result. Key tracks retain the underlying clip and drawing
+   replaying the result. Choose Transform or Opacity directly on the timeline.
+   Frames returns to drawing edits. Key tracks retain the underlying clip and drawing
    timing so a transform or opacity key can be aligned to a pose change.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
