@@ -1125,6 +1125,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
             renderer->AttachTextures(1, &mBlueNoise, 7);
             
+            const auto mask = std::atomic_load(&me->mGeometry->gripMask);
             // for each chunk in that layer
             for (int chunkType = 0; chunkType < kNumChunkTypes; chunkType++)
             {
@@ -1158,7 +1159,8 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
                 else
                     renderer->AttachVertexArray(me->mBuffers[chunkType].mVertexArray[0]);
 
-                mDrawCallInfo.numDrawCalls += static_cast<int>(numChunks);
+                const auto * hidden = mask ? &mask->hidden[chunkType] : nullptr;
+                size_t nextHidden = 0;
 
                 // TODO: all this loop below could be implemented with a single render call! (piRenderer::DrawPrimitiveIndexedMultiple)
                 for (uint64_t i = 0; i < numChunks; i++)
@@ -1189,9 +1191,30 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
                                     chunk->mNumIndices,
                                     chunk->mBiggestStroke);
                     }
-                    renderer->DrawPrimitiveIndexed(piRenderer::PrimitiveType::TriangleStrip, chunk->mNumIndices, numInstances, 0 /*chunk->mVertexOffset*/, 0, chunk->mIndexOffset);
-                    mDrawCallInfo.numIndices += chunk->mNumIndices;
-                    mDrawCallInfo.numTriangles += chunk->mNumPolygons * 2;
+                    const auto draw = [&](uint32_t begin, uint32_t end)
+                    {
+                        if (end <= begin) return;
+                        renderer->DrawPrimitiveIndexed(piRenderer::PrimitiveType::TriangleStrip, end - begin, numInstances, 0, 0, begin);
+                        ++mDrawCallInfo.numDrawCalls;
+                        mDrawCallInfo.numIndices += end - begin;
+                    };
+                    // Each stroke starts its own even-length strip with degenerate separators.
+                    uint32_t cursor = chunk->mIndexOffset;
+                    uint32_t polygons = chunk->mNumPolygons;
+                    const uint32_t end = cursor + chunk->mNumIndices;
+                    if (hidden)
+                    {
+                        while (nextHidden < hidden->size() && (*hidden)[nextHidden].begin < end)
+                        {
+                            const auto & skip = (*hidden)[nextHidden++];
+                            if (skip.begin < cursor) continue; // A culled chunk.
+                            draw(cursor, skip.begin);
+                            cursor = skip.end;
+                            polygons -= skip.polygons;
+                        }
+                    }
+                    draw(cursor, end);
+                    mDrawCallInfo.numTriangles += polygons * 2;
                 }
             }
         }

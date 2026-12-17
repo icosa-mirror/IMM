@@ -108,6 +108,10 @@ namespace ImmImporter
             "Static paint vertex stride must match shader storage layout");
 		struct Geometry
 		{
+            struct IndexRange { uint32_t begin, end, polygons; bool chunkStart; };
+            struct GripMask { std::vector<IndexRange> hidden[5]; };
+            // Presentation only. The render thread takes one immutable snapshot per drawing.
+            std::shared_ptr<const GripMask> gripMask;
 			struct Chunk
 			{
 				uint32_t      mNumVertices;
@@ -146,7 +150,10 @@ namespace ImmImporter
             bound3 bounds;
             uint32_t polygons;
             bool flipped;
+            bool chunkStart = false;
+            uint32_t indexOffset = 0;
         };
+        bool SetGripMask(const uint32_t * strokes, uint32_t count);
         const StrokeRange *GetStrokeRange(uint32_t index) const;
         static void SetVertexColor(MyVertexFormat &vertex, const vec3 &rgb, uint8_t alpha, ColorSpace colorSpace);
         void PublishStrokeColors(const StrokeRange &range, const MyVertexFormat *vertices);

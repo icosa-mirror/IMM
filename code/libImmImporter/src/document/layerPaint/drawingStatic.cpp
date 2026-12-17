@@ -64,6 +64,42 @@ namespace ImmImporter
         vertex.mAlp = alpha;
     }
 
+    bool DrawingStatic::SetGripMask(const uint32_t * strokes, uint32_t count)
+    {
+        std::shared_ptr<Geometry::GripMask> mask;
+        if (count)
+        {
+            if (!strokes || count > mStrokeRanges.size()) return false;
+            mask = std::make_shared<Geometry::GripMask>();
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const auto * stroke = GetStrokeRange(strokes[i]);
+                if (!stroke) return false;
+                const auto length = buildGeometry_GetIndices(stroke->count, static_cast<Element::BrushSectionType>(stroke->brush));
+                mask->hidden[stroke->brush].push_back({stroke->indexOffset, stroke->indexOffset + length,
+                    stroke->polygons, stroke->chunkStart});
+            }
+            for (auto & ranges : mask->hidden)
+            {
+                std::sort(ranges.begin(), ranges.end(), [](auto a, auto b) { return a.begin < b.begin; });
+                size_t kept = 0;
+                for (auto range : ranges)
+                {
+                    if (kept && ranges[kept - 1].end > range.begin) return false;
+                    if (kept && !range.chunkStart && ranges[kept - 1].end == range.begin)
+                    {
+                        ranges[kept - 1].end = range.end;
+                        ranges[kept - 1].polygons += range.polygons;
+                    }
+                    else ranges[kept++] = range;
+                }
+                ranges.resize(kept);
+            }
+        }
+        std::atomic_store(&mGeometry.gripMask, std::shared_ptr<const Geometry::GripMask>(std::move(mask)));
+        return true;
+    }
+
     const DrawingStatic::StrokeRange *DrawingStatic::GetStrokeRange(uint32_t index) const
     {
         return index < mStrokeRanges.size() ? &mStrokeRanges[index] : nullptr;
@@ -332,6 +368,8 @@ namespace ImmImporter
         }
 
         stroke.start = static_cast<uint32_t>(buf->mPoints.GetLength());
+        stroke.indexOffset = static_cast<uint32_t>(buf->mIndices.GetLength());
+        stroke.chunkStart = builder->mNumIndices == 0;
         auto *vertices = buf->mPoints.Alloc(numPoints, true);
         auto *indices = buf->mIndices.Alloc(numIndices, true);
         if (!vertices || !indices)

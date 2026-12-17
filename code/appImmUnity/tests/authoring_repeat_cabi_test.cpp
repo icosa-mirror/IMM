@@ -152,7 +152,8 @@ static void checkPreparedStrokeAppend()
                 const auto &a = *actual.GetStrokeRange(i);
                 const auto &b = *expected.GetStrokeRange(i);
                 requireRepeat(a.brush == b.brush && a.start == b.start && a.count == b.count &&
-                    a.colorSpace == b.colorSpace, "same ordered stroke ranges after section edit");
+                    a.colorSpace == b.colorSpace && a.indexOffset == b.indexOffset && a.chunkStart == b.chunkStart,
+                    "same ordered stroke ranges after section edit");
             }
         };
         DrawingStatic transformed, reference;
@@ -238,6 +239,13 @@ static void checkPreparedStrokeAppend()
         }
 
         const auto *range = appended.GetStrokeRange(count);
+        requireRepeat(range && appended.SetGripMask(&count, 1), "preview a grip on the appended stroke");
+        const auto &mask = appended.GetGeometry()->gripMask;
+        requireRepeat(mask && mask->hidden[range->brush].size() == 1 &&
+            mask->hidden[range->brush].front().begin == range->indexOffset &&
+            mask->hidden[range->brush].front().end == appended.GetGeometry()->mBuffers[range->brush].mIndices.GetLength(),
+            "grip hides exactly the tail of its brush buffer");
+        requireRepeat(appended.SetGripMask(nullptr, 0) && !mask, "release restores the original indices");
         requireRepeat(range != nullptr && range->count == 16 &&
             range->brush == static_cast<uint32_t>(Element::BrushSectionType::Circle), "append preserves stroke ordinals");
         std::printf("[IMM_STROKE_APPEND_CPU_TEST] strokes=%u append_ms=%.3f rebuild_ms=%.3f\n", count,

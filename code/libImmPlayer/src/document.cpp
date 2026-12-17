@@ -2370,6 +2370,7 @@ namespace ImmPlayer
             mPendingPresentation.mRevision != 0)
             return false;
 
+        iClearGripMasks();
         mDrawingHandles.clear();
         mCommitStatuses.clear();
         for (auto & entry : mRetainedPaint) entry.discard = true;
@@ -2592,6 +2593,29 @@ namespace ImmPlayer
                 for (const auto &stroke : *drawing->mSources) dest.strokes.push_back(*stroke);
             }
         }
+        return 0;
+    }
+
+    void Document::iClearGripMasks()
+    {
+        for (auto * drawing : mMaskedDrawings) drawing->SetGripMask(nullptr, 0);
+        mMaskedDrawings.clear();
+    }
+
+    int32_t Document::SetGripMask(uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const uint32_t * strokes, uint32_t count)
+    {
+        if (!count) { iClearGripMasks(); return 0; }
+        if (!mEditing || revision != mPresentedRevision || HasUnpublishedEdits()) return -4;
+        const auto * entry = iFindDrawingHandle(layerId, drawingId);
+        if (!entry) return -1;
+        auto * paint = static_cast<LayerPaint *>(entry->mLayer->GetImplementation());
+        auto * drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry->mDrawingIndex));
+        if (!drawing || !drawing->GetLoaded()) return -3;
+        const bool first = std::find(mMaskedDrawings.begin(), mMaskedDrawings.end(), drawing) == mMaskedDrawings.end();
+        if (first) mMaskedDrawings.reserve(mMaskedDrawings.size() + 1);
+        if (!drawing->SetGripMask(strokes, count)) return -2;
+        if (first) mMaskedDrawings.push_back(drawing);
         return 0;
     }
 
@@ -3898,6 +3922,7 @@ namespace ImmPlayer
         if (!mEditing)
             return;
 
+        iClearGripMasks();
         mOpenDrawingCreations.clear();
         mOpenGeometryEdits.clear();
         mOpenFrameMappings.clear();
@@ -5237,6 +5262,8 @@ namespace ImmPlayer
 
     uint64_t Document::CommitEdits(int32_t * resultOut, bool clip)
     {
+        // A commit can retire the drawing or change the meaning of its indices.
+        iClearGripMasks();
         if (mTimelinePreview)
         {
             bool allowed = mOpenDrawingCreations.empty() && mOpenGeometryEdits.empty() &&

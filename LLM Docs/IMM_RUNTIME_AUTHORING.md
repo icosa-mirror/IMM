@@ -13,6 +13,10 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
+The static paint renderer supports transient per-drawing stroke masks.
+It skips selected index ranges during a grip without changing saved strokes.
+Adjacent ranges in a chunk coalesce. Fragmented selections may increase draw calls.
+
 Native paint history can suspend and restore whole paint-only groups,
 including nested groups. It retains child ordering, drawing handles and
 animation keys. Sequence groups and non-paint leaves are excluded.

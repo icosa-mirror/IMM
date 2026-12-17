@@ -375,6 +375,7 @@ namespace ImmPlayer {
         int32_t QueueLayerDeletion(uint32_t layerId, int32_t mergeInto = -1, bool flatten = false);
         int32_t GetPaintLayerHistoryBytes(uint32_t layerId, uint64_t & bytes);
         int32_t PaintLayerHistory(uint32_t layerId, int32_t action);
+        int32_t SetGripMask(uint32_t layerId, uint64_t drawingId, uint64_t revision, const uint32_t * strokes, uint32_t count);
         int32_t QueueLayerReparent(uint32_t layerId, uint32_t parentLayerId,
             uint32_t childIndex);
         bool GetAuthoringRevisions(AuthoringRevisions * revisionsOut) const;
@@ -591,6 +592,8 @@ namespace ImmPlayer {
         };
 
         std::vector<DrawingHandleEntry> mDrawingHandles;
+        std::vector<ImmImporter::DrawingStatic *> mMaskedDrawings;
+        void iClearGripMasks();
         uint64_t mNextDrawingHandle = 1;
         uint32_t mNextLayerHandle = 1;
         std::vector<DrawingCreation> mOpenDrawingCreations;

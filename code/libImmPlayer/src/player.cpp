@@ -1266,6 +1266,14 @@ namespace ImmPlayer
         return doc->QueueLayerDeletion(layerId, mergeInto, flatten);
     }
 
+    int32_t Player::SetGripMask(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const uint32_t * strokes, uint32_t count)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->SetGripMask(layerId, drawingId, revision, strokes, count) : -1;
+    }
+
     int32_t Player::GetPaintLayerHistoryBytes(int docId, uint32_t layerId, uint64_t & bytes)
     {
         std::lock_guard<std::mutex> guard(mMutex);

@@ -499,6 +499,11 @@ typedef struct ImmAuthoringStrokeInfo
     float biggestStroke;
 } ImmAuthoringStrokeInfo;
 
+// Temporarily hide stroke ordinals during a grip preview. A zero count clears
+// all masks in this document. The preview does not alter geometry or revisions.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetGripMask(int32_t docId,
+    int32_t layerId, uint64_t drawingId, uint64_t revision, const uint32_t * strokes, uint32_t count);
+
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points);

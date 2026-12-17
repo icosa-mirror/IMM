@@ -3405,6 +3405,16 @@ extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleaseP
     delete[] bytes;
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetGripMask(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t revision, const uint32_t * strokes, uint32_t count)
+{
+    if (count && (!strokes || layerId < 0 || !drawingId)) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const auto state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try { return iPlayer().SetGripMask(docId, static_cast<uint32_t>(layerId), drawingId, revision, strokes, count); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points)
