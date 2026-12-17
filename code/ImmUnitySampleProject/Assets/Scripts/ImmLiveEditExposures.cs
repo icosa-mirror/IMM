@@ -143,7 +143,7 @@ namespace ImmPlayer
             }
 
             private VisualElement exposureBar;
-            private Button blank, hold, duplicate, unique, loop, remove, undo, redo;
+            private Button blank, hold, duplicate, unique, loop, removeKey, remove, undo, redo;
             private Button exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
@@ -253,7 +253,8 @@ namespace ImmPlayer
                 hold = Control(frameTools, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
                 duplicate = Control(frameTools, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
                 unique = Control(frameTools, "Make unique", () => EditFrame(owner.MakeFrameUnique));
-                remove = Control(frameTools, "Remove", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
+                removeKey = Control(frameTools, "Remove key", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.RemoveKey)));
+                remove = Control(frameTools, "Remove frame", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
                 loop = Control(frameTools, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
                 groupTools = Element(exposureBar, "bar");
                 groupTools.style.flexGrow = 1;
@@ -350,6 +351,7 @@ namespace ImmPlayer
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
+                removeKey.SetEnabled(editable && index > 0 && !IsHeldFrame(track.Drawings, index));
                 remove.SetEnabled(editable && track.Drawings.Length > 1);
                 loop.SetEnabled(editable && track.Drawings.Length > 1);
                 bool looping = index >= 0 && track.Repeat == 0;

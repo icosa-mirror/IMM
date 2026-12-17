@@ -87,6 +87,7 @@ namespace ImmPlayer
             GUI.enabled &= timelineData.TryGetValue(selected, out TimelineData data) && data.Drawings.Length > 0;
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Insert hold after frame")) ChangeFrameTable(FrameAction.Hold);
+            if (GUILayout.Button("Remove key")) ChangeFrameTable(FrameAction.RemoveKey);
             if (GUILayout.Button("Remove frame")) ChangeFrameTable(FrameAction.Remove);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
@@ -102,7 +103,7 @@ namespace ImmPlayer
             GUI.enabled = previous;
         }
 
-        private enum FrameAction { Blank, Hold, Duplicate, Remove }
+        private enum FrameAction { Blank, Hold, Duplicate, RemoveKey, Remove }
 
         private ulong ReserveBlankDrawing()
         {
@@ -118,6 +119,7 @@ namespace ImmPlayer
         {
             Submit(action == FrameAction.Blank ? "New frame" :
                 action == FrameAction.Duplicate ? "Duplicate frame" :
+                action == FrameAction.RemoveKey ? "Remove key" :
                 action == FrameAction.Hold ? "Insert hold" : "Remove frame", () =>
             {
                 RecordTimelineBefore(selected, -1);
@@ -129,11 +131,23 @@ namespace ImmPlayer
                     throw new InvalidOperationException("The drawing sequence changed. Refresh before editing.");
                 var next = new List<ulong>(before);
                 int destination = index;
-                if (action == FrameAction.Remove)
+                if (action == FrameAction.RemoveKey || action == FrameAction.Remove)
                 {
-                    if (next.Count == 1) throw new InvalidOperationException("Keep at least one frame on this layer.");
-                    next.RemoveAt(index);
-                    destination = Math.Min(index, next.Count - 1);
+                    bool removesKey = index > 0 && !IsHeldFrame(before, index);
+                    if (action == FrameAction.RemoveKey && !removesKey)
+                        throw new InvalidOperationException("Choose a drawing key after the first frame.");
+                    if (removesKey)
+                    {
+                        // Holds following a deleted key now expose the preceding drawing.
+                        for (int i = index; i < next.Count && next[i] == before[index]; i++)
+                            next[i] = before[index - 1];
+                    }
+                    if (action == FrameAction.Remove)
+                    {
+                        if (next.Count == 1) throw new InvalidOperationException("Keep at least one frame on this layer.");
+                        next.RemoveAt(index);
+                        destination = Math.Min(index, next.Count - 1);
+                    }
                 }
                 else
                 {
