@@ -270,14 +270,27 @@ namespace ImmPlayer.Authoring
             internal string Name => FormattableString.Invariant($"Paint{Id}");
             internal readonly Dictionary<long, Drawing> Drawings;
             internal readonly long[] Frames;
+            internal readonly (long Drawing, ImmAuthoringLayerProperties Properties)[] Media;
 
             public Layer(int id, Drawing[] drawings, long[] frames)
+                : this(id, drawings, frames, Array.Empty<(long, ImmAuthoringLayerProperties)>()) { }
+
+            /// <summary>Pictures and sounds share the exposure of their owning drawing, including holds.
+            /// Use a distinct empty paint drawing for a media-only exposure.</summary>
+            [UnityEngine.Scripting.Preserve]
+            public Layer(int id, Drawing[] drawings, long[] frames,
+                (long Drawing, ImmAuthoringLayerProperties Properties)[] media)
             {
                 Id = id;
                 Drawings = drawings.ToDictionary(d => d.Id);
                 Frames = frames ?? throw new ArgumentNullException(nameof(frames));
                 if (frames.Length == 0 || frames.Any(id => !Drawings.ContainsKey(id)))
                     throw new ArgumentException("A paint track requires frames referencing its drawings.");
+                Media = media ?? throw new ArgumentNullException(nameof(media));
+                foreach (var entry in Media)
+                    if (!Drawings.ContainsKey(entry.Drawing) ||
+                        (entry.Properties.PictureImage == null) == (entry.Properties.SoundAudio == null))
+                        throw new ArgumentException("Supply one picture or sound per entry and an owning drawing.", nameof(media));
             }
         }
 
@@ -294,6 +307,8 @@ namespace ImmPlayer.Authoring
         }
 
         private Binding[] _bindings;
+        private int[] _pictures;
+        private bool _hasAudio, _playingAudio;
         private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
         private ImmDocument _document;
@@ -416,14 +431,21 @@ namespace ImmPlayer.Authoring
                 frame < 0 || frame >= _target[0].Frames.Length || _seek != 0)
                 return false;
 
+            // During continuous sound playback the native clock evaluates every layer.
+            // Never seek at a drawing boundary, which would restart a held voice.
+            if (_playingAudio && TryGetPlaybackFrame(out float current))
+                return SameExposure(_presented, (int)current, frame);
+
             // A hold on one layer must not freeze another layer that advances.
-            if (SameExposure(_presented, _evaluatedFrame, frame))
+            if (_hasAudio ? _evaluatedFrame == frame : SameExposure(_presented, _evaluatedFrame, frame))
                 return true;
 
             try
             {
                 // Seek inside the frame so native tick rounding cannot select its predecessor.
-                long ticks = (2L * frame + 1) * ExportLayerTiming.TicksPerSecond / (2L * _fps);
+                long ticks = _hasAudio
+                    ? (long)frame * ExportLayerTiming.TicksPerSecond / _fps + 1
+                    : (2L * frame + 1) * ExportLayerTiming.TicksPerSecond / (2L * _fps);
                 _seek = _document.RequestSetTime(ticks, 0);
                 _seekFrame = frame;
                 _evaluatedFrame = -1;
@@ -465,12 +487,38 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        /// <summary>Start voices only after the host has silenced its sources. Scrubbing stays paused.</summary>
+        public void PlayAudio()
+        {
+            if (!_hasAudio || _playingAudio || !_visible || _presented != _target) return;
+            _document.Resume();
+            _document.SetVolume(1f);
+            _playingAudio = true;
+        }
+
+        /// <summary>Read the same clock that drives the native voices, including timeline loops.</summary>
+        public bool TryGetPlaybackFrame(out float frame)
+        {
+            frame = 0;
+            if (!_playingAudio || !_document.IsPlaying()) return false;
+            long ticks = _document.GetPlayTime();
+            frame = (float)((double)ticks * _fps / ExportLayerTiming.TicksPerSecond);
+            return frame >= 0 && frame < _presented[0].Frames.Length;
+        }
+
         public void Hide()
         {
             if (!_visible) return;
             _visible = false;
             try
             {
+                if (_playingAudio)
+                {
+                    _document.SetVolume(0f);
+                    _document.Pause();
+                    _playingAudio = false;
+                    _evaluatedFrame = -1;
+                }
                 SetOpacity(0f);
             }
             catch (Exception ex)
@@ -485,6 +533,10 @@ namespace ImmPlayer.Authoring
             foreach (var binding in _bindings)
                 if (!_document.SetLayerOpacity(binding.NativeId, opacity))
                     throw new InvalidOperationException($"Could not set opacity on paint layer {binding.NativeId}.");
+            // Canvas fallback must hide pictures together with paint, preserving authored alpha.
+            foreach (int picture in _pictures)
+                if (!(opacity == 0f ? _document.SetLayerOpacity(picture, 0f) : _document.ClearLayerOpacityOverride(picture)))
+                    throw new InvalidOperationException($"Could not set opacity on picture layer {picture}.");
         }
 
         private void Install()
@@ -514,9 +566,17 @@ namespace ImmPlayer.Authoring
             if (state.Loading != ImmDocument.LoadingState.Loaded || !_document.IsSequenceReady()) return;
             if (_bindings == null)
             {
-                var paint = _document.GetLayersManaged().Where(l => l.Type == ImmDocument.LayerType.Paint)
-                    .ToDictionary(l => l.Name, l => l.Id);
+                var native = _document.GetLayersManaged();
+                var paint = native.Where(l => l.Type == ImmDocument.LayerType.Paint).ToDictionary(l => l.Name, l => l.Id);
                 _bindings = _installing.Select(layer => new Binding(paint[layer.Name])).ToArray();
+                _pictures = native.Where(l => l.Type == ImmDocument.LayerType.Picture)
+                    .Select(l => l.Id).ToArray();
+                int sounds = native.Count(l => l.Type == ImmDocument.LayerType.Sound);
+                if (sounds != _installing.Sum(layer => layer.Media.Count(m => m.Properties.SoundAudio != null)) ||
+                    sounds + _pictures.Length != _installing.Sum(layer => layer.Media.Length))
+                    throw new InvalidOperationException("The generated document is missing media layers.");
+                _hasAudio = sounds > 0;
+                if (_hasAudio) _document.SetVolume(0f);
                 SetOpacity(0f);
             }
             // Show and Pause each occupy the player's document command slot. Wait for each
@@ -533,6 +593,11 @@ namespace ImmPlayer.Authoring
             }
             int doc = _document.DocumentId;
             Check(ImmLiveDrawingEdits.Attach(doc));
+            if (_hasAudio)
+            {
+                long end = (long)_installing[0].Frames.Length * ExportLayerTiming.TicksPerSecond / _fps;
+                Check(ImmLiveDrawingEdits.SetPlaybackRange(doc, 0, end));
+            }
             for (int i = 0; i < _installing.Length; i++)
             {
                 var binding = _bindings[i];
@@ -557,6 +622,25 @@ namespace ImmPlayer.Authoring
                 foreach (var track in layers)
                 {
                     long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(track.Name)));
+                    foreach (var entry in track.Media)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var properties = entry.Properties;
+                        properties.Visible = true;
+                        long media = properties.SoundAudio != null
+                            ? Value(graph.CreateSoundLayer(0, properties))
+                            : Value(graph.CreatePictureLayer(0, properties));
+                        bool visible = false;
+                        for (int frame = 0; frame < track.Frames.Length; ++frame)
+                        {
+                            bool next = track.Frames[frame] == entry.Drawing;
+                            if (frame != 0 && next == visible) continue;
+                            visible = next;
+                            long ticks = (long)frame * ExportLayerTiming.TicksPerSecond / fps;
+                            Value(graph.CreateAnimationKey(media, ImmAuthoringAnimationProperty.Visibility,
+                                ticks, ImmAuthoringAnimationValue.FromBool(visible), ImmAuthoringInterpolation.None));
+                        }
+                    }
                     var ids = new Dictionary<long, long>();
                     foreach (long id in track.Frames)
                     {
@@ -604,7 +688,10 @@ namespace ImmPlayer.Authoring
             {
                 var before = _presented[i];
                 var after = _target[i];
-                if (before.Id != after.Id)
+                // Paint-only revisions can keep picture layers. Changing an image or its
+                // exposure keys requires replacing the document as a unit.
+                if (before.Id != after.Id || !before.Media.SequenceEqual(after.Media) ||
+                    (after.Media.Length != 0 && !before.Frames.SequenceEqual(after.Frames)))
                 {
                     Unload();
                     return;
@@ -821,6 +908,8 @@ namespace ImmPlayer.Authoring
             _document = null;
             _presented = _installing = _committing = null;
             _bindings = null;
+            _pictures = null;
+            _hasAudio = _playingAudio = false;
             _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
             _committingColors = _disableStrokeColors = false;
