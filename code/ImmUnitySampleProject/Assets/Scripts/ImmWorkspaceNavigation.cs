@@ -10,6 +10,8 @@ namespace ImmPlayer
         private int held;
         private Pose previous;
         private float previousSpan;
+        private Vector3 previousAcross;
+        private Quaternion previousLeft, previousRight;
         private Vector3 position;
         private Quaternion rotation = Quaternion.identity;
         private float scale = 1;
@@ -61,24 +63,44 @@ namespace ImmPlayer
             return Mathf.Pow(2, amount * Mathf.Min(dt, 0.1f) * 2);
         }
 
+        // The line between grips fixes two rotation axes. Only twist about
+        // that line is left for the wrists to control.
+        private Quaternion TwoHandTurn(Vector3 across, Pose a, Pose b)
+        {
+            Quaternion swing = Quaternion.FromToRotation(previousAcross, across);
+            float Twist(Quaternion now, Quaternion before)
+            {
+                Quaternion residual = now * Quaternion.Inverse(swing * before);
+                float along = Vector3.Dot(new Vector3(residual.x, residual.y, residual.z), across);
+                if (Mathf.Abs(along) + Mathf.Abs(residual.w) < 1e-5f) return 0;
+                return Mathf.DeltaAngle(0, 2 * Mathf.Atan2(along, residual.w) * Mathf.Rad2Deg);
+            }
+            float twist = (Twist(a.rotation, previousLeft) + Twist(b.rotation, previousRight)) * 0.5f;
+            return Quaternion.AngleAxis(twist, across) * swing;
+        }
+
         internal bool Apply(bool left, Pose a, bool right, Pose b, float stick, float dt, bool upright)
         {
             int hands = (left ? 1 : 0) | (right ? 2 : 0);
             if (hands == 0) { held = 0; return false; }
             Pose current = left ? a : b;
             float span = 1;
+            Vector3 across = Vector3.zero;
             if (hands == 3)
             {
-                Vector3 across = b.position - a.position;
+                across = b.position - a.position;
                 span = across.magnitude;
                 if (span < 0.04f) { held = 0; return false; }
                 across /= span;
-                Vector3 up = upright ? Vector3.up : (a.up + b.up).normalized;
-                Vector3 forward = Vector3.Cross(across, up);
-                if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
-                current = new Pose((a.position + b.position) * 0.5f, Quaternion.LookRotation(forward, up));
+                current = new Pose((a.position + b.position) * 0.5f, Quaternion.identity);
+                if (upright)
+                {
+                    Vector3 forward = Vector3.Cross(across, Vector3.up);
+                    if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
+                    current.rotation = Quaternion.LookRotation(forward);
+                }
             }
-            if (upright)
+            else if (upright)
             {
                 Vector3 forward = Vector3.ProjectOnPlane(current.forward, Vector3.up);
                 if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
@@ -90,7 +112,10 @@ namespace ImmPlayer
             {
                 float factor = hands == 3 ? span / previousSpan : StickScaleFactor(stick, dt);
                 float nextScale = allowScale ? Mathf.Clamp(scale * factor, 0.001f, 1000) : scale;
-                Quaternion turn = allowRotation ? current.rotation * Quaternion.Inverse(previous.rotation) : Quaternion.identity;
+                Quaternion turn = Quaternion.identity;
+                if (allowRotation)
+                    turn = hands == 3 && !upright ? TwoHandTurn(across, a, b)
+                        : current.rotation * Quaternion.Inverse(previous.rotation);
                 Vector3 anchor = fixedPivot ?? previous.position;
                 position = (fixedPivot ?? current.position) + turn * ((position - anchor) * (nextScale / scale));
                 rotation = (turn * rotation).normalized;
@@ -99,6 +124,9 @@ namespace ImmPlayer
             held = hands;
             previous = current;
             previousSpan = span;
+            previousAcross = across;
+            previousLeft = a.rotation;
+            previousRight = b.rotation;
             return continuing;
         }
     }

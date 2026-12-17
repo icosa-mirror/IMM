@@ -23,6 +23,8 @@ controls and artwork. Keep items open until the interaction is verified.
 
 1. [ ] Keep both grip points attached to the scene during translation,
    rotation and scaling. Check tilted hands and wrist twist separately.
+   The shared grip transform now aligns the hand span first, then applies
+   the average wrist twist around that span. Headset review remains open.
 2. [ ] Avoid jumps on one-to-two-hand transitions, release, tracking loss
    and near-coincident hands. Preserve the optional yaw constraint.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
