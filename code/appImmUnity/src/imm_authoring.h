@@ -364,6 +364,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintMergeDown(int3
 // animation. Commit publishes the geometry and group removal together.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GroupFlatten(int32_t docId,
     int32_t group, int32_t destination);
+// Estimated retained CPU payload, including drawings that have no current exposure.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPaintLayerHistoryBytes(
+    int32_t docId, int32_t layerId, uint64_t * bytes);
+
 // Probe support (0). Suspend (1) or restore (2) a paint layer in the next commit, preserving
 // drawing handles. Discard (3) releases a suspended undo entry without a commit.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintLayerHistory(int32_t docId,

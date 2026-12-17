@@ -3539,6 +3539,34 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::GetPaintLayerHistoryBytes(uint32_t layerId, uint64_t & bytes)
+    {
+        if (!mEditing || HasUnpublishedEdits() || mTimelinePreview || IsLoadingAsync(&mSequence)) return -7;
+        auto * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || !layer->GetParent() || layer->GetType() != Layer::Type::Paint ||
+            layer->GetIsTimeline() || !layer->GetLoaded()) return -3;
+        auto * paint = dynamic_cast<LayerPaintStatic *>(static_cast<LayerPaint *>(layer->GetImplementation()));
+        if (!paint) return -3;
+        // Estimate the payload retained by undo without copying any stroke data.
+        bytes = sizeof(Layer) + sizeof(LayerPaintStatic) + sizeof(uint32_t) * paint->GetNumFrames();
+        for (uint32_t i = 0; i < paint->GetNumDrawings(); ++i)
+        {
+            auto * drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(i));
+            if (!drawing || !drawing->GetLoaded()) return -4;
+            bytes += sizeof(DrawingStatic) + sizeof(DrawingHandleEntry);
+            for (const auto & buffer : drawing->GetGeometry()->mBuffers)
+            {
+                bytes += buffer.mChunks.GetMaxLength() * sizeof(*buffer.mChunks.GetAddress(0));
+                bytes += buffer.mPoints.GetMaxLength() * sizeof(*buffer.mPoints.GetAddress(0));
+                bytes += buffer.mIndices.GetMaxLength() * sizeof(*buffer.mIndices.GetAddress(0));
+            }
+            if (drawing->mSources)
+                for (const auto & source : *drawing->mSources)
+                    if (source) bytes += sizeof(*source) + source->mPoints.capacity() * sizeof(source->mPoints[0]);
+        }
+        return 0;
+    }
+
     int32_t Document::PaintLayerHistory(uint32_t layerId, int32_t action)
     {
         if (!mEditing) return -4;

@@ -657,6 +657,9 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         "create saved paint");
     present();
     uint64_t childHandle = 0, restoredHandle = 0;
+    uint64_t retainedBytes = 0;
+    requireRepeat(ImmAuthoring_GetPaintLayerHistoryBytes(doc, child, &retainedBytes) == 0 && retainedBytes > 0,
+        "account for the retained paint layer");
     requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &childHandle) == 0 &&
         ImmAuthoring_PaintLayerHistory(doc, child, 1) == 0 &&
         ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &restoredHandle) == 0 && restoredHandle == childHandle,

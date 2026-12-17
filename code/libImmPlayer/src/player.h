@@ -263,6 +263,7 @@ namespace ImmPlayer {
         int32_t QueueSpawnLayerCreation(int docId, uint32_t parentLayerId,
             std::wstring name, uint32_t & layerIdOut);
         int32_t QueueLayerDeletion(int docId, uint32_t layerId, int32_t mergeInto = -1, bool flatten = false);
+        int32_t GetPaintLayerHistoryBytes(int docId, uint32_t layerId, uint64_t & bytes);
         int32_t PaintLayerHistory(int docId, uint32_t layerId, int32_t action);
         int32_t QueueLayerReparent(int docId, uint32_t layerId,
             uint32_t parentLayerId, uint32_t childIndex);

@@ -43,6 +43,9 @@ layers participate in the scene and save operations. A history operation
 can include source drawing edits on other layers for transfers. Discard
 suspended entries when their redo history is invalidated. Detaching the
 editor or unloading the document also releases them.
+Use ImmAuthoring_GetPaintLayerHistoryBytes before a reversible deletion to
+budget retained CPU drawing data, including unreferenced drawings. The
+estimate excludes GPU allocations and allocator overhead.
 
 Paint layer origin changes can use a single native revision. Queue replacements
 for existing drawings of one paint layer first, then its base transform and

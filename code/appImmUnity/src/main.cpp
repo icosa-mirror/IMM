@@ -2551,6 +2551,13 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Group
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetPaintLayerHistoryBytes(
+    int32_t docId, int32_t layerId, uint64_t * bytes)
+{
+    if (layerId < 0 || !bytes) return IMM_AUTHORING_INVALID_ARGUMENT;
+    return iPlayer().GetPaintLayerHistoryBytes(docId, static_cast<uint32_t>(layerId), *bytes);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PaintLayerHistory(
     int32_t docId, int32_t layerId, int32_t action)
 {
