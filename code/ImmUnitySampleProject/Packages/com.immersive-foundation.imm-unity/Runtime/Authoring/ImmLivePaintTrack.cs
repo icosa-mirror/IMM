@@ -383,7 +383,16 @@ namespace ImmPlayer.Authoring
         private readonly Dictionary<int, ExportSoundProperties> _pendingLoops = new();
         private ulong _loopCommit;
         private Layer[] _target, _installing, _presented, _committing;
-        private Queue<(int Index, Drawing Created, long? Removed, bool MapFrames)> _remainingRemaps;
+        private struct FrameEdit
+        {
+            public int Index;
+            public Drawing Created;
+            public (long Id, ulong Handle)? Removed;
+            public bool RetireOnly;
+            public bool RetimePictures;
+        }
+
+        private Queue<FrameEdit> _remainingRemaps;
         private Task<byte[]> _compile;
         private ImmDocument _document;
         private ulong _commit, _seek, _nativePresented;
@@ -934,7 +943,7 @@ namespace ImmPlayer.Authoring
 
             // Decide whether the entire gesture can be submitted before queueing anything.
             var edits = new List<(int Index, Drawing Drawing)>();
-            Queue<(int Index, Drawing Created, long? Removed, bool MapFrames)> remaps = null;
+            Queue<FrameEdit> remaps = null;
             for (int i = 0; i < _target.Length; i++)
             {
                 var before = _presented[i];
@@ -948,57 +957,73 @@ namespace ImmPlayer.Authoring
 
                 var handles = _bindings[i].Handles;
                 Drawing created = null;
-                long? removed = null;
+                (long Id, ulong Handle)? removed = null;
                 foreach (var drawing in after.Drawings.Values)
                 {
-                    if (!handles.ContainsKey(drawing.Id))
+                    if (handles.TryGetValue(drawing.Id, out ulong handle))
                     {
-                        if (created != null)
+                        var old = before.Drawings[drawing.Id];
+                        if (old.Revision == drawing.Revision) continue;
+                        if (drawing.Strokes.Length != 0)
                         {
-                            Unload();
-                            return;
+                            edits.Add((i, drawing));
+                            continue;
                         }
-                        created = drawing;
+                        if (old.Strokes.Length == 0) continue;
+                        // A media-only drawing retains its logical ID. Native paint can
+                        // only be initialized empty on creation. Save the old physical
+                        // handle before remapping this ID to the replacement.
+                        removed = (drawing.Id, handle);
                     }
-                    else if (!before.Drawings.TryGetValue(drawing.Id, out var old) || old.Revision != drawing.Revision)
+                    if (created != null)
                     {
-                        edits.Add((i, drawing));
+                        Unload();
+                        return;
                     }
+                    created = drawing;
                 }
-                foreach (var id in handles.Keys)
+                foreach (var pair in handles)
                 {
-                    if (after.Drawings.ContainsKey(id)) continue;
+                    if (after.Drawings.ContainsKey(pair.Key)) continue;
                     if (removed.HasValue)
                     {
                         Unload();
                         return;
                     }
-                    removed = id;
+                    removed = (pair.Key, pair.Value);
                 }
-                if (before.Frames.SequenceEqual(after.Frames))
+                bool retimed = !before.Frames.SequenceEqual(after.Frames);
+                if (!retimed)
                 {
                     if (created == null && !removed.HasValue) continue;
-                    Unload();
-                    return;
+                    if (created == null || removed?.Id != created.Id)
+                    {
+                        Unload();
+                        return;
+                    }
                 }
-                if (_hasAudio && !KeepsSoundExposures(before, after))
+                if (retimed && _hasAudio && !KeepsSoundExposures(before, after))
                 {
                     Unload();
                     return;
                 }
-                remaps ??= new Queue<(int, Drawing, long?, bool)>();
+                remaps ??= new Queue<FrameEdit>();
                 // Erasing the last stroke can replace a drawing with a new shared
                 // blank. Undo reverses that swap. IMM cannot create and delete in
                 // one commit, so retire the old handle only after all its frames move.
-                remaps.Enqueue((i, created, created == null ? removed : null, MapFrames: true));
+                remaps.Enqueue(new FrameEdit
+                {
+                    Index = i, Created = created, Removed = created == null ? removed : null,
+                    RetimePictures = retimed
+                });
                 if (created != null && removed.HasValue)
-                    remaps.Enqueue((i, null, removed, MapFrames: false));
+                    remaps.Enqueue(new FrameEdit { Index = i, Removed = removed, RetireOnly = true });
             }
 
             // Duplicate can create paint on one track and padding blanks on others.
             // Each track has independent handles. Keep edits to existing strokes in
             // their own batch, where all affected drawings can advance together.
-            if ((remaps != null && edits.Count != 0) || edits.Any(e => e.Drawing.Strokes.Length == 0))
+            if (remaps != null && edits.Count != 0)
             {
                 Unload();
                 return;
@@ -1041,10 +1066,11 @@ namespace ImmPlayer.Authoring
 
         private void QueueNextRemap(Layer[] snapshot)
         {
-            var (index, created, removed, mapFrames) = _remainingRemaps.Dequeue();
-            var binding = _bindings[index];
+            var edit = _remainingRemaps.Dequeue();
+            var created = edit.Created;
+            var binding = _bindings[edit.Index];
             var handles = binding.Handles;
-            var after = snapshot[index];
+            var after = snapshot[edit.Index];
             int doc = _document.DocumentId;
             int layer = binding.NativeId;
             if (created != null)
@@ -1055,20 +1081,20 @@ namespace ImmPlayer.Authoring
                     : ImmLiveDrawingEdits.SetDrawingGeometry(doc, layer, handle, created.Strokes,
                         created.BiggestStroke, _manager.UsesGammaPaint);
                 if (!QueuedOrRebuild(doc, result)) return;
-                handles.Add(created.Id, handle);
+                handles[created.Id] = handle;
             }
-            if (mapFrames)
+            if (!edit.RetireOnly)
             {
                 var frames = after.Frames.Select(id => handles[id]).ToArray();
                 if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.SetFrameSequence(doc, layer, frames))) return;
-                binding.UsePictureOverrides(after);
+                if (edit.RetimePictures) binding.UsePictureOverrides(after);
                 _evaluatedFrame = -1;
             }
-            if (removed.HasValue)
+            if (edit.Removed is { } removed)
             {
-                if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.DestroyDrawing(doc, layer, handles[removed.Value]))) return;
-                handles.Remove(removed.Value);
-                if (_pendingTailUndo.Layer == layer && _pendingTailUndo.Drawing == removed.Value)
+                if (!QueuedOrRebuild(doc, ImmLiveDrawingEdits.DestroyDrawing(doc, layer, removed.Handle))) return;
+                if (handles[removed.Id] == removed.Handle) handles.Remove(removed.Id);
+                if (_pendingTailUndo.Layer == layer && _pendingTailUndo.Drawing == removed.Id)
                     _pendingTailUndo = default;
             }
             CommitOrRebuild(doc, snapshot);
