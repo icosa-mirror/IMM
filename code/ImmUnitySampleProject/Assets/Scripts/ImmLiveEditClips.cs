@@ -63,6 +63,9 @@ namespace ImmPlayer
             seconds = tick / (double)SequenceTicksPerSecond
         };
 
+        private static bool HasClipPlayback(LayerNode node, TimelineData data) =>
+            node.Info.Type == ImmDocument.LayerType.Sound || data.IsTimeline || data.Drawings.Length > 1;
+
         private static N.Key[] PlanClip(N.Key[] original, ClipSpan from, ClipSpan to, ClipHandle handle, bool playback)
         {
             var result = new List<N.Key>();
@@ -116,6 +119,30 @@ namespace ImmPlayer
                     if (track.ContainsKey(tick)) throw new InvalidOperationException("That time already has a key.");
                     track.Add(tick, key);
                 }
+                if (property == 8 && playback && handle == ClipHandle.Body)
+                {
+                    // Crossing an offset key in a gap must not change either clip's source.
+                    PreserveOffset(from.Start, to.Start);
+                    if (nextStart != long.MaxValue) PreserveOffset(nextStart, nextStart);
+
+                    void PreserveOffset(long before, long after)
+                    {
+                        if (track.ContainsKey(after)) return;
+                        uint expected = 0, inherited = 0;
+                        foreach (var key in original)
+                            if (key.property == 8 && SequenceTick(key.seconds) <= before) expected = key.ticks;
+                        foreach (var pair in track)
+                        {
+                            if (pair.Key > after) break;
+                            inherited = pair.Value.ticks;
+                        }
+                        if (expected == inherited) return;
+                        var offset = Boundary(after, false);
+                        offset.property = 8;
+                        offset.ticks = expected;
+                        track.Add(after, offset);
+                    }
+                }
                 if (property == 8 && playback && handle == ClipHandle.Start)
                 {
                     var offset = Boundary(to.Start, false);
@@ -163,7 +190,7 @@ namespace ImmPlayer
             result.Add(Boundary(tick, start));
             if (start && playback)
             {
-                // A reused animation starts at its first drawing, even after a trimmed clip.
+                // A new clip starts at the beginning of its source, even after a trimmed clip.
                 // Respect any explicit offset at this tick or later in the gap.
                 N.Key inherited = default;
                 bool restore = nextClip != long.MaxValue;
@@ -269,7 +296,7 @@ namespace ImmPlayer
                     var before = owner.historyRecording.Before;
                     if (before.Revision != owner.revisions.Presented)
                         throw new InvalidOperationException("The timeline changed before the clip edit.");
-                    var after = AddClipBoundary(before.Keys, tick, start, data.IsTimeline || data.Drawings.Length > 1);
+                    var after = AddClipBoundary(before.Keys, tick, start, HasClipPlayback(node, data));
                     return owner.QueueClip(layer, before.Keys, after);
                 });
                 if (owner.pending == 0 && !owner.awaitingCommit) return;
@@ -284,6 +311,7 @@ namespace ImmPlayer
             private ClipSpan originalClip, proposedClip;
             private ClipHandle clipHandle;
             private long clipGrabTick, clipOrigin;
+            private long earliestClipStart, latestClipStart;
             private ulong clipRevision;
             private TimelineData clipData;
 
@@ -322,6 +350,27 @@ namespace ImmPlayer
                 if (local < span.Start - tolerance || local > right && local - right > tolerance) return false;
                 clipHandle = Math.Abs(local - span.Start) <= tolerance ? ClipHandle.Start :
                     Math.Abs(local - right) <= tolerance ? ClipHandle.End : ClipHandle.Body;
+                earliestClipStart = 0;
+                latestClipStart = long.MaxValue;
+                if (node.Info.Type == ImmDocument.LayerType.Sound && clipHandle == ClipHandle.Start)
+                {
+                    if (!owner.CanEditTimelineChannel(clipLayer, 8))
+                    {
+                        Notice(owner.TimelineReadOnlyReason(clipLayer, 8));
+                        return false;
+                    }
+                    long offset = SequenceKeyAt(data, 8, span.Start, out var key, out long next) ? key.ticks : 0;
+                    earliestClipStart = Math.Max(0, span.Start - offset);
+                    if (next < span.End && data.Keys.TryGetValue(8, out var cues))
+                        foreach (var cue in cues)
+                            if (span.Contains(SequenceTick(cue.seconds)))
+                                earliestClipStart = Math.Max(earliestClipStart, span.Start - cue.ticks);
+                    // A later source cue may restart a recording partway through this span.
+                    var wave = owner.WaveformFor(clipLayer);
+                    if (wave != null && !wave.Looping && next >= span.End)
+                        latestClipStart = Math.Max(span.Start,
+                            span.Start - offset + SequenceTick(wave.DurationSeconds) - 1);
+                }
                 if (Playing) owner.document.Pause();
                 originalClip = proposedClip = span;
                 clipRevision = owner.revisions.Presented;
@@ -346,7 +395,8 @@ namespace ImmPlayer
                 else if (clipHandle == ClipHandle.End)
                     proposedClip = new ClipSpan(span.Start, Math.Max(span.Start + min, tick));
                 else if (clipHandle == ClipHandle.Start)
-                    proposedClip = new ClipSpan(Math.Min(Math.Max(0, span.End - min), tick), span.End);
+                    proposedClip = new ClipSpan(Math.Max(earliestClipStart,
+                        Math.Min(latestClipStart, Math.Min(Math.Max(0, span.End - min), tick))), span.End);
                 else
                     proposedClip = new ClipSpan(tick, span.End == long.MaxValue ? span.End : span.End - span.Start + tick);
                 long target = clipHandle == ClipHandle.End ? proposedClip.End : proposedClip.Start;
@@ -373,7 +423,7 @@ namespace ImmPlayer
                     var before = owner.historyRecording.Before;
                     if (before.Revision != clipRevision) throw new InvalidOperationException("The timeline changed during the drag.");
                     var after = PlanClip(before.Keys, originalClip, proposedClip, clipHandle,
-                        data.IsTimeline || data.Drawings.Length > 1);
+                        HasClipPlayback(node, data));
                     return owner.QueueClip(layer, before.Keys, after);
                 });
                 if (owner.pending != 0 || owner.awaitingCommit) clipStart = proposedClip.Start;
@@ -416,7 +466,8 @@ namespace ImmPlayer
                 for (float x = left; x < right; x += 2f)
                 {
                     double elapsed = (x - left) / (double)pixels;
-                    long tick = local + (long)elapsed;
+                    // Extending a trimmed start uses the original boundary's offset.
+                    long tick = Math.Max(clipStartTick, local + (long)elapsed);
                     if (tick >= nextOffset)
                         offset = SequenceKeyAt(data, 8, tick, out var key, out nextOffset) ? key.ticks : 0;
                     double first = (local - clipStartTick + elapsed + offset) * binsPerTick;
@@ -477,7 +528,9 @@ namespace ImmPlayer
                             pen.MoveTo(new Vector2(leftX, 21));
                             pen.LineTo(new Vector2(rightX, 21));
                             pen.Stroke();
-                            if (!frozen && node.Info.Type == ImmDocument.LayerType.Sound)
+                            bool draggingHere = clipTrack != null && node.Info.Id == clipLayer &&
+                                span.Start == originalClip.Start && root - local == clipOrigin;
+                            if (!frozen && !draggingHere && node.Info.Type == ImmDocument.LayerType.Sound)
                                 PaintSound(pen, owner.WaveformFor(node.Info.Id), data, local, span.Start, leftX, rightX, pixels);
                         }
                         bool selected = owner.selected == clipLayer && node.Info.Id == clipLayer && span.Start == clipStart;
@@ -512,6 +565,13 @@ namespace ImmPlayer
                 pen.MoveTo(new Vector2(x, 21));
                 pen.LineTo(new Vector2(y, 21));
                 pen.Stroke();
+                if (node.Info.Type == ImmDocument.LayerType.Sound && y > x)
+                {
+                    // A trim leaves the source clock fixed. A move translates it with the clip.
+                    long move = clipHandle == ClipHandle.Body ? proposedClip.Start - originalClip.Start : 0;
+                    long local = Math.Max(proposedClip.Start, start - clipOrigin) - move;
+                    PaintSound(pen, owner.WaveformFor(clipLayer), data, local, originalClip.Start, x, y, pixels);
+                }
             }
         }
     }
