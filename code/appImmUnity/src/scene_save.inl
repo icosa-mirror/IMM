@@ -151,12 +151,13 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         {
             using T = ImmExporter::Layer::Type;
             const auto type = node.type == LayerType::Group ? T::Group :
-                node.type == LayerType::Paint ? T::Paint : T::SpawnArea;
+                node.type == LayerType::Paint ? T::Paint :
+                node.type == LayerType::Sound ? T::Sound : T::SpawnArea;
             const char *name = ImmExporter::tiLayer::LayerTypeName(type);
             append(out, static_cast<uint32_t>(strlen(name)));
             out.insert(out.end(), name, name + strlen(name));
         }
-        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX ||
+        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() ||
             (!node.descriptor && node.type == LayerType::SpawnArea);
         append(out, hasAsset ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
         if (hasAsset) resources.push_back(id);
@@ -180,6 +181,20 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, paint.repeat);
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
+        }
+        else if (!node.wav.empty())
+        {
+            // Version 1 sound descriptor. Existing sounds retain their original descriptor below.
+            append(out, 1u);
+            append(out, uint8_t(0)); // Flat
+            append(out, node.soundDuration);
+            append(out, 1.0f); // Gain
+            append(out, uint8_t(0)); // Loop
+            append(out, uint8_t(1)); // Start with the visibility span
+            append(out, uint8_t(0)); // No attenuation
+            append(out, 0.0f);
+            append(out, 0.0f);
+            append(out, uint8_t(0)); // No directional modifier
         }
         else if (node.writeSpawn) appendSpawn(out, node);
         else out.insert(out.end(), src.begin() + sourceData, src.begin() + sourceEnd);
@@ -207,6 +222,12 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         {
             const int status = encodePaint(snapshot.layers[node.paint], src, out);
             if (status) return status;
+        }
+        else if (!node.wav.empty())
+        {
+            append(out, static_cast<uint32_t>(ImmImporter::AssetFormat::WAV));
+            append(out, static_cast<uint64_t>(node.wav.size()));
+            out.insert(out.end(), node.wav.begin(), node.wav.end());
         }
         else if (node.asset < assets.size())
         {

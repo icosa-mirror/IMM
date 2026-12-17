@@ -13,6 +13,7 @@
 #include "libImmImporter/src/document/layerPaint.h"
 #include "libImmImporter/src/document/layerPaintStatic.h"
 #include "libImmImporter/src/document/layerSound.h"
+#include "libImmCore/src/libWave/formats/piWaveWAV.h"
 #include "libImmImporter/src/document/layerSpawnArea.h"
 #include "libImmImporter/src/document/layerPaint/drawingStatic.h"
 #include "libImmImporter/src/document/sequence.h"
@@ -1625,6 +1626,8 @@ namespace ImmPlayer
                         mPendingPresentation.mReplacement->Deinit();
                     }
                     const bool spawnCreation = created->GetType() == Layer::Type::SpawnArea;
+                    const bool soundCreation = created->GetType() == Layer::Type::Sound;
+                    if (soundCreation) mHasAudio = true;
                     iPublishPreparedSpawnAreaCache();
                     mPendingPresentation.mCreatedLayer.release();
                     mPendingPresentation = PendingPresentation{};
@@ -1635,6 +1638,9 @@ namespace ImmPlayer
                     if (spawnCreation)
                         log->Printf(LT_MESSAGE,
                             L"[IMM_LIVE_EDIT] presented revision=%llu createdSpawnLayer=%llu",
+                            static_cast<unsigned long long>(revision), static_cast<unsigned long long>(layerId));
+                    else if (soundCreation)
+                        log->Printf(LT_MESSAGE, L"[IMM_SOUND_IMPORT] presented revision=%llu createdSoundLayer=%llu",
                             static_cast<unsigned long long>(revision), static_cast<unsigned long long>(layerId));
                     else if (paintCreation)
                         log->Printf(LT_MESSAGE,
@@ -2374,6 +2380,21 @@ namespace ImmPlayer
                 node.repeat = layer->GetMaxRepeatCount();
                 node.name = layer->GetName().GetS();
                 node.firstTrack = static_cast<uint32_t>(out.tracks.size());
+                if (node.type == Layer::Type::Sound && !node.descriptor)
+                {
+                    auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+                    if (!sound || sound->GetCompressed()) return -3;
+                    auto *wave = sound->GetSound();
+                    if (!wave->mData || !wave->mDataSize || wave->mDataSize > UINT32_MAX - 44) return -4;
+                    node.soundDuration = sound->GetSourceDuration();
+                    node.wav.resize(wave->mDataSize + 44);
+                    ImmCore::piTArray<uint8_t> encoded;
+                    if (!ImmCore::WriteWAVToMemory(&encoded, wave)) return -5;
+                    const bool valid = encoded.GetLength() == node.wav.size();
+                    if (valid) memcpy(node.wav.data(), encoded.GetAddress(0), node.wav.size());
+                    encoded.End();
+                    if (!valid) return -4;
+                }
                 if (node.type == Layer::Type::SpawnArea)
                 {
                     const auto *spawn = (const LayerSpawnArea *)layer->GetImplementation();
@@ -3070,6 +3091,20 @@ namespace ImmPlayer
         std::wstring name, uint32_t * layerIdOut)
     {
         return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Paint, layerIdOut);
+    }
+
+    int32_t Document::QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
+        uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut)
+    {
+        if ((channels != 1 && channels != 2) || rate < 8000 || rate > 192000 ||
+            pcm.empty() || pcm.size() > UINT32_MAX - 44 || pcm.size() % (channels * 2)) return -2;
+        const int result = iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Sound, layerIdOut);
+        if (result) return result;
+        auto &creation = mOpenLayerCreations.back();
+        creation.mRate = rate;
+        creation.mChannels = channels;
+        creation.mPcm = std::move(pcm);
+        return 0;
     }
 
     int32_t Document::QueueSpawnLayerCreation(uint32_t parentLayerId,
@@ -3838,7 +3873,32 @@ namespace ImmPlayer
             bool preparedInitialized = false;
             uint64_t rendererToken = 0;
             uint64_t drawingHandle = 0;
-            if (creation.mType == Layer::Type::Paint || creation.mType == Layer::Type::Group)
+            if (creation.mType == Layer::Type::Sound)
+            {
+                const uint64_t frames = creation.mPcm.size() / (2 * creation.mChannels);
+                std::unique_ptr<LayerSound> sound(new (std::nothrow) LayerSound());
+                if (!sound || !sound->Init(false, true, 1.0f, {}, {}, LayerSound::Type::Flat,
+                    static_cast<float>(double(frames) / creation.mRate), log))
+                {
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                sound->SetPaused(mPlayerManager.GetIsPaused() || !mPlayerManager.GetIsPlaying());
+                auto *wav = sound->GetSound();
+                if (!wav->Init(creation.mRate, creation.mChannels, 16, frames))
+                {
+                    sound->Deinit();
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                memcpy(wav->mData, creation.mPcm.data(), creation.mPcm.size());
+                layer->SetImplementation(sound.release());
+                layer->SetLoaded(true);
+            }
+            if (creation.mType == Layer::Type::Paint || creation.mType == Layer::Type::Group ||
+                creation.mType == Layer::Type::Sound)
             {
                 // Offline import synthesizes this visibility span for an empty
                 // visibility track. Live creation bypasses that importer fallback.

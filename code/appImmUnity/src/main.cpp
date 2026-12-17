@@ -2382,6 +2382,29 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetCo
     return IMM_AUTHORING_OK;
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SoundCreatePcm16(
+    int32_t docId, int32_t parentLayerId, const char * nameUtf8, uint32_t nameLength,
+    uint32_t sampleRate, uint32_t channels, const uint8_t * pcm, uint32_t byteCount, int32_t * layerIdOut)
+{
+    if (parentLayerId < 0 || !nameUtf8 || !nameLength || nameLength > 4096 || !layerIdOut ||
+        !pcm || !byteCount || byteCount > UINT32_MAX - 44 || (channels != 1 && channels != 2) ||
+        byteCount % (2 * channels) || sampleRate < 8000 || sampleRate > 192000)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        std::wstring name;
+        if (!ImmUnity::DecodeUtf8(nameUtf8, nameLength, name)) return IMM_AUTHORING_INVALID_ARGUMENT;
+        uint32_t layerId = 0;
+        int result = iPlayer().QueueSoundLayerCreation(docId, static_cast<uint32_t>(parentLayerId),
+            std::move(name), sampleRate, channels, std::vector<uint8_t>(pcm, pcm + byteCount), layerId);
+        if (result == IMM_AUTHORING_OK) *layerIdOut = static_cast<int32_t>(layerId);
+        return result;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerCreate(
     int32_t docId, int32_t parentLayerId, int32_t layerType, const char * nameUtf8,
     uint32_t nameLength, int32_t * layerIdOut)

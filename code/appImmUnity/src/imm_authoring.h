@@ -321,6 +321,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CommitClip(int32_t 
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetRevisions(int32_t docId, ImmAuthoringRevisions * revisionsOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetCommitStatus(int32_t docId, uint64_t revision,
     ImmAuthoringCommitStatus * statusOut);
+// Copies interleaved little-endian PCM16 (mono/stereo, 8-192 kHz) into the current
+// transaction. Commit and wait for presentation before using the new layer.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundCreatePcm16(int32_t docId,
+    int32_t parentLayerId, const char * nameUtf8, uint32_t nameLength, uint32_t sampleRate,
+    uint32_t channels, const uint8_t * pcm, uint32_t byteCount, int32_t * layerIdOut);
 // Paint starts with one empty drawing and frame zero mapped to it; query its
 // handle after publication and use the normal drawing geometry edit operations.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreate(int32_t docId,

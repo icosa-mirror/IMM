@@ -289,6 +289,8 @@ namespace ImmPlayer {
                 float opacity;
                 ImmCore::trans3d transform, pivot;
                 std::wstring name;
+                std::vector<uint8_t> wav;
+                float soundDuration = 0;
                 ImmImporter::LayerSpawnArea::Volume volume{};
             };
             std::vector<Node> nodes; // preorder, including the root
@@ -349,6 +351,8 @@ namespace ImmPlayer {
             uint32_t * layerIdOut);
         int32_t QueuePaintLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut);
+        int32_t QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
+            uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut);
         int32_t QueueSpawnLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut);
         int32_t QueueLayerDeletion(uint32_t layerId);
@@ -486,6 +490,8 @@ namespace ImmPlayer {
             uint32_t mParentLayerId = 0;
             std::wstring mName;
             ImmImporter::Layer::Type mType = ImmImporter::Layer::Type::Group;
+            uint32_t mRate = 0, mChannels = 0;
+            std::vector<uint8_t> mPcm{};
         };
 
         struct LayerDeletion
