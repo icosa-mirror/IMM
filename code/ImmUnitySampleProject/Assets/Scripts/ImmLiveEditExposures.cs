@@ -17,7 +17,7 @@ namespace ImmPlayer
             return -1;
         }
 
-        private void FocusEditedSlot(int layer, int slot, int? activeRow = null)
+        private void FocusEditedSlot(int layer, int slot, int? activeRow = null, bool seekStart = false)
         {
             if (slot < 0 || artistPanel == null || selected != (activeRow ?? layer) ||
                 !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
@@ -25,7 +25,7 @@ namespace ImmPlayer
             if (selected == layer) frame = slot.ToString(CultureInfo.InvariantCulture);
             long now = SequenceTick(timelinePlayTime);
             // A hold split can keep the same frame, including in a later loop.
-            if (TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot) return;
+            if (!seekStart && TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot) return;
             if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
                 SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
@@ -159,15 +159,15 @@ namespace ImmPlayer
             private void StepDrawing(int direction)
             {
                 if (editingKeys) { SeekLayerKey(direction); return; }
-                int slot = CurrentSlot();
+                int slot = CurrentSlot(out bool tail);
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;
                 // From a hold the most recent key starts the current drawing.
-                int target = direction < 0 ? slot - 1 : AdjacentDrawing(frames, slot, 1);
+                int target = direction < 0 ? (tail ? slot : slot - 1) : AdjacentDrawing(frames, slot, 1);
                 if (target < 0) return;
                 // Land on the first exposure, even when stepping back over a long hold.
                 while (target > 0 && frames[target - 1] == frames[target]) target--;
-                owner.Run(() => owner.FocusEditedSlot(owner.selected, target));
+                owner.Run(() => owner.FocusEditedSlot(owner.selected, target, seekStart: true));
             }
             private readonly Button rateLabel;
             private bool rateUnavailable, hasPaint;
@@ -385,13 +385,18 @@ namespace ImmPlayer
                 noticeUntil = Time.unscaledTime + 3;
             }
 
-            private int CurrentSlot()
+            private int CurrentSlot() => CurrentSlot(out _);
+
+            private int CurrentSlot(out bool tail)
             {
+                tail = false;
                 if (!owner.timelineClockValid || !owner.treeNodes.TryGetValue(owner.selected, out var node) ||
                     !owner.timelineData.TryGetValue(owner.selected, out var data) || data.Drawings.Length == 0)
                     return -1;
-                return owner.TrySampleSequence(node, data, SequenceTick(owner.timelinePlayTime), out int slot,
-                    out _, out _) ? slot : -1;
+                if (!owner.SampleExposure(node, data, SequenceTick(owner.timelinePlayTime), out int slot,
+                    out _, out _, out var phase)) return -1;
+                tail = phase == ExposurePhase.Tail;
+                return slot;
             }
 
             private bool Ready => !owner.loading && !owner.awaitingCommit && owner.pending == 0 &&
@@ -450,7 +455,7 @@ namespace ImmPlayer
                         }
                 }
 
-                int index = CurrentSlot();
+                int index = CurrentSlot(out bool tail);
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool locked = SelectionLocked;
@@ -491,7 +496,7 @@ namespace ImmPlayer
                 }
                 if (!editingKeys)
                 {
-                    previousDrawing.SetEnabled(ready && index > 0);
+                    previousDrawing.SetEnabled(ready && (index > 0 || tail));
                     nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 }
                 blank.SetEnabled(editable);

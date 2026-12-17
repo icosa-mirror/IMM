@@ -176,6 +176,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    drawing across the gap and create the new key at the playhead. Hold
    extends the final exposure through that frame. A single undo removes
    the extension. Repeating drawings edit the sampled slot as before.
+   Previous Drawing on an open hold returns to the start of its drawing,
+   including frame zero on a single-drawing track.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
