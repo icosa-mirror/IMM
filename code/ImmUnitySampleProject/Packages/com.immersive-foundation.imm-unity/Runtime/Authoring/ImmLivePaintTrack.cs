@@ -1020,19 +1020,19 @@ namespace ImmPlayer.Authoring
                     remaps.Enqueue(new FrameEdit { Index = i, Removed = removed, RetireOnly = true });
             }
 
-            // Duplicate can create paint on one track and padding blanks on others.
-            // Each track has independent handles. Keep edits to existing strokes in
-            // their own batch, where all affected drawings can advance together.
-            if (remaps != null && edits.Count != 0)
-            {
-                Unload();
-                return;
-            }
             if (remaps != null)
             {
-                _pendingTailUndo = _tailUndo;
+                // Repaint and a timeline edit can reach us in the same tick. The
+                // edits here target surviving handles only. Submit them together
+                // before the first remap, keeping the snapshot hidden throughout.
                 _remainingRemaps = remaps;
-                QueueNextRemap(_target);
+                if (edits.Count != 0)
+                    QueueGeometryBatch(edits);
+                else
+                {
+                    _pendingTailUndo = _tailUndo;
+                    QueueNextRemap(_target);
+                }
             }
             else if (edits.Count > 1)
                 QueueGeometryBatch(edits);
