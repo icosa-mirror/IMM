@@ -564,7 +564,26 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         duplicate, &geometry) == IMM_AUTHORING_INVALID_ARGUMENT, "reject duplicate transform targets");
     requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, edited, colorRevision.presented,
         indices, &geometry) == IMM_AUTHORING_OK, "transform two strokes in one commit");
+    ImmAuthoringLayerProperties basePose{sizeof(ImmAuthoringLayerProperties), 1};
+    ImmAuthoringLayerPivot origin{sizeof(ImmAuthoringLayerPivot), 1};
+    requireRepeat(ImmAuthoring_LayerGetProperties(doc, layer, &basePose) == 0 &&
+        ImmAuthoring_LayerGetPivot(doc, layer, &origin) == 0, "read drawing coordinate system");
+    auto newPose = basePose;
+    auto newPivot = origin;
+    newPose.tx += 0.5f;
+    newPivot.tx -= 0.5f;
+    newPose.updateMask = IMM_AUTHORING_LAYER_PROPERTY_OPACITY;
+    requireRepeat(ImmAuthoring_LayerSetProperties(doc, layer, &newPose) != 0, "exclude opacity from drawing batch");
+    newPose.updateMask = IMM_AUTHORING_LAYER_PROPERTY_TRANSFORM;
+    requireRepeat(ImmAuthoring_LayerSetProperties(doc, layer, &newPose) == 0 &&
+        ImmAuthoring_LayerSetPivot(doc, layer, &newPivot) == 0 &&
+        ImmAuthoring_LayerGetProperties(doc, layer, &basePose) == 0 && basePose.tx != newPose.tx &&
+        ImmAuthoring_LayerGetPivot(doc, layer, &origin) == 0 && origin.tx != newPivot.tx,
+        "drawing coordinate change stays private");
     present();
+    requireRepeat(ImmAuthoring_LayerGetProperties(doc, layer, &basePose) == 0 && basePose.tx == newPose.tx &&
+        ImmAuthoring_LayerGetPivot(doc, layer, &origin) == 0 && origin.tx == newPivot.tx,
+        "present drawing coordinate change with geometry");
     requireRepeat(evaluatedDrawing() == edited, "transformed drawing keeps the same handle");
     checkFrames(split);
     std::puts("[IMM_TRANSFORM_CABI_TEST] pass=1 mixedBrushes=1 hold=1 staleRejected=1");

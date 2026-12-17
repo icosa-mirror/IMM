@@ -2163,6 +2163,14 @@ namespace ImmPlayer
                 else
                 {
                     for (auto & retired : pending.mBatchGeometry) retired.release();
+                    // Change coordinate systems only after every drawing has swapped.
+                    if (pending.mSetLayerPivot)
+                    {
+                        pending.mLayer->SetCanonicalTransform(pending.mLayerTransform);
+                        pending.mLayer->SetPivot(pending.mLayerPivot);
+                        ++mEvaluationRevision;
+                        mSceneEdited = true;
+                    }
                     pending = PendingPresentation{};
                     if (status) iSetCommitState(status, AuthoringCommitState::Presented);
                     mPresentedRevision = revision;
@@ -2925,11 +2933,11 @@ namespace ImmPlayer
         }
     }
 
-    int32_t Document::iCheckPropertyQueue(uint32_t layerId)
+    int32_t Document::iCheckPropertyQueue(uint32_t layerId, bool allowGeometry)
     {
         if (!mEditing)
             return -4;
-        if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
+        if (!mOpenDrawingCreations.empty() || (!allowGeometry && !mOpenGeometryEdits.empty()) ||
             (!mOpenFrameMappings.empty() || !mOpenFrameSequences.empty()) || !mOpenDrawingDeletions.empty() ||
             (!mOpenLayerPropertyEdits.empty() && (mOpenLayerPropertyEdits[0].mLayerId != layerId ||
                 mOpenLayerPropertyEdits[0].mSetBackground || !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
@@ -2998,11 +3006,21 @@ namespace ImmPlayer
         bool setTransform, const trans3d & transform, bool setPaintRepeat, uint32_t paintRepeat,
         const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing, const SoundMix * mix)
     {
-        const int32_t status = iCheckPropertyQueue(layerId);
+        const bool rebase = !mOpenGeometryEdits.empty() && !mTimelinePreview &&
+            (setTransform || newPivot) && !setVisibility && !setOpacity && !setPaintRepeat &&
+            !newName && !timing && !mix;
+        const int32_t status = iCheckPropertyQueue(layerId, rebase);
         if (status) return status;
         Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
         if (layer == nullptr)
             return -1;
+        if (rebase)
+        {
+            if (layer->GetType() != Layer::Type::Paint ||
+                layer->GetNumAnimKeys(Layer::AnimProperty::Transform) != 0) return -3;
+            for (const auto & edit : mOpenGeometryEdits)
+                if (edit.mLayerId != layerId) return -7;
+        }
         if (!setVisibility && !setOpacity && !setTransform && !setPaintRepeat && newName == nullptr && newPivot == nullptr && timing == nullptr && !mix)
             return -2;
         if (mix)
@@ -4779,7 +4797,10 @@ namespace ImmPlayer
             batch.mDrawingCreations.size() == 1 &&
             batch.mFrameMappings[0].mLayerId == batch.mDrawingCreations[0].mLayerId &&
             batch.mFrameMappings[0].mDrawingId == batch.mDrawingCreations[0].mDrawingId;
-        if (!batch.mLayerPropertyEdits.empty() || !batch.mAnimationKeyEdits.empty() ||
+        const bool rebase = batch.mLayerPropertyEdits.size() == 1 &&
+            batch.mLayerPropertyEdits.front().mSetTransform && batch.mLayerPropertyEdits.front().mSetPivot &&
+            batch.mDrawingCreations.empty() && !mTimelinePreview;
+        if ((!batch.mLayerPropertyEdits.empty() && !rebase) || !batch.mAnimationKeyEdits.empty() ||
             !batch.mInitialSpawnAreaEdits.empty() ||
             !batch.mSpawnAreaEdits.empty() ||
             !batch.mLayerCreations.empty() ||
@@ -4796,9 +4817,23 @@ namespace ImmPlayer
             return;
         }
 
-        if (batch.mGeometryEdits.size() > 1)
+        if (batch.mGeometryEdits.size() > 1 || rebase)
         {
             PendingPresentation staged;
+            if (rebase)
+            {
+                const auto & edit = batch.mLayerPropertyEdits.front();
+                staged.mLayer = iFindAuthoringLayerById(mSequence.GetRoot(), edit.mLayerId);
+                if (!staged.mLayer || staged.mLayer->GetType() != Layer::Type::Paint ||
+                    staged.mLayer->GetNumAnimKeys(Layer::AnimProperty::Transform) != 0)
+                {
+                    iRejectCommit(batch.mRevision, -3, 0, edit.mLayerId);
+                    return;
+                }
+                staged.mSetLayerPivot = true;
+                staged.mLayerPivot = edit.mPivot;
+                staged.mLayerTransform = edit.mTransform;
+            }
             staged.mRevision = batch.mRevision;
             staged.mObject = batch.mGeometryEdits.front().mDrawingId;
             if (status) status->mObject = staged.mObject;
@@ -4963,8 +4998,11 @@ namespace ImmPlayer
             (mOpenFrameMappings.size() == 1 && creationTargetsGeometry &&
                 mOpenFrameMappings[0].mLayerId == mOpenDrawingCreations[0].mLayerId &&
                 mOpenFrameMappings[0].mDrawingId == mOpenDrawingCreations[0].mDrawingId);
+        const bool rebase = mOpenLayerPropertyEdits.size() == 1 &&
+            mOpenLayerPropertyEdits.front().mSetTransform && mOpenLayerPropertyEdits.front().mSetPivot &&
+            mOpenDrawingCreations.empty();
         const bool hasGeometryEdit = !mOpenGeometryEdits.empty() &&
-            mOpenDrawingDeletions.empty() && mOpenLayerPropertyEdits.empty() &&
+            mOpenDrawingDeletions.empty() && (mOpenLayerPropertyEdits.empty() || rebase) &&
             mOpenAnimationKeyEdits.empty() && mOpenInitialSpawnAreaEdits.empty() &&
             mOpenSpawnAreaEdits.empty() &&
             mOpenLayerCreations.empty() &&

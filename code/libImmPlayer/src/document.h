@@ -462,7 +462,7 @@ namespace ImmPlayer {
             uint32_t id, fps;
             ImmImporter::Layer * layer;
         };
-        int32_t iCheckPropertyQueue(uint32_t layerId);
+        int32_t iCheckPropertyQueue(uint32_t layerId, bool allowGeometry = false);
         int32_t iResolvePaintRates(std::vector<PaintRate> & rates);
 
         struct LayerPropertyEdit

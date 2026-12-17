@@ -37,6 +37,12 @@ reusable by Open Brush.
 
 ### Creation priorities
 
+Paint layer origin changes can use a single native revision. Queue replacements
+for existing drawings of one paint layer first, then its base transform and
+pivot together. The renderer publishes the coordinates after all drawing swaps
+succeed. This combination excludes transform keys, timeline preview, drawing
+creation and unrelated layer properties.
+
 In VR, rest the pointer over a control with help text for 0.6 seconds
 to read its hint. Pressing, dragging or leaving the control dismisses it.
 
