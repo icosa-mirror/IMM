@@ -379,20 +379,22 @@ namespace ImmPlayer
                 });
             }
 
-            private void RetainKeySelection()
+            private void RetainKeySelection(long shift = 0)
             {
                 var ticks = new long[selectedKeyTicks.Count];
                 selectedKeyTicks.CopyTo(ticks);
                 owner.historyRecording.RetainedKeyTicks = ticks;
+                owner.historyRecording.KeySelectionShift = shift;
             }
 
-            internal void RestoreKeySelection(TimelineEdit edit)
+            internal void RestoreKeySelection(TimelineEdit edit, bool undo)
             {
-                if (!editingKeys || KeyProperty != edit.Property ||
+                if (!(editingKeys || RootActions) || KeyProperty != edit.Property ||
                     !owner.timelineData.TryGetValue(edit.Layer, out var track)) return;
                 selectedKeyData = track;
                 selectedKeyTicks.Clear();
-                selectedKeyTicks.UnionWith(edit.RetainedKeyTicks);
+                long delta = undo ? 0 : edit.KeySelectionShift;
+                foreach (long tick in edit.RetainedKeyTicks) selectedKeyTicks.Add(tick + delta);
                 keyTick = -1;
                 list.RefreshItems();
             }
@@ -548,19 +550,12 @@ namespace ImmPlayer
                     !owner.timelineData.TryGetValue(owner.selected, out var selected) || selected != data) return;
                 owner.Run(() =>
                 {
-                    if (SequenceTick(proposedTime) != SequenceTick(grabbedKey.seconds) && movingKeys.Count > 1)
-                    {
-                        ShiftKeys(owner.selected, (KeyChannel)KeyProperty, movingKeys,
-                            SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds), duplicateKey, dragRevision, grabbedOrigin);
-                        return;
-                    }
-                    if (SequenceTick(proposedTime) == SequenceTick(grabbedKey.seconds))
+                    long delta = SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds);
+                    if (delta == 0)
                         owner.PauseAndSeekTimeline(grabbedOrigin + grabbedKey.seconds);
-                    else
-                    {
-                        owner.SelectTimelineKey(owner.selected, grabbedKey);
-                        owner.MoveTimelineKey(proposedTime, duplicateKey, grabbedOrigin);
-                    }
+                    else if (movingKeys.Count > 0)
+                        ShiftKeys(owner.selected, (KeyChannel)KeyProperty, movingKeys, delta, duplicateKey,
+                            dragRevision, grabbedOrigin, grabbedKey.seconds);
                 });
             }
 

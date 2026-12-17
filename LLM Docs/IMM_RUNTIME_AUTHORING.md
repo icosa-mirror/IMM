@@ -351,6 +351,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    respect frame snapping and only change playback on release. Trigger
    still scrubs. Clear removes the brackets and disables range looping.
    Selected keys also support batch deletion and interpolation changes.
+   After a grip move or ALT copy, the resulting keys stay selected. The
+   playhead follows the key you grabbed. Undo restores the original selection
+   and redo selects the shifted keys again.
    In View, Snap to frames controls timing edits and
    new paint, group and sequence clips can start at the playhead.
    **+ Sequence** creates and selects a nested timeline with no loop in

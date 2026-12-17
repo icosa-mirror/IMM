@@ -59,6 +59,7 @@ namespace ImmPlayer
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal long[] RetainedKeyTicks;
+            internal long KeySelectionShift;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
@@ -242,7 +243,7 @@ namespace ImmPlayer
                 return;
             }
             if (edit.RetainedKeyTicks != null && selected == edit.Layer)
-                artistPanel?.RestoreKeySelection(edit);
+                artistPanel?.RestoreKeySelection(edit, undo);
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == edit.Layer)
                 PauseAndSeekTimeline(time.Value);
