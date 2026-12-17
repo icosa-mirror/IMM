@@ -122,6 +122,10 @@ namespace ImmPlayer
                 else if (modifier == null) Row(support, "Grip", "Move and rotate the view");
                 else Row(support, "Hold trigger", modifier);
                 Row(support, "Trigger + grip", "Duplicate a timeline key");
+                Row(tool, "Grip panel", "Move panel · release to pin");
+                Row(tool, "Grip page title", "Detach that page · × returns it");
+                Row(support, "Touch panel", "Tap or drag with either hand");
+                Row(support, "Menu button", "Open this guide · Reset panels");
 
                 var nav = new Label(recordArmed
                     ? "REC · Drag opacity or grip a transform target. Pause for one key or play for a continuous take."
@@ -151,7 +155,10 @@ namespace ImmPlayer
                     var key = new Label(input);
                     key.AddToClassList("guide-key");
                     row.Add(key);
-                    row.Add(new Label(description));
+                    var action = new Label(description);
+                    action.style.whiteSpace = WhiteSpace.Normal;
+                    action.style.flexShrink = 1;
+                    row.Add(action);
                 }
             }
         }

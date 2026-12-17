@@ -94,6 +94,8 @@ controls and artwork. Keep items open until the interaction is verified.
     location and horizontal facing in local preferences. The controller
     guide opens on the hand. Done restores the pinned pose. Reset panels
     returns detached pages and clears the saved arrangement.
+    The guide also explains the difference between gripping the panel
+    body and gripping a page title, and how to return detached pages.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
     The VR document bar groups Open, Quick copy, Save as and Quit. Quit asks for
     confirmation. With unsaved edits, Save copy opens the existing file
