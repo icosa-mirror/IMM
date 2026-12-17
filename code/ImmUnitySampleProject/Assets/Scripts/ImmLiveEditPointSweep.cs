@@ -258,7 +258,11 @@ namespace ImmPlayer
                         SweepSculpt(liveTarget, point, influence * weight, preview);
                         consumed = fraction;
                     }
-                    else SweepColour(liveTarget, point, influence, preview);
+                    else
+                    {
+                        SweepColour(liveTarget, point, influence, preview, fraction - consumed);
+                        consumed = fraction;
+                    }
                 }
 
                 void ChangeDrawing(int nextSlot, long tick)
@@ -290,11 +294,16 @@ namespace ImmPlayer
                 }
             }
 
-            private void SweepColour(PointTarget target, Vector3 tip, float pressure, bool preview = true)
+            private void SweepColour(PointTarget target, Vector3 tip, float pressure, bool preview = true,
+                float exposureFraction = 1)
             {
                 var source = target.Source;
                 Vector3 from = source.Previous;
                 source.Previous = tip;
+                // Calibrate flow at 60 samples per second. A dropped frame should
+                // neither flood the drawing nor charge every crossed exposure in full.
+                float samples = 60f * Mathf.Min(Time.unscaledDeltaTime, 0.05f) * exposureFraction;
+                if (samples <= 0) return;
                 Vector3 delta = tip - from;
                 float lengthSquared = delta.sqrMagnitude;
                 float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
@@ -313,17 +322,22 @@ namespace ImmPlayer
                         float falloff = SweepFalloff(point.Position, from, delta, lengthSquared, radius + point.Width);
                         if (falloff <= 0) continue;
                         float blend = falloff / (erasing ? 0.75f : Mathf.Max(0.0001f, 1 - colourCore * colourCore));
-                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
-                        if (strength <= (weights == null ? 0 : weights[i])) continue;
+                        float flow = Mathf.Clamp01(pressure) * Mathf.SmoothStep(0, 1, blend);
+                        float previous = weights == null ? 0 : weights[i];
+                        if (flow <= 0 || previous >= 1) continue;
+                        float strength;
                         if (opacitySweep)
                         {
                             // Restoration is independent of the opacity used to paint new strokes.
-                            float alpha = Mathf.Lerp(point.Alpha, erasing ? 0f : 1f, strength);
+                            strength = Mathf.Min(1, previous + samples * flow * flow);
+                            float alpha = Mathf.MoveTowards(point.Alpha, erasing ? 0f : 1f, strength);
                             if (alpha == point.Alpha) continue;
                             point.Alpha = alpha;
                         }
                         else
                         {
+                            // Build up toward one blend result, including on linked holds.
+                            strength = 1 - (1 - previous) * Mathf.Pow(1 - flow * flow * flow, samples);
                             Color mixed = Color.Lerp(point.Color, BlendColour(point.Color, pigment, sweepMode), strength);
                             if (mixed == point.Color) continue;
                             point.Color = mixed;
