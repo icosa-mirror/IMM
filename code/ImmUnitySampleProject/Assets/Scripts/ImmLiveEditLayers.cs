@@ -101,7 +101,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup;
+            private Button addPaint, addGroup, layerUp, layerDown;
 
             private void BuildLayerBar()
             {
@@ -110,6 +110,10 @@ namespace ImmPlayer
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(true));
                 addGroup = Control(layerBar, "+ Group", () => CreateLayer(false));
                 Control(layerBar, "Layer…", OpenLayerPage);
+                layerUp = Control(layerBar, "↑", () => StepLayer(-1));
+                layerDown = Control(layerBar, "↓", () => StepLayer(1));
+                layerUp.tooltip = "Move selected layer up";
+                layerDown.tooltip = "Move selected layer down";
                 onion = Control(layerBar, "Onion skin", ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);

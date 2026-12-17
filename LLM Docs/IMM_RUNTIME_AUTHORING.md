@@ -98,6 +98,9 @@ reusable by Open Brush.
    layer's coordinates. Both must be visible, unlocked and have matching
    opacity and animation. Like layer deletion it asks for confirmation and
    clears history. Reversible merges and flattening groups remain open.
+   Use the layer arrows to reorder siblings. They enter expanded groups,
+   pass collapsed groups and leave a group at its first or last child.
+   Layer → Move and the arrows share the same undoable reparent operation.
    Indexed creation inserts before the active sibling and inherits the frame
    rate when both layers are paint. Older plugins append using the scene
    rate. View > Transform includes free

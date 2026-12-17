@@ -13,6 +13,51 @@ namespace ImmPlayer
         {
             private enum Placement { Above, Below, Inside }
 
+            private bool Movable(LayerNode node) => Ready && node?.Parent != null &&
+                node != owner.ScopeNode && !Locked(node) && layerGrip == null && opacityLayer < 0;
+
+            private void UpdateLayerArrows()
+            {
+                bool canMove = owner.treeNodes.TryGetValue(owner.selected, out var node) && Movable(node);
+                bool canExit = canMove && node.Parent != owner.ScopeNode && node.Parent.Parent != null;
+                layerUp.SetEnabled(canExit || (canMove && node.Parent.Children[0] != node));
+                layerDown.SetEnabled(canExit || (canMove && node.Parent.Children[^1] != node));
+            }
+
+            private void StepLayer(int direction)
+            {
+                if (!owner.treeNodes.TryGetValue(owner.selected, out var source) || !Movable(source)) return;
+                var parent = source.Parent;
+                int next = parent.Children.IndexOf(source) + direction;
+                if (next < 0 || next >= parent.Children.Count)
+                {
+                    if (parent == owner.ScopeNode || parent.Parent == null) return;
+                    int index = parent.Parent.Children.IndexOf(parent);
+                    MoveLayer(source, parent.Parent, direction < 0 ? index : index + 1);
+                    return;
+                }
+                var neighbour = parent.Children[next];
+                if (neighbour.Info.Type == ImmDocument.LayerType.Group && !folded.Contains(neighbour.Info.Id))
+                    MoveLayer(source, neighbour, direction < 0 ? neighbour.Children.Count : 0);
+                else MoveLayer(source, parent, next);
+            }
+
+            private void MoveLayer(LayerNode source, LayerNode parent, int position)
+            {
+                if (parent == null || !Movable(source) ||
+                    !owner.treeNodes.TryGetValue(source.Info.Id, out var current) || current != source) return;
+                if (page != null) ClosePage();
+                if (Locked(parent)) { Notice("Destination group is locked."); return; }
+                if (source.Parent != parent && parent.Children.Exists(child =>
+                    string.Equals(child.Info.Name, source.Info.Name, StringComparison.OrdinalIgnoreCase)))
+                { Notice("That group already has a layer with this name."); return; }
+                owner.Submit("Move layer", () =>
+                {
+                    owner.RecordTimelineBefore(source.Info.Id, PlacementProperty);
+                    return N.ImmAuthoring_LayerReparent(owner.Doc, source.Info.Id, parent.Info.Id, position);
+                });
+            }
+
             private void OpenMovePage(LayerNode source)
             {
                 if (!Ready || source.Parent == null || owner.ScopeNode == null) return;
@@ -94,14 +139,7 @@ namespace ImmPlayer
                 void Move(int index, Placement placement)
                 {
                     var (parent, position) = Destination(index, placement);
-                    if (parent == null || !Ready || !owner.treeNodes.TryGetValue(source.Info.Id, out var current) ||
-                        current != source) return;
-                    ClosePage();
-                    owner.Submit("Move layer", () =>
-                    {
-                        owner.RecordTimelineBefore(source.Info.Id, PlacementProperty);
-                        return N.ImmAuthoring_LayerReparent(owner.Doc, source.Info.Id, parent.Info.Id, position);
-                    });
+                    MoveLayer(source, parent, position);
                 }
             }
         }
