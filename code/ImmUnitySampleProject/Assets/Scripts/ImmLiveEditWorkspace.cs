@@ -27,6 +27,8 @@ namespace ImmPlayer
         private readonly HashSet<int> workspaceBoxes = new();
         private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
 
+        private Pose? layoutOrigin;
+
         private void ShowTimelinePanel()
         {
             CloseTimelinePanel();
@@ -246,7 +248,12 @@ namespace ImmPlayer
                     pageHandle.AddToClassList("page-handle");
                     panel.Add(pageHandle);
                     pointer.LiftPage = LiftPage;
-                    pinButton = Control(panel, "Pin", () => pointer.SetPinned(!pointer.Pinned));
+                    pointer.LayoutChanged = SaveLayout;
+                    pinButton = Control(panel, "Pin", () =>
+                    {
+                        pointer.SetPinned(!pointer.Pinned);
+                        SaveLayout();
+                    });
                     pinButton.style.position = Position.Absolute;
                     pinButton.style.top = 4;
                     pinButton.style.right = 8;
@@ -287,11 +294,90 @@ namespace ImmPlayer
             private readonly Dictionary<WorkspaceTab, ImmWorkspacePointer.Surface> floating = new();
             private bool ColourVisible => pickerOpen || floating.ContainsKey(WorkspaceTab.Colour);
 
+            [Serializable]
+            private sealed class Layout
+            {
+                public Pose main, tools, colour;
+            }
+            private const string LayoutKey = "Imm.Editor.Workspace.v1";
+            private bool layoutRestored;
+            private Pose? beforeHelp;
+
+            private void SaveLayout()
+            {
+                if (!owner.layoutOrigin.HasValue || helpOpen) return;
+                if (!pointer.Pinned && floating.Count == 0)
+                {
+                    PlayerPrefs.DeleteKey(LayoutKey);
+                    return;
+                }
+                Pose origin = owner.layoutOrigin.Value;
+                var inverse = Quaternion.Inverse(origin.rotation);
+                Pose Relative(Transform t) => new Pose(inverse * (t.position - origin.position), inverse * t.rotation);
+                Pose Page(WorkspaceTab tab) => floating.TryGetValue(tab, out var item) ? Relative(item.Pose) : default;
+                PlayerPrefs.SetString(LayoutKey, JsonUtility.ToJson(new Layout
+                {
+                    main = pointer.Pinned ? Relative(surface.transform) : default,
+                    tools = Page(WorkspaceTab.Tools),
+                    colour = Page(WorkspaceTab.Colour)
+                }));
+            }
+
+            private void RestoreLayout()
+            {
+                if (layoutRestored || page != null || owner.view == null ||
+                    !InputDevices.GetDeviceAtXRNode(XRNode.Head).TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) ||
+                    !tracked) return;
+                var head = owner.view.transform;
+                var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+                if (forward.sqrMagnitude < 0.001f) return;
+                owner.layoutOrigin ??= new Pose(head.position, Quaternion.LookRotation(forward));
+                layoutRestored = true;
+                if (!PlayerPrefs.HasKey(LayoutKey)) return;
+                Layout layout;
+                try { layout = JsonUtility.FromJson<Layout>(PlayerPrefs.GetString(LayoutKey)); }
+                catch (ArgumentException) { PlayerPrefs.DeleteKey(LayoutKey); return; }
+                if (layout == null) return;
+                bool Valid(Pose p) => p.position.sqrMagnitude < 25 &&
+                    Mathf.Abs(Quaternion.Dot(p.rotation, p.rotation) - 1) < 0.001f;
+                void Place(Transform t, Pose pose)
+                {
+                    var world = pose.GetTransformedBy(owner.layoutOrigin.Value);
+                    t.SetPositionAndRotation(world.position, world.rotation);
+                }
+                if (Valid(layout.main))
+                {
+                    pointer.SetPinned(true);
+                    Place(surface.transform, layout.main);
+                }
+                void RestorePage(WorkspaceTab tab, Pose pose)
+                {
+                    if (!Valid(pose)) return;
+                    ShowTab(tab);
+                    Place(DetachPage(tab).Pose, pose);
+                }
+                RestorePage(WorkspaceTab.Tools, layout.tools);
+                RestorePage(WorkspaceTab.Colour, layout.colour);
+            }
+
+            private void ResetPanels()
+            {
+                foreach (var tab in new List<WorkspaceTab>(floating.Keys)) DockPage(tab);
+                beforeHelp = null;
+                pointer.SetPinned(false);
+                PlayerPrefs.DeleteKey(LayoutKey);
+                ClosePage();
+            }
+
             private ImmWorkspacePointer.Surface LiftPage(Vector2 point)
             {
                 if (page != null || activeTab == WorkspaceTab.Timeline || !pageHandle.layout.Contains(point))
                     return null;
-                var tab = activeTab;
+                return DetachPage(activeTab);
+            }
+
+            private ImmWorkspacePointer.Surface DetachPage(WorkspaceTab tab)
+            {
                 VisualElement content = tab == WorkspaceTab.Tools ? brushBar : picker;
                 var document = CreateSurface($"Workspace {tab}", surface.GetComponent<UIDocument>());
                 var window = Element(document.rootVisualElement, "workspace");
@@ -319,6 +405,7 @@ namespace ImmPlayer
                 UnityEngine.Object.Destroy(item.Pose.gameObject);
                 if (page == null) ShowTab(tab);
                 else content.style.display = DisplayStyle.None;
+                SaveLayout();
             }
             private WorkspaceTab activeTab;
             private Button timelineTab;
@@ -419,7 +506,17 @@ namespace ImmPlayer
                 CloseSound();
                 owner.CancelImport();
                 folderRequest++;
-                helpOpen = false;
+                if (helpOpen)
+                {
+                    pinButton.style.display = DisplayStyle.Flex;
+                    if (beforeHelp is Pose pose)
+                    {
+                        pointer.SetPinned(true);
+                        surface.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                        beforeHelp = null;
+                    }
+                    helpOpen = false;
+                }
                 page.RemoveFromHierarchy();
                 page = null;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
@@ -1184,6 +1281,7 @@ namespace ImmPlayer
                     lastSelection = owner.selected;
                     list.RefreshItems();
                 }
+                if (IsSpatial) RestoreLayout();
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();
                 if (pointer != null) UpdateHandReadout();

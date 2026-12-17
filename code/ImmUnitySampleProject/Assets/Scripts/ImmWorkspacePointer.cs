@@ -21,6 +21,7 @@ namespace ImmPlayer
         private Surface active, grabbed;
         private VisualElement panel => active.Panel;
         internal Func<Vector2, Surface> LiftPage;
+        internal Action LayoutChanged;
 
         internal Surface Register(Transform pose, VisualElement root)
         {
@@ -130,7 +131,12 @@ namespace ImmPlayer
         {
             if (movingPanel)
             {
-                if (!held) movingPanel = false;
+                if (!held)
+                {
+                    movingPanel = false;
+                    grabbed = null;
+                    LayoutChanged?.Invoke();
+                }
                 else
                 {
                     var pose = panelInGrip.GetTransformedBy(grip);

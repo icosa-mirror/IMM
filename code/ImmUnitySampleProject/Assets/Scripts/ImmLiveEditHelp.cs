@@ -13,10 +13,17 @@ namespace ImmPlayer
                 if (helpOpen) { ClosePage(); return; }
                 if (!BeginPage()) return;
                 helpOpen = true;
+                pinButton.style.display = DisplayStyle.None;
+                if (pointer.Pinned)
+                {
+                    beforeHelp = new UnityEngine.Pose(surface.transform.position, surface.transform.rotation);
+                    pointer.SetPinned(false);
+                }
                 var top = Element(page, "bar");
                 var title = new Label("CONTROLLER GUIDE");
                 title.AddToClassList("title");
                 top.Add(title);
+                Control(top, "Reset panels", ResetPanels);
                 Control(top, "Done", ClosePage);
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;

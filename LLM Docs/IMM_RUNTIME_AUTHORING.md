@@ -73,6 +73,10 @@ controls and artwork. Keep items open until the interaction is verified.
     Use the detached page's × or select its original tab to dock it.
 13. [ ] Restore floating panel positions across sessions and provide a way
     to recover panels outside the reachable workspace.
+    Pin and grip release store positions relative to the initial headset
+    location and horizontal facing in local preferences. The controller
+    guide opens on the hand. Done restores the pinned pose. Reset panels
+    returns detached pages and clears the saved arrangement.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
     The VR document bar groups Open, Save copy and Quit. Quit asks for
     confirmation. With unsaved edits, Save copy opens the existing file
