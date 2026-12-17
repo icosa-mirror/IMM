@@ -268,6 +268,9 @@ namespace ImmPlayer.Authoring
         {
             internal readonly int Id;
             internal string Name => FormattableString.Invariant($"Paint{Id}");
+            // Host labels can repeat across tracks and drawings. Use unique names in
+            // the generated document to bind each slot without relying on importer order.
+            internal string MediaName(int slot) => FormattableString.Invariant($"Media{Id}_{slot}");
             internal readonly Dictionary<long, Drawing> Drawings;
             internal readonly long[] Frames;
             internal readonly (long Drawing, ImmAuthoringLayerProperties Properties)[] Media;
@@ -303,11 +306,28 @@ namespace ImmPlayer.Authoring
             internal readonly int NativeId;
             internal readonly Dictionary<long, ulong> Handles = new Dictionary<long, ulong>();
 
-            internal Binding(int id) => NativeId = id;
+            internal readonly int[] MediaIds;
+
+            internal Binding(Layer layer, Dictionary<string, ImmDocument.LayerInfo> native)
+            {
+                var paint = native[layer.Name];
+                if (paint.Type != ImmDocument.LayerType.Paint)
+                    throw new InvalidOperationException($"Expected paint layer {layer.Name}.");
+                NativeId = paint.Id;
+                MediaIds = new int[layer.Media.Length];
+                for (int slot = 0; slot < MediaIds.Length; ++slot)
+                {
+                    var entry = native[layer.MediaName(slot)];
+                    var type = layer.Media[slot].Properties.SoundAudio != null
+                        ? ImmDocument.LayerType.Sound : ImmDocument.LayerType.Picture;
+                    if (entry.Type != type)
+                        throw new InvalidOperationException($"Expected {type} layer {entry.Name}.");
+                    MediaIds[slot] = entry.Id;
+                }
+            }
         }
 
         private Binding[] _bindings;
-        private int[] _pictures;
         private bool _hasAudio, _playingAudio;
         private Layer[] _target, _installing, _presented, _committing;
         private Task<byte[]> _compile;
@@ -533,10 +553,20 @@ namespace ImmPlayer.Authoring
             foreach (var binding in _bindings)
                 if (!_document.SetLayerOpacity(binding.NativeId, opacity))
                     throw new InvalidOperationException($"Could not set opacity on paint layer {binding.NativeId}.");
-            // Canvas fallback must hide pictures together with paint, preserving authored alpha.
-            foreach (int picture in _pictures)
-                if (!(opacity == 0f ? _document.SetLayerOpacity(picture, 0f) : _document.ClearLayerOpacityOverride(picture)))
-                    throw new InvalidOperationException($"Could not set opacity on picture layer {picture}.");
+            // The last live opacity may differ from the value in the original bytes.
+            var layers = _presented ?? _installing;
+            for (int i = 0; i < _bindings.Length; ++i)
+            {
+                var media = layers[i].Media;
+                for (int slot = 0; slot < media.Length; ++slot)
+                {
+                    var properties = media[slot].Properties;
+                    if (properties.PictureImage == null) continue;
+                    int id = _bindings[i].MediaIds[slot];
+                    if (!_document.SetLayerOpacity(id, opacity * properties.Opacity))
+                        throw new InvalidOperationException($"Could not set opacity on picture layer {id}.");
+                }
+            }
         }
 
         private void Install()
@@ -567,15 +597,11 @@ namespace ImmPlayer.Authoring
             if (_bindings == null)
             {
                 var native = _document.GetLayersManaged();
-                var paint = native.Where(l => l.Type == ImmDocument.LayerType.Paint).ToDictionary(l => l.Name, l => l.Id);
-                _bindings = _installing.Select(layer => new Binding(paint[layer.Name])).ToArray();
-                _pictures = native.Where(l => l.Type == ImmDocument.LayerType.Picture)
-                    .Select(l => l.Id).ToArray();
-                int sounds = native.Count(l => l.Type == ImmDocument.LayerType.Sound);
-                if (sounds != _installing.Sum(layer => layer.Media.Count(m => m.Properties.SoundAudio != null)) ||
-                    sounds + _pictures.Length != _installing.Sum(layer => layer.Media.Length))
-                    throw new InvalidOperationException("The generated document is missing media layers.");
-                _hasAudio = sounds > 0;
+                var byName = native.Where(l => l.Type == ImmDocument.LayerType.Paint ||
+                    l.Type == ImmDocument.LayerType.Sound || l.Type == ImmDocument.LayerType.Picture)
+                    .ToDictionary(l => l.Name);
+                _bindings = _installing.Select(layer => new Binding(layer, byName)).ToArray();
+                _hasAudio = native.Any(l => l.Type == ImmDocument.LayerType.Sound);
                 if (_hasAudio) _document.SetVolume(0f);
                 SetOpacity(0f);
             }
@@ -622,10 +648,12 @@ namespace ImmPlayer.Authoring
                 foreach (var track in layers)
                 {
                     long layer = Value(graph.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(track.Name)));
-                    foreach (var entry in track.Media)
+                    for (int slot = 0; slot < track.Media.Length; ++slot)
                     {
                         token.ThrowIfCancellationRequested();
+                        var entry = track.Media[slot];
                         var properties = entry.Properties;
+                        properties.Name = track.MediaName(slot);
                         properties.Visible = true;
                         long media = properties.SoundAudio != null
                             ? Value(graph.CreateSoundLayer(0, properties))
@@ -908,7 +936,6 @@ namespace ImmPlayer.Authoring
             _document = null;
             _presented = _installing = _committing = null;
             _bindings = null;
-            _pictures = null;
             _hasAudio = _playingAudio = false;
             _evaluatedFrame = -1;
             _commit = _seek = _nativePresented = 0;
