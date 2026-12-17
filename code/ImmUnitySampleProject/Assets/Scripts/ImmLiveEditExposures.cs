@@ -24,7 +24,8 @@ namespace ImmPlayer
                 slot >= data.Drawings.Length || data.FrameRate == 0 || SequenceTicksPerSecond % data.FrameRate != 0) return;
             frame = slot.ToString(CultureInfo.InvariantCulture);
             long now = SequenceTick(timelinePlayTime);
-            bool alreadyVisible = TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot;
+            // A hold split can keep the same frame, including in a later loop.
+            if (TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot) return;
             if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
                 SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
@@ -38,7 +39,7 @@ namespace ImmPlayer
                     return;
                 }
             }
-            if (!alreadyVisible) artistPanel.Notice("Frame outside the active clip.");
+            artistPanel.Notice("Frame outside the active clip.");
         }
 
         private void TogglePaintLoop()
@@ -361,6 +362,12 @@ namespace ImmPlayer
 
                 if (!changed && shownSlot == index && !string.IsNullOrEmpty(exposure.text)) return;
                 shownSlot = index;
+                bool held = index >= 0 && IsHeldFrame(track.Drawings, index);
+                blank.text = held ? "Blank" : "+ Blank";
+                blank.tooltip = held ? "Start a blank drawing here and keep the remaining holds" :
+                    "Insert a blank drawing after this frame";
+                duplicate.tooltip = held ? "Start an independent copy here and keep the remaining holds" :
+                    "Insert an independent copy after this frame";
                 exposure.tooltip = "";
                 exposure.text = locked ? "Layer locked" : index < 0 ? "Select a paint frame" :
                     $"Timing…   {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";

@@ -111,6 +111,9 @@ namespace ImmPlayer
             return drawing;
         }
 
+        private static bool IsHeldFrame(ulong[] drawings, int index) =>
+            index > 0 && index < drawings.Length && drawings[index] == drawings[index - 1];
+
         private void ChangeFrameTable(FrameAction action)
         {
             Submit(action == FrameAction.Blank ? "New frame" :
@@ -121,23 +124,40 @@ namespace ImmPlayer
                 if (!timelineData.TryGetValue(selected, out TimelineData data)) throw new InvalidOperationException("Refresh the selected track first.");
                 int index = Integer(frame);
                 if (index < 0 || index >= data.Drawings.Length) throw new ArgumentOutOfRangeException(nameof(frame));
-                var next = new List<ulong>(data.Drawings);
+                var before = historyRecording.Before.Frames;
+                if (before.Length != data.Drawings.Length || historyRecording.Before.Revision != revisions.Presented)
+                    throw new InvalidOperationException("The drawing sequence changed. Refresh before editing.");
+                var next = new List<ulong>(before);
+                int destination = index;
                 if (action == FrameAction.Remove)
                 {
                     if (next.Count == 1) throw new InvalidOperationException("Keep at least one frame on this layer.");
                     next.RemoveAt(index);
+                    destination = Math.Min(index, next.Count - 1);
                 }
                 else
                 {
                     ulong handle = action == FrameAction.Hold ? next[index] :
                         action == FrameAction.Duplicate ? CopyDrawing(next[index], historyRecording.Before.Revision) :
                         ReserveBlankDrawing();
-                    next.Insert(index + 1, handle);
+                    // Adding a key on a hold splits it in place. Adding one on a key
+                    // inserts time. Either way the rest of this exposure follows the new key.
+                    if (action == FrameAction.Hold || !IsHeldFrame(before, index))
+                    {
+                        destination++;
+                        next.Insert(destination, handle);
+                    }
+                    if (action != FrameAction.Hold)
+                    {
+                        next[destination] = handle;
+                        for (int i = destination + 1; i < next.Count && next[i] == before[index]; i++)
+                            next[i] = handle;
+                    }
                 }
                 if (artistPanel != null)
                 {
                     historyRecording.OriginalSlot = index;
-                    historyRecording.ResultSlot = action == FrameAction.Remove ? Math.Min(index, next.Count - 1) : index + 1;
+                    historyRecording.ResultSlot = destination;
                 }
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, next.ToArray());
             });
