@@ -226,6 +226,10 @@ namespace ImmPlayer
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);
                 onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
+                BrushSlider(layerBar, DragOpacity, out fadeFill, out fadeLabel, ReleaseOpacity);
+                fadeFill.parent.style.flexBasis = 162;
+                fadeFill.parent.style.flexGrow = 0;
+                fadeFill.parent.SetEnabled(false);
                 feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
                 feedback.AddToClassList("feedback");
                 feedback.style.flexGrow = 1;

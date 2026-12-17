@@ -33,7 +33,10 @@ namespace ImmPlayer
             }
 
             private long opacityTick = -1;
-            private int opacityTarget = -1;
+            private TimelineData opacityTrack;
+            private long opacityEditTick;
+            private ulong opacityEditRevision;
+            private bool previewOpacity;
 
             private void ArmRecording(bool armed)
             {
@@ -48,15 +51,6 @@ namespace ImmPlayer
                 recordButton.EnableInClassList("primary", armed);
                 recordButton.text = armed ? "REC" : "Rec";
                 opacityTick = keyTick = -1;
-                // Keep the same slider and gesture callbacks available outside key editing.
-                var slider = fadeFill.parent;
-                slider.RemoveFromHierarchy();
-                if (armed) layerBar.Insert(layerBar.IndexOf(feedback), slider);
-                else keyTools.Insert(keyTools.IndexOf(curve), slider);
-                slider.style.flexBasis = armed ? 162 : 116;
-                slider.style.flexGrow = armed ? 0 : 1;
-                slider.style.display = armed || channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
-                slider.SetEnabled(!armed);
                 if (armed) Notice("Drag opacity or grip a transform target. Play for continuous recording.");
             }
 
@@ -67,16 +61,34 @@ namespace ImmPlayer
             {
                 if (recordArmed && (owner.TimelinePreviewActive || !owner.IsRootScope) &&
                     !recordingPose && opacityLayer < 0) ArmRecording(false);
-                recordButton.SetEnabled(CanToggleRecording());
-                if (!recordArmed || opacityLayer >= 0) return;
-                bool enabled = !recordingPose && CanRecord(KeyChannel.Opacity);
-                fadeFill.parent.SetEnabled(enabled);
-                if (!enabled) { opacityTick = -1; return; }
-                long tick = owner.timelineClock.local;
-                if (opacityTick == tick && opacityTarget == owner.selected) return;
+                if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
+                if (opacityLayer >= 0) return;
+                bool valid = owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                    owner.timelineClockValid && Ready;
+                fadeFill.parent.SetEnabled(valid && !recordingPose && (recordArmed ?
+                    CanRecord(KeyChannel.Opacity) : CanEditOpacity(out _, out _)));
+                if (!valid) { opacityTick = -1; return; }
+                bool animated = data.Keys.TryGetValue((int)KeyChannel.Opacity, out var keys) && keys.Length > 0;
+                long tick = animated ? owner.timelineClock.local : 0;
+                if (opacityTick == tick && opacityTrack == data) return;
                 opacityTick = tick;
-                opacityTarget = owner.selected;
-                SetFade(owner.document.GetLayerDiagnostics(opacityTarget)?.Opacity ?? 1f);
+                opacityTrack = data;
+                SetFade(animated ? owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? data.Canonical.opacity :
+                    data.Canonical.opacity);
+            }
+
+            private bool CanEditOpacity(out long tick, out N.Key key)
+            {
+                key = default;
+                tick = -1;
+                if (!Ready || Playing || SelectionLocked || !owner.timelineClockValid ||
+                    !owner.treeNodes.TryGetValue(owner.selected, out var node) || node.Parent == null ||
+                    !owner.timelineData.TryGetValue(owner.selected, out var data)) return false;
+                const int property = (int)KeyChannel.Opacity;
+                if (!data.Keys.TryGetValue(property, out var keys) || keys.Length == 0) return true;
+                tick = CurrentKeyTick(out _);
+                return tick >= 0 && owner.CanEditTimelineChannel(owner.selected, property) &&
+                    SequenceKeyAt(data, property, tick, out key, out _) && SequenceTick(key.seconds) == tick;
             }
 
             private bool BeginTake()
@@ -147,8 +159,20 @@ namespace ImmPlayer
             {
                 if (waitForOpacityRelease) return;
                 float amount = Mathf.Round(Mathf.InverseLerp(0.04f, 0.96f, fraction) * 100) / 100;
+                if (!recordArmed)
+                {
+                    if (opacityLayer < 0)
+                    {
+                        if (!CanEditOpacity(out opacityEditTick, out _)) return;
+                        opacityLayer = owner.selected;
+                        opacityEditRevision = owner.revisions.Presented;
+                        previewOpacity = owner.document.ClearLayerOpacityOverride(opacityLayer);
+                    }
+                    SetFade(amount);
+                    if (previewOpacity) owner.document.SetLayerOpacity(opacityLayer, amount);
+                    return;
+                }
                 SetFade(amount);
-                if (!recordArmed) return;
                 if (opacityLayer < 0)
                 {
                     if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
@@ -192,6 +216,38 @@ namespace ImmPlayer
             private void ReleaseOpacity(bool commit)
             {
                 waitForOpacityRelease = false;
+                if (!recordArmed && opacityLayer >= 0)
+                {
+                    int layer = opacityLayer;
+                    opacityLayer = -1;
+                    opacityTick = keyTick = -1;
+                    if (previewOpacity) owner.document?.ClearLayerOpacityOverride(layer);
+                    if (!commit || owner.selected != layer || owner.revisions.Presented != opacityEditRevision ||
+                        !CanEditOpacity(out long tick, out var key) || tick != opacityEditTick) return;
+                    float amount = fadeAmount;
+                    if (tick >= 0)
+                    {
+                        if (key.value == amount) return;
+                        key.value = amount;
+                        owner.Submit("Update opacity key", () =>
+                        {
+                            owner.RecordTimelineBefore(layer, (int)KeyChannel.Opacity);
+                            return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
+                        });
+                    }
+                    else if (owner.timelineData[layer].Canonical.opacity != amount)
+                    {
+                        owner.Submit("Change layer opacity", () =>
+                        {
+                            owner.RecordTimelineBefore(layer, BaseLayerProperty);
+                            var original = owner.historyRecording.Before.BaseProperties;
+                            var changed = original;
+                            changed.opacity = amount;
+                            return owner.QueueBaseProperties(layer, original, changed);
+                        });
+                    }
+                    return;
+                }
                 FinishOpacityRecording(commit);
             }
 

@@ -1029,10 +1029,10 @@ namespace ImmPlayer
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);
                 UpdateLayerArrows();
                 deleteClip.SetEnabled(CanDeleteClip(out _));
+                UpdateRecording();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();
                 UpdateExposureBar();
-                if (IsSpatial) UpdateRecording();
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();

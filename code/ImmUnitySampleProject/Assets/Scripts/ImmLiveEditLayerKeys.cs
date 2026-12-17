@@ -150,9 +150,6 @@ namespace ImmPlayer
                 keyTools.Add(poseHint);
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
-                // Leave room for a controller ray to hit either endpoint inside the track.
-                BrushSlider(keyTools, DragOpacity, out fadeFill, out fadeLabel, ReleaseOpacity);
-                fadeFill.parent.style.flexBasis = 116;
                 curve = Control(keyTools, "Linear", () => ShowCurveChoices(true));
                 curve.tooltip = "Choose key interpolation";
                 setKey = Control(keyTools, "Add key", () => SetLayerKey());
@@ -221,7 +218,6 @@ namespace ImmPlayer
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curve.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
                 allKeys.style.display = reverseKeys.style.display = curve.style.display;
-                if (!recordArmed) fadeFill.parent.style.display = channel == KeyChannel.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                 list.RefreshItems();
             }
 
@@ -280,7 +276,6 @@ namespace ImmPlayer
                     {
                         poseHint.text = visibleValue.text = Playing ? "Pause to edit keys" :
                             track == null ? "Select a layer" : "Outside parent clip";
-                        if (!recordArmed) fadeLabel.text = poseHint.text;
                     }
                     return;
                 }
@@ -308,13 +303,11 @@ namespace ImmPlayer
                     return;
                 }
                 curve.SetEnabled(writable);
-                if (!recordArmed) fadeFill.parent.SetEnabled(writable);
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
                 curve.text = Curves[fadeCurve];
                 if (channel == KeyChannel.Transform)
                     poseHint.text = recordArmed ? "Grip to record" : !Posing ? "Current pose" :
                         exact ? "Grip edits key" : HasPoseKeys() ? "Grip moves all keys" : "Grip moves layer";
-                else if (!recordArmed) SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
             }
 
             private void SeekLayerKey(int direction)

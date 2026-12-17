@@ -285,6 +285,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    offsets every transform key together in one undo step, preserving timing
    and interpolation. A layer without transform keys moves as a whole.
    To make a new pose, add a transform key first or arm recording.
+   Drag the layer bar opacity slider to preview a fade and release to commit
+   one edit. With opacity animation, the slider edits an existing key and
+   displays the evaluated value between keys. Add a key to change that value
+   or arm recording to capture a continuous fade.
    The moving preview uses the strokes' own colours and opacity. The
    resting highlight returns on release. Moving a fully selected active
    drawing temporarily poses the layer so no stationary copy remains.
