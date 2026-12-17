@@ -91,6 +91,12 @@ namespace ImmPlayer
             var point = points[i];
             Vector3 back = i == 0 ? Vector3.zero : (point.Position - points[i - 1].Position).normalized;
             Vector3 forward = i == count - 1 ? Vector3.zero : (points[i + 1].Position - point.Position).normalized;
+            // A flat cap shares its centre with the adjacent full-width ring.
+            // Use the next distinct sample for the normal stored on the tip.
+            if (i == 0 && forward == Vector3.zero && count > 2)
+                forward = (points[2].Position - point.Position).normalized;
+            if (i == count - 1 && back == Vector3.zero && count > 2)
+                back = (point.Position - points[i - 2].Position).normalized;
             tangent = (back + forward).normalized;
             if (tangent == Vector3.zero) tangent = back;
             u = Vector3.Cross(point.Normal, tangent).normalized;

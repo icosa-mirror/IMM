@@ -94,7 +94,8 @@ namespace ImmPlayer
             private readonly List<PaintPoint> cappedInk = new();
             private bool compactCaps;
             private const int CapSteps = 4;
-            private int SampleLimit => ImmStrokePreview.MaxPoints - (owner.roundedEnds ? 2 * CapSteps : 0);
+            private int EndPoints => owner.roundedEnds ? CapSteps : owner.brushShape == BrushSectionType.Segment ? 0 : 1;
+            private int SampleLimit => ImmStrokePreview.MaxPoints - 2 * EndPoints;
             private ImmStrokePreview preview;
             private Vector3 lastTip;
             private bool straight;
@@ -322,7 +323,8 @@ namespace ImmPlayer
             private void PreviewInk(int first)
             {
                 if (ink.Count < 2) return;
-                if (!owner.roundedEnds)
+                int steps = EndPoints;
+                if (steps == 0)
                 {
                     preview.Append(ink, owner.viewFade, first);
                     return;
@@ -332,7 +334,7 @@ namespace ImmPlayer
                 // path intact so a longer gesture can recover its full length.
                 float length = ink[ink.Count - 1].Length;
                 float diameter = 2 * inkWidth;
-                bool compact = !straight && owner.widthTaper != Taper.Auto && length > 0 && length < diameter;
+                bool compact = owner.roundedEnds && !straight && owner.widthTaper != Taper.Auto && length > 0 && length < diameter;
                 if (compact && owner.widthTaper == Taper.Pressure)
                 {
                     diameter = 0;
@@ -365,23 +367,30 @@ namespace ImmPlayer
                 }
                 else
                 {
-                    int start = first + CapSteps;
+                    int start = first + steps;
                     cappedInk.RemoveRange(start, cappedInk.Count - start);
                 }
                 for (int i = first; i < ink.Count; i++) cappedInk.Add(Profile(i));
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
-                preview.Append(cappedInk, owner.viewFade, first == 0 ? 0 : first + CapSteps);
+                preview.Append(cappedInk, owner.viewFade, first == 0 ? 0 : first + steps);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
                     var endpoint = Profile(index);
+                    if (!owner.roundedEnds)
+                    {
+                        // Collapse the final ring at the centre of the cut face.
+                        endpoint.Width = 0;
+                        cappedInk.Add(endpoint);
+                        return;
+                    }
                     var axis = (ink[index].Position - ink[neighbour].Position).normalized;
                     for (int j = 1; j <= CapSteps; j++)
                     {
                         float angle = (start ? CapSteps + 1 - j : j) * (Mathf.PI * 0.5f / CapSteps);
                         var point = endpoint;
                         point.Position += axis * (endpoint.Width * Mathf.Sin(angle));
-                        point.Width *= Mathf.Max(0.01f, Mathf.Cos(angle));
+                        point.Width = (start ? j == 1 : j == CapSteps) ? 0 : point.Width * Mathf.Cos(angle);
                         cappedInk.Add(point);
                     }
                 }
@@ -456,7 +465,7 @@ namespace ImmPlayer
 
             private Stroke FinishInk()
             {
-                var points = (owner.roundedEnds ? cappedInk : ink).ToArray();
+                var points = (EndPoints > 0 ? cappedInk : ink).ToArray();
                 // Match the normalized point timing reconstructed by the IMM reader.
                 for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
                 ref var end = ref points[points.Length - 1];
