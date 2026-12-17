@@ -585,6 +585,14 @@ namespace ImmPlayer.Authoring
                             return;
                         }
                         _remainingRemaps = null;
+                        // Change the loop only when every paint table is ready. Use the
+                        // captured length even if Undo has already replaced the target.
+                        if (_hasAudio && _presented[0].Frames.Length != _committing[0].Frames.Length &&
+                            SetPlaybackRange(_committing) != 0)
+                        {
+                            Unload();
+                            return;
+                        }
                         _presented = _committing;
                         _tailUndo = _pendingTailUndo;
                     }
@@ -812,11 +820,7 @@ namespace ImmPlayer.Authoring
             }
             int doc = _document.DocumentId;
             Check(ImmLiveDrawingEdits.Attach(doc));
-            if (_hasAudio)
-            {
-                long end = (long)_installing[0].Frames.Length * ExportLayerTiming.TicksPerSecond / _fps;
-                Check(ImmLiveDrawingEdits.SetPlaybackRange(doc, 0, end));
-            }
+            if (_hasAudio) Check(SetPlaybackRange(_installing));
             for (int i = 0; i < _installing.Length; i++)
             {
                 var binding = _bindings[i];
@@ -896,17 +900,25 @@ namespace ImmPlayer.Authoring
             return result.Value;
         }
 
-        // A paint remap cannot atomically retime a sound clip. A picture elsewhere
-        // on the track can still change its hold without disturbing that clip.
+        private int SetPlaybackRange(Layer[] snapshot)
+        {
+            long end = (long)snapshot[0].Frames.Length * ExportLayerTiming.TicksPerSecond / _fps;
+            return ImmLiveDrawingEdits.SetPlaybackRange(_document.DocumentId, 0, end);
+        }
+
+        // Native sound visibility keys hold their final value. Compare both sequences
+        // through the longer end, so trimming cannot leave a hidden cue that would
+        // reappear on a later extension. Paint and picture timing may change freely.
         internal static bool KeepsSoundExposures(Layer before, Layer after)
         {
             if (!after.Media.Any(m => m.Properties.SoundAudio != null)) return true;
-            if (before.Frames.Length != after.Frames.Length) return false;
             var voices = new HashSet<long>(after.Media.Where(m => m.Properties.SoundAudio != null)
                 .Select(m => m.Drawing));
-            for (int i = 0; i < after.Frames.Length; ++i)
+            int length = Math.Max(before.Frames.Length, after.Frames.Length);
+            for (int i = 0; i < length; ++i)
             {
-                long a = before.Frames[i], b = after.Frames[i];
+                long a = before.Frames[Math.Min(i, before.Frames.Length - 1)];
+                long b = after.Frames[Math.Min(i, after.Frames.Length - 1)];
                 if (a != b && (voices.Contains(a) || voices.Contains(b))) return false;
             }
             return true;
@@ -969,9 +981,7 @@ namespace ImmPlayer.Authoring
                     Unload();
                     return;
                 }
-                // An audio document also owns a fixed playback range.
-                if (_hasAudio && (before.Frames.Length != after.Frames.Length ||
-                    !KeepsSoundExposures(before, after)))
+                if (_hasAudio && !KeepsSoundExposures(before, after))
                 {
                     Unload();
                     return;
