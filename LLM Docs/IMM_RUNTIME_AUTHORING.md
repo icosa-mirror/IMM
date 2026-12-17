@@ -13,44 +13,44 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
-Agreed 17 December 2026. This is the development order for the Unity Editor UI
-sample. Each item describes planned functionality. Use Quill's documented
-workflows as the interaction reference and create original UI and assets.
-Keep document operations in the reusable IMM API so Open Brush can use them.
+Rebalanced 17 December 2026. Advance one usable artist task in each area
+before deepening any one of them. Use Quill's documented workflows as the
+interaction reference, with original UI and assets. Keep reusable document
+operations in the IMM package for Open Brush. Implementation status below
+describes source changes only.
 
-1. **Audio authoring.** Import audio into the open document as sound layers.
-   Draw waveforms against the timeline, trim and offset clips, set gain and mute,
-   position sources in 3D and hear audio while scrubbing. Start with PCM16 WAV.
-   Follow the [sound layer controls](https://quill.art/tutorials_audio.html)
-   for the speaker beside the layer name, reimport, stopped preview, solo,
-   looping, mono spatialization and distance attenuation. Keep the existing
-   document playback volume independent of the saved mix.
-2. **Reference media.** Import image layers and 3D reference models, position,
-   scale and lock them, adjust opacity and preserve their media on save.
-3. **Advanced painting.** Add nudge, smoothing, stroke optimisation, symmetrical
-   painting, brush presets and persistent colour palettes.
-4. **Advanced selection and editing.** Extend selection across nested groups,
-   copy and paste animation between layers, move selections to new layers with
-   their timing intact and sculpt or recolour across frames.
-5. **Camera and presentation authoring.** Add camera layers, animated camera
-   paths, shot sequencing and transitions. Expand existing spawn controls to
-   author viewer starting positions and playback behaviour.
-6. **Export.** Write Quill-compatible projects, render video and image sequences,
-   and export standalone presentations. Keep Save Copy as the IMM save path.
+### Next development cycle
 
-### Audio delivery order
+1. **Painting.** Add [Optimize](https://quill.art/tutorials_tools.html) with
+   adjustable simplification and direct stroke targeting. Reuse the existing
+   editing and undo path. Protect silhouettes, width, colour and brush orientation.
+2. **Reference media.** Import a flat PNG or JPEG as a picture layer in the
+   open document. Use existing placement, scale, lock and opacity controls and
+   embed the image in Save Copy. Offline picture creation is already available.
+3. **Selection and animation.** Build on multi-layer selection and single-frame
+   paste. Copy a frame range between paint layers, preserving held drawings,
+   timing and relative placement in a single undoable operation.
+4. **Camera and presentation.** Build on spawn areas and the existing timeline.
+   Author a camera view, then key its transform and preview the shot.
+5. **Export.** Use that camera and the playback range to render a numbered
+   image sequence. Keep IMM Save Copy independent of rendered output.
+6. **Audio.** Resume with transient scrub feedback and isolated audition
+   while stopped. WAV import, timeline waveforms, trim, positioning, gain,
+   mute, solo and looping are already implemented in source.
 
-1. Decode a selected WAV once, preserve sample rate and channel layout, and
-   add a named sound layer to the active timeline. Preserve existing scene
-   content, use the native playback clock and include sound in saved copies.
-2. Use the source samples to build waveform peaks per channel. Project the
-   visible interval through the same local times, holds and loops as playback.
-3. Edit source trim separately from timeline placement. Expose per-layer
-   controls and maintain a single undo step per gesture. Keep preview, solo
-   and scrubbing transient.
-4. Extend import to other supported formats and add spatial authoring. Preserve
-   unsupported media when editing other layers, or report a save limitation
-   before writing a partial document.
+### Further work by area
+
+1. Painting includes Nudge, smoothing, layer and document optimisation,
+   symmetry, brush presets and persistent palettes.
+2. Reference media includes 3D models and panoramic images.
+3. Selection includes nested groups, moving animated selections to new
+   layers and sculpting or recolouring across multiple frames.
+4. Presentation includes camera paths, shot sequencing, transitions,
+   viewer starting positions and playback behaviour.
+5. Export includes Quill-compatible projects, video and standalone presentations.
+6. Audio includes reimport, additional formats, mono spatialisation and distance
+   attenuation. Follow the [sound controls](https://quill.art/tutorials_audio.html).
+   Keep master playback volume and monitoring independent of saved gain and loop.
 
 ## 1. Current position
 

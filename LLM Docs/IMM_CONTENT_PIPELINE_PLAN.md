@@ -184,12 +184,13 @@ The preferred first candidate is:
 ## 4. Delivery tracks and dependencies
 
 The [Editor app roadmap](IMM_RUNTIME_AUTHORING.md#editor-app-roadmap)
-sets the 17 December 2026 feature order. Audio authoring comes first, followed
-by reference media, advanced painting, advanced selection and editing, camera
-and presentation authoring, then export. The first dependency is a path from
-WAV import to a sound layer in the open document and an IMM save that preserves
-the scene. Offline media creation and live layer editing have separate APIs.
-
+sets the cross-feature development cycle for the sample. After the first audio
+pass, rotate through stroke optimisation, live image layers, animated clipboard
+operations, camera authoring and image-sequence export before returning to audio.
+Reuse geometry transactions for painting and selection. Bridge offline picture
+creation to live layer creation and asset saving. Share the camera and timeline
+range between shot preview and rendered output. The order below covers the
+underlying content pipeline separately.
 
 Current execution order (2026-10-23):
 
