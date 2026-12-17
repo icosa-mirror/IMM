@@ -276,11 +276,11 @@ namespace ImmPlayer
                 if (direction < 0)
                 {
                     if (SequenceKeyAt(keyTrack, KeyProperty, tick - 1, out var previous, out _))
-                        owner.PauseAndSeekTimeline(previous.seconds);
+                        Seek(previous.seconds, snap: false);
                     return;
                 }
                 SequenceKeyAt(keyTrack, KeyProperty, tick, out _, out long next);
-                if (next != long.MaxValue) owner.PauseAndSeekTimeline(next / (double)SequenceTicksPerSecond);
+                if (next != long.MaxValue) Seek(next / (double)SequenceTicksPerSecond, snap: false);
             }
 
             private void SelectAllKeys()

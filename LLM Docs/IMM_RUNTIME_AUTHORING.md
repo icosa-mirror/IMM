@@ -157,6 +157,8 @@ reusable by Open Brush.
    replaying the result. On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
    and their interpolation without changing key times or unselected keys.
+   Stepping or scrubbing away clears the selection, as do the key arrows.
+   Touching a key with ALT still extends or reduces the selection.
    Selected keys also support batch deletion and interpolation changes.
    In View, Snap to frames controls timing edits and
    new paint, group and sequence clips can start at the playhead.

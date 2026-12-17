@@ -731,7 +731,14 @@ namespace ImmPlayer
             {
                 if (!owner.timelineClockValid) return;
                 double time = snap ? owner.SnapTime(Math.Max(0, seconds)) : Math.Max(0, seconds);
-                owner.Run(() => owner.PauseAndSeekTimeline(time));
+                owner.Run(() =>
+                {
+                    owner.PauseAndSeekTimeline(time);
+                    if (selectedKeyTicks.Count == 0) return;
+                    selectedKeyTicks.Clear();
+                    keyTick = -1;
+                    list.RefreshItems();
+                });
                 if (owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                     owner.timelineData.TryGetValue(owner.selected, out var data) &&
                     owner.TrySampleSequence(node, data, SequenceTick(time), out int slot, out _, out _))
