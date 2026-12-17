@@ -982,7 +982,7 @@ namespace ImmPlayer.Authoring
             var change = edits.Count == 0 ? null : edits[0].Drawing;
             var binding = _bindings[index];
             bool create = change != null && !binding.Handles.ContainsKey(change.Id);
-            if (change != null && (change.Strokes.Length == 0 || removed.HasValue ||
+            if (change != null && ((change.Strokes.Length == 0 && !(create && remap)) || removed.HasValue ||
                 (remap && (!create || index != structural))))
             {
                 Unload();
@@ -1050,7 +1050,9 @@ namespace ImmPlayer.Authoring
                         TryQueueTailEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
                     _committingSectionEdit = !create && !remap && !_committingTailEdit &&
                         TryQueueSectionEdit(doc, layer, handleToEdit, before.Drawings[drawing.Id], drawing);
-                    if (!_committingTailEdit && !_committingSectionEdit)
+                    if (create && drawing.Strokes.Length == 0)
+                        Check(ImmLiveDrawingEdits.InitializeBlankDrawing(doc, layer, handleToEdit, _manager.UsesGammaPaint));
+                    else if (!_committingTailEdit && !_committingSectionEdit)
                         Check(ImmLiveDrawingEdits.SetDrawingGeometry(doc, layer, handleToEdit,
                             drawing.Strokes, drawing.BiggestStroke, _manager.UsesGammaPaint));
 

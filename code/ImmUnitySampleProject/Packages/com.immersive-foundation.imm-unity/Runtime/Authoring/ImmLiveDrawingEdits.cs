@@ -516,6 +516,18 @@ namespace ImmPlayer.Authoring
             float biggestStroke, bool gamma = false, bool flipped = false) =>
             QueueDrawingGeometry(document, layer, drawing, strokes, biggestStroke, gamma, flipped, null);
 
+        // Only valid between CreateDrawing and the frame mapping in the same batch.
+        // Empty geometry is not an erase operation for a published drawing.
+        internal static int InitializeBlankDrawing(int document, int layer, ulong drawing, bool gamma)
+        {
+            var blank = new Geometry
+            {
+                Size = (uint)Marshal.SizeOf<Geometry>(), Version = 1,
+                BiggestStroke = 1f, ColorSpace = gamma ? 1 : 0
+            };
+            return ImmAuthoring_DrawingSetGeometry(document, layer, drawing, ref blank);
+        }
+
         internal static bool TryAppendStroke(int document, int layer, ulong drawing, ulong revision, Stroke stroke,
             float biggestStroke, bool gamma)
         {
