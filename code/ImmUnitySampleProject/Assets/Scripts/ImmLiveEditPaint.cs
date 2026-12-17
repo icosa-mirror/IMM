@@ -12,9 +12,23 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int PaintStrokeProperty = -4;
-        private float brushWidth = 0.01f;
+        private readonly Dictionary<PaintTool, float> toolWidths = new();
+        private float brushWidth
+        {
+            get => toolWidths.TryGetValue(paintTool, out float width) ? width : 0.01f;
+            set => toolWidths[paintTool] = value;
+        }
         private Color brushColor = new Color32(255, 173, 65, 255);
-        private float brushOpacity = 1;
+        private float paintOpacity = 1, lineOpacity = 1;
+        private float brushOpacity
+        {
+            get => paintTool == PaintTool.Line ? lineOpacity : paintOpacity;
+            set
+            {
+                if (paintTool == PaintTool.Line) lineOpacity = value;
+                else paintOpacity = value;
+            }
+        }
         private BrushSectionType brushShape = BrushSectionType.Circle;
         private bool roundedEnds;
         private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Grab, Thickness, Nudge, Optimize }

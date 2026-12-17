@@ -199,8 +199,6 @@ namespace ImmPlayer
                     strengthFill.style.width = Length.Percent(value * 100);
                     strengthLabel.text = owner.paintTool == PaintTool.Optimize ? $"Threshold {value:P0}" : $"Strength {value:P0}";
                 }
-                SetWidth(owner.brushWidth);
-                SetOpacity(owner.brushOpacity);
 
                 var optimize = Element(tools, "bar");
                 Control(optimize, "Optimize current layer", () => OptimizeLayers(false));
@@ -319,6 +317,7 @@ namespace ImmPlayer
                     colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(colourMode);
                     if (tool == PaintTool.Erase) caption.text = "Erase points / Colorize › Opacity to restore";
+                    if (!stroke) SetOpacity(owner.brushOpacity);
                     SetWidth(owner.brushWidth);
                 }
             }
