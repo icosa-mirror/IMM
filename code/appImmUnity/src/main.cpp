@@ -2382,6 +2382,33 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetCo
     return IMM_AUTHORING_OK;
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSoundMix(int32_t docId, int32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try { return iPlayer().GetSoundMix(docId, static_cast<uint32_t>(layerId), gain, loop, muted, solo); }
+    catch (...) { return -5; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try { return iPlayer().QueueSoundMix(docId, static_cast<uint32_t>(layerId), gain, loop); }
+    catch (...) { return -5; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try { return iPlayer().SetSoundMonitor(docId, static_cast<uint32_t>(layerId), muted, solo, previewGain); }
+    catch (...) { return -5; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SoundGetPeaks(
     int32_t docId, int32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
 {

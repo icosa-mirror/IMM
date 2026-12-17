@@ -97,6 +97,11 @@ namespace ImmImporter
         void SetForceRestart(bool force);
             
         float GetGain(void) const { return mGain; }
+        void SetMix(float gain, bool loop) { mGain = gain; mLoop = loop; mMixEdited = true; }
+        bool MixEdited() const { return mMixEdited; }
+        float MonitorGain() const { return mMuted || mExcluded ? 0.0f : (mPreviewGain >= 0 ? mPreviewGain : mGain); }
+        float mPreviewGain = -1.0f;
+        bool mMuted = false, mSolo = false, mExcluded = false;
         float GetSourceDuration() const { return mSourceDuration; }
         bool GetSourcePlaying() const { return mSourcePlaying; }
         float GetVolume(void)const;
@@ -133,6 +138,7 @@ namespace ImmImporter
         AttenuationParameters mAttenuation;
         ModifierParameters mModifier;
         float    mGain;
+        bool     mMixEdited = false;
         float mSourceDuration = 0;
         bool mSourcePlaying = false;
 		float    mDuration;

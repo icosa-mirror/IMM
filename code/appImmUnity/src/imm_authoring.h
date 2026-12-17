@@ -321,6 +321,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CommitClip(int32_t 
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetRevisions(int32_t docId, ImmAuthoringRevisions * revisionsOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetCommitStatus(int32_t docId, uint64_t revision,
     ImmAuthoringCommitStatus * statusOut);
+// Gain (0..1) and loop are authored. Monitor changes are immediate, session only.
+// Pass -1 for previewGain to listen to the authored gain.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundMix(int32_t docId, int32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);
 // info[4] receives frame count, sample rate, channel count and loop flag.
 // Query with bins=0 first. Otherwise supply bins * channels floats for
 // interleaved absolute peaks, with bins <= min(frame count, 65536).

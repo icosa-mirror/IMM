@@ -247,6 +247,9 @@ namespace ImmPlayer {
             std::wstring name, uint32_t & layerIdOut);
         int32_t QueuePaintLayerCreation(int docId, uint32_t parentLayerId,
             std::wstring name, uint32_t & layerIdOut);
+        int32_t GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
+        int32_t QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop);
+        int32_t SetSoundMonitor(int docId, uint32_t layerId, int32_t muted, int32_t solo, float previewGain);
         int32_t GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
         int32_t QueueSoundLayerCreation(int docId, uint32_t parentLayerId, std::wstring name,
             uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t & layerIdOut);

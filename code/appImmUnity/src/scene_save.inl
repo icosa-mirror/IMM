@@ -188,8 +188,8 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, 1u);
             append(out, uint8_t(0)); // Flat
             append(out, node.soundDuration);
-            append(out, 1.0f); // Gain
-            append(out, uint8_t(0)); // Loop
+            append(out, node.soundGain);
+            append(out, static_cast<uint8_t>(node.soundLoop));
             append(out, uint8_t(1)); // Start with the visibility span
             append(out, uint8_t(0)); // No attenuation
             append(out, 0.0f);
@@ -197,7 +197,21 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, uint8_t(0)); // No directional modifier
         }
         else if (node.writeSpawn) appendSpawn(out, node);
-        else out.insert(out.end(), src.begin() + sourceData, src.begin() + sourceEnd);
+        else
+        {
+            const size_t dest = out.size();
+            out.insert(out.end(), src.begin() + sourceData, src.begin() + sourceEnd);
+            if (node.type == LayerType::Sound && node.writeMix)
+            {
+                // Preserve the source's spatial, attenuation and directional fields.
+                const size_t size = sourceEnd - sourceData;
+                if (size < 4) return IMM_AUTHORING_VALIDATION_FAILED;
+                const auto version = read<uint32_t>(src, sourceData);
+                if (version > 1 || size < (version ? 15u : 24u)) return IMM_AUTHORING_UNSUPPORTED;
+                put(out, dest + (version ? 9 : 8), node.soundGain);
+                out[dest + (version ? 13 : 21)] = static_cast<uint8_t>(node.soundLoop);
+            }
+        }
         close(start);
         while (!parents.empty() && parents.back().remaining == 0)
         {

@@ -36,6 +36,7 @@ namespace ImmPlayer
         Layer* source = nullptr;
         int soundId = -1;
         piSoundEngine::SoundType type;
+        bool looping = false;
         bool playing = false;
         bool started = false;
         bool pauseRequested = false;
@@ -60,7 +61,8 @@ namespace ImmPlayer
         }
         // Legacy ambisonic detection is local to this duplicate, never an authored type repair.
         voice->type = engine->GetType(voice->soundId);
-        engine->SetLooping(voice->soundId, source->GetLooping());
+        voice->looping = source->GetLooping();
+        engine->SetLooping(voice->soundId, voice->looping);
         engine->SetVolume(voice->soundId, 0.0f);
         return voice.release();
     }
@@ -78,6 +80,11 @@ namespace ImmPlayer
     {
         if (!engine || !voice || voice->source != layer || !layer || !layer->GetLoaded()) return false;
         LayerSound* source = static_cast<LayerSound*>(layer->GetImplementation());
+        if (voice->looping != source->GetLooping())
+        {
+            voice->looping = source->GetLooping();
+            engine->SetLooping(voice->soundId, voice->looping);
+        }
         const bool playing = source->GetPlaying();
         const uint64_t offset = source->GetOffset();
         if (restart || (playing && (!voice->playing || offset != voice->offset)))
@@ -150,7 +157,7 @@ namespace ImmPlayer
             engine->SetOrientation(voice->soundId, (double*)&direction, (double*)&up);
         }
         const float volume = run && !voice->restartPending && !voice->ended
-            ? masterVolume * source->GetVolume() * source->GetGain() * engine->ComputeModifiers(voice->soundId)
+            ? masterVolume * source->GetVolume() * source->MonitorGain() * engine->ComputeModifiers(voice->soundId)
             : 0.0f;
         engine->SetVolume(voice->soundId, volume);
         // Failed commands remain pending for retry; do not flood the per-frame log.
@@ -160,7 +167,7 @@ namespace ImmPlayer
 	struct iSound
 	{
 		int   mSoundID = -1;
-      //bool  mLoopingCache; // cannot be animated
+        bool  mLoopingCache;
         bool  mPlayingCached;
         bool  mPauseRequested;
         float mFinalVolumeCached;
@@ -236,7 +243,7 @@ namespace ImmPlayer
         
         snd->mPlayingCached = false;
         snd->mPauseRequested = false;
-        snd->mFinalVolumeCached = lp->GetVolume() * lp->GetGain();
+        snd->mFinalVolumeCached = lp->GetVolume() * lp->MonitorGain();
         snd->mOffsetCached = lp->GetOffset();
 
         LayerSound::AttenuationParameters atten;
@@ -360,6 +367,7 @@ namespace ImmPlayer
 
         const bool looping = lp->GetLooping();
         soundEngine->SetLooping(snd->mSoundID, looping);
+        snd->mLoopingCache = looping;
         soundEngine->SetVolume(snd->mSoundID, snd->mFinalVolumeCached);        	
 
 
@@ -439,6 +447,11 @@ namespace ImmPlayer
         if (me->mSoundID < 0) 
             return;
 
+        if (me->mLoopingCache != ls->GetLooping())
+        {
+            me->mLoopingCache = ls->GetLooping();
+            soundEngine->SetLooping(me->mSoundID, me->mLoopingCache);
+        }
         const auto playbackState = soundEngine->GetPlaybackState(me->mSoundID);
         if (playing)
         {
@@ -477,7 +490,7 @@ namespace ImmPlayer
         }
         
         const float modifierVolume = soundEngine->ComputeModifiers(me->mSoundID);
-        const float finalVolume = masterVolume * ls->GetVolume() * ls->GetGain() * modifierVolume;
+        const float finalVolume = masterVolume * ls->GetVolume() * ls->MonitorGain() * modifierVolume;
 
         if (finalVolume != me->mFinalVolumeCached)
         {

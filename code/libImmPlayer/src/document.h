@@ -291,6 +291,9 @@ namespace ImmPlayer {
                 std::wstring name;
                 std::vector<uint8_t> wav;
                 float soundDuration = 0;
+                bool writeMix = false;
+                float soundGain = 1.0f;
+                bool soundLoop = false;
                 ImmImporter::LayerSpawnArea::Volume volume{};
             };
             std::vector<Node> nodes; // preorder, including the root
@@ -325,6 +328,7 @@ namespace ImmPlayer {
         int32_t QueueFrameMapping(uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
+        struct SoundMix { float gain = 1.0f; bool loop = false; };
         struct GroupTiming
         {
             bool enabled = false;
@@ -335,7 +339,8 @@ namespace ImmPlayer {
             bool setOpacity, float opacity, bool setTransform,
             const ImmCore::trans3d & transform, bool setPaintRepeat = false,
             uint32_t paintRepeat = 0, const wchar_t * newName = nullptr,
-            const ImmCore::trans3d * newPivot = nullptr, const GroupTiming * timing = nullptr);
+            const ImmCore::trans3d * newPivot = nullptr, const GroupTiming * timing = nullptr,
+            const SoundMix * mix = nullptr);
         int32_t GetAnimationKeyEditability(uint32_t layerId, ImmImporter::Layer::AnimProperty property);
         int32_t QueueAnimationKey(uint32_t layerId, ImmImporter::Layer::AnimProperty property,
             ImmCore::piTick time, const ImmImporter::Layer::AnimValue & value,
@@ -351,6 +356,9 @@ namespace ImmPlayer {
             uint32_t * layerIdOut);
         int32_t QueuePaintLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut);
+        int32_t GetSoundMix(uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
+        int32_t QueueSoundMix(uint32_t layerId, float gain, int32_t loop);
+        int32_t SetSoundMonitor(uint32_t layerId, int32_t muted, int32_t solo, float previewGain);
         int32_t GetSoundPeaks(uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
         int32_t QueueSoundLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t * layerIdOut);
@@ -444,6 +452,8 @@ namespace ImmPlayer {
         struct LayerPropertyEdit
         {
             uint32_t mLayerId = 0;
+            bool mSetMix = false;
+            SoundMix mMix;
             bool mSetVisibility = false;
             bool mVisible = false;
             bool mSetOpacity = false;
@@ -570,6 +580,8 @@ namespace ImmPlayer {
             std::unique_ptr<ImmImporter::LayerPaintStatic::PreparedFrameTable> mPreparedFrameTable;
             bool mIsDeletion = false;
             bool mIsLayerPropertyEdit = false;
+            bool mSetMix = false;
+            SoundMix mMix;
             bool mIsAnimationKeyEdit = false;
             bool mIsInitialSpawnAreaEdit = false;
             bool mIsSpawnAreaEdit = false;

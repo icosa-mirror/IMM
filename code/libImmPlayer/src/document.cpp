@@ -658,6 +658,33 @@ namespace ImmPlayer
         return 0;
     }
 
+    static bool iUpdateSoundMonitors(Layer * layer, bool excludeOthers, bool reset)
+    {
+        if (!layer) return false;
+        if (layer->GetType() == Layer::Type::Sound)
+        {
+            auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+            if (!sound) return false;
+            if (reset)
+            {
+                sound->mMuted = sound->mSolo = false;
+                sound->mPreviewGain = -1.0f;
+            }
+            sound->mExcluded = excludeOthers && !sound->mSolo;
+            return sound->mSolo;
+        }
+        bool solo = false;
+        if (layer->GetType() == Layer::Type::Group)
+            for (uint32_t i = 0; i < layer->GetNumChildren(); ++i)
+                solo |= iUpdateSoundMonitors(layer->GetChild(i), excludeOthers, reset);
+        return solo;
+    }
+
+    static void iRefreshSoundMonitors(Layer * root)
+    {
+        if (iUpdateSoundMonitors(root, false, false)) iUpdateSoundMonitors(root, true, false);
+    }
+
     static Layer * iFindAuthoringLayerById(Layer * layer, uint32_t layerId)
     {
         if (layer == nullptr)
@@ -1566,6 +1593,7 @@ namespace ImmPlayer
                     for (auto deleted = mPendingPresentation.mDeletedLayers.rbegin();
                         deleted != mPendingPresentation.mDeletedLayers.rend(); deleted++)
                         delete *deleted;
+                    iRefreshSoundMonitors(mSequence.GetRoot());
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
                         iSetCommitState(status, AuthoringCommitState::Presented);
@@ -1629,7 +1657,11 @@ namespace ImmPlayer
                     }
                     const bool spawnCreation = created->GetType() == Layer::Type::SpawnArea;
                     const bool soundCreation = created->GetType() == Layer::Type::Sound;
-                    if (soundCreation) mHasAudio = true;
+                    if (soundCreation)
+                    {
+                        mHasAudio = true;
+                        iRefreshSoundMonitors(mSequence.GetRoot());
+                    }
                     iPublishPreparedSpawnAreaCache();
                     mPendingPresentation.mCreatedLayer.release();
                     mPendingPresentation = PendingPresentation{};
@@ -1876,6 +1908,13 @@ namespace ImmPlayer
                         auto * paint = static_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
                         paint->SetMaxRepeatCount(mPendingPresentation.mPaintRepeat);
                         edited |= PreviewPaintPlayback;
+                        ++mEvaluationRevision;
+                    }
+                    if (mPendingPresentation.mSetMix)
+                    {
+                        const auto & mix = mPendingPresentation.mMix;
+                        static_cast<LayerSound *>(layer->GetImplementation())->SetMix(mix.gain, mix.loop);
+                        mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
                     if (mPendingPresentation.mSetGroupTiming)
@@ -2267,6 +2306,7 @@ namespace ImmPlayer
         mCommitStatuses.clear();
         iEndTimelinePreview(mLastCPUTime);
         mSequence.ResetDefaultActionHistory();
+        iUpdateSoundMonitors(mSequence.GetRoot(), false, true);
         mEditing = false;
         return true;
     }
@@ -2384,6 +2424,13 @@ namespace ImmPlayer
                 node.repeat = layer->GetMaxRepeatCount();
                 node.name = layer->GetName().GetS();
                 node.firstTrack = static_cast<uint32_t>(out.tracks.size());
+                if (node.type == Layer::Type::Sound && layer->GetImplementation())
+                {
+                    auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+                    node.writeMix = sound->MixEdited();
+                    node.soundGain = sound->GetGain();
+                    node.soundLoop = sound->GetLooping();
+                }
                 if (node.type == Layer::Type::Sound && !node.descriptor)
                 {
                     auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
@@ -2818,7 +2865,7 @@ namespace ImmPlayer
     int32_t Document::QueueLayerProperties(uint32_t layerId,
         bool setVisibility, bool visible, bool setOpacity, float opacity,
         bool setTransform, const trans3d & transform, bool setPaintRepeat, uint32_t paintRepeat,
-        const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing)
+        const wchar_t * newName, const trans3d * newPivot, const GroupTiming * timing, const SoundMix * mix)
     {
         if (!mEditing)
             return -4;
@@ -2833,8 +2880,13 @@ namespace ImmPlayer
         Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
         if (layer == nullptr)
             return -1;
-        if (!setVisibility && !setOpacity && !setTransform && !setPaintRepeat && newName == nullptr && newPivot == nullptr && timing == nullptr)
+        if (!setVisibility && !setOpacity && !setTransform && !setPaintRepeat && newName == nullptr && newPivot == nullptr && timing == nullptr && !mix)
             return -2;
+        if (mix)
+        {
+            if (layer->GetType() != Layer::Type::Sound || !layer->GetImplementation()) return -3;
+            if (!std::isfinite(mix->gain) || mix->gain < 0 || mix->gain > 1) return -2;
+        }
         if (timing)
         {
             if (layer->GetParent() == nullptr || layer->GetType() != Layer::Type::Group) return -3;
@@ -2899,6 +2951,7 @@ namespace ImmPlayer
         if (setOpacity) { edit.mSetOpacity = true; edit.mOpacity = opacity; }
         if (setTransform) { edit.mSetTransform = true; edit.mTransform = transform; }
         if (setPaintRepeat) { edit.mSetPaintRepeat = true; edit.mPaintRepeat = paintRepeat; }
+        if (mix) { edit.mSetMix = true; edit.mMix = *mix; }
         if (timing) { edit.mSetGroupTiming = true; edit.mGroupTiming = *timing; }
         if (newName != nullptr) edit.mName = newName;
         if (newPivot != nullptr) { edit.mSetPivot = true; edit.mPivot = *newPivot; }
@@ -3095,6 +3148,46 @@ namespace ImmPlayer
         std::wstring name, uint32_t * layerIdOut)
     {
         return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Paint, layerIdOut);
+    }
+
+    int32_t Document::GetSoundMix(uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)
+    {
+        if (!mEditing) return -4;
+        Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Sound || !layer->GetImplementation()) return -3;
+        auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (!gain || !loop || !muted || !solo) return -2;
+        *gain = sound->GetGain();
+        *loop = sound->GetLooping();
+        *muted = sound->mMuted;
+        *solo = sound->mSolo;
+        return 0;
+    }
+
+    int32_t Document::QueueSoundMix(uint32_t layerId, float gain, int32_t loop)
+    {
+        SoundMix mix;
+        mix.gain = gain;
+        mix.loop = loop != 0;
+        return QueueLayerProperties(layerId, false, false, false, 1.0f, false, trans3d::identity(),
+            false, 0, nullptr, nullptr, nullptr, &mix);
+    }
+
+    int32_t Document::SetSoundMonitor(uint32_t layerId, int32_t muted, int32_t solo, float previewGain)
+    {
+        if (!mEditing) return -4;
+        Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Sound || !layer->GetImplementation()) return -3;
+        auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (!std::isfinite(previewGain) || (previewGain != -1 && (previewGain < 0 || previewGain > 1))) return -2;
+        sound->mPreviewGain = previewGain;
+        sound->mMuted = muted != 0;
+        if (sound->mSolo != (solo != 0))
+        {
+            sound->mSolo = solo != 0;
+            iRefreshSoundMonitors(mSequence.GetRoot());
+        }
+        return 0;
     }
 
     int32_t Document::GetSoundPeaks(uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
@@ -4293,6 +4386,8 @@ namespace ImmPlayer
             mPendingPresentation.mLayerTransform = edit.mTransform;
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;
             mPendingPresentation.mLayerPivot = edit.mPivot;
+            mPendingPresentation.mSetMix = edit.mSetMix;
+            mPendingPresentation.mMix = edit.mMix;
             mPendingPresentation.mSetGroupTiming = edit.mSetGroupTiming;
             mPendingPresentation.mGroupTiming = edit.mGroupTiming;
             mPendingPresentation.mSetPaintRepeat = edit.mSetPaintRepeat;

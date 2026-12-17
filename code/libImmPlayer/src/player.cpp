@@ -1167,6 +1167,27 @@ namespace ImmPlayer
             parentLayerId, std::move(name), &layerIdOut);
     }
 
+    int32_t Player::GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetSoundMix(layerId, gain, loop, muted, solo) : -1;
+    }
+
+    int32_t Player::QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueueSoundMix(layerId, gain, loop) : -1;
+    }
+
+    int32_t Player::SetSoundMonitor(int docId, uint32_t layerId, int32_t muted, int32_t solo, float previewGain)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->SetSoundMonitor(layerId, muted, solo, previewGain) : -1;
+    }
+
     int32_t Player::GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
     {
         std::lock_guard<std::mutex> guard(mMutex);
