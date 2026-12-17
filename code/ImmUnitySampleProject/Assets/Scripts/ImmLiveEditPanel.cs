@@ -49,6 +49,7 @@ namespace ImmPlayer
         private GUIStyle treeButton;
         private sealed class LayerNode
         {
+            internal int Index;
             internal ImmDocument.LayerInfo Info;
             internal LayerNode Parent;
             internal readonly List<LayerNode> Children = new List<LayerNode>();
@@ -524,7 +525,9 @@ namespace ImmPlayer
         private void BuildTree()
         {
             treeRoots.Clear(); treeNodes.Clear();
-            foreach (var layer in layers) treeNodes[layer.Id] = new LayerNode { Info = layer };
+            for (int i = 0; i < layers.Length; i++)
+                treeNodes[layers[i].Id] = new LayerNode { Info = layers[i], Index = i };
+            workspaceBoxes.RemoveWhere(id => !treeNodes.ContainsKey(id));
             if (soundWaves.Count > 0)
                 foreach (int id in new List<int>(soundWaves.Keys))
                     if (!treeNodes.ContainsKey(id)) soundWaves.Remove(id);
@@ -761,7 +764,8 @@ namespace ImmPlayer
                 document = null;
             }
             layers = Array.Empty<ImmDocument.LayerInfo>(); selected = -1; revisions = default;
-            treeRoots.Clear(); treeNodes.Clear(); workspaceHidden.Clear(); workspaceLocked.Clear(); collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
+            treeRoots.Clear(); treeNodes.Clear(); workspaceHidden.Clear(); workspaceLocked.Clear(); workspaceBoxes.Clear();
+            collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
             inspectedStroke = default; pointCount = 0;
             soundWaves.Clear();
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;

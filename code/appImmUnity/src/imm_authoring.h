@@ -419,6 +419,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_TimelinePreviewCont
 // Preview descendants use the active composition boundary's coordinates.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetWorldTransform(int32_t docId,
     int32_t layerId, ImmAuthoringLayerPivot * transformOut);
+// Same placement, sampled together with current local bounds (minX, maxX,
+// minY, maxY, minZ, maxZ). Returns NOT_FOUND if no drawable bounds exist.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetBounds(int32_t docId,
+    int32_t layerId, ImmAuthoringLayerPivot * transformOut, float boundsOut[6]);
 // Requires an attached editing session. Channel target eligibility only; key
 // values, preview scope and pending edits retain their normal validation.
 // Does not queue an edit or change revisions.

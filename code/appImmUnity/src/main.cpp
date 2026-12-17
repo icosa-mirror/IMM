@@ -2819,15 +2819,26 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Timel
     return iPlayer().ControlTimelinePreview(docId, timelineLayerId, action, ticks);
 }
 
-extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerGetWorldTransform(
-    int32_t docId, int32_t layerId, ImmAuthoringLayerPivot * transformOut)
+static int32_t iReadLayerPlacement(int32_t docId, int32_t layerId,
+    ImmAuthoringLayerPivot * transformOut, float * boundsOut)
 {
     if (layerId < 0 || transformOut == nullptr || transformOut->structSize < sizeof(ImmAuthoringLayerPivot))
         return IMM_AUTHORING_INVALID_ARGUMENT;
     if (transformOut->structVersion != IMM_AUTHORING_STRUCT_VERSION_1) return IMM_AUTHORING_UNSUPPORTED;
     ImmCore::trans3d transform;
-    const int32_t result = iPlayer().GetLayerWorldTransform(docId, static_cast<uint32_t>(layerId), transform);
+    ImmCore::bound3d box(1e30);
+    const int32_t result = iPlayer().GetLayerWorldTransform(docId, static_cast<uint32_t>(layerId), transform,
+        boundsOut ? &box : nullptr);
     if (result != IMM_AUTHORING_OK) return result;
+    if (boundsOut)
+    {
+        boundsOut[0] = static_cast<float>(box.mMinX);
+        boundsOut[1] = static_cast<float>(box.mMaxX);
+        boundsOut[2] = static_cast<float>(box.mMinY);
+        boundsOut[3] = static_cast<float>(box.mMaxY);
+        boundsOut[4] = static_cast<float>(box.mMinZ);
+        boundsOut[5] = static_cast<float>(box.mMaxZ);
+    }
     ImmAuthoringLayerPivot value{};
     value.structSize = sizeof(value); value.structVersion = IMM_AUTHORING_STRUCT_VERSION_1;
     value.tx = static_cast<float>(transform.mTranslation.x);
@@ -2841,6 +2852,19 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Layer
     value.flip = static_cast<int32_t>(transform.mFlip);
     *transformOut = value;
     return IMM_AUTHORING_OK;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerGetWorldTransform(
+    int32_t docId, int32_t layerId, ImmAuthoringLayerPivot * transformOut)
+{
+    return iReadLayerPlacement(docId, layerId, transformOut, nullptr);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerGetBounds(
+    int32_t docId, int32_t layerId, ImmAuthoringLayerPivot * transformOut, float boundsOut[6])
+{
+    if (!boundsOut) return IMM_AUTHORING_INVALID_ARGUMENT;
+    return iReadLayerPlacement(docId, layerId, transformOut, boundsOut);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_KeyGetEditability(

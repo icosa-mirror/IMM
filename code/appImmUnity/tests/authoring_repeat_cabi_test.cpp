@@ -853,6 +853,15 @@ int wmain(int argc, wchar_t ** argv)
     {
         Player::LayerInfo info{};
         requireRepeat(player.GetLayerInfoByIndex(doc, index, info), "layer query");
+        ImmAuthoringLayerPivot placement{sizeof(ImmAuthoringLayerPivot), IMM_AUTHORING_STRUCT_VERSION_1};
+        float bounds[6]{};
+        const int32_t result = ImmAuthoring_LayerGetBounds(doc, info.id, &placement, bounds);
+        if (info.hasBBox)
+            requireRepeat(result == IMM_AUTHORING_OK &&
+                bounds[0] == info.bbox.mMinX && bounds[1] == info.bbox.mMaxX &&
+                bounds[2] == info.bbox.mMinY && bounds[3] == info.bbox.mMaxY &&
+                bounds[4] == info.bbox.mMinZ && bounds[5] == info.bbox.mMaxZ, "layer bounds match layer info");
+        else requireRepeat(result == IMM_AUTHORING_NOT_FOUND, "empty layer has no bounds");
         if (info.parentId < 0) root = info.id;
         if (std::wcscmp(info.name, L"KeepPaint") == 0) target = info.id;
         if (std::wcscmp(info.name, L"BlueSibling") == 0) sibling = info.id;

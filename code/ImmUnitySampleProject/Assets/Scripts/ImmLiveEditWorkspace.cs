@@ -24,6 +24,7 @@ namespace ImmPlayer
         // An eye toggle is a session mask. It leaves visibility keys and saved content intact.
         private readonly HashSet<int> workspaceHidden = new();
         private readonly HashSet<int> workspaceLocked = new();
+        private readonly HashSet<int> workspaceBoxes = new();
         private XRNode ToolHand => leftHanded ? XRNode.LeftHand : XRNode.RightHand;
 
         private void ShowTimelinePanel()
@@ -75,7 +76,7 @@ namespace ImmPlayer
         // Use the same clock, scope, native seek queue and exposure projection as the inspector.
         private sealed partial class TimelinePanel : IDisposable
         {
-            private const int DefaultNameWidth = 342;
+            private const int DefaultNameWidth = 388;
             private int nameWidth = DefaultNameWidth;
             private readonly ImmLiveEditPanel owner;
             private readonly PanelSettings settings;
@@ -374,6 +375,14 @@ namespace ImmPlayer
                 fold.generateVisualContent += PaintSpeaker;
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
                 name.AddToClassList("name");
+                var box = Control(row, "", () =>
+                {
+                    int id = ((LayerNode)row.userData).Info.Id;
+                    if (!owner.workspaceBoxes.Add(id)) owner.workspaceBoxes.Remove(id);
+                    list.RefreshItems();
+                });
+                box.tooltip = "Show layer bounds";
+                box.generateVisualContent += PaintBox;
                 var padlock = Control(row, "", () => ToggleLock((LayerNode)row.userData));
                 padlock.generateVisualContent += PaintLock;
                 var transform = Control(row, "", () => ToggleTransform((LayerNode)row.userData));
@@ -405,30 +414,36 @@ namespace ImmPlayer
                 fold.EnableInClassList("speaker", sound);
                 fold.style.visibility = sound || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
                 fold.MarkDirtyRepaint();
-                int width = layersOnly ? DefaultNameWidth - 184 : nameWidth - 230;
+                // Each icon takes 40 pixels plus its two 3-pixel margins.
+                int width = layersOnly ? DefaultNameWidth - 5 * 46 : nameWidth - 6 * 46;
                 int indent = Math.Min(Math.Min(64, width - 60), depth * 14);
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
                 name.style.width = width - indent;
                 bool inherited = Locked(node.Parent);
-                var padlock = row[3];
+                var box = row[3];
+                box.SetEnabled(node.Info.Type is ImmDocument.LayerType.Group or ImmDocument.LayerType.Paint or
+                    ImmDocument.LayerType.Picture or ImmDocument.LayerType.Model);
+                box.EnableInClassList("primary", owner.workspaceBoxes.Contains(node.Info.Id));
+                box.MarkDirtyRepaint();
+                var padlock = row[4];
                 padlock.SetEnabled(!inherited);
                 padlock.EnableInClassList("locked", inherited || owner.workspaceLocked.Contains(node.Info.Id));
                 padlock.tooltip = inherited ? "Parent group locked" : "Toggle workspace lock";
                 padlock.MarkDirtyRepaint();
                 name.style.opacity = hidden || Hidden(node.Parent) ? 0.5f : 1;
-                var transform = row[4];
+                var transform = row[5];
                 transform.SetEnabled(node.Parent != null && !Locked(node) && IsSpatial);
                 transform.EnableInClassList("primary", node.Info.Id == transformLayer);
                 transform.tooltip = node.Info.Id == transformLayer ? "Navigate scene" : "Transform layer with grips";
                 transform.MarkDirtyRepaint();
-                var boundary = (Button)row[5];
+                var boundary = (Button)row[6];
                 boundary.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 UpdateClipButton(boundary);
-                row[6].style.opacity = hidden ? 0.4f : 1;
-                row[6].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
-                row[6].MarkDirtyRepaint();
+                row[7].style.opacity = hidden ? 0.4f : 1;
+                row[7].style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                row[7].MarkDirtyRepaint();
             }
 
             private bool Hidden(LayerNode node)
@@ -635,7 +650,7 @@ namespace ImmPlayer
                     // The pointer is local to a moving handle. Measure from the laid-out
                     // edge so repeated samples before the next layout do not accumulate.
                     float edge = zoomBar.layout.width + (fraction - anchor) * handle.layout.width;
-                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 290, Mathf.Max(290, (int)panel.contentRect.width - 320)));
+                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 336, Mathf.Max(336, (int)panel.contentRect.width - 320)));
                 }, commit => { if (!commit) Resize(original); });
                 ((ImmWorkspacePointer.Slider)handle.userData).Grab = fraction =>
                 {
@@ -889,6 +904,7 @@ namespace ImmPlayer
                 if (shownStart != owner.timelineStart || shownRange != owner.timelineRange) SetWindow(owner.timelineStart, owner.timelineRange);
                 rangeButton.SetEnabled(owner.IsRootScope);
                 DrawGrid();
+                DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!visible)
                 {
@@ -942,6 +958,8 @@ namespace ImmPlayer
                 ClearPosePreview();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
+                if (boxMesh != null) UnityEngine.Object.Destroy(boxMesh);
+                if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);
                 FinishOpacityRecording(false);
                 pointer?.Dispose();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);

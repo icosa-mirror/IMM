@@ -203,12 +203,17 @@ namespace ImmPlayer
             {
                 var pose = N.Pivot.Empty;
                 N.Check(N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, layerId, ref pose));
-                var layer = PoseMatrix(pose.tx, pose.ty, pose.tz, pose.qx, pose.qy, pose.qz, pose.qw, pose.scale, pose.flip);
-                // The Unity binding applies a Z reflection at document placement.
-                var placement = owner.navigation.View * Matrix4x4.Scale(new Vector3(1, 1, -1)) * layer;
+                var placement = LayerPlacement(pose);
                 if (placement.determinant == 0) { inverse = default; return false; }
                 inverse = placement.inverse;
                 return true;
+            }
+
+            private Matrix4x4 LayerPlacement(N.Pivot pose)
+            {
+                var layer = PoseMatrix(pose.tx, pose.ty, pose.tz, pose.qx, pose.qy, pose.qz, pose.qw, pose.scale, pose.flip);
+                // The Unity binding applies a Z reflection at document placement.
+                return owner.navigation.View * Matrix4x4.Scale(new Vector3(1, 1, -1)) * layer;
             }
 
             private static Matrix4x4 PoseMatrix(float x, float y, float z, float qx, float qy, float qz,

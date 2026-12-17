@@ -98,7 +98,9 @@ reusable by Open Brush.
    rate when both layers are paint. Older plugins append using the scene
    rate. View > Transform includes free
    grip constraints, rotation snap steps, axis flips and reset. Review pivot
-   behaviour and nested group duplication next.
+   behaviour and nested group duplication next. The layer row cube toggles
+   a session-only box for each paint, picture, model or group. Focus layer
+   uses the same local bounds and evaluated placement.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
@@ -642,6 +644,11 @@ identity, and retires the old model/renderer slot. Clearing geometry to simulate
 not the supported deletion path.
 
 ### 8.2 Properties and keys
+
+`ImmAuthoring_LayerGetBounds` reads current local bounds and the layer's
+evaluated transform together. The six floats use min/max pairs in X, Y, Z
+order. A layer with no current bounds returns `IMM_AUTHORING_NOT_FOUND`.
+The sample falls back to layer info and transform queries on older plugins.
 
 `ImmAuthoring_PaintSetFrameRates` queues one standalone batch of unique
 static paint layer IDs and integer rates. Each rate must divide 12,600

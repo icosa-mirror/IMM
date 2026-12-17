@@ -65,6 +65,7 @@ namespace ImmPlayer
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerGetTimeline(int doc, int layer, out int isTimeline,
             out double duration, out double offset, out uint frameRate, out uint frames, out uint maxRepeat);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerGetWorldTransform(int doc, int layer, ref Pivot transform);
+        [DllImport(Library)] internal static extern int ImmAuthoring_LayerGetBounds(int doc, int layer, ref Pivot transform, out LayerBounds3 bounds);
         [DllImport(Library)] internal static extern int ImmAuthoring_TimelineGetClock(int doc, int layer, ref TimelineClock clock, uint capacity);
         [DllImport(Library)] internal static extern int ImmAuthoring_TimelinePreviewControl(int doc, int layer, int action, long ticks);
         [DllImport(Library)] internal static extern int ImmAuthoring_KeyRemove(int doc, int layer, int property, double seconds);

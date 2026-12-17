@@ -182,7 +182,8 @@ namespace ImmPlayer {
         int32_t GetLayerName(int docId, uint32_t layerId, std::wstring & name);
         int32_t QueueLayerPivot(int docId, uint32_t layerId, const ImmCore::trans3d & pivot);
         int32_t GetLayerPivot(int docId, uint32_t layerId, ImmCore::trans3d & pivot);
-        int32_t GetLayerWorldTransform(int docId, uint32_t layerId, ImmCore::trans3d & transform);
+        int32_t GetLayerWorldTransform(int docId, uint32_t layerId, ImmCore::trans3d & transform,
+            ImmCore::bound3d * localBounds = nullptr);
         struct LayerTimeline
         {
             bool isTimeline = false;

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
+using N = ImmPlayer.ImmLiveEditNative;
 
 namespace ImmPlayer
 {
@@ -74,6 +75,110 @@ namespace ImmPlayer
                 if (gridMaterial != null) Object.Destroy(gridMaterial);
                 grid = null;
                 gridMaterial = null;
+            }
+
+            private Mesh boxMesh;
+            private Material boxMaterial;
+            private bool legacyBounds;
+
+            private static void PaintBox(MeshGenerationContext context)
+            {
+                var pen = context.painter2D;
+                var button = context.visualElement;
+                var center = button.contentRect.center;
+                pen.strokeColor = button.ClassListContains("primary") ? Color.black : new Color32(156, 175, 195, 255);
+                pen.lineWidth = 1.6f;
+                pen.BeginPath();
+                for (int face = 0; face < 2; face++)
+                {
+                    var origin = center + new Vector2(-9 + 5 * face, -4 - 5 * face);
+                    pen.MoveTo(origin);
+                    pen.LineTo(origin + new Vector2(13, 0));
+                    pen.LineTo(origin + new Vector2(13, 13));
+                    pen.LineTo(origin + new Vector2(0, 13));
+                    pen.ClosePath();
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    var point = center + new Vector2((i & 1) == 0 ? -9 : 4, i < 2 ? -4 : 9);
+                    pen.MoveTo(point);
+                    pen.LineTo(point + new Vector2(5, -5));
+                }
+                pen.Stroke();
+            }
+
+            private bool ReadLayerBox(LayerNode node, out Bounds bounds, out Matrix4x4 placement)
+            {
+                bounds = default;
+                placement = default;
+                int id = node.Info.Id;
+                var pose = N.Pivot.Empty;
+                if (!legacyBounds)
+                {
+                    try
+                    {
+                        if (N.ImmAuthoring_LayerGetBounds(owner.Doc, id, ref pose, out var box) != 0) return false;
+                        bounds = box.ToUnityBounds();
+                    }
+                    catch (System.EntryPointNotFoundException) { legacyBounds = true; }
+                }
+                if (legacyBounds)
+                {
+                    var current = owner.document.GetLayerInfo(node.Index);
+                    if (!current.HasValue || current.Value.id != id || current.Value.hasBBox == 0 ||
+                        N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, id, ref pose) != 0) return false;
+                    bounds = current.Value.bbox.ToUnityBounds();
+                }
+                placement = LayerPlacement(pose);
+                var size = bounds.size;
+                return placement.determinant != 0 && size.x >= 0 && size.y >= 0 && size.z >= 0 &&
+                    float.IsFinite(bounds.center.sqrMagnitude + size.sqrMagnitude);
+            }
+
+            private void DrawLayerBoxes()
+            {
+                if (owner.view == null || !owner.attached || owner.workspaceBoxes.Count == 0) return;
+                foreach (int id in owner.workspaceBoxes)
+                {
+                    if (!owner.treeNodes.TryGetValue(id, out var node) || Hidden(node) || !owner.PreviewCanEditLayer(id) ||
+                        !ReadLayerBox(node, out var bounds, out var placement)) continue;
+                    if (boxMesh == null) BuildBoxMesh();
+                    var parameters = new RenderParams(boxMaterial)
+                        { camera = owner.view, shadowCastingMode = ShadowCastingMode.Off };
+                    var size = Vector3.Max(bounds.size, Vector3.one * 0.00001f);
+                    var matrix = placement * Matrix4x4.TRS(bounds.center, Quaternion.identity, size);
+                    Graphics.RenderMesh(parameters, boxMesh, 0, matrix);
+                    Graphics.RenderMesh(parameters, boxMesh, 1, matrix);
+                }
+            }
+
+            private void BuildBoxMesh()
+            {
+                boxMaterial = new Material(Resources.Load<Shader>("ImmStrokePreview"));
+                boxMaterial.SetInt("_ZWrite", 0);
+                var corners = new Vector3[16];
+                var colors = new Color[16];
+                var lines = new int[24];
+                int edge = 0;
+                for (int i = 0; i < 8; i++)
+                {
+                    corners[i] = corners[i + 8] = new Vector3(i & 1, (i >> 1) & 1, i >> 2) - Vector3.one * 0.5f;
+                    colors[i] = new Color(0.1f, 0.7f, 0.9f, 0.07f);
+                    colors[i + 8] = new Color(0.1f, 0.9f, 1f, 0.85f);
+                    for (int bit = 1; bit <= 4; bit <<= 1)
+                    {
+                        if ((i & bit) != 0) continue;
+                        lines[edge++] = i + 8;
+                        lines[edge++] = i + bit + 8;
+                    }
+                }
+                boxMesh = new Mesh { name = "Layer bounds", vertices = corners, colors = colors, subMeshCount = 2 };
+                boxMesh.SetIndices(new[]
+                {
+                    0,2,3, 0,3,1, 4,5,7, 4,7,6, 0,1,5, 0,5,4,
+                    2,6,7, 2,7,3, 0,4,6, 0,6,2, 1,3,7, 1,7,5
+                }, MeshTopology.Triangles, 0);
+                boxMesh.SetIndices(lines, MeshTopology.Lines, 1);
             }
 
             private float unmutedVolume = 1;
@@ -191,14 +296,8 @@ namespace ImmPlayer
                 void Focus(LayerNode node)
                 {
                     if (node == null) return;
-                    int id = node.Info.Id;
-                    // Read the current bounds, including animated child transforms.
-                    int index = System.Array.FindIndex(owner.layers, layer => layer.Id == id);
-                    if (index < 0) return;
-                    var current = owner.document.GetLayerInfoManaged(index);
-                    if (!current.HasValue || current.Value.Id != id || !current.Value.HasBounds ||
-                        !TryWorldToInk(id, out var inverse) ||
-                        !owner.navigation.Focus(current.Value.Bounds, inverse.inverse, owner.view.transform))
+                    if (!ReadLayerBox(node, out var bounds, out var placement) ||
+                        !owner.navigation.Focus(bounds, placement, owner.view.transform))
                     {
                         detail.text = $"No drawable bounds for {node.Info.Name}.";
                         return;

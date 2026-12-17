@@ -879,7 +879,8 @@ namespace ImmPlayer
         return 0;
     }
 
-    int32_t Player::GetLayerWorldTransform(int docId, uint32_t layerId, trans3d & transform)
+    int32_t Player::GetLayerWorldTransform(int docId, uint32_t layerId, trans3d & transform,
+        ImmCore::bound3d * localBounds)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
@@ -888,6 +889,11 @@ namespace ImmPlayer
         Layer * layer = iFindLayerById(doc->GetSequence(), layerId);
         if (layer == nullptr) return -1;
         if (IsLoadingAsync(doc->GetSequence())) return -7;
+        if (localBounds)
+        {
+            if (!layer->HasBBox()) return -1;
+            *localBounds = layer->GetBBox();
+        }
         const auto * context = doc->GetTimelinePreviewContext();
         transform = layer->GetTransformToWorld(context && context->Contains(layer) ? context : nullptr);
         return 0;
