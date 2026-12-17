@@ -18,7 +18,9 @@ namespace ImmPlayer
         private BrushSectionType brushShape = BrushSectionType.Circle;
         private enum PaintTool { Brush, Line, Recolour, Erase, Selection, Thickness, Grab }
         private PaintTool paintTool;
-        private bool TargetsStroke => paintTool == PaintTool.Recolour || paintTool == PaintTool.Erase || paintTool == PaintTool.Selection || paintTool == PaintTool.Grab || paintTool == PaintTool.Thickness;
+        private static bool UsesPointSweep(PaintTool tool) =>
+            tool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Grab or PaintTool.Thickness;
+        private bool TargetsStroke => paintTool == PaintTool.Selection || UsesPointSweep(paintTool);
         private bool viewFade;
         private enum Taper { Fixed, Pressure, Auto }
         private Taper widthTaper = Taper.Pressure, opacityTaper;
@@ -330,8 +332,7 @@ namespace ImmPlayer
                 try
                 {
                     if (Posing || poseLayer >= 0) return;
-                    if (owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase ||
-                        owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab)
+                    if (UsesPointSweep(owner.paintTool))
                     {
                         PointToolInput(aim, pressure, start, owner.paintTool);
                         return;

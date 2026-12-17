@@ -28,7 +28,7 @@ namespace ImmPlayer
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
                     PaintTool.Selection => ("Select strokes", "Half adds / Full subtracts"),
                     PaintTool.Grab => ("Pull points inside the sphere at trigger-down", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Recolour => ($"Colorize · {colourMode} · {colourStrength:P0}", "Panel trigger + stick ↑ ↓ changes inner radius"),
+                    PaintTool.Recolour => ($"Colorize · {colourMode} · {Strength(owner.paintTool):P0}", "Panel trigger + stick ↑ ↓ changes inner radius"),
                     PaintTool.Erase => ("Sweep to erase stroke points", null),
                     PaintTool.Thickness => ("Sweep or hold to thicken", "Sweep or hold to thin"),
                     _ => ("Paint with pressure", null)

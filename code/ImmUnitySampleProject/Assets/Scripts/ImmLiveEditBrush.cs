@@ -189,10 +189,9 @@ namespace ImmPlayer
                 VisualElement strengthFill = null;
                 Label strengthLabel = null;
                 BrushSlider(tools, SetStrength, out strengthFill, out strengthLabel);
-                SetStrength(colourStrength);
                 void SetStrength(float value)
                 {
-                    colourStrength = value;
+                    strengths[owner.paintTool] = value;
                     strengthFill.style.width = Length.Percent(value * 100);
                     strengthLabel.text = $"Strength {value:P0}";
                 }
@@ -299,8 +298,9 @@ namespace ImmPlayer
                     ShowSelectionActions(selecting);
                     if (selecting) caption.text = "ALT · Half adds / Full removes";
                     if (tool == PaintTool.Grab) UpdateCoreCaption();
-                    strengthFill.parent.style.display = colourModes.style.display =
-                        tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    strengthFill.parent.style.display = UsesPointSweep(tool) ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (UsesPointSweep(tool)) SetStrength(Strength(tool));
+                    colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(colourMode);
                     if (tool == PaintTool.Erase) caption.text = "Erase points / Colorize › Opacity to restore";
                     SetWidth(owner.brushWidth);

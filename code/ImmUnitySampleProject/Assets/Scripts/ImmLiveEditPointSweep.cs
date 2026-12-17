@@ -110,7 +110,7 @@ namespace ImmPlayer
                 sweepTool = tool;
                 erasing = tool == PaintTool.Erase;
                 sweepMode = colourMode;
-                sweepStrength = erasing ? 1 : colourStrength;
+                sweepStrength = Strength(tool);
                 opacitySweep = erasing || sweepMode == BlendMode.Opacity;
                 targetAlpha = erasing ? 0 : owner.brushOpacity;
                 pigment = owner.brushColor.linear;
@@ -167,11 +167,12 @@ namespace ImmPlayer
                         ClearPointSweep();
                         return;
                     }
-                    if (pressure <= 0) continue;
+                    if (pressure <= 0 || sweepStrength <= 0) continue;
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
-                    if (tool == PaintTool.Grab) PullGrab(target, local, pressure);
-                    else if (tool == PaintTool.Thickness) SweepThickness(target, local, pressure);
-                    else SweepColour(target, local, pressure);
+                    float influence = pressure * sweepStrength;
+                    if (tool == PaintTool.Grab) PullGrab(target, local, influence);
+                    else if (tool == PaintTool.Thickness) SweepThickness(target, local, influence);
+                    else SweepColour(target, local, influence);
                 }
                 if (pressure <= 0) CommitPointSweep();
             }
@@ -199,7 +200,7 @@ namespace ImmPlayer
                         float falloff = SweepFalloff(point.Position, from, delta, lengthSquared, radius + point.Width);
                         if (falloff <= 0) continue;
                         float blend = falloff / (erasing ? 0.75f : Mathf.Max(0.0001f, 1 - colourCore * colourCore));
-                        float strength = sweepStrength * pressure * Mathf.SmoothStep(0, 1, blend);
+                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
                         if (strength <= (weights == null ? 0 : weights[i])) continue;
                         if (opacitySweep)
                         {
