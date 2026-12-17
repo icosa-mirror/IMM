@@ -37,6 +37,9 @@ controls and artwork. Keep items open until the interaction is verified.
    the opposite controller and mirrors the controller guide. Button
    vibration follows the hand pressing the control. Both preferences
    persist between sessions.
+   Gripping selected strokes during playback pauses at the hit and
+   starts the move or ALT copy in that gesture. Empty-space navigation
+   leaves playback running.
 
 #### Painting
 

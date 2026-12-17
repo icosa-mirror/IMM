@@ -130,8 +130,11 @@ namespace ImmPlayer
                 poseLayer = selectionLayer;
             }
 
+            private bool needsGripPreview;
+
             private void EndSelectionGrip()
             {
+                needsGripPreview = false;
                 selectionGrip = null;
                 ClearGripMask();
                 ClearPosePreview();
@@ -141,14 +144,16 @@ namespace ImmPlayer
             {
                 if (selectionGrip == null)
                 {
-                    if ((!left && !right) || Playing || sweeping || poseLayer >= 0 || selection.Count == 0 || !Ready || page != null ||
+                    if ((!left && !right) || sweeping || poseLayer >= 0 || selection.Count == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = FreeGrip(selectionInverse.inverse.MultiplyPoint3x4(selectionPivot.position));
                     copyStroke = pointer.Alternate;
-                    BeginDrawingPreview();
-                    MaskGripSources();
+                    // Capture the hand pose now. Wait for the paused drawing
+                    // before masking or moving native geometry.
+                    needsGripPreview = true;
+                    if (Playing) owner.document.Pause();
                 }
                 if (!Ready || !SelectionCurrent() || page != null || !owner.visible)
                 {
@@ -161,6 +166,12 @@ namespace ImmPlayer
                     if (gripMasked && Playing) ClearGripMask();
                     if (gimbal.Active == ImmTransformGimbal.Handle.None)
                         selectionGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    if (needsGripPreview && !Playing)
+                    {
+                        needsGripPreview = false;
+                        BeginDrawingPreview();
+                        MaskGripSources();
+                    }
                     var preview = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
                     if (poseLayer >= 0)
                     {
