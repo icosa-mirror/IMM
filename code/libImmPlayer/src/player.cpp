@@ -1228,13 +1228,13 @@ namespace ImmPlayer
         return doc->QueueSpawnLayerCreation(parentLayerId, std::move(name), &layerIdOut);
     }
 
-    int32_t Player::QueueLayerDeletion(int docId, uint32_t layerId)
+    int32_t Player::QueueLayerDeletion(int docId, uint32_t layerId, int32_t mergeInto)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
-        return doc->QueueLayerDeletion(layerId);
+        return doc->QueueLayerDeletion(layerId, mergeInto);
     }
 
     int32_t Player::QueueLayerReparent(int docId, uint32_t layerId,

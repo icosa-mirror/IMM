@@ -1540,7 +1540,15 @@ namespace ImmPlayer
                 Layer * layer = mPendingPresentation.mLayer;
                 Layer * parent = mPendingPresentation.mLayerCreationParent;
                 const uint64_t layerId = mPendingPresentation.mObject;
-                const auto & drawings = mPendingPresentation.mDeletedDrawings;
+                auto & drawings = mPendingPresentation.mDeletedDrawings;
+                const bool merging = mPendingPresentation.mReplacement != nullptr;
+                if (merging && (mTimelinePreview || !layerPaintRender ||
+                    !layerPaintRender->PrepareDrawingReplacementInGPU(renderer, mPendingPresentation.mRendererToken, log)))
+                {
+                    iRejectCommit(revision, -10, 0, layerId);
+                    iDiscardPendingPresentation(layerPaintRender, renderer, log);
+                    return mState.mPlaybackState != PlaybackState::PausedAndHidden;
+                }
                 // Publication is serialized on the render thread. Recheck the
                 // complete retirement budget immediately before any ownership change.
                 if (!drawings.empty() && (layerPaintRender == nullptr ||
@@ -1548,15 +1556,18 @@ namespace ImmPlayer
                         static_cast<uint32_t>(drawings.size()), log)))
                 {
                     iRejectCommit(revision, -5, 0, layerId);
-                    mPendingPresentation = PendingPresentation{};
+                    iDiscardPendingPresentation(layerPaintRender, renderer, log);
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
                 }
+                if (merging) drawings.pop_back();
+                const auto & retiringLayers = mPendingPresentation.mDeletedLayers;
+                const auto retiringCount = static_cast<uint32_t>(retiringLayers.size());
                 bool removed = layer != nullptr && parent != nullptr &&
-                    !mPendingPresentation.mDeletedLayers.empty() &&
+                    mSequence.CanRemovePublishedLayers(retiringLayers.data(), retiringCount) &&
                     parent->RemovePublishedChild(layer);
-                if (removed && !mSequence.RemovePublishedLayers(
-                    mPendingPresentation.mDeletedLayers.data(),
-                    static_cast<uint32_t>(mPendingPresentation.mDeletedLayers.size())))
+                if (removed && merging && !layerPaintRender->PresentDrawingReplacement(
+                    mPendingPresentation.mActive, mPendingPresentation.mReplacement.get(),
+                    mPendingPresentation.mRendererToken, revision, log))
                 {
                     parent->InsertPreparedChild(
                         layer, mPendingPresentation.mLayerPreviousChildIndex);
@@ -1564,11 +1575,13 @@ namespace ImmPlayer
                 }
                 if (!removed)
                 {
-                    iRejectCommit(revision, -6, 0, layerId);
-                    mPendingPresentation = PendingPresentation{};
+                    iRejectCommit(revision, merging ? -10 : -6, 0, layerId);
+                    iDiscardPendingPresentation(layerPaintRender, renderer, log);
                 }
                 else
                 {
+                    if (merging) mPendingPresentation.mReplacement.release();
+                    mSequence.RemovePreparedLayers(retiringLayers.data(), retiringCount);
                     iPublishPreparedSpawnAreaCache();
                     for (Layer * deleted : mPendingPresentation.mDeletedLayers)
                     {
@@ -3334,11 +3347,38 @@ namespace ImmPlayer
         return 0;
     }
 
-    int32_t Document::QueueLayerDeletion(uint32_t layerId)
+    DrawingStatic * Document::iMergeTarget(const GeometryEdit & edit, Layer * lower)
+    {
+        if (mTimelinePreview || edit.mMode != GeometryEditMode::Replace || !edit.mStrokeColors.empty())
+            return nullptr;
+        auto * entry = iFindDrawingHandle(edit.mLayerId, edit.mDrawingId);
+        Layer * upper = entry ? entry->mLayer : nullptr;
+        Layer * parent = lower->GetParent();
+        if (!upper || !parent || upper->GetParent() != parent ||
+            upper->GetIsTimeline() || lower->GetIsTimeline()) return nullptr;
+        uint32_t index = 1;
+        while (index < parent->GetNumChildren() && parent->GetChild(index) != lower) ++index;
+        if (index >= parent->GetNumChildren() || parent->GetChild(index - 1) != upper) return nullptr;
+        auto drawing = [](Layer * layer) -> DrawingStatic *
+        {
+            if (layer->GetType() != Layer::Type::Paint || !layer->GetLoaded()) return nullptr;
+            auto * paint = dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
+            if (!paint || paint->GetNumFrames() != 1 || paint->GetNumDrawings() != 1) return nullptr;
+            return dynamic_cast<DrawingStatic *>(paint->GetDrawing(0));
+        };
+        DrawingStatic * a = drawing(upper);
+        DrawingStatic * b = drawing(lower);
+        if (!a || !b || !a->GetLoaded() || !b->GetLoaded() || entry->mDrawingIndex != 0 ||
+            edit.mElements.size() != static_cast<size_t>(a->GetNumStrokes()) + b->GetNumStrokes()) return nullptr;
+        return a;
+    }
+
+    int32_t Document::QueueLayerDeletion(uint32_t layerId, int32_t mergeInto)
     {
         if (!mEditing)
             return -4;
-        if (!mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
+        const bool merging = mergeInto >= 0;
+        if (!mOpenDrawingCreations.empty() || mOpenGeometryEdits.size() != (merging ? 1u : 0u) ||
             (!mOpenFrameMappings.empty() || !mOpenFrameSequences.empty()) || !mOpenDrawingDeletions.empty() ||
             !mOpenLayerPropertyEdits.empty() || !mOpenAnimationKeyEdits.empty() ||
             !mOpenInitialSpawnAreaEdits.empty() || !mOpenSpawnAreaEdits.empty() ||
@@ -3371,7 +3411,17 @@ namespace ImmPlayer
         };
         if (!isDeletableGroupSubtree(layer))
             return -3;
-        mOpenLayerDeletions.push_back(LayerDeletion{ layerId });
+        if (merging && (mOpenGeometryEdits[0].mLayerId != static_cast<uint32_t>(mergeInto) ||
+            !iMergeTarget(mOpenGeometryEdits[0], layer))) return -3;
+        mOpenLayerDeletions.emplace_back();
+        auto & deletion = mOpenLayerDeletions.back();
+        deletion.mLayerId = layerId;
+        if (merging)
+        {
+            deletion.mMerge = std::move(mOpenGeometryEdits[0]);
+            deletion.mMerge.mExpectedRevision = mPresentedRevision;
+            mOpenGeometryEdits.clear();
+        }
         return 0;
     }
 
@@ -3892,7 +3942,7 @@ namespace ImmPlayer
             batch.mDrawingDeletions.empty() && batch.mFrameMappings.empty() &&
             batch.mGeometryEdits.empty() && batch.mDrawingCreations.empty())
         {
-            const LayerDeletion & deletion = batch.mLayerDeletions[0];
+            LayerDeletion & deletion = batch.mLayerDeletions[0];
             Layer * layer = iFindAuthoringLayerById(mSequence.GetRoot(), deletion.mLayerId);
             Layer * parent = layer != nullptr ? layer->GetParent() : nullptr;
             if (layer == nullptr)
@@ -3981,6 +4031,33 @@ namespace ImmPlayer
             {
                 iRejectCommit(batch.mRevision, -5, 0, deletion.mLayerId);
                 return;
+            }
+            if (deletion.mMerge.mDrawingId != 0)
+            {
+                auto & edit = deletion.mMerge;
+                auto * active = iMergeTarget(edit, layer);
+                if (!active || !layerPaintRender || edit.mExpectedRevision != mPresentedRevision)
+                {
+                    iRejectCommit(batch.mRevision, -4, 0, deletion.mLayerId);
+                    return;
+                }
+                // Preflight the retirement of the previous upper geometry together
+                // with the deleted layer. The renderer owns it after replacement.
+                try { deletedDrawings.push_back(active); }
+                catch (const std::bad_alloc &) { iRejectCommit(batch.mRevision, -5, 0, deletion.mLayerId); return; }
+                std::unique_ptr<DrawingStatic> replacement;
+                int32_t result = iBuildGeometry(edit, active, false, replacement);
+                if (result) { iRejectCommit(batch.mRevision, result, 0, deletion.mLayerId); return; }
+                uint64_t token = 0;
+                if (!layerPaintRender->PrepareDrawingReplacementInCPU(replacement.get(), &token, log))
+                {
+                    replacement->Deinit();
+                    iRejectCommit(batch.mRevision, -10, 0, deletion.mLayerId);
+                    return;
+                }
+                mPendingPresentation.mRendererToken = token;
+                mPendingPresentation.mActive = active;
+                mPendingPresentation.mReplacement = std::move(replacement);
             }
             mPendingPresentation.mHasPreparedSpawnAreas = spawnCacheChanged;
             mPendingPresentation.mPreparedSpawnAreas = std::move(preparedSpawnAreas);
@@ -4885,7 +4962,8 @@ namespace ImmPlayer
     {
         if (mPendingPresentation.mRevision == 0)
             return;
-        if (mPendingPresentation.mHasPaintCreationRendererToken && layerPaintRender != nullptr)
+        if ((mPendingPresentation.mHasPaintCreationRendererToken ||
+            (mPendingPresentation.mIsLayerDeletion && mPendingPresentation.mReplacement)) && layerPaintRender != nullptr)
             layerPaintRender->CancelDrawingReplacement(renderer, mPendingPresentation.mRendererToken, log);
         if (layerPaintRender)
             for (uint32_t i = 0; i < mPendingPresentation.mStagedUpdates; ++i)

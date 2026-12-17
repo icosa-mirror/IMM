@@ -267,6 +267,13 @@ bool Sequence::RemovePublishedLayer(Layer * layer)
 
 bool Sequence::RemovePublishedLayers(Layer * const * layers, uint32_t count)
 {
+    if (!CanRemovePublishedLayers(layers, count)) return false;
+    RemovePreparedLayers(layers, count);
+    return true;
+}
+
+bool Sequence::CanRemovePublishedLayers(Layer * const * layers, uint32_t count)
+{
     if (layers == nullptr || count == 0)
         return false;
     for (uint32_t candidateIndex = 0; candidateIndex < count; candidateIndex++)
@@ -286,7 +293,11 @@ bool Sequence::RemovePublishedLayers(Layer * const * layers, uint32_t count)
         if (!found)
             return false;
     }
+    return true;
+}
 
+void Sequence::RemovePreparedLayers(Layer * const * layers, uint32_t count)
+{
     uint64_t writeIndex = 0;
     for (uint64_t layerIndex = 0; layerIndex < mLayers.GetLength(); layerIndex++)
     {
@@ -307,7 +318,6 @@ bool Sequence::RemovePublishedLayers(Layer * const * layers, uint32_t count)
         }
     }
     mLayers.SetLength(writeIndex);
-    return true;
 }
 
 uint32_t Sequence::GetLayerStorageCount(void) const

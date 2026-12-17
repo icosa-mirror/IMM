@@ -713,6 +713,31 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
         countAt(layer, first) == 2 && countAt(child, second) == 2, "publish both layers together");
     std::puts("[IMM_MULTI_LAYER_SELECTION] atomic=1 rollback=1");
+    int below = -1;
+    requireRepeat(ImmAuthoring_LayerCreateAt(doc, group, IMM_AUTHORING_LAYER_PAINT, 2, "Below", 5, &below) == 0,
+        "insert a paint layer just below the merge target");
+    present();
+    uint64_t belowDrawing = 0;
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, below, 0, &belowDrawing) == 0 &&
+        ImmAuthoring_DrawingSetGeometry(doc, below, belowDrawing, &geometry) == 0, "populate merge source");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0, "read pre-merge revision");
+    const int beforeMerge = player.GetLayerCount(doc);
+    const ImmAuthoringElementGeometry combined[] = { strokes[0], strokes[1], strokes[0], strokes[1] };
+    ImmAuthoringDrawingGeometry merged{ sizeof(ImmAuthoringDrawingGeometry), 1, 4, 0, combined, 2, 0, 0, 0 };
+    const auto queueMerge = [&]() {
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, child, second, &merged) == 0 &&
+            ImmAuthoring_PaintMergeDown(doc, child, below) == 0, "queue adjacent merge");
+    };
+    queueMerge();
+    rejectBatch();
+    requireRepeat(player.GetLayerCount(doc) == beforeMerge && countAt(child, second) == 2 &&
+        countAt(below, belowDrawing) == 2, "failed merge keeps both drawings");
+    queueMerge();
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        player.GetLayerCount(doc) == beforeMerge - 1 && countAt(child, second) == 4,
+        "merge publishes all strokes and removes only the lower layer");
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     int parent = -1, moved = -1, newPaint = -1, start = -1;

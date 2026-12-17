@@ -257,7 +257,7 @@ namespace ImmPlayer {
             uint32_t rate, uint32_t channels, std::vector<uint8_t> pcm, uint32_t & layerIdOut);
         int32_t QueueSpawnLayerCreation(int docId, uint32_t parentLayerId,
             std::wstring name, uint32_t & layerIdOut);
-        int32_t QueueLayerDeletion(int docId, uint32_t layerId);
+        int32_t QueueLayerDeletion(int docId, uint32_t layerId, int32_t mergeInto = -1);
         int32_t QueueLayerReparent(int docId, uint32_t layerId,
             uint32_t parentLayerId, uint32_t childIndex);
 

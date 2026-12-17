@@ -58,6 +58,8 @@ public:
     bool PublishPreparedLayer(Layer * layer);
     bool RollbackPreparedLayer(Layer * layer);
     bool RemovePublishedLayer(Layer * layer);
+    bool CanRemovePublishedLayers(Layer * const * layers, uint32_t count);
+    void RemovePreparedLayers(Layer * const * layers, uint32_t count);
     bool RemovePublishedLayers(Layer * const * layers, uint32_t count);
     uint32_t GetLayerStorageCount(void) const;
     Layer* FindLayerByFullName(const wchar_t* name);

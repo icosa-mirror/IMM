@@ -348,6 +348,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreateAt(int32
     uint32_t nameLength, int32_t * layerIdOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerDestroy(int32_t docId,
     int32_t layerId);
+// Queue exactly one replacement drawing on upper first, containing both sets
+// of strokes in upper's local coordinates. Consume it and retire the adjacent
+// lower paint layer in the same commit. Discard pending edits on failure.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintMergeDown(int32_t docId,
+    int32_t upper, int32_t lower);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerReparent(int32_t docId,
     int32_t layerId, int32_t parentLayerId, int32_t childIndex);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetProperties(int32_t docId, int32_t layerId,
