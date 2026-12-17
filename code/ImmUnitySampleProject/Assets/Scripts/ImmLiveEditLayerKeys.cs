@@ -470,24 +470,43 @@ namespace ImmPlayer
             private double proposedTime;
             private bool occupied, duplicateKey;
 
+            private bool PickLayerKey(LayerNode node, TimelineData data, int property, double time,
+                long origin, float width, out N.Key key)
+            {
+                key = default;
+                if (width <= 0 || shownRange <= 0 || !data.Keys.TryGetValue(property, out var keys)) return false;
+                const double radius = 12;
+                double pixelsPerSecond = width / shownRange;
+                long first = SequenceTick(time - radius / pixelsPerSecond);
+                double best = radius * radius;
+                bool found = false;
+                for (int i = FirstKeyAfter(keys, first - 1); i < keys.Length; i++)
+                {
+                    var candidate = keys[i];
+                    double x = (candidate.seconds - time) * pixelsPerSecond;
+                    if (x > radius) break;
+                    double y = IsSpatial ? pointer.ControlY - KeyHeight(candidate) : 0;
+                    double distance = x * x + y * y;
+                    if (distance > best || !AuthoredKeyVisible(node, origin, SequenceTick(candidate.seconds))) continue;
+                    key = candidate;
+                    found = true;
+                    best = distance;
+                }
+                return found;
+            }
+
             private bool DragLayerKey(VisualElement track, LayerNode node, float fraction, bool start)
             {
                 if (start)
                 {
                     if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
                     double time = shownStart + fraction * shownRange;
-                    if (!KeyTime(node, SequenceTick(time), out long tick, out long origin)) return false;
+                    if (!KeyTime(node, SequenceTick(time), out _, out long origin)) return false;
                     grabbedOriginTick = origin;
                     grabbedOrigin = origin / (double)SequenceTicksPerSecond;
                     time -= grabbedOrigin;
                     int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
-                    bool found = SequenceKeyAt(data, property, tick, out var key, out long next);
-                    if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
-                        found = SequenceKeyAt(data, property, next, out key, out _);
-                    if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange ||
-                        (pointer?.GrippingControl == true && Mathf.Abs(pointer.ControlGripY - KeyHeight(key)) > 11) ||
-                        !AuthoredKeyVisible(node, origin, SequenceTick(key.seconds)))
-                        return false;
+                    if (!PickLayerKey(node, data, property, time, origin, track.layout.width, out var key)) return false;
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
                     if (grip && Locked(node)) return false;
                     if (Playing) owner.document.Pause();

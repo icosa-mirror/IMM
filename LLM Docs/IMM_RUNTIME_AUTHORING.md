@@ -356,7 +356,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Selected keys also support batch deletion and interpolation changes.
    With keys visible, touch the clip to select it. Grip a key marker to
    retime the key, or grip away from the markers to move the selected clip
-   or trim its ends. Keys move with the clip in the drag preview.
+   or trim its ends. Keys move with the clip in the drag preview. For dense
+   fades both trigger and grip target the closest visible marker in two
+   dimensions, including its opacity height.
    After a grip move or ALT copy, the resulting keys stay selected. The
    playhead follows the key you grabbed. Undo restores the original selection
    and redo selects the shifted keys again.

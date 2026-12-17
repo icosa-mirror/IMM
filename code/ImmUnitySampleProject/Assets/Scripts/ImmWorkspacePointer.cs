@@ -168,7 +168,7 @@ namespace ImmPlayer
         private float hintAt;
         private Vector3 hoverPoint;
         internal bool GrippingControl { get; private set; }
-        internal float ControlGripY { get; private set; }
+        internal float ControlY { get; private set; }
 
         internal bool RouteControlGrip(bool held)
         {
@@ -181,7 +181,7 @@ namespace ImmPlayer
                 hovered?.userData is not Slider slider || slider.Grab == null) return false;
             var local = Local(hovered, hoverPoint);
             float fraction = local.x / hovered.layout.width;
-            ControlGripY = local.y;
+            ControlY = local.y;
             GrippingControl = true;
             if (!slider.Grab(fraction)) { GrippingControl = false; return false; }
             drag = hovered;
@@ -455,7 +455,12 @@ namespace ImmPlayer
                 return;
             }
             float scroll = stick.y;
-            if (drag?.userData is Slider slider) slider.Sample(Local(drag, point).x / drag.layout.width, down);
+            if (drag?.userData is Slider slider)
+            {
+                var position = Local(drag, point);
+                ControlY = position.y;
+                slider.Sample(position.x / drag.layout.width, down);
+            }
             if (drag == null && Mathf.Abs(scroll) > 0.2f)
                 ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
         }
