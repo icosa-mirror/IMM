@@ -178,11 +178,14 @@ namespace ImmPlayer
             }
 
             private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
+            private static readonly int SelectionTint = Shader.PropertyToID("_SelectionTint");
 
             internal void RenderSelection(Matrix4x4 placement, Camera view, bool moving)
             {
-                // Keep the moving copy legible. At rest let the underlying ink show through.
-                float opacity = moving ? 1f : 0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI);
+                // Keep the paint colours in the mesh so grabbing and releasing
+                // only changes the highlight, even for a large selection.
+                material.SetVector(SelectionTint, moving ? Vector4.zero : new Vector4(0.2f, 0.94f, 1, 1));
+                float opacity = moving ? 1f : 0.65f * (0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI));
                 material.SetFloat(PreviewOpacity, opacity);
                 Render(placement, view);
             }
@@ -245,7 +248,7 @@ namespace ImmPlayer
             {
                 previewGeometry.Clear();
                 foreach (var stroke in strokes)
-                    previewGeometry.Add(stroke, new Color(0.2f, 0.94f, 1), 0.65f);
+                    previewGeometry.Add(stroke, Color.white, 1, pointColors: true);
                 previewGeometry.Apply(mesh);
             }
 
