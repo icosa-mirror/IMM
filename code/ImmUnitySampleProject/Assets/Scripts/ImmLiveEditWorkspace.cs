@@ -177,7 +177,13 @@ namespace ImmPlayer
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
                 else Control(header, "Inspector", owner.CloseTimelinePanel);
                 if (spatial) Control(header, "?", ToggleHelp);
-                transport = Element(panel, "bar");
+                timelineBody = spatial ? new VisualElement() : panel;
+                if (spatial)
+                {
+                    timelineBody.style.flexGrow = 1;
+                    panel.Add(timelineBody);
+                }
+                transport = Element(timelineBody, "bar");
                 transport.AddToClassList("frame-tools");
                 Control(transport, "«", () => JumpToStartMarker(false)).tooltip = "Previous Start or beginning";
                 previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
@@ -204,7 +210,7 @@ namespace ImmPlayer
                 later.tooltip = "Later";
                 Control(transport, "Fit", () => SetWindow(0, fullRange));
 
-                var scaleRow = Element(panel, "timeline-scale");
+                var scaleRow = Element(timelineBody, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
                 zoomBar.AddToClassList("zoom");
                 zoomBar.style.width = nameWidth;
@@ -242,7 +248,7 @@ namespace ImmPlayer
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
-                panel.Add(list);
+                timelineBody.Add(list);
                 BuildLayerBar();
                 BuildExposureBar();
                 BuildRange();
@@ -274,12 +280,12 @@ namespace ImmPlayer
                     pinButton.style.paddingLeft = 31;
                     pinButton.generateVisualContent += DrawMountIcon;
                 }
-                needle = Element(panel, "needle");
+                needle = Element(timelineBody, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
                 layerBar.RegisterCallback<GeometryChangedEvent>(e =>
                 {
-                    if (e.newRect.height > 0) needle.style.bottom = panel.layout.height - e.newRect.y;
+                    if (e.newRect.height > 0) needle.style.bottom = timelineBody.layout.height - e.newRect.y;
                 });
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
@@ -304,7 +310,17 @@ namespace ImmPlayer
                 return button;
             }
 
-            private enum WorkspaceTab { Timeline, Tools, Colour }
+            private enum WorkspaceTab { Timeline, Tools, Colour, Empty }
+            private readonly VisualElement timelineBody;
+            private int timelineModeIndex;
+            private bool TimelineVisible => activeTab == WorkspaceTab.Timeline || floating.ContainsKey(WorkspaceTab.Timeline);
+            private VisualElement TabContent(WorkspaceTab tab) => tab switch
+            {
+                WorkspaceTab.Tools => brushBar,
+                WorkspaceTab.Colour => picker,
+                WorkspaceTab.Timeline => timelineBody,
+                _ => throw new ArgumentOutOfRangeException(nameof(tab))
+            };
             private Label pageHandle;
             private readonly Dictionary<WorkspaceTab, ImmWorkspacePointer.Surface> floating = new();
             private bool ColourVisible => pickerOpen || floating.ContainsKey(WorkspaceTab.Colour);
@@ -312,7 +328,7 @@ namespace ImmPlayer
             [Serializable]
             private sealed class Layout
             {
-                public Pose main, tools, colour;
+                public Pose main, tools, colour, timeline;
             }
             private const string LayoutKey = "Imm.Editor.Workspace.v1";
             private bool layoutRestored;
@@ -334,6 +350,7 @@ namespace ImmPlayer
                 {
                     main = pointer.Pinned ? Relative(surface.transform) : default,
                     tools = Page(WorkspaceTab.Tools),
+                    timeline = Page(WorkspaceTab.Timeline),
                     colour = Page(WorkspaceTab.Colour)
                 }));
             }
@@ -373,6 +390,7 @@ namespace ImmPlayer
                 }
                 RestorePage(WorkspaceTab.Tools, layout.tools);
                 RestorePage(WorkspaceTab.Colour, layout.colour);
+                RestorePage(WorkspaceTab.Timeline, layout.timeline);
             }
 
             private void ResetPanels()
@@ -386,14 +404,14 @@ namespace ImmPlayer
 
             private ImmWorkspacePointer.Surface LiftPage(Vector2 point)
             {
-                if (page != null || activeTab == WorkspaceTab.Timeline || !pageHandle.layout.Contains(point))
+                if (page != null || activeTab == WorkspaceTab.Empty || !pageHandle.layout.Contains(point))
                     return null;
                 return DetachPage(activeTab);
             }
 
             private ImmWorkspacePointer.Surface DetachPage(WorkspaceTab tab)
             {
-                VisualElement content = tab == WorkspaceTab.Tools ? brushBar : picker;
+                VisualElement content = TabContent(tab);
                 var document = CreateSurface($"Workspace {tab}", surface.GetComponent<UIDocument>());
                 var window = Element(document.rootVisualElement, "workspace");
                 window.style.width = document.worldSpaceSize.x;
@@ -402,11 +420,19 @@ namespace ImmPlayer
                 var label = new Label(tab.ToString());
                 label.AddToClassList("title");
                 top.Add(label);
+                if (tab == WorkspaceTab.Timeline)
+                {
+                    timelineModeIndex = header.IndexOf(mode);
+                    top.Add(mode);
+                }
                 Control(top, "×", () => DockPage(tab)).tooltip = "Return page to workspace";
                 window.Add(content);
+                if (tab == WorkspaceTab.Timeline) window.Add(timelineOptions);
                 var item = pointer.Register(document.transform, window);
                 floating.Add(tab, item);
-                ShowTab(WorkspaceTab.Timeline);
+                ShowTab(!floating.ContainsKey(WorkspaceTab.Timeline) ? WorkspaceTab.Timeline :
+                    !floating.ContainsKey(WorkspaceTab.Tools) ? WorkspaceTab.Tools :
+                    !floating.ContainsKey(WorkspaceTab.Colour) ? WorkspaceTab.Colour : WorkspaceTab.Empty);
                 return item;
             }
 
@@ -414,7 +440,12 @@ namespace ImmPlayer
             {
                 if (!floating.Remove(tab, out var item)) return;
                 pointer.Unregister(item);
-                var content = tab == WorkspaceTab.Tools ? brushBar : picker;
+                var content = TabContent(tab);
+                if (tab == WorkspaceTab.Timeline)
+                {
+                    header.Insert(timelineModeIndex, mode);
+                    workspaceFooter.Insert(workspaceFooter.IndexOf(feedback), timelineOptions);
+                }
                 panel.Insert(panel.IndexOf(workspaceFooter), content);
                 item.Pose.gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(item.Pose.gameObject);
@@ -467,7 +498,7 @@ namespace ImmPlayer
             {
                 if (floating.ContainsKey(tab)) { DockPage(tab); return; }
                 activeTab = tab;
-                if (pageHandle != null) pageHandle.text = tab.ToString();
+                if (pageHandle != null) pageHandle.text = tab == WorkspaceTab.Empty ? "Pages detached" : tab.ToString();
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;
                 bool tools = tab == WorkspaceTab.Tools;
@@ -485,10 +516,11 @@ namespace ImmPlayer
                 }
                 workspaceFooter.style.display = DisplayStyle.Flex;
                 toolLayer.style.display = timeline ? DisplayStyle.None : DisplayStyle.Flex;
-                timelineOptions.style.display = timeline ? DisplayStyle.Flex : DisplayStyle.None;
+                timelineOptions.style.display = TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                timelineBody.style.display = TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
                 mode.style.display = layerBar.style.display = list.style.display =
-                    timeline ? DisplayStyle.Flex : DisplayStyle.None;
-                if (timeline) LayoutTimeline();
+                    TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (TimelineVisible) LayoutTimeline();
                 else
                 {
                     LayoutDrawingBar(false);
@@ -506,9 +538,17 @@ namespace ImmPlayer
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
                 if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
                 if (brushBar != null && brushBar.parent == panel) brushBar.style.display = DisplayStyle.None;
-                LayoutDrawingBar(false);
-                header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
-                    layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
+                header.style.display = DisplayStyle.None;
+                if (IsSpatial)
+                {
+                    if (timelineBody.parent == panel) timelineBody.style.display = DisplayStyle.None;
+                }
+                else
+                {
+                    LayoutDrawingBar(false);
+                    zoomBar.style.display = transport.style.display = ruler.style.display =
+                        layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
+                }
                 panel.style.width = IsSpatial ? 920 : 960;
                 page = new VisualElement();
                 page.style.flexGrow = 1;
@@ -1172,7 +1212,7 @@ namespace ImmPlayer
 
             private void ToggleMode()
             {
-                if (activeTab != WorkspaceTab.Timeline) ShowTab(WorkspaceTab.Timeline);
+                if (!TimelineVisible) ShowTab(WorkspaceTab.Timeline);
                 layersOnly = !layersOnly;
                 if (layersOnly && recordArmed) ArmRecording(false);
                 LayoutTimeline();
@@ -1351,7 +1391,7 @@ namespace ImmPlayer
                         toolLayerName = name;
                         toolLayer.text = $"{name}    /    Frame {current}";
                     }
-                    return;
+                    if (!TimelineVisible) return;
                 }
                 bool canCreate = CreationParent() != null;
                 bool moveStrokes = selectedCount > 0;

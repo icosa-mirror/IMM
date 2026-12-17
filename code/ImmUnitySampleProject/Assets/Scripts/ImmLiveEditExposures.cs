@@ -327,9 +327,9 @@ namespace ImmPlayer
 
             private void BuildExposureBar()
             {
-                drawingBar = Element(panel, "bar");
+                drawingBar = Element(timelineBody, "bar");
                 drawingBar.style.display = DisplayStyle.None;
-                exposureBar = Element(panel, "bar");
+                exposureBar = Element(timelineBody, "bar");
                 BuildKeyBar();
                 frameTools = Element(exposureBar, "bar");
                 frameTools.AddToClassList("frame-tools");

@@ -176,7 +176,7 @@ namespace ImmPlayer
 
             private void BuildLayerBar()
             {
-                layerBar = Element(panel, "bar");
+                layerBar = Element(timelineBody, "bar");
                 layerBar.AddToClassList("layer-tools");
                 layerBar.style.height = 38;
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(NewLayer.Paint));

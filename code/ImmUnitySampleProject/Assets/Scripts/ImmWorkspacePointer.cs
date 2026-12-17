@@ -696,7 +696,7 @@ namespace ImmPlayer
                 ControlY = position.y;
                 slider.Sample(position.x / drag.layout.width, down);
             }
-            if (active == main && drag == null && Mathf.Abs(scroll) > 0.2f)
+            if (drag == null && Mathf.Abs(scroll) > 0.2f && ScrollTarget != null && panel.Contains(ScrollTarget))
                 ScrollTarget.scrollOffset -= Vector2.up * (scroll * 500 * Time.unscaledDeltaTime);
         }
     }
