@@ -198,8 +198,10 @@ namespace ImmPlayer
                 Option("Translate", () => freeTranslate, value => freeTranslate = value);
                 Option("Rotate", () => freeRotate, value => freeRotate = value);
                 Option("Scale", () => freeScale, value => freeScale = value);
+                Option("Camera yaw only", () => owner.restrictRotationToYaw, value => owner.restrictRotationToYaw = value)
+                    .tooltip = "For comfort, limit camera rotation to the vertical axis. Layer and selection rotation stay free.";
 
-                void Option(string label, Func<bool> read, Action<bool> write)
+                Button Option(string label, Func<bool> read, Action<bool> write)
                 {
                     Button button = null;
                     button = Control(constraints, label, () =>
@@ -208,6 +210,7 @@ namespace ImmPlayer
                         button.EnableInClassList("primary", read());
                     });
                     button.EnableInClassList("primary", read());
+                    return button;
                 }
 
                 var bar = Element(parent, "bar");

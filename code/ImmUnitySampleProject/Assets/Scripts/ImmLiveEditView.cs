@@ -248,13 +248,7 @@ namespace ImmPlayer
                 if (selected != null) title.text = $"View    /    {selected.Info.Name}";
                 title.AddToClassList("file-path");
 
-                var rotation = Element(page, "bar");
-                rotation.Add(new Label("Grip rotation    "));
-                Button free = null, level = null;
-                free = Control(rotation, "Free", () => SetUpright(false));
-                level = Control(rotation, "Yaw only", () => SetUpright(true));
-                SetUpright(owner.restrictRotationToYaw);
-                Control(rotation, "Transform…", () =>
+                Control(actions, "Transform…", () =>
                 {
                     ClosePage();
                     OpenTransformPage();
@@ -285,13 +279,6 @@ namespace ImmPlayer
                 }
                 BuildOnionOptions();
                 BuildPlaybackVolume();
-
-                void SetUpright(bool upright)
-                {
-                    owner.restrictRotationToYaw = upright;
-                    free.EnableInClassList("primary", !upright);
-                    level.EnableInClassList("primary", upright);
-                }
 
                 void Focus(LayerNode node)
                 {

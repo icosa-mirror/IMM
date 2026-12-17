@@ -111,7 +111,8 @@ reusable by Open Brush.
    Indexed creation inserts before the active sibling and inherits the frame
    rate when both layers are paint. Older plugins append using the scene
    rate. View > Transform includes free
-   grip constraints, rotation snap steps, axis flips and reset. Layer > Duplicate
+   grip constraints, Camera yaw only for comfort, rotation snap steps,
+   axis flips and reset. Layer > Duplicate
    and ALT-grip copy nested groups of paint layers, including sequences,
    preserving child order, frame rates and holds. Only the copied parent
    receives the grip motion. Locks, action keys and unsupported layer types
