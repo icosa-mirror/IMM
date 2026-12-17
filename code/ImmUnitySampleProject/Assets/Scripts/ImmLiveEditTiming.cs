@@ -44,7 +44,8 @@ namespace ImmPlayer
         }
 
         // A new layer replaces its placeholder frame. Timing inserts after a chosen slot.
-        private void CopyFrameSequence((int layer, ulong[] frames) source, int? after, bool linked, ulong revision)
+        private void CopyFrameSequence((int layer, ulong[] frames) source, int? after, bool linked, ulong revision,
+            Action<ulong> completed = null)
         {
             int destination = selected;
             var originals = new Queue<ulong>();
@@ -61,11 +62,6 @@ namespace ImmPlayer
                 bool prepare = originals.Count > 1;
                 string label = !after.HasValue ? "Duplicate paint layer" :
                     linked ? "Insert linked frames" : "Insert frame copies";
-                if (!after.HasValue && source.frames.Length > 1 &&
-                    timelineData.TryGetValue(source.layer, out var originalTrack) &&
-                    timelineData.TryGetValue(destination, out var duplicateTrack) &&
-                    originalTrack.FrameRate != duplicateTrack.FrameRate)
-                    label = $"Duplicate paint layer ({originalTrack.FrameRate} → {duplicateTrack.FrameRate} fps)";
                 if (copies.Count > 1)
                     artistPanel?.Notice($"Copy drawing {copies.Count - originals.Count + 1} of {copies.Count}");
                 Submit(label, () =>
@@ -93,6 +89,14 @@ namespace ImmPlayer
 
             int PublishSequence(ulong expected)
             {
+                // A child of a group copy is a new layer, not a separate frame edit to undo.
+                if (completed != null)
+                {
+                    CopyNext(expected);
+                    var sequence = Array.ConvertAll(source.frames, handle => copies[handle]);
+                    continueDrawingCopy = completed;
+                    return ImmLiveDrawingEdits.SetFrameSequence(Doc, destination, sequence);
+                }
                 RecordTimelineBefore(destination, -1);
                 var edit = historyRecording;
                 if (edit.Before.Revision != expected || (after.HasValue && SourceSlot() < 0))

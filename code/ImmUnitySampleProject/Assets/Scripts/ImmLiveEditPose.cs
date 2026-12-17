@@ -138,9 +138,9 @@ namespace ImmPlayer
                     if (layerGrip == null)
                     {
                         duplicateLayerGrip = pointer.Alternate && !recordArmed;
-                        if (duplicateLayerGrip && !CanDuplicatePaint(owner.treeNodes[transformLayer]))
+                        if (duplicateLayerGrip && !CanDuplicateLayer(owner.treeNodes[transformLayer]))
                         {
-                            Notice("ALT grip duplication requires a paint layer.");
+                            Notice("ALT grip requires paint or an unlocked group of paint layers.");
                             return true;
                         }
                         if (recordArmed)
@@ -178,7 +178,7 @@ namespace ImmPlayer
                                 var source = owner.treeNodes[poseLayer];
                                 var delta = previewLocal * (worldToParent * startWorld).inverse;
                                 ClearPosePreview();
-                                DuplicatePaintLayer(source, delta);
+                                DuplicateLayer(source, delta);
                             }
                             else
                             {

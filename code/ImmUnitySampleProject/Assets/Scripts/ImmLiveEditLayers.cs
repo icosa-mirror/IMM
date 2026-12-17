@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -20,11 +21,11 @@ namespace ImmPlayer
             return N.ImmAuthoring_LayerSetName(Doc, layer, bytes, (uint)bytes.Length);
         }
 
-        private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null)
+        private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null, bool append = false)
         {
             var bytes = Encoding.UTF8.GetBytes(name);
             int index = -1;
-            if (treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId)
+            if (!append && treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId)
                 index = active.Parent.Children.IndexOf(active);
             QueueLayerCreation("Create layer", Create, created);
 
@@ -56,8 +57,8 @@ namespace ImmPlayer
             });
         }
 
-        private void PopulatePaintLayer(int id, int sourceId, TimelineData source,
-            N.Properties properties, N.Pivot pivot, N.Key[] keys)
+        private void PopulateLayer(int id, int sourceId, TimelineData source,
+            N.Properties properties, N.Pivot pivot, N.Key[] keys, Action<ulong> completed)
         {
             if (selected != id || !timelineData.TryGetValue(id, out var target))
                 throw new InvalidOperationException("The new layer is unavailable.");
@@ -66,21 +67,39 @@ namespace ImmPlayer
             for (int i = 0; !copyKeys && i < keys.Length; i++)
                 copyKeys = !SameTimelineKey(defaults[i], keys[i]);
 
-            Submit("Copy paint layer properties", () =>
+            bool paint = source.Drawings.Length != 0;
+            Submit("Copy layer properties", () =>
             {
                 properties.mask = target.Canonical.visible == properties.visible ? 6u : 7u;
                 N.Check(N.ImmAuthoring_LayerSetProperties(Doc, id, ref properties));
                 N.Check(N.ImmAuthoring_LayerSetPivot(Doc, id, ref pivot));
-                if (target.Repeat != source.Repeat)
+                if (paint && target.Repeat != source.Repeat)
                     N.Check(N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, id, source.Repeat));
-                continueDrawingCopy = CopyTracks;
+                if (!paint && source.IsTimeline)
+                    N.Check(ImmLiveDrawingEdits.SetGroupTimeline(Doc, id, true, SequenceTick(source.Duration), source.Repeat));
+                continueDrawingCopy = paint && source.FrameRate != target.FrameRate ? CopyRate : CopyTracks;
                 return 0;
             });
+
+            void CopyRate(ulong revision)
+            {
+                Submit("Copy frame rate", () =>
+                {
+                    if (selected != id || HistoryRevisions().Presented != revision)
+                        throw new InvalidOperationException("The destination changed.");
+                    continueDrawingCopy = CopyTracks;
+                    try { return N.ImmAuthoring_PaintSetFrameRates(Doc, new[] { id }, new[] { source.FrameRate }, 1); }
+                    catch (EntryPointNotFoundException)
+                    {
+                        throw new InvalidOperationException("Copying between different frame rates requires an updated plugin.");
+                    }
+                });
+            }
 
             void CopyTracks(ulong revision)
             {
                 if (!copyKeys) { CopyDrawings(revision); return; }
-                Submit("Copy paint layer keys", () =>
+                Submit("Copy layer keys", () =>
                 {
                     if (selected != id || HistoryRevisions().Presented != revision)
                         throw new InvalidOperationException("The destination changed.");
@@ -93,7 +112,8 @@ namespace ImmPlayer
             void CopyDrawings(ulong revision)
             {
                 if (selected != id) throw new InvalidOperationException("The destination changed.");
-                CopyFrameSequence((sourceId, source.Drawings), null, false, revision);
+                if (paint) CopyFrameSequence((sourceId, source.Drawings), null, false, revision, completed);
+                else completed(revision);
             }
         }
 
@@ -167,12 +187,16 @@ namespace ImmPlayer
                     ClosePage();
                     OpenFiles(false, parent.Info.Id);
                 }).SetEnabled(owner.canSavePaint && !Locked(parent));
-                if (selected.Info.Type == ImmDocument.LayerType.Paint)
-                    Control(top, "Duplicate", () =>
+                if (selected.Parent != null && selected.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group)
+                {
+                    var duplicate = Control(top, "Duplicate", () =>
                     {
                         ClosePage();
-                        DuplicatePaintLayer(selected, Matrix4x4.identity);
-                    }).SetEnabled(CanDuplicatePaint(selected));
+                        DuplicateLayer(selected, Matrix4x4.identity);
+                    });
+                    duplicate.SetEnabled(CanDuplicateLayer(selected));
+                    duplicate.tooltip = "Duplicate paint or an unlocked group of paint layers";
+                }
                 if (MergeSibling(selected) is LayerNode lower)
                     Control(top, "Merge down", () => ConfirmMerge(selected, lower));
                 Control(top, "Move…", () => OpenMovePage(selected))
@@ -213,10 +237,54 @@ namespace ImmPlayer
                 node.Info.Type == ImmDocument.LayerType.Paint &&
                 owner.timelineData.TryGetValue(node.Info.Id, out var data) && data.Drawings.Length > 0;
 
-            private void DuplicatePaintLayer(LayerNode node, Matrix4x4 motion)
+            private bool CanDuplicateLayer(LayerNode node)
             {
-                if (!Ready || !CanDuplicatePaint(node)) return;
+                if (!owner.canSavePaint || node.Parent == null || Locked(node) ||
+                    !owner.timelineData.TryGetValue(node.Info.Id, out var data) ||
+                    data.Keys.Count != owner.channelIds.Length ||
+                    data.Keys[(int)KeyChannel.Action].Length != 0) return false;
+                if (node.Info.Type == ImmDocument.LayerType.Paint) return CanDuplicatePaint(node);
+                if (node.Info.Type != ImmDocument.LayerType.Group) return false;
+                foreach (var child in node.Children)
+                    if (!CanDuplicateLayer(child)) return false;
+                return true;
+            }
+
+            private void DuplicateLayer(LayerNode node, Matrix4x4 motion)
+            {
+                if (!Ready || !CanDuplicateLayer(node)) return;
                 if (Playing) owner.document.Pause();
+                string name = NextLayerName(node.Parent, $"{node.Info.Name} copy");
+                if (node.Info.Type == ImmDocument.LayerType.Paint)
+                {
+                    CopyLayer(node, node.Parent.Info.Id, name, motion, null);
+                    return;
+                }
+
+                // Each new parent must be presented before its children can be created.
+                var pendingChildren = new Queue<(LayerNode source, int parent)>();
+                int copyRoot = -1;
+                CopyLayer(node, node.Parent.Info.Id, name, motion, Next);
+
+                void Next(LayerNode source, int copy)
+                {
+                    if (copyRoot < 0) copyRoot = copy;
+                    foreach (var child in source.Children) pendingChildren.Enqueue((child, copy));
+                    if (pendingChildren.Count > 0)
+                    {
+                        var next = pendingChildren.Dequeue();
+                        CopyLayer(next.source, next.parent, next.source.Info.Name, Matrix4x4.identity, Next, true);
+                        return;
+                    }
+                    folded.Add(copyRoot);
+                    owner.Refresh();
+                    FocusLayer(copyRoot, "Duplicated");
+                }
+            }
+
+            private void CopyLayer(LayerNode node, int parent, string name, Matrix4x4 motion,
+                Action<LayerNode, int> completed, bool append = false)
+            {
                 int sourceId = node.Info.Id;
                 var source = owner.timelineData[sourceId];
                 var properties = source.Canonical;
@@ -244,9 +312,10 @@ namespace ImmPlayer
                         SetPoseKey(ref key, motion * local);
                     }
                 }
-                string name = NextLayerName(node.Parent, $"{node.Info.Name} copy");
-                owner.AddWorkspaceLayer(node.Parent.Info.Id, 1, name,
-                    id => owner.PopulatePaintLayer(id, sourceId, source, properties, pivot, keys));
+                int type = node.Info.Type == ImmDocument.LayerType.Paint ? 1 : 0;
+                owner.AddWorkspaceLayer(parent, type, name,
+                    id => owner.PopulateLayer(id, sourceId, source, properties, pivot, keys,
+                        completed == null ? null : _ => completed(node, id)), append);
             }
 
             private static string NextLayerName(LayerNode parent, string stem)

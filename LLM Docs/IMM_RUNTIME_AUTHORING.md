@@ -111,8 +111,12 @@ reusable by Open Brush.
    Indexed creation inserts before the active sibling and inherits the frame
    rate when both layers are paint. Older plugins append using the scene
    rate. View > Transform includes free
-   grip constraints, rotation snap steps, axis flips and reset. Review pivot
-   behaviour and nested group duplication next. The layer row cube toggles
+   grip constraints, rotation snap steps, axis flips and reset. Layer > Duplicate
+   and ALT-grip copy nested groups of paint layers, including sequences,
+   preserving child order, frame rates and holds. Only the copied parent
+   receives the grip motion. Locks, action keys and unsupported layer types
+   disable the operation. Creation happens in stages, so interruption can
+   leave a partial copy. Review pivot behaviour next. The layer row cube toggles
    a session-only box for each paint, picture, model or group. Focus layer
    uses the same local bounds and evaluated placement.
 4. **Animate without redrawing.** Review the distinction between drawing
