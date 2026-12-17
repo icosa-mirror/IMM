@@ -71,7 +71,7 @@ namespace ImmPlayer
                 });
             }
 
-            private TimelineEdit RecordSelectedDrawings(int property)
+            private DrawingPass[] SelectedPasses(bool includeStrokes)
             {
                 var passes = new DrawingPass[selectedDrawings.Count];
                 int i = 0;
@@ -80,14 +80,19 @@ namespace ImmPlayer
                     var hits = pair.Value;
                     var pass = new DrawingPass { Layer = hits.Layer, Drawing = pair.Key, Indices = new int[hits.Count] };
                     hits.Keys.CopyTo(pass.Indices, 0);
-                    if (property != MoveStrokeProperty)
+                    if (includeStrokes)
                     {
                         pass.Strokes = new Stroke[hits.Count];
                         hits.Values.CopyTo(pass.Strokes, 0);
                     }
                     passes[i++] = pass;
                 }
-                owner.RecordTimelineBefore(selectionLayer, property, passes: passes);
+                return passes;
+            }
+
+            private TimelineEdit RecordSelectedDrawings(int property)
+            {
+                owner.RecordTimelineBefore(selectionLayer, property, passes: SelectedPasses(property != MoveStrokeProperty));
                 var edit = owner.historyRecording;
                 edit.AcrossLayers = acrossLayers;
                 if (edit.Before.Revision != selectionRevision)
@@ -320,7 +325,6 @@ namespace ImmPlayer
                 repeatCopy.SetEnabled(false);
                 bool single = !acrossLayers && selectedDrawings.Count == 1 && selection.Count > 0;
                 copySelection.SetEnabled(single);
-                copyToLayer.SetEnabled(single);
                 if (selection.Count > 0) selectionGhost.SetSelection(selection.Values);
                 return true;
             }
@@ -350,6 +354,7 @@ namespace ImmPlayer
                 clearSelection.text = $"Clear ({selectedCount})";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
+                copyToLayer.SetEnabled(owner.canSavePaint);
             }
 
             internal void SelectPresentedStrokes(TimelineEdit edit, bool undo = false, ulong? revision = null)
@@ -441,13 +446,27 @@ namespace ImmPlayer
 
             private void CopySelectionToLayer()
             {
-                if (!Ready || !SelectionCurrent() || selection.Count == 0 ||
-                    !owner.treeNodes.TryGetValue(selectionLayer, out var node) || node.Parent == null ||
-                    Locked(node.Parent) || !TryWorldToInk(selectionLayer, out var inverse)) return;
-                var strokes = new Stroke[selection.Count];
-                selection.Values.CopyTo(strokes, 0);
-                var toDocument = owner.navigation.View.inverse * inverse.inverse;
-                owner.AddWorkspaceLayer(node.Parent.Info.Id, 1, NextLayerName(node.Parent, "Selection"), id =>
+                if (!Ready || !SelectionCurrent() || selectedCount == 0 ||
+                    !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
+                var parent = node.Info.Type == ImmDocument.LayerType.Group ? node : node.Parent;
+                if (parent == null || Locked(parent)) return;
+                if (Playing) owner.document.Pause();
+                // A new selection layer is static. Use every selected drawing, including
+                // strokes outside the current frame, at each source layer's current pose.
+                var sources = SelectedPasses(true);
+                var placements = new Dictionary<int, Matrix4x4>();
+                int count = selectedCount;
+                foreach (var pass in sources)
+                {
+                    if (placements.ContainsKey(pass.Layer)) continue;
+                    if (!TryWorldToInk(pass.Layer, out var inverse))
+                    {
+                        Notice("Check the source layer scale.");
+                        return;
+                    }
+                    placements.Add(pass.Layer, owner.navigation.View.inverse * inverse.inverse);
+                }
+                owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
                     if (owner.selected != id || !ResolvePaintTarget())
                     {
@@ -456,8 +475,19 @@ namespace ImmPlayer
                     }
                     try
                     {
-                        var local = worldToInk * owner.navigation.View * toDocument;
-                        PasteStrokes(strokes, local);
+                        var strokes = new Stroke[count];
+                        int index = 0;
+                        foreach (var pass in sources)
+                        {
+                            var local = worldToInk * owner.navigation.View * placements[pass.Layer];
+                            float scale = local.MultiplyVector(Vector3.right).magnitude;
+                            if (!(scale > 0) || !float.IsFinite(scale)) throw new InvalidOperationException("Check the layer scale.");
+                            foreach (var stroke in pass.Strokes)
+                                strokes[index++] = TransformStroke(stroke, local, scale);
+                        }
+                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, inkSlot, out ulong drawing));
+                        var destination = new DrawingPass { Layer = id, Drawing = drawing, Strokes = strokes };
+                        owner.PublishPass(id, inkRevision, new[] { destination }, "Copy selection to new layer");
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
                     catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }

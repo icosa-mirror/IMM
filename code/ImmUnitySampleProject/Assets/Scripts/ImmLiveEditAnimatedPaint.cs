@@ -77,20 +77,25 @@ namespace ImmPlayer
             string action = "Animated brush")
         {
             if (drawings.Count == 0) return;
+            var passes = new DrawingPass[drawings.Count];
+            int i = 0;
+            foreach (var pair in drawings)
+                passes[i++] = new DrawingPass { Layer = layer, Drawing = pair.Key, Strokes = pair.Value.ToArray() };
+            PublishPass(layer, revision, passes, action);
+        }
+
+        private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action)
+        {
             Submit(action, () =>
             {
-                var passes = new DrawingPass[drawings.Count];
-                int i = 0;
                 long bytes = 0;
-                foreach (var pair in drawings)
+                foreach (var pass in passes)
                 {
-                    var pass = new DrawingPass { Layer = layer, Drawing = pair.Key, Strokes = pair.Value.ToArray() };
                     foreach (var stroke in pass.Strokes)
                     {
                         bytes += stroke.Points.LongLength * 80;
                         foreach (var point in stroke.Points) pass.Width = Mathf.Max(pass.Width, point.Width);
                     }
-                    passes[i++] = pass;
                 }
                 RecordTimelineBefore(layer, AnimatedPaintProperty, passes: passes);
                 if (historyRecording.Before.Revision != revision)
