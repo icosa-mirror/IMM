@@ -143,7 +143,7 @@ namespace ImmPlayer
             }
 
             private VisualElement exposureBar;
-            private Button blank, hold, duplicate, unique, loop, removeKey, remove, undo, redo;
+            private Button blank, holdBefore, hold, duplicate, unique, loop, removeKey, remove, undo, redo;
             private Button exposure;
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
@@ -245,12 +245,16 @@ namespace ImmPlayer
                 exposureBar = Element(panel, "bar");
                 BuildKeyBar();
                 frameTools = Element(exposureBar, "bar");
+                frameTools.AddToClassList("frame-tools");
                 frameTools.style.flexGrow = 1;
                 exposure = Control(frameTools, "", OpenTiming);
                 exposure.AddToClassList("title");
                 exposure.AddToClassList("file-path");
                 blank = Control(frameTools, "+ Blank", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Blank)));
-                hold = Control(frameTools, "+ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
+                holdBefore = Control(frameTools, "‹ Hold", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.HoldBefore)));
+                holdBefore.tooltip = "Insert a hold before this frame";
+                hold = Control(frameTools, "Hold ›", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Hold)));
+                hold.tooltip = "Insert a hold after this frame";
                 duplicate = Control(frameTools, "Duplicate", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Duplicate)));
                 unique = Control(frameTools, "Make unique", () => EditFrame(owner.MakeFrameUnique));
                 removeKey = Control(frameTools, "Remove key", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.RemoveKey)));
@@ -348,6 +352,7 @@ namespace ImmPlayer
                 previousDrawing.SetEnabled(ready && index > 0);
                 nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 blank.SetEnabled(editable);
+                holdBefore.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);

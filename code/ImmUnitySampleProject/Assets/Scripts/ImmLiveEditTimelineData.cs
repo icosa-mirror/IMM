@@ -86,6 +86,7 @@ namespace ImmPlayer
             bool previous = GUI.enabled;
             GUI.enabled &= timelineData.TryGetValue(selected, out TimelineData data) && data.Drawings.Length > 0;
             GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Insert hold before frame")) ChangeFrameTable(FrameAction.HoldBefore);
             if (GUILayout.Button("Insert hold after frame")) ChangeFrameTable(FrameAction.Hold);
             if (GUILayout.Button("Remove key")) ChangeFrameTable(FrameAction.RemoveKey);
             if (GUILayout.Button("Remove frame")) ChangeFrameTable(FrameAction.Remove);
@@ -103,7 +104,7 @@ namespace ImmPlayer
             GUI.enabled = previous;
         }
 
-        private enum FrameAction { Blank, Hold, Duplicate, RemoveKey, Remove }
+        private enum FrameAction { Blank, HoldBefore, Hold, Duplicate, RemoveKey, Remove }
 
         private ulong ReserveBlankDrawing()
         {
@@ -120,7 +121,8 @@ namespace ImmPlayer
             Submit(action == FrameAction.Blank ? "New frame" :
                 action == FrameAction.Duplicate ? "Duplicate frame" :
                 action == FrameAction.RemoveKey ? "Remove key" :
-                action == FrameAction.Hold ? "Insert hold" : "Remove frame", () =>
+                action == FrameAction.HoldBefore ? "Insert hold before" :
+                action == FrameAction.Hold ? "Insert hold after" : "Remove frame", () =>
             {
                 RecordTimelineBefore(selected, -1);
                 if (!timelineData.TryGetValue(selected, out TimelineData data)) throw new InvalidOperationException("Refresh the selected track first.");
@@ -149,24 +151,26 @@ namespace ImmPlayer
                         destination = Math.Min(index, next.Count - 1);
                     }
                 }
+                else if (action == FrameAction.HoldBefore || action == FrameAction.Hold)
+                {
+                    if (action == FrameAction.Hold) destination++;
+                    next.Insert(destination, before[Math.Max(0, destination - 1)]);
+                }
                 else
                 {
-                    ulong handle = action == FrameAction.Hold ? next[index] :
-                        action == FrameAction.Duplicate ? CopyDrawing(next[index], historyRecording.Before.Revision) :
-                        ReserveBlankDrawing();
+                    ulong handle = action == FrameAction.Duplicate
+                        ? CopyDrawing(next[index], historyRecording.Before.Revision)
+                        : ReserveBlankDrawing();
                     // Adding a key on a hold splits it in place. Adding one on a key
                     // inserts time. Either way the rest of this exposure follows the new key.
-                    if (action == FrameAction.Hold || !IsHeldFrame(before, index))
+                    if (!IsHeldFrame(before, index))
                     {
                         destination++;
                         next.Insert(destination, handle);
                     }
-                    if (action != FrameAction.Hold)
-                    {
-                        next[destination] = handle;
-                        for (int i = destination + 1; i < next.Count && next[i] == before[index]; i++)
-                            next[i] = handle;
-                    }
+                    next[destination] = handle;
+                    for (int i = destination + 1; i < next.Count && next[i] == before[index]; i++)
+                        next[i] = handle;
                 }
                 if (artistPanel != null)
                 {

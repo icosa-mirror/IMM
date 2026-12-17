@@ -26,7 +26,7 @@
     -unity-text-align: middle-center;
 }
 .control.delete-layer { background-color: rgb(154, 46, 49); color: white; }
-.key-tools > .control, .brush-options > .control { padding-left: 6px; padding-right: 6px; }
+.key-tools > .control, .brush-options > .control, .frame-tools > .control { padding-left: 6px; padding-right: 6px; }
 .control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }
 .primary, .control:active { background-color: var(--accent); color: rgb(11, 33, 38); }
 .layer { height: 42px; border-bottom-width: 1px; border-bottom-color: var(--edge); }
