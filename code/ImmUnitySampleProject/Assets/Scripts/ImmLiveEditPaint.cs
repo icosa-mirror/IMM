@@ -238,13 +238,17 @@ namespace ImmPlayer
                 // Each preview pass projects the first normal onto the current
                 // tangent, so restore the original orientation on every move.
                 ink[0] = lineStart;
-                Vector3 delta = end.Position - lineStart.Position;
                 if (snap)
                 {
+                    // The floor grid follows workspace navigation, independent of
+                    // the active layer's rotation and its parent transforms.
+                    var gridToInk = worldToInk * owner.navigation.View;
+                    var delta = gridToInk.inverse.MultiplyVector(end.Position - lineStart.Position);
                     int axis = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y) ? 0 : 1;
                     if (Mathf.Abs(delta.z) > Mathf.Abs(delta[axis])) axis = 2;
-                    end.Position = lineStart.Position;
-                    end.Position[axis] += delta[axis];
+                    var snapped = Vector3.zero;
+                    snapped[axis] = delta[axis];
+                    end.Position = lineStart.Position + gridToInk.MultiplyVector(snapped);
                 }
                 float minimum = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
                 if ((end.Position - lineStart.Position).sqrMagnitude < minimum * minimum)
