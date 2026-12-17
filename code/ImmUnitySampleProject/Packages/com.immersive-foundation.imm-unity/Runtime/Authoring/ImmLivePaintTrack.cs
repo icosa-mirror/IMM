@@ -295,6 +295,15 @@ namespace ImmPlayer.Authoring
                         (entry.Properties.PictureImage == null) == (entry.Properties.SoundAudio == null))
                         throw new ArgumentException("Supply one picture or sound per entry and an owning drawing.", nameof(media));
             }
+
+            internal Layer(Layer source, int slot, ImmAuthoringLayerProperties properties)
+            {
+                Id = source.Id;
+                Drawings = source.Drawings;
+                Frames = source.Frames;
+                Media = (ValueTuple<long, ImmAuthoringLayerProperties>[])source.Media.Clone();
+                Media[slot] = (source.Media[slot].Drawing, properties);
+            }
         }
 
         private readonly ImmPlayerManager _manager;
@@ -366,6 +375,57 @@ namespace ImmPlayer.Authoring
             Hide();
             _target = (Layer[])layers.Clone();
             Error = null;
+        }
+
+        /// <summary>Update a picture or speaker in the presented track without seeking or
+        /// recompiling. Retain the returned layer for subsequent edits and SetTracks calls.
+        /// A stale layer or an edit beyond pose and picture opacity needs normal projection.</summary>
+        public bool TryUpdateMedia(Layer layer, int slot, long drawing,
+            ImmAuthoringLayerProperties properties, out Layer updated)
+        {
+            updated = layer;
+            if (_disposed || _document == null || _presented == null || _presented != _target ||
+                _commit != 0 || layer == null || (uint)slot >= (uint)layer.Media.Length ||
+                layer.Media[slot].Drawing != drawing) return false;
+
+            int index = Array.IndexOf(_presented, layer);
+            if (index < 0) return false;
+            var before = layer.Media[slot].Properties;
+            var allowed = before;
+            var pose = properties.Transform;
+            if (!pose.IsFinite() || pose.Flip != ImmAuthoringFlip.None ||
+                !Mathf.Approximately(Quaternion.Dot(pose.Rotation, pose.Rotation), 1f)) return false;
+            allowed.Transform = pose;
+            if (before.PictureImage != null)
+            {
+                if (!(properties.Opacity >= 0f && properties.Opacity <= 1f)) return false;
+                allowed.Opacity = properties.Opacity;
+            }
+            if (!allowed.Equals(properties)) return false;
+            bool move = !before.Transform.Equals(pose);
+            bool fade = before.Opacity != properties.Opacity;
+            if (!move && !fade) return true;
+
+            int id = _bindings[index].MediaIds[slot];
+            try
+            {
+                // These coordinates are already IMM-local. The Unity bridge multiplies
+                // its input by flipZ on the right, so cancel that conversion here.
+                if (move && !_document.SetLayerTransform(id, Matrix4x4.TRS(pose.Position,
+                        pose.Rotation, new Vector3(pose.Scale, pose.Scale, -pose.Scale))))
+                    throw new InvalidOperationException($"Could not move media layer {id}.");
+                // Hidden pictures stay hidden until SetOpacity restores the latest value.
+                if (fade && _visible && !_document.SetLayerOpacity(id, properties.Opacity))
+                    throw new InvalidOperationException($"Could not fade picture layer {id}.");
+                _presented[index] = updated = new Layer(layer, slot, properties);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Never leave a partially applied edit over the canvas fallback.
+                Fail(ex);
+                return false;
+            }
         }
 
         internal static void ValidateLayers(Layer[] layers)
