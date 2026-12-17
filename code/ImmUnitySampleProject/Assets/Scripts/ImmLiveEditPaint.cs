@@ -92,6 +92,7 @@ namespace ImmPlayer
         {
             private readonly List<PaintPoint> ink = new();
             private readonly List<PaintPoint> cappedInk = new();
+            private bool compactCaps;
             private const int CapSteps = 4;
             private int SampleLimit => ImmStrokePreview.MaxPoints - (owner.roundedEnds ? 2 * CapSteps : 0);
             private ImmStrokePreview preview;
@@ -327,6 +328,34 @@ namespace ImmPlayer
                     return;
                 }
 
+                // Short rounded marks grow from a dot. Keep the original hand
+                // path intact so a longer gesture can recover its full length.
+                float length = ink[ink.Count - 1].Length;
+                float diameter = 2 * inkWidth;
+                bool compact = !straight && owner.widthTaper != Taper.Auto && length > 0 && length < diameter;
+                if (compact && owner.widthTaper == Taper.Pressure)
+                {
+                    diameter = 0;
+                    foreach (var sample in ink) diameter = Mathf.Max(diameter, 2 * sample.Width);
+                    compact = length < diameter;
+                }
+                if (compact || compactCaps) first = 0;
+                compactCaps = compact;
+                float span = compact ? Mathf.Clamp(length / diameter, 0.1f, 1f) : 1;
+                var centre = (ink[0].Position + ink[ink.Count - 1].Position) * 0.5f;
+
+                PaintPoint Profile(int index)
+                {
+                    var point = ink[index];
+                    if (compact)
+                    {
+                        point.Width = Mathf.Min(point.Width, 0.75f * length);
+                        point.Position = Vector3.Lerp(centre, point.Position, span);
+                        if (owner.viewFade) point.Direction = ViewDirection(point.Position);
+                    }
+                    return point;
+                }
+
                 // Bake end profiles into ordinary stroke points. The live preview
                 // updates only the changing tail once the first end is established.
                 if (first == 0)
@@ -339,14 +368,14 @@ namespace ImmPlayer
                     int start = first + CapSteps;
                     cappedInk.RemoveRange(start, cappedInk.Count - start);
                 }
-                for (int i = first; i < ink.Count; i++) cappedInk.Add(ink[i]);
+                for (int i = first; i < ink.Count; i++) cappedInk.Add(Profile(i));
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
                 preview.Append(cappedInk, owner.viewFade, first == 0 ? 0 : first + CapSteps);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
-                    var endpoint = ink[index];
-                    var axis = (endpoint.Position - ink[neighbour].Position).normalized;
+                    var endpoint = Profile(index);
+                    var axis = (ink[index].Position - ink[neighbour].Position).normalized;
                     for (int j = 1; j <= CapSteps; j++)
                     {
                         float angle = (start ? CapSteps + 1 - j : j) * (Mathf.PI * 0.5f / CapSteps);
@@ -365,6 +394,17 @@ namespace ImmPlayer
                 bool opacity = !straight && owner.opacityTaper == Taper.Auto;
                 if ((!size && !opacity) || ink.Count == 0)
                 {
+                    // For rounded strokes the preview computes length on the
+                    // capped copy, so accumulate the uncapped path separately.
+                    if (owner.roundedEnds)
+                    {
+                        sample.Length = 0;
+                        if (ink.Count > 0)
+                        {
+                            var last = ink[ink.Count - 1];
+                            sample.Length = last.Length + Vector3.Distance(last.Position, sample.Position);
+                        }
+                    }
                     ink.Add(sample);
                     PreviewInk(ink.Count - 2);
                     return;

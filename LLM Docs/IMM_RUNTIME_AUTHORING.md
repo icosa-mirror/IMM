@@ -90,6 +90,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    below. Returning to Timeline keeps the selected track and zoom.
    Paint and Line preview the active colour over a checkerboard on the
    opacity slider. Each tool keeps its own opacity and width.
+   Short rounded Paint gestures grow from small dots to full brush width.
+   Stationary presses add no geometry. Flat ends, straight lines and automatic
+   width taper retain their own profiles.
    Recolour and Erase now follow a continuous sweep across strokes. The
    gesture may start in empty space. Limit it to the active drawing or the
    visible members of a selection. Keep surviving strokes selected for the
