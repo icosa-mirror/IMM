@@ -77,6 +77,7 @@ namespace ImmPlayer
                 data.Keys.TryGetValue((int)KeyChannel.Transform, out var keys) && keys.Length > 0;
 
             private bool poseChanged, posePending;
+            private bool duplicateLayerGrip;
 
             private Matrix4x4 ReadLocalPose(int layer, out Matrix4x4 parentFromWorld)
             {
@@ -137,6 +138,12 @@ namespace ImmPlayer
                     }
                     if (layerGrip == null)
                     {
+                        duplicateLayerGrip = pointer.Alternate && !recordArmed;
+                        if (duplicateLayerGrip && !CanDuplicatePaint(owner.treeNodes[transformLayer]))
+                        {
+                            Notice("ALT grip duplication requires a paint layer.");
+                            return true;
+                        }
                         if (KeyingPose && (keyTick < 0 || !owner.CanEditTimelineChannel(transformLayer, KeyProperty))) return true;
                         if (!KeyingPose && HasPoseKeys()) { Notice("Select Transform in Keys"); return true; }
                         if (owner.document.GetLayerDiagnostics(transformLayer)?.IsWorldVisible != true)
@@ -160,9 +167,19 @@ namespace ImmPlayer
                         if (recordingPose) FinishPoseRecording();
                         else if (poseChanged)
                         {
-                            if (KeyingPose) SetLayerKey(previewLocal);
-                            else CommitBasePose();
-                            posePending = owner.pending != 0 || owner.awaitingCommit;
+                            if (duplicateLayerGrip)
+                            {
+                                var source = owner.treeNodes[poseLayer];
+                                var delta = previewLocal * (worldToParent * startWorld).inverse;
+                                ClearPosePreview();
+                                DuplicatePaintLayer(source, delta);
+                            }
+                            else
+                            {
+                                if (KeyingPose) SetLayerKey(previewLocal);
+                                else CommitBasePose();
+                                posePending = owner.pending != 0 || owner.awaitingCommit;
+                            }
                         }
                         if (!posePending) ClearPosePreview();
                         if (temporaryTarget) SetTransformTarget(-1);

@@ -194,15 +194,20 @@ namespace ImmPlayer
             {
                 var pose = N.Pivot.Empty;
                 N.Check(N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, layerId, ref pose));
-                Vector3 scale = Vector3.one * pose.scale;
-                if (pose.flip >= 1 && pose.flip <= 3) scale[pose.flip - 1] *= -1;
-                var layer = Matrix4x4.TRS(new Vector3(pose.tx, pose.ty, pose.tz),
-                    new Quaternion(pose.qx, pose.qy, pose.qz, pose.qw), scale);
+                var layer = PoseMatrix(pose.tx, pose.ty, pose.tz, pose.qx, pose.qy, pose.qz, pose.qw, pose.scale, pose.flip);
                 // The Unity binding applies a Z reflection at document placement.
                 var placement = owner.navigation.View * Matrix4x4.Scale(new Vector3(1, 1, -1)) * layer;
                 if (placement.determinant == 0) { inverse = default; return false; }
                 inverse = placement.inverse;
                 return true;
+            }
+
+            private static Matrix4x4 PoseMatrix(float x, float y, float z, float qx, float qy, float qz,
+                float qw, float size, int flip)
+            {
+                Vector3 scale = Vector3.one * size;
+                if (flip >= 1 && flip <= 3) scale[flip - 1] *= -1;
+                return Matrix4x4.TRS(new Vector3(x, y, z), new Quaternion(qx, qy, qz, qw), scale);
             }
 
             private bool BeginPaint()

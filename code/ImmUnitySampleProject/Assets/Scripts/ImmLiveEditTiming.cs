@@ -40,6 +40,13 @@ namespace ImmPlayer
                 artistPanel?.Notice("The destination would exceed one million frames.");
                 return;
             }
+            CopyFrameSequence((source.layer, source.frames), slot, linked, revision);
+        }
+
+        // A new layer replaces its placeholder frame. Timing inserts after a chosen slot.
+        private void CopyFrameSequence((int layer, ulong[] frames) source, int? after, bool linked, ulong revision)
+        {
+            int destination = selected;
             var originals = new Queue<ulong>();
             var copies = new Dictionary<ulong, ulong>();
             if (!linked)
@@ -52,7 +59,13 @@ namespace ImmPlayer
             void InsertNext(ulong expected)
             {
                 bool prepare = originals.Count > 1;
-                string label = linked ? "Insert linked frames" : "Insert frame copies";
+                string label = !after.HasValue ? "Duplicate paint layer" :
+                    linked ? "Insert linked frames" : "Insert frame copies";
+                if (!after.HasValue && source.frames.Length > 1 &&
+                    timelineData.TryGetValue(source.layer, out var originalTrack) &&
+                    timelineData.TryGetValue(destination, out var duplicateTrack) &&
+                    originalTrack.FrameRate != duplicateTrack.FrameRate)
+                    label = $"Duplicate paint layer ({originalTrack.FrameRate} → {duplicateTrack.FrameRate} fps)";
                 if (copies.Count > 1)
                     artistPanel?.Notice($"Copy drawing {copies.Count - originals.Count + 1} of {copies.Count}");
                 Submit(label, () =>
@@ -82,20 +95,24 @@ namespace ImmPlayer
             {
                 RecordTimelineBefore(destination, -1);
                 var edit = historyRecording;
-                if (edit.Before.Revision != expected || SourceSlot() < 0)
+                if (edit.Before.Revision != expected || (after.HasValue && SourceSlot() < 0))
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
                 if (!linked) CopyNext(expected);
-                var frames = edit.Before.Frames;
+                var frames = after.HasValue ? edit.Before.Frames : Array.Empty<ulong>();
+                int start = after.HasValue ? after.Value + 1 : 0;
                 var result = new ulong[checked(frames.Length + source.frames.Length)];
-                Array.Copy(frames, result, slot + 1);
+                Array.Copy(frames, result, start);
                 for (int i = 0; i < source.frames.Length; i++)
                 {
                     ulong original = source.frames[i];
-                    result[slot + 1 + i] = linked ? original : copies[original];
+                    result[start + i] = linked ? original : copies[original];
                 }
-                Array.Copy(frames, slot + 1, result, slot + 1 + source.frames.Length, frames.Length - slot - 1);
-                edit.OriginalSlot = slot;
-                edit.ResultSlot = slot + 1;
+                Array.Copy(frames, start, result, start + source.frames.Length, frames.Length - start);
+                if (after.HasValue)
+                {
+                    edit.OriginalSlot = after.Value;
+                    edit.ResultSlot = start;
+                }
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, destination, result);
             }
         }
