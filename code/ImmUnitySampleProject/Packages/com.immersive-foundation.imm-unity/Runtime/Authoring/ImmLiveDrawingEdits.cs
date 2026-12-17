@@ -125,6 +125,27 @@ namespace ImmPlayer.Authoring
         }
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_PictureCreate2D(int document, int parentLayerId, int childIndex,
+            byte[] nameUtf8, uint nameLength, [In] byte[] encoded, uint byteCount, out int layerId);
+
+        /// <summary>Queue a world-space PNG or JPEG. Commit and wait for presentation separately.</summary>
+        public static int CreatePictureLayer(int document, int parentLayerId, string name,
+            byte[] encoded, out int layerId, int childIndex = -1)
+        {
+            layerId = -1;
+            if (string.IsNullOrWhiteSpace(name) || name.IndexOf('\0') >= 0 || childIndex < -1 ||
+                encoded == null || encoded.Length < 8 || encoded.Length > 32 * 1024 * 1024)
+                return InvalidArgument;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+            try
+            {
+                return ImmAuthoring_PictureCreate2D(document, parentLayerId, childIndex, bytes,
+                    (uint)bytes.Length, encoded, (uint)encoded.Length, out layerId);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_SoundCreatePcm16(int document, int parentLayerId,
             byte[] nameUtf8, uint nameLength, uint sampleRate, uint channels,
             [In] byte[] pcm, uint byteCount, out int layerId);

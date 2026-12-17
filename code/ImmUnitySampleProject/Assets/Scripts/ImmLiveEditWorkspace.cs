@@ -965,6 +965,7 @@ namespace ImmPlayer
                 bool canCreate = CreationParent() != null;
                 addPaint.SetEnabled(canCreate);
                 addGroup.SetEnabled(canCreate);
+                addPicture.SetEnabled(canCreate && owner.canSavePaint);
                 UpdateLayerArrows();
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();

@@ -162,10 +162,14 @@ reusable by Open Brush.
 
 ### Supporting work and later delivery
 
-1. Add Nudge, smoothing, symmetry, brush presets, persistent palettes and
-   stroke optimisation where they support the creation tasks above. Bring in
-   flat image references for drawing and colour picking, then 3D and panoramic
-   references. Preserve these assets on save.
+1. Build on Nudge and stroke optimisation with smoothing, symmetry, brush
+   presets and persistent palettes. **+ Picture** imports flat PNG and JPEG
+   references into the active group or above the active sibling. The reference
+   starts at the parent origin. Use layer transforms for placement, opacity
+   for tracing and the colour picker to sample it. Scene save embeds the
+   original bytes. The first pass accepts up to 32 MiB and 4096 pixels per
+   side using the native image decoder. Panoramas, viewer locking and 3D
+   references remain separate work.
 2. The first audio pass covers WAV import, waveform display, clip timing and
    sound controls in source. Revisit scrubbing when needed for animation timing.
    Defer isolated audition, reimport, additional formats and spatial audio.

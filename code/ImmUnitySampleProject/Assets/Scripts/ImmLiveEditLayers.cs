@@ -21,12 +21,14 @@ namespace ImmPlayer
             return N.ImmAuthoring_LayerSetName(Doc, layer, bytes, (uint)bytes.Length);
         }
 
+        private int InsertionIndex(int parentId) =>
+            treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId
+                ? active.Parent.Children.IndexOf(active) : -1;
+
         private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null, bool append = false)
         {
             var bytes = Encoding.UTF8.GetBytes(name);
-            int index = -1;
-            if (!append && treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId)
-                index = active.Parent.Children.IndexOf(active);
+            int index = append ? -1 : InsertionIndex(parentId);
             QueueLayerCreation("Create layer", Create, created);
 
             int Create(out int id)
@@ -121,7 +123,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, layerUp, layerDown;
+            private Button addPaint, addGroup, addPicture, layerUp, layerDown;
 
             private void BuildLayerBar()
             {
@@ -129,6 +131,13 @@ namespace ImmPlayer
                 layerBar.style.height = 38;
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(true));
                 addGroup = Control(layerBar, "+ Group", () => CreateLayer(false));
+                addPicture = Control(layerBar, "+ Picture", () =>
+                {
+                    var parent = CreationParent();
+                    if (parent == null) return;
+                    if (Playing) owner.document.Pause();
+                    OpenFiles(false, parent.Info.Id, picture: true);
+                });
                 Control(layerBar, "Layer…", OpenLayerPage);
                 layerUp = Control(layerBar, "↑", () => StepLayer(-1));
                 layerDown = Control(layerBar, "↓", () => StepLayer(1));
@@ -536,7 +545,7 @@ namespace ImmPlayer
                 if (node.Info.Type == ImmDocument.LayerType.Group)
                     return node.Children.TrueForAll(CanDelete);
                 return node.Info.Type == ImmDocument.LayerType.Paint ||
-                    node.Info.Type == ImmDocument.LayerType.SpawnArea;
+                    node.Info.Type is ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture;
             }
 
             private void ConfirmDeletion(LayerNode node)
