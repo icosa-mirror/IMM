@@ -46,6 +46,8 @@ namespace ImmPlayer
                     Row(tool, "Grip handle", "Move on axis, plane or ring");
                     Row(tool, "Trigger", "Move pivot / snap ring drag");
                 }
+                else if (owner.paintTool == PaintTool.Line)
+                    Row(tool, "Grip", "Move the origin while drawing a line");
                 else Row(tool, "Grip", autoTransform switch
                 {
                     AutoTarget.Layer => "Target layer under hand",

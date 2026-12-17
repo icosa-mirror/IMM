@@ -83,6 +83,8 @@ namespace ImmPlayer
             private Vector3 lastTip;
             private bool straight;
             private PaintPoint lineStart;
+            private bool lineGrip;
+            private Vector3 lastLineTip;
             private Material inkMaterial;
             private Matrix4x4 worldToInk;
             private int inkLayer, inkSlot;
@@ -232,9 +234,19 @@ namespace ImmPlayer
                 {
                     if (owner.viewFade) end.Direction = ViewDirection(end.Position);
                     lineStart = end;
+                    lastLineTip = end.Position;
                     ink.Add(end);
                     return;
                 }
+
+                if (lineGrip)
+                {
+                    // Carry the origin with the raw tip. A snapped endpoint can
+                    // be off the controller axis and must not feed back into the drag.
+                    lineStart.Position += end.Position - lastLineTip;
+                    if (owner.viewFade) lineStart.Direction = ViewDirection(lineStart.Position);
+                }
+                lastLineTip = end.Position;
 
                 // Each preview pass projects the first normal onto the current
                 // tangent, so restore the original orientation on every move.

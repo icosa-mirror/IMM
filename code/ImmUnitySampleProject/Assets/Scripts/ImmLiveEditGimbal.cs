@@ -287,10 +287,14 @@ namespace ImmPlayer
 
             internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
+                bool tool = owner.leftHanded ? left : right;
+                // Retain the grip until release even if the trigger is released
+                // first, so finishing a line cannot start dragging the workspace.
+                lineGrip = tool && (lineGrip || (straight && ink.Count > 0));
+                if (lineGrip) return true;
                 if (movingPivot) return true;
                 if (layerGrip == null && selectionGrip == null && pointer != null &&
-                    pointer.RouteKeyGrip(owner.leftHanded ? left : right)) return true;
-                bool tool = owner.leftHanded ? left : right;
+                    pointer.RouteKeyGrip(tool)) return true;
                 if (tool && pointer?.ToolAim is Pose aim)
                 {
                     var tip = TipPose(aim);
