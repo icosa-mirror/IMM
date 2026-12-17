@@ -159,8 +159,7 @@ namespace ImmPlayer
                 if (spatial) Control(header, "?", ToggleHelp);
                 transport = Element(panel, "bar");
                 transport.AddToClassList("frame-tools");
-                transport.AddToClassList("frame-tools");
-                Control(transport, "Start", () => Seek(loopRange ? rangeIn / (double)SequenceTicksPerSecond : 0));
+                Control(transport, "«", () => JumpToStartMarker(false)).tooltip = "Previous Start or beginning";
                 previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
@@ -171,6 +170,7 @@ namespace ImmPlayer
                 recordButton.SetEnabled(false);
                 Control(transport, "+1f", () => Step(1));
                 nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
+                Control(transport, "»", () => JumpToStartMarker(true)).tooltip = "Next Start or end";
                 clock = new Label();
                 clock.AddToClassList("title");
                 transport.Add(clock);
@@ -727,10 +727,10 @@ namespace ImmPlayer
             private long FrameAt(double seconds) =>
                 (long)Math.Floor(seconds * owner.timelineFrameRate + 1e-7);
 
-            private void Seek(double seconds)
+            private void Seek(double seconds, bool snap = true)
             {
                 if (!owner.timelineClockValid) return;
-                double time = owner.SnapTime(Math.Max(0, seconds));
+                double time = snap ? owner.SnapTime(Math.Max(0, seconds)) : Math.Max(0, seconds);
                 owner.Run(() => owner.PauseAndSeekTimeline(time));
                 if (owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                     owner.timelineData.TryGetValue(owner.selected, out var data) &&
@@ -739,6 +739,32 @@ namespace ImmPlayer
             }
 
             private void Step(int delta) => Seek(owner.timelinePlayTime + delta / (double)owner.timelineFrameRate);
+
+            private void JumpToStartMarker(bool forward)
+            {
+                if ((!Ready && !owner.TimelinePreviewActive) || !owner.timelineClockValid) return;
+                long now = owner.timelineClock.local;
+                bool bounded = owner.IsRootScope && loopRange;
+                long first = bounded ? rangeIn : 0;
+                // The out point is exclusive. Seeking to it can start the next cycle.
+                long last = bounded ? rangeOut - 1 : owner.timelineClock.duration > 0
+                    ? owner.timelineClock.duration - 1 : SequenceTick(fullRange);
+                long target = forward ? last : first;
+                if (owner.IsRootScope && owner.timelineData.TryGetValue(owner.ScopeNode.Info.Id, out var root) &&
+                    root.Keys.TryGetValue((int)KeyChannel.Action, out var actions))
+                {
+                    foreach (var key in actions)
+                    {
+                        if (key.ticks != 1 || key.boolean != 0) continue;
+                        long tick = SequenceTick(key.seconds);
+                        if (tick < first || tick > last) continue;
+                        if (forward && tick > now) { target = tick; break; }
+                        if (!forward && tick < now) target = tick;
+                    }
+                }
+                // Imported action times can fall between frames.
+                Seek(target / (double)SequenceTicksPerSecond, snap: false);
+            }
 
             private bool Playing => (owner.timelineClock.flags & (ClockPlaying | ClockActionHeld)) == ClockPlaying;
 
