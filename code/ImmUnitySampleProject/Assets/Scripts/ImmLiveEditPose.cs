@@ -74,12 +74,6 @@ namespace ImmPlayer
                 }
                 Select(node);
                 if (Playing && !recordArmed) owner.document.Pause();
-                if (HasPoseKeys() && !recordArmed)
-                {
-                    if (layersOnly) ToggleMode();
-                    if (rangeOpen) ToggleRange();
-                    OpenKeyTrack(KeyChannel.Transform);
-                }
                 SetTransformTarget(owner.selected);
                 Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
@@ -161,8 +155,7 @@ namespace ImmPlayer
                         {
                             if (!CanRecord(KeyChannel.Transform)) { Notice("Cannot record this transform."); return true; }
                         }
-                        else if (KeyingPose && (keyTick < 0 || !owner.CanEditTimelineChannel(transformLayer, KeyProperty))) return true;
-                        else if (!KeyingPose && HasPoseKeys()) { Notice("Select Transform in Keys"); return true; }
+                        else if (!CanPoseLayer()) { Notice("Transform track unavailable here"); return true; }
                         if (owner.document.GetLayerDiagnostics(transformLayer)?.IsWorldVisible != true)
                         { Notice("Show the layer before moving it"); return true; }
                         var local = ReadLocalPose(transformLayer, out worldToParent);
@@ -196,8 +189,7 @@ namespace ImmPlayer
                             }
                             else
                             {
-                                if (KeyingPose) SetLayerKey(previewLocal);
-                                else CommitBasePose(poseLayer, previewLocal);
+                                CommitPose(poseLayer, worldToParent * startWorld, previewLocal);
                                 posePending = owner.pending != 0 || owner.awaitingCommit;
                             }
                         }
@@ -227,7 +219,10 @@ namespace ImmPlayer
             private bool CanChangeTransform() =>
                 Ready && transformLayer >= 0 && transformLayer == owner.selected &&
                 selection.Count == 0 && !SelectionLocked && !recordingPose && !posePending &&
-                (recordArmed ? CanRecord(KeyChannel.Transform) : KeyingPose ? CanWriteKey() : !HasPoseKeys());
+                (recordArmed ? CanRecord(KeyChannel.Transform) : CanPoseLayer());
+
+            private bool CanPoseLayer() => !HasPoseKeys() ||
+                (owner.CanEditTimelineChannel(owner.selected, (int)KeyChannel.Transform) && CurrentKeyTick(out _) >= 0);
 
             private void ChangeTransform(int flipAxis)
             {
@@ -239,10 +234,10 @@ namespace ImmPlayer
                 }
                 if (!CanChangeTransform()) return;
                 if (Playing && !recordArmed) owner.document.Pause();
+                var local = ReadLocalPose(transformLayer, out _);
                 var result = Matrix4x4.identity;
                 if (flipAxis >= 0)
                 {
-                    var local = ReadLocalPose(transformLayer, out _);
                     var p = owner.pivot;
                     var pivot = owner.pivotSupported
                         ? PoseMatrix(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, 1, 0)
@@ -257,8 +252,7 @@ namespace ImmPlayer
                     SamplePose(result);
                     SubmitRecording(transformLayer, KeyChannel.Transform);
                 }
-                else if (KeyingPose) SetLayerKey(result);
-                else CommitBasePose(transformLayer, result);
+                else CommitPose(transformLayer, local, result);
             }
 
             private static N.Properties WithPose(N.Properties values, Matrix4x4 local)
@@ -277,8 +271,42 @@ namespace ImmPlayer
                 return values;
             }
 
-            private void CommitBasePose(int layer, Matrix4x4 local)
+            private static void OffsetPoseKey(ref N.Key key, Matrix4x4 motion)
             {
+                var local = PoseMatrix(key.tx, key.ty, key.tz, key.qx, key.qy, key.qz, key.qw, key.scale, key.flip);
+                SetPoseKey(ref key, motion * local);
+            }
+
+            private void CommitPose(int layer, Matrix4x4 start, Matrix4x4 local)
+            {
+                if (HasPoseKeys())
+                {
+                    const int property = (int)KeyChannel.Transform;
+                    long tick = CurrentKeyTick(out _);
+                    if (tick < 0 || !owner.CanEditTimelineChannel(layer, property)) return;
+                    var data = owner.timelineData[layer];
+                    bool exact = SequenceKeyAt(data, property, tick, out var current, out _) &&
+                        SequenceTick(current.seconds) == tick;
+                    var motion = local * start.inverse;
+                    owner.Submit(exact ? "Update transform key" : "Move all transform keys", () =>
+                    {
+                        owner.RecordTimelineBefore(layer, property);
+                        if (exact)
+                        {
+                            var key = current;
+                            SetPoseKey(ref key, local);
+                            return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
+                        }
+                        foreach (var original in data.Keys[property])
+                        {
+                            var key = original;
+                            OffsetPoseKey(ref key, motion);
+                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                        }
+                        return 0;
+                    });
+                    return;
+                }
                 owner.Submit("Transform layer", () =>
                 {
                     owner.RecordTimelineBefore(layer, BaseLayerProperty);
@@ -305,7 +333,7 @@ namespace ImmPlayer
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
                 poseLayer = -1;
                 poseChanged = posePending = false;
-                poseHint.text = Posing ? "Grip to pose" : "Current pose";
+                if (KeyingPose) keyTick = -1;
             }
         }
     }

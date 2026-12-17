@@ -312,7 +312,8 @@ namespace ImmPlayer
                 fadeCurve = found ? Mathf.Clamp(key.interpolation, 0, Curves.Length - 1) : 1;
                 curve.text = Curves[fadeCurve];
                 if (channel == KeyChannel.Transform)
-                    poseHint.text = recordArmed ? "Grip to record" : Posing ? "Grip to pose" : "Current pose";
+                    poseHint.text = recordArmed ? "Grip to record" : !Posing ? "Current pose" :
+                        exact ? "Grip edits key" : HasPoseKeys() ? "Grip moves all keys" : "Grip moves layer";
                 else if (!recordArmed) SetFade(exact ? key.value : owner.document.GetLayerDiagnostics(owner.selected)?.Opacity ?? 1f);
             }
 
@@ -422,7 +423,7 @@ namespace ImmPlayer
                 });
             }
 
-            private void SetLayerKey(Matrix4x4? pose = null)
+            private void SetLayerKey()
             {
                 int layer = owner.selected;
                 if (!CanWriteKey()) return;
@@ -435,7 +436,7 @@ namespace ImmPlayer
                     boolean = channel == KeyChannel.Visibility && showLayer ? 1 : 0
                 };
                 if (channel == KeyChannel.Transform)
-                    SetPoseKey(ref key, pose ?? ReadLocalPose(layer, out _));
+                    SetPoseKey(ref key, ReadLocalPose(layer, out _));
                 string label = channel.ToString().ToLowerInvariant();
                 owner.Submit($"Set {label} key", () =>
                 {

@@ -280,6 +280,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    to move them. Grip elsewhere to move the target layer or, without a
    target, navigate the view. Free grips hide the gimbal during the drag.
    A handle drag keeps the constrained gimbal visible.
+   Targeting a layer keeps the current track open. With recording off, grip
+   at a transform key to edit just that pose. Between keys, the same motion
+   offsets every transform key together in one undo step, preserving timing
+   and interpolation. A layer without transform keys moves as a whole.
+   To make a new pose, add a transform key first or arm recording.
    The moving preview uses the strokes' own colours and opacity. The
    resting highlight returns on release. Moving a fully selected active
    drawing temporarily poses the layer so no stationary copy remains.

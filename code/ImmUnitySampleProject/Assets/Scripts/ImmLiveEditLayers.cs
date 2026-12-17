@@ -520,8 +520,7 @@ namespace ImmPlayer
                     {
                         ref var key = ref keys[i];
                         if (key.property != (int)KeyChannel.Transform) continue;
-                        var local = PoseMatrix(key.tx, key.ty, key.tz, key.qx, key.qy, key.qz, key.qw, key.scale, key.flip);
-                        SetPoseKey(ref key, motion * local);
+                        OffsetPoseKey(ref key, motion);
                     }
                 }
                 int type = node.Info.Type == ImmDocument.LayerType.Paint ? 1 : 0;
