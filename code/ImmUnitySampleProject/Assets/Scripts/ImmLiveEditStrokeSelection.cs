@@ -113,7 +113,6 @@ namespace ImmPlayer
             {
                 selectionLayer = owner.selected;
                 selectionRevision = owner.HistoryRevisions().Presented;
-                acrossLayers = allLayers;
             }
 
             private void SweepInput(Pose aim, bool start)
@@ -123,7 +122,7 @@ namespace ImmPlayer
                     CancelPaint();
                     if (!Ready || page != null) return;
                     if (!allLayers && !ResolvePaintTarget(running: true)) return;
-                    if (!SelectionCurrent() || acrossLayers != allLayers || pointer.AlternatePressure < 0.15f)
+                    if (!SelectionCurrent() || pointer.AlternatePressure < 0.15f)
                         ClearSelection();
                     StartSelection();
                     subtractSweep = pointer.AlternatePressure >= 0.85f;
@@ -154,13 +153,19 @@ namespace ImmPlayer
             private void CollectHits(Vector3 worldTip, bool selectAll)
             {
                 bool changed = false;
-                if (acrossLayers)
+                if (allLayers)
                 {
                     foreach (var layer in owner.timelineData.Keys)
                         changed |= CollectLayer(layer, worldTip, selectAll);
                 }
                 else changed = CollectLayer(selectionLayer, worldTip, selectAll);
-                if (changed) UpdateSelectionMesh();
+                if (!changed) return;
+                // Scope limits new hits. Existing hits from earlier sweeps can still
+                // require document coordinates after switching back to Active layer.
+                acrossLayers = false;
+                foreach (var hits in selectedDrawings.Values)
+                    if (hits.Layer != selectionLayer) { acrossLayers = true; break; }
+                UpdateSelectionMesh();
             }
 
             private SweepTarget ReadSweepTarget(int layer, ulong drawing, ulong revision, Vector3 tip,

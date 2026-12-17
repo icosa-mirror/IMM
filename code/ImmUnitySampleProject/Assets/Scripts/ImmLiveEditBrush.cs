@@ -132,14 +132,12 @@ namespace ImmPlayer
                     allLayers = !allLayers;
                     scopeButton.text = allLayers ? "All layers" : "Active layer";
                     scopeButton.EnableInClassList("primary", allLayers);
-                    ClearSelection();
                 });
                 scopeButton.tooltip = "Include all visible unlocked paint layers";
                 frameScope = Control(tools, "All frames", () =>
                 {
                     allFrames = !allFrames;
                     frameScope.EnableInClassList("primary", allFrames);
-                    ClearSelection();
                 });
                 frameScope.tooltip = "Select across every drawing in the chosen layers";
                 scopeButton.style.display = frameScope.style.display = DisplayStyle.None;

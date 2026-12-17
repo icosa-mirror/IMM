@@ -108,7 +108,9 @@ reusable by Open Brush.
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.
    In the [Selection tool](https://quill.art/tutorials_tools.html), All frames
-   and All layers work independently. Erase, Recolour, Grab and Thickness
+   and All layers work independently. Changing either scope preserves
+   the selection. ALT can add or remove hits within the new scope, while
+   Select all replaces the selection. Erase, Recolour, Grab and Thickness
    act on selected drawings across frames when All frames is enabled.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo restores the stroke content and leaves
