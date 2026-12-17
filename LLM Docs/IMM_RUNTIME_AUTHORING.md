@@ -13,44 +13,68 @@ This review was static; it did not rerun builds, benchmarks, devices, or CI.
 
 ## Editor app roadmap
 
-Rebalanced 17 December 2026. Advance one usable artist task in each area
-before deepening any one of them. Use Quill's documented workflows as the
-interaction reference, with original UI and assets. Keep reusable document
-operations in the IMM package for Open Brush. Implementation status below
-describes source changes only.
+Updated 17 December 2026. Prioritise the work artists repeat while making
+a scene. Paint a pose, refine it, create the next drawing, adjust spacing and
+play it back. Return to those tasks after each change. Give priority to
+corrections that remove friction in this sequence. Keep document operations
+reusable by Open Brush.
 
-### Next development cycle
+### How to review a workflow
 
-1. **Painting.** Add [Optimize](https://quill.art/tutorials_tools.html) with
-   adjustable simplification and direct stroke targeting. Reuse the existing
-   editing and undo path. Protect silhouettes, width, colour and brush orientation.
-2. **Reference media.** Import a flat PNG or JPEG as a picture layer in the
-   open document. Use existing placement, scale, lock and opacity controls and
-   embed the image in Save Copy. Offline picture creation is already available.
-3. **Selection and animation.** Build on multi-layer selection and single-frame
-   paste. Copy a frame range between paint layers, preserving held drawings,
-   timing and relative placement in a single undoable operation.
-4. **Camera and presentation.** Build on spawn areas and the existing timeline.
-   Author a camera view, then key its transform and preview the shot.
-5. **Export.** Use that camera and the playback range to render a numbered
-   image sequence. Keep IMM Save Copy independent of rendered output.
-6. **Audio.** Resume with transient scrub feedback and isolated audition
-   while stopped. WAV import, timeline waveforms, trim, positioning, gain,
-   mute, solo and looping are already implemented in source.
+1. Start with the relevant [Quill tutorial](https://quill.art/tutorials.html).
+   Follow the task as taught, including the starting selection, active layer,
+   controller hand, trigger pressure, modifiers and shortcuts. Check the
+   [button mapping](https://quill.art/tutorials_button_mapping.html) and the
+   controls shown in the tutorial.
+2. Compare the same action in Quill's UI and the Editor. Check what stays
+   selected, what changes during a drag, what happens on release, how to
+   repeat the action and what undo restores. Check both handedness settings.
+   Where the documentation is ambiguous, confirm the interaction in Quill
+   before treating an inferred behaviour as established.
+3. Fix differences in existing interactions before adding parallel commands
+   or extra panels. Use original code, visuals and assets. Keep local reference
+   captures and simulator automation outside the public project.
 
-### Further work by area
+### Creation priorities
 
-1. Painting includes Nudge, smoothing, layer and document optimisation,
-   symmetry, brush presets and persistent palettes.
-2. Reference media includes 3D models and panoramic images.
-3. Selection includes nested groups, moving animated selections to new
-   layers and sculpting or recolouring across multiple frames.
-4. Presentation includes camera paths, shot sequencing, transitions,
-   viewer starting positions and playback behaviour.
-5. Export includes Quill-compatible projects, video and standalone presentations.
-6. Audio includes reimport, additional formats, mono spatialisation and distance
-   attenuation. Follow the [sound controls](https://quill.art/tutorials_audio.html).
-   Keep master playback volume and monitoring independent of saved gain and loop.
+1. **Refine the drawing.** Start with the [painting and selection tools](https://quill.art/tutorials_tools.html).
+   The current sculpt path chooses one stroke on trigger-down. Compare a
+   continuous sweep across several strokes in Quill, first with no selection
+   and then with a selection across layers. Prioritise Recolour and Erase.
+   Preserve pressure, inner and outer radius, opacity restoration, removal of
+   fully erased strokes and one undo per gesture. Review Grab and Thickness
+   separately for when they acquire points. Check colour blending, tool switching,
+   eyedropper, quick delete and the feedback at the brush tip.
+2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
+   Review drawing, adding a blank, holding, duplicating, making a drawing
+   independent and stepping back and forth with the off-hand stick. Check that
+   onion skins and the active drawing follow the playhead. Make it apparent
+   when changing one drawing affects multiple held frames.
+3. **Reuse and retime motion.** Build on frame blocks, multi-layer selection
+   and single-frame paste. Copy a range between paint layers while retaining
+   held drawings and spacing. Move animated selections to new layers, then
+   extend recolouring and sculpting across selected frames. Review selection
+   scope, nested groups, transform duplication and repeat-transform shortcuts.
+4. **Animate without redrawing.** Review the distinction between drawing
+   changes and transform or opacity keys. Follow the tutorial through
+   recording a move, adjusting keys, changing clip timing, looping and
+   replaying the result. Check that returning to painting restores the
+   intended layer, drawing and tool.
+
+### Supporting work and later delivery
+
+1. Add Nudge, smoothing, symmetry, brush presets, persistent palettes and
+   stroke optimisation where they support the creation tasks above. Bring in
+   flat image references for drawing and colour picking, then 3D and panoramic
+   references. Preserve these assets on save.
+2. The first audio pass covers WAV import, waveform display, clip timing and
+   sound controls in source. Revisit scrubbing when needed for animation timing.
+   Defer isolated audition, reimport, additional formats and spatial audio.
+3. Keep camera views and paths available for shot composition work. Defer
+   presentation sequencing, transitions and viewer startup options.
+4. Keep reliable IMM Save Copy part of every authoring change. Schedule
+   Quill-compatible export, rendered sequences, video, standalone presentations
+   and publishing after the core painting and animation workflows.
 
 ## 1. Current position
 

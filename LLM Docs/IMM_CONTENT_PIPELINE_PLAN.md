@@ -184,13 +184,13 @@ The preferred first candidate is:
 ## 4. Delivery tracks and dependencies
 
 The [Editor app roadmap](IMM_RUNTIME_AUTHORING.md#editor-app-roadmap)
-sets the cross-feature development cycle for the sample. After the first audio
-pass, rotate through stroke optimisation, live image layers, animated clipboard
-operations, camera authoring and image-sequence export before returning to audio.
-Reuse geometry transactions for painting and selection. Bridge offline picture
-creation to live layer creation and asset saving. Share the camera and timeline
-range between shot preview and rendered output. The order below covers the
-underlying content pipeline separately.
+prioritises painting and animation. First review how artists refine strokes,
+create poses, reuse drawings, retime motion and key layer transforms using
+Quill's UI and tutorials. Address interaction gaps in the existing tools first.
+Shared dependencies include selection-aware stroke transactions, held drawing
+identity, multi-frame editing and reliable IMM saves. Reference media and
+audio serve creation tasks. Publishing and rendered export are later work.
+The order below covers the underlying content pipeline separately.
 
 Current execution order (2026-10-23):
 
