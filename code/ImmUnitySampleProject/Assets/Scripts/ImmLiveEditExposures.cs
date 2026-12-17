@@ -148,7 +148,7 @@ namespace ImmPlayer
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
-            private int firstChange, lastChange;
+            private int lastChange;
 
             private void StepDrawing(int direction)
             {
@@ -156,7 +156,8 @@ namespace ImmPlayer
                 int slot = CurrentSlot();
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;
-                int target = AdjacentDrawing(frames, slot, direction);
+                // From a hold the most recent key starts the current drawing.
+                int target = direction < 0 ? slot - 1 : AdjacentDrawing(frames, slot, 1);
                 if (target < 0) return;
                 // Land on the first exposure, even when stepping back over a long hold.
                 while (target > 0 && frames[target - 1] == frames[target]) target--;
@@ -314,7 +315,6 @@ namespace ImmPlayer
                     usage.Clear();
                     if (track != null && track.Drawings.Length > 0)
                     {
-                        firstChange = AdjacentDrawing(track.Drawings, 0, 1);
                         lastChange = AdjacentDrawing(track.Drawings, track.Drawings.Length - 1, -1);
                     }
                     if (track != null)
@@ -344,7 +344,7 @@ namespace ImmPlayer
                     if (!rangeOpen) UpdateGroupTools(track, ready && !locked && owner.timelineClockValid);
                     return;
                 }
-                previousDrawing.SetEnabled(ready && firstChange >= 0 && index >= firstChange);
+                previousDrawing.SetEnabled(ready && index > 0);
                 nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 blank.SetEnabled(editable);
                 hold.SetEnabled(editable);
