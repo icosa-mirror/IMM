@@ -116,7 +116,7 @@ namespace ImmPlayer
                 {
                     settings.renderMode = PanelRenderMode.WorldSpace;
                     document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                    document.worldSpaceSize = new Vector2(920, 460);
+                    document.worldSpaceSize = new Vector2(920, 560);
                     // World-space UI Toolkit uses 100 points per metre before transform scaling.
                     surface.transform.localScale = Vector3.one * 0.05f;
                 }
@@ -135,7 +135,7 @@ namespace ImmPlayer
                 panel.style.position = Position.Absolute;
                 panel.style.left = panel.style.bottom = spatial ? 0 : 16;
                 panel.style.width = spatial ? 920 : 960;
-                panel.style.height = spatial ? 460 : 320;
+                panel.style.height = spatial ? document.worldSpaceSize.y : 320;
 
                 header = Element(panel, "bar");
                 title = new Label("LAYERS");
@@ -220,7 +220,7 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     owner.document.SetTransform(owner.navigation.View);
-                    BuildHandReadout(root);
+                    BuildHandReadout(document);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
@@ -230,7 +230,16 @@ namespace ImmPlayer
                 BuildLayerBar();
                 BuildExposureBar();
                 BuildRange();
-                if (spatial) BuildWorkspaceFooter();
+                if (spatial)
+                {
+                    BuildWorkspaceFooter();
+                    panel.style.paddingTop = 52;
+                    pinButton = Control(panel, "Pin", () => pointer.SetPinned(!pointer.Pinned));
+                    pinButton.style.position = Position.Absolute;
+                    pinButton.style.top = 4;
+                    pinButton.style.right = 8;
+                    pinButton.style.width = 106;
+                }
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
@@ -1010,12 +1019,26 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
+            private Button pinButton;
+            private GameObject readoutSurface;
             private VisualElement handReadout, handProgress;
             private Label handLayer, handFrame;
             private int handSlot = -1, handCount = -1;
+            private long handTimelineFrame = -1;
 
-            private void BuildHandReadout(VisualElement root)
+            private void BuildHandReadout(UIDocument workspace)
             {
+                readoutSurface = new GameObject("Animation hand readout");
+                readoutSurface.SetActive(false);
+                readoutSurface.transform.localScale = surface.transform.localScale;
+                var readout = readoutSurface.AddComponent<UIDocument>();
+                readout.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
+                readout.worldSpaceSize = workspace.worldSpaceSize;
+                readout.panelSettings = settings;
+                readoutSurface.SetActive(true);
+                var root = readout.rootVisualElement;
+                root.pickingMode = PickingMode.Ignore;
+                root.styleSheets.Add(Resources.Load<StyleSheet>("ImmTimeline"));
                 handReadout = Element(root, "hand-readout");
                 handReadout.pickingMode = PickingMode.Ignore;
                 handReadout.style.display = DisplayStyle.None;
@@ -1031,22 +1054,27 @@ namespace ImmPlayer
 
             private void UpdateHandReadout()
             {
+                pinButton.text = pointer.Pinned ? "To hand" : "Pin";
+                pinButton.tooltip = pointer.Pinned ? "Return panel to the non-dominant hand" : "Keep panel in place";
                 if (!pointer.ShowHandReadout || !owner.treeNodes.TryGetValue(owner.selected, out var node))
                 {
                     handReadout.style.display = DisplayStyle.None;
                     return;
                 }
+                var pose = pointer.HandSurface;
+                readoutSurface.transform.SetPositionAndRotation(pose.position, pose.rotation);
                 handReadout.style.display = DisplayStyle.Flex;
                 handLayer.text = node.Info.Name;
                 int count = owner.timelineData.TryGetValue(owner.selected, out var track) ? track.Drawings.Length : 0;
                 int slot = count > 1 ? CurrentSlot() : -1;
-                if (slot == handSlot && count == handCount) return;
+                long current = FrameAt(owner.timelinePlayTime);
+                if (slot == handSlot && count == handCount && current == handTimelineFrame) return;
+                handTimelineFrame = current;
                 handSlot = slot;
                 handCount = count;
-                handFrame.style.display = handProgress.style.display = slot >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                if (slot < 0) return;
-                handFrame.text = $"{slot + 1} / {count}";
-                handProgress.style.width = Length.Percent(100f * (slot + 1) / count);
+                handFrame.text = slot >= 0 ? $"F{current}   {slot + 1}/{count}" : $"F{current}";
+                handProgress.style.display = slot >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                if (slot >= 0) handProgress.style.width = Length.Percent(100f * (slot + 1) / count);
             }
 
             internal void Update(bool visible)
@@ -1171,6 +1199,11 @@ namespace ImmPlayer
                 {
                     surface.SetActive(false);
                     UnityEngine.Object.Destroy(surface);
+                }
+                if (readoutSurface != null)
+                {
+                    readoutSurface.SetActive(false);
+                    UnityEngine.Object.Destroy(readoutSurface);
                 }
                 if (settings != null) UnityEngine.Object.Destroy(settings);
             }

@@ -47,11 +47,16 @@ controls and artwork. Keep items open until the interaction is verified.
 
 6. [ ] Pin the full panel in space from its upper corner. Replace the pin
    with a hand control to reattach it to the non-dominant hand.
+   Pin and To hand are available at the top right in VR. Pinning holds
+   the workspace at its current world pose until reattached.
 7. [ ] Detach and reposition the panel by gripping its body anywhere.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
 9. [ ] Show the frame number and loop progress on the non-dominant hand
    independently of panel placement.
+   A separate hand surface shows the timeline frame and active layer
+   when the panel is hidden or pinned. Animated drawings also show their
+   current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
 11. [ ] Keep several pages active together, including brush controls,
     camera view and the document's quick save action.

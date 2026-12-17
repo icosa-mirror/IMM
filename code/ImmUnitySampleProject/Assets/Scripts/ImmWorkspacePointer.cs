@@ -71,6 +71,9 @@ namespace ImmPlayer
         internal Action ToggleHelp, ToggleSelection;
         private bool hideHeld, helpHeld, selectHeld, hidden;
         internal bool ShowHandReadout { get; private set; }
+        internal Pose HandSurface { get; private set; }
+        internal bool Pinned { get; private set; }
+        internal void SetPinned(bool pinned) => Pinned = pinned;
 
         private void PanelButtons(bool hide, bool help, bool select, bool available, bool onPage)
         {
@@ -116,7 +119,7 @@ namespace ImmPlayer
             panelDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool select);
             PanelButtons(hide, menu || toolMenu, select, idle, onPage);
             FrameStick?.Invoke(axis, click, Alternate, (idle || (drawing && mounted && !navigating && Selecting?.Invoke() == true)) && !hide && !menu && !toolMenu);
-            ShowHandReadout = mounted && hidden;
+            ShowHandReadout = mounted && (hidden || Pinned);
             if (!mounted && !pointing)
             {
                 CancelGesture();
@@ -124,12 +127,12 @@ namespace ImmPlayer
                 return;
             }
 
-            bool show = mounted && !hidden;
+            bool show = (mounted || Pinned) && !hidden;
             panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
             if (mounted)
             {
-                Pose pose = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
-                surface.SetPositionAndRotation(pose.position, pose.rotation);
+                HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
+                if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
             }
             if (navigating || !pointing)
             {
