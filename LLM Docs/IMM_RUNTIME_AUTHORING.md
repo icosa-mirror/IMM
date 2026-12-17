@@ -69,12 +69,21 @@ reusable by Open Brush.
    act on selected drawings across frames when All frames is enabled.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo restores the stroke content and leaves
-   the new layer empty. Next review nested groups, transform duplication
-   and repeat-transform shortcuts.
+   the new layer empty. Transform again repeats a selection edit across
+   layers and drawings. Auto select can target a layer or group or stay
+   off. Follow the [transform workflow](https://quill.art/tutorials_transform.html)
+   for ALT grip. Animate duplicates advances the selection copy to the
+   next frame. Duplicate on a paint layer creates an independent sibling
+   with its own drawings and preserves links inside the copy. ALT grip
+   also offsets its pose and transform keys. Undo removes the copied
+   frames but leaves the sibling. Imported drawings can change rate when
+   the new layer inherits the scene rate. Review free transform constraints,
+   rotation snapping and nested group duplication next.
 4. **Animate without redrawing.** Review the distinction between drawing
    changes and transform or opacity keys. Follow the tutorial through
    recording a move, adjusting keys, changing clip timing, looping and
-   replaying the result. Check that returning to painting restores the
+   replaying the result. Selected keys support batch deletion and
+   interpolation changes. Check that returning to painting restores the
    intended layer, drawing and tool.
 
 ### Supporting work and later delivery
