@@ -80,7 +80,7 @@ namespace ImmPlayer
                         !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
-                    selectionGrip = new ImmWorkspaceNavigation();
+                    selectionGrip = FreeGrip(selectionInverse.inverse.MultiplyPoint3x4(selectionPivot.position));
                     copyStroke = pointer.Alternate;
                 }
                 if (!Ready || !SelectionCurrent() || page != null || !owner.visible)

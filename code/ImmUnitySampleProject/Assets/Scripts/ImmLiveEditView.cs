@@ -135,28 +135,11 @@ namespace ImmPlayer
                 free = Control(rotation, "Free", () => SetUpright(false));
                 level = Control(rotation, "Yaw only", () => SetUpright(true));
                 SetUpright(owner.restrictRotationToYaw);
-                Button automatic = null;
-                automatic = Control(rotation, $"Auto select · {autoTransform}", () =>
+                Control(rotation, "Transform…", () =>
                 {
-                    autoTransform = autoTransform switch
-                    {
-                        AutoTarget.None => AutoTarget.Layer,
-                        AutoTarget.Layer => AutoTarget.Group,
-                        _ => AutoTarget.None
-                    };
-                    if (autoTransform != AutoTarget.None) SetTransformTarget(-1);
-                    automatic.text = $"Auto select · {autoTransform}";
-                    automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
-                    detail.text = autoTransform switch
-                    {
-                        AutoTarget.Layer => "Grip a stroke to transform its layer. Grip empty space to navigate.",
-                        AutoTarget.Group => "Grip a stroke to transform its parent group. Ungrouped strokes move the view.",
-                        _ => "Use the four arrows beside a layer to transform it."
-                    };
+                    ClosePage();
+                    OpenTransformPage();
                 });
-                automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
-
-                if (IsSpatial) BuildGimbalSettings(page);
                 var guides = Element(page, "bar");
                 Button floor = null;
                 floor = Control(guides, "Floor grid", () =>

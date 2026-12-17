@@ -13,6 +13,15 @@ namespace ImmPlayer
         private Vector3 position;
         private Quaternion rotation = Quaternion.identity;
         private float scale = 1;
+        private readonly Vector3? fixedPivot;
+        private readonly bool allowRotation, allowScale;
+
+        internal ImmWorkspaceNavigation(Vector3? fixedPivot = null, bool allowRotation = true, bool allowScale = true)
+        {
+            this.fixedPivot = fixedPivot;
+            this.allowRotation = allowRotation;
+            this.allowScale = allowScale;
+        }
 
         internal bool Grabbing => held != 0;
         internal Matrix4x4 View => Matrix4x4.TRS(position, rotation, Vector3.one * scale);
@@ -80,9 +89,10 @@ namespace ImmPlayer
             if (continuing)
             {
                 float factor = hands == 3 ? span / previousSpan : StickScaleFactor(stick, dt);
-                float nextScale = Mathf.Clamp(scale * factor, 0.001f, 1000);
-                Quaternion turn = current.rotation * Quaternion.Inverse(previous.rotation);
-                position = current.position + turn * ((position - previous.position) * (nextScale / scale));
+                float nextScale = allowScale ? Mathf.Clamp(scale * factor, 0.001f, 1000) : scale;
+                Quaternion turn = allowRotation ? current.rotation * Quaternion.Inverse(previous.rotation) : Quaternion.identity;
+                Vector3 anchor = fixedPivot ?? previous.position;
+                position = (fixedPivot ?? current.position) + turn * ((position - anchor) * (nextScale / scale));
                 rotation = (turn * rotation).normalized;
                 scale = nextScale;
             }

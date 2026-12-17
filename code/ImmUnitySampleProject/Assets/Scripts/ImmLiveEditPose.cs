@@ -153,7 +153,9 @@ namespace ImmPlayer
                         poseLayer = transformLayer;
                         if (KeyingPose && recordArmed) BeginPoseRecording(local);
                         if (poseLayer < 0) return true;
-                        layerGrip = new ImmWorkspaceNavigation();
+                        var pivot = owner.pivot;
+                        var center = owner.pivotSupported ? new Vector3(pivot.tx, pivot.ty, pivot.tz) : Vector3.zero;
+                        layerGrip = FreeGrip(startWorld.MultiplyPoint3x4(center));
                     }
                     if (recordingPose && owner.timelineClock.local < lastRecordTick)
                     {

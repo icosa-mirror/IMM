@@ -21,7 +21,11 @@ namespace ImmPlayer
         {
             private readonly ImmTransformGimbal gimbal = new();
             private bool showGimbal = true, movingPivot;
-            private int snapDegrees = 15;
+            private int snapSteps = 12;
+            private bool freeTranslate = true, freeRotate = true, freeScale = true;
+
+            private ImmWorkspaceNavigation FreeGrip(Vector3 pivot) =>
+                new ImmWorkspaceNavigation(freeTranslate ? (Vector3?)null : pivot, freeRotate, freeScale);
             private Pose selectionPivot, pivotPreview;
             private Matrix4x4 gimbalMotion, pivotInverse;
             private int pivotLayer;
@@ -102,8 +106,67 @@ namespace ImmPlayer
                 Notice(showGimbal ? "Gimbal on" : "Gimbal off");
             }
 
+            private void OpenTransformPage()
+            {
+                if (!BeginPage()) return;
+                var header = Element(page, "bar");
+                var title = new Label { enableRichText = false };
+                title.AddToClassList("file-path");
+                header.Add(title);
+                var detail = new Label();
+                detail.AddToClassList("timing-note");
+                Button automatic = null;
+                automatic = Control(header, "", () =>
+                {
+                    autoTransform = autoTransform switch
+                    {
+                        AutoTarget.None => AutoTarget.Layer,
+                        AutoTarget.Layer => AutoTarget.Group,
+                        _ => AutoTarget.None
+                    };
+                    if (autoTransform != AutoTarget.None) SetTransformTarget(-1);
+                    RefreshTarget();
+                });
+                RefreshTarget();
+
+                void RefreshTarget()
+                {
+                    string target = selection.Count > 0 ? "Selection" :
+                        owner.treeNodes.TryGetValue(transformLayer, out var node) ? node.Info.Name : "Camera";
+                    title.text = $"Transform    /    {target}";
+                    automatic.text = $"Auto select · {autoTransform}";
+                    automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
+                    detail.text = autoTransform switch
+                    {
+                        AutoTarget.Layer => "Grip a stroke to transform its layer. Grip empty space to navigate.",
+                        AutoTarget.Group => "Grip a stroke to transform its parent group. Ungrouped strokes move the view.",
+                        _ => "Use the four arrows beside a layer to transform it."
+                    };
+                }
+                Control(header, "Done", ClosePage);
+                if (IsSpatial) BuildGimbalSettings(page);
+                page.Add(detail);
+            }
+
             private void BuildGimbalSettings(VisualElement parent)
             {
+                var constraints = Element(parent, "bar");
+                constraints.Add(new Label("Free transform    "));
+                Option("Translate", () => freeTranslate, value => freeTranslate = value);
+                Option("Rotate", () => freeRotate, value => freeRotate = value);
+                Option("Scale", () => freeScale, value => freeScale = value);
+
+                void Option(string label, Func<bool> read, Action<bool> write)
+                {
+                    Button button = null;
+                    button = Control(constraints, label, () =>
+                    {
+                        write(!read());
+                        button.EnableInClassList("primary", read());
+                    });
+                    button.EnableInClassList("primary", read());
+                }
+
                 var bar = Element(parent, "bar");
                 Button toggle = null;
                 toggle = Control(bar, "Show gimbal", () =>
@@ -120,19 +183,27 @@ namespace ImmPlayer
                 });
                 animate.tooltip = "ALT grip and Transform again create a new drawing for each copy";
                 animate.EnableInClassList("primary", animateDuplicates);
-                bar.Add(new Label("    Rotation snap    "));
-                var choices = new[] { 1, 5, 15, 30, 45, 90 };
-                var buttons = new Button[choices.Length];
-                for (int i = 0; i < choices.Length; i++)
+                Control(bar, "Transform again", () =>
                 {
-                    int step = choices[i];
-                    buttons[i] = Control(bar, $"{step}°", () =>
-                    {
-                        snapDegrees = step;
-                        for (int j = 0; j < choices.Length; j++)
-                            buttons[j].EnableInClassList("primary", choices[j] == step);
-                    });
-                    buttons[i].EnableInClassList("primary", step == snapDegrees);
+                    ClosePage();
+                    RepeatCopy();
+                }).SetEnabled(copyTransform.HasValue && selection.Count > 0 && SelectionCurrent());
+
+                var snap = Element(parent, "bar");
+                snap.Add(new Label("Rotation snapping steps    "));
+                var count = new Label();
+                count.style.width = 115;
+                Control(snap, "−", () => SetSteps(snapSteps - 1));
+                snap.Add(count);
+                Control(snap, "+", () => SetSteps(snapSteps + 1));
+                foreach (int preset in new[] { 4, 8, 12, 24, 72, 360 })
+                    Control(snap, $"{preset}", () => SetSteps(preset));
+                SetSteps(snapSteps);
+
+                void SetSteps(int steps)
+                {
+                    snapSteps = Mathf.Clamp(steps, 2, 360);
+                    count.text = $"{snapSteps}  ({360f / snapSteps:0.##}°)";
                 }
             }
 
@@ -207,7 +278,7 @@ namespace ImmPlayer
                         if (handle != Handle.None) gimbal.Begin(handle, frame, tip);
                     }
                     if (gimbal.Active != Handle.None)
-                        gimbalMotion = gimbal.Motion(tip, pointer.ToolTrigger ? snapDegrees : 0);
+                        gimbalMotion = gimbal.Motion(tip, pointer.ToolTrigger ? 360f / snapSteps : 0);
                 }
                 if (gimbal.Active != Handle.None)
                 {
