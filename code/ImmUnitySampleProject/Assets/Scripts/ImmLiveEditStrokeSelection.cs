@@ -19,8 +19,8 @@ namespace ImmPlayer
                 internal Matrix4x4 Placement;
             }
             private readonly Dictionary<ulong, DrawingHits> selectedDrawings = new();
-            private bool allLayers, acrossLayers;
-            private Button scopeButton;
+            private bool allLayers, allFrames, acrossLayers;
+            private Button scopeButton, frameScope;
             private SortedList<int, Stroke> selection = new();
             private bool sweeping;
             private int selectedCount;
@@ -33,7 +33,7 @@ namespace ImmPlayer
             private void ShowSelectionActions(bool show)
             {
                 if (show && pickerOpen) SetPickerVisible(false);
-                scopeButton.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                scopeButton.style.display = frameScope.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 selectionActions.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 palette.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
             }
@@ -54,6 +54,7 @@ namespace ImmPlayer
                     ClearSelection();
                     Notice(error.Message);
                 }
+                finally { sweepTargets.Clear(); }
             }
 
             private void DeleteSelectedStrokes()
@@ -101,7 +102,7 @@ namespace ImmPlayer
                 internal Vector3 Previous;
                 internal (Stroke stroke, Bounds bounds)[] Strokes;
             }
-            private readonly Dictionary<int, SweepTarget> sweepTargets = new();
+            private readonly Dictionary<int, List<SweepTarget>> sweepTargets = new();
 
             private void StartSelection()
             {
@@ -154,7 +155,6 @@ namespace ImmPlayer
                         changed |= CollectLayer(layer, worldTip, selectAll);
                 }
                 else changed = CollectLayer(selectionLayer, worldTip, selectAll);
-                if (selectAll) sweepTargets.Clear();
                 if (changed) UpdateSelectionMesh();
             }
 
@@ -190,11 +190,27 @@ namespace ImmPlayer
                 }
                 var tip = inverse.MultiplyPoint3x4(worldTip);
                 float radius = owner.brushWidth * inverse.MultiplyVector(Vector3.right).magnitude;
-                if (!sweepTargets.TryGetValue(layer, out var target) || target.Drawing != drawing)
+                if (!sweepTargets.TryGetValue(layer, out var targets) || (!allFrames && targets[0].Drawing != drawing))
                 {
-                    target = ReadSweepTarget(layer, drawing, selectionRevision, tip);
-                    sweepTargets[layer] = target;
+                    targets = new List<SweepTarget>();
+                    if (allFrames)
+                    {
+                        // Read each shared drawing once per gesture, even across holds and loops.
+                        foreach (ulong handle in new HashSet<ulong>(owner.timelineData[layer].Drawings))
+                            targets.Add(ReadSweepTarget(layer, handle, selectionRevision, tip));
+                    }
+                    else targets.Add(ReadSweepTarget(layer, drawing, selectionRevision, tip));
+                    sweepTargets[layer] = targets;
                 }
+                bool changed = false;
+                foreach (var target in targets)
+                    changed |= CollectDrawing(layer, target, tip, radius, selectAll);
+                return changed;
+            }
+
+            private bool CollectDrawing(int layer, SweepTarget target, Vector3 tip, float radius, bool selectAll)
+            {
+                ulong drawing = target.Drawing;
                 var path = new Bounds(target.Previous, Vector3.zero);
                 path.Encapsulate(tip);
                 path.Expand(2 * radius);
