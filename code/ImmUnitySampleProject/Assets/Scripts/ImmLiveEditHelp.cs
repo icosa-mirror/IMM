@@ -46,7 +46,7 @@ namespace ImmPlayer
                 }
                 else Row(tool, "Grip", autoTransform ? "Target layer under hand" : "Transform active layer or view");
                 Row(tool, "Stick ↑ ↓", posing ? "Scale while posing" : "Brush size");
-                Row(tool, "Stick ← →", "Undo / redo or repeat copy");
+                Row(tool, "Stick ← →", "Undo / Redo or Transform again");
                 if (!posing && selection.Count == 0)
                 {
                     Row(tool, "Timeline key", "Trigger selects / grip moves");

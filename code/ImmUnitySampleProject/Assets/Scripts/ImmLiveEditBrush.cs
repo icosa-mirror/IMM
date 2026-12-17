@@ -176,7 +176,7 @@ namespace ImmPlayer
                 pasteSelection = Control(selectionActions, "Paste", PasteSelection);
                 copySelection.SetEnabled(false);
                 pasteSelection.SetEnabled(false);
-                repeatCopy = Control(selectionActions, "Repeat copy", RepeatCopy);
+                repeatCopy = Control(selectionActions, "Transform again", RepeatCopy);
                 repeatCopy.SetEnabled(false);
                 moveToLayer = Control(selectionActions, "Move to layer", () => TransferSelectionToLayer(true));
                 moveToLayer.SetEnabled(false);

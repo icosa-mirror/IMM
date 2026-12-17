@@ -99,7 +99,7 @@ namespace ImmPlayer
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
                 selectionGrip = null;
                 if (motion != Matrix4x4.identity && (acrossLayers || ResolvePaintTarget()))
-                    MoveSelection(selectionInverse * motion * selectionInverse.inverse);
+                    MoveSelection(selectionInverse * motion * selectionInverse.inverse, copyStroke);
                 return true;
             }
 

@@ -380,6 +380,11 @@ namespace ImmPlayer
                     UpdateSelectionMesh();
                     if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose restored)
                         selectionPivot = restored;
+                    if (edit.CopyTransform is Matrix4x4 transform)
+                    {
+                        copyTransform = transform;
+                        repeatCopy.SetEnabled(true);
+                    }
                     return;
                 }
                 if (owner.selected != edit.Layer ||
@@ -399,11 +404,6 @@ namespace ImmPlayer
                 UpdateSelectionMesh();
                 if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot)
                     selectionPivot = pivot;
-                if (edit.CopyTransform.HasValue)
-                {
-                    copyTransform = edit.CopyTransform.Value;
-                    repeatCopy.SetEnabled(true);
-                }
             }
 
             private void DrawSelection()
@@ -424,9 +424,9 @@ namespace ImmPlayer
 
             private void RepeatCopy()
             {
-                if (!Ready || !SelectionCurrent() || selection.Count == 0 || !ResolvePaintTarget()) return;
-                AppendSelection("Copy", selectionDrawing, selection.Values, copyTransform,
-                    copyTransform.MultiplyVector(Vector3.right).magnitude, repeat: true);
+                if (!Ready || !SelectionCurrent() || selection.Count == 0 || (!acrossLayers && !ResolvePaintTarget())) return;
+                if (Playing) owner.document.Pause();
+                MoveSelection(copyTransform, true);
             }
             private Stroke[] clipboard;
             private Matrix4x4 clipboardToDocument;
@@ -566,7 +566,7 @@ namespace ImmPlayer
             }
 
             private void AppendSelection(string action, ulong drawing, IList<Stroke> source,
-                Matrix4x4 local, float scale = 1, bool repeat = false)
+                Matrix4x4 local, float scale = 1)
             {
                 owner.Submit($"{action} {source.Count} strokes", () =>
                 {
@@ -577,11 +577,6 @@ namespace ImmPlayer
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
                     edit.SelectionSlot = inkSlot;
-                    if (repeat)
-                    {
-                        edit.CopyTransform = local;
-                        edit.SelectionPivot = PlacePivot(local, selectionPivot);
-                    }
                     edit.StrokeIndices = new int[source.Count];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
@@ -608,15 +603,11 @@ namespace ImmPlayer
                 });
             }
 
-            private void MoveSelection(Matrix4x4 local)
+            private void MoveSelection(Matrix4x4 local, bool copyStroke)
             {
                 if (!SelectionCurrent() || selection.Count == 0) return;
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
-                if (copyStroke && !acrossLayers && selectedDrawings.Count == 1)
-                {
-                    AppendSelection("Copy", selectionDrawing, selection.Values, local, scale, repeat: true);
-                    return;
-                }
+                if (!(scale > 0) || !float.IsFinite(scale)) return;
                 owner.Submit($"{(copyStroke ? "Copy" : "Move")} {selectedCount} strokes", () =>
                 {
                     var edit = RecordSelectedDrawings(copyStroke ? AnimatedPaintProperty : MoveStrokeProperty);
@@ -635,6 +626,7 @@ namespace ImmPlayer
                             }
                         }
                         edit.SelectionSlot = selectionSlot;
+                        edit.CopyTransform = local;
                         edit.SelectionPivot = PlacePivot(local, selectionPivot);
                         return owner.QueuePass(edit, edit.Before, false);
                     }
