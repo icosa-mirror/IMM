@@ -67,7 +67,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's
    width and opacity. A line started this way stays straight through
    release. ALT on the dedicated Line tool snaps to the axes. Both ways
-   of drawing lines distribute editable points along the full segment,
+   of drawing lines keep playback running and place one complete line on
+   the drawing visible at release, accounting for the layer pose. Both
+   distribute editable points along the full segment,
    so a later sweep can erase, recolour or sculpt the middle. The preview
    and saved stroke share the same points and rounded-end budget.
    Colorize has 14 blend modes. Opacity restores points toward fully opaque

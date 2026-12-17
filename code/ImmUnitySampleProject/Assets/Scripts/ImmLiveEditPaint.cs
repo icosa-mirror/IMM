@@ -98,7 +98,7 @@ namespace ImmPlayer
             private Vector3 lastTip;
             private bool straight;
             private PaintPoint lineStart;
-            private bool lineGrip;
+            private bool lineGrip, liveLine;
             private Vector3 lastLineTip;
             private Material inkMaterial;
             private Matrix4x4 worldToInk;
@@ -241,8 +241,9 @@ namespace ImmPlayer
 
             private bool BeginPaint()
             {
-                if (!ResolvePaintTarget(StartPass())) { pass = null; return false; }
                 straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
+                liveLine = straight && Playing;
+                if (!ResolvePaintTarget(liveLine || StartPass())) { pass = null; return false; }
                 preview ??= new ImmStrokePreview();
                 preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
@@ -482,7 +483,25 @@ namespace ImmPlayer
                     if (ink.Count < 2) return;
                     if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                     { Notice("The drawing changed. Stroke cancelled."); return; }
-                    owner.AddPaintStroke(inkSlot, inkRevision, FinishInk(), inkWidth);
+                    var stroke = FinishInk();
+                    if (liveLine)
+                    {
+                        // The line preview stays in the space where the drag began.
+                        // Publish it once in the drawing and layer pose visible at release.
+                        inkSlot = CurrentSlot();
+                        if (inkSlot < 0 || SelectionLocked || owner.workspaceHidden.Contains(inkLayer) ||
+                            owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
+                            !TryWorldToInk(inkLayer, out var atRelease))
+                        { Notice("No editable drawing at line release."); return; }
+                        if (atRelease != worldToInk)
+                        {
+                            var placement = atRelease * worldToInk.inverse;
+                            float scale = placement.MultiplyVector(Vector3.right).magnitude;
+                            stroke = TransformStroke(stroke, placement, scale);
+                            inkWidth *= scale;
+                        }
+                    }
+                    owner.AddPaintStroke(inkSlot, inkRevision, stroke, inkWidth);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }
