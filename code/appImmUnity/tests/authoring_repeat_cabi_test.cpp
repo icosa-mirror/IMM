@@ -752,6 +752,36 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
         player.GetLayerCount(doc) == beforeMerge - 1 && countAt(child, second) == 4,
         "merge publishes all strokes and removes only the lower layer");
+    int flat = -1, folder = -1, nested = -1, leaf = -1;
+    const auto addLayer = [&](int parentId, int type, int & id) {
+        requireRepeat(ImmAuthoring_LayerCreate(doc, parentId, type, "Test", 4, &id) == 0, "create flatten fixture");
+        present();
+    };
+    addLayer(group, IMM_AUTHORING_LAYER_PAINT, flat);
+    addLayer(group, IMM_AUTHORING_LAYER_GROUP, folder);
+    addLayer(folder, IMM_AUTHORING_LAYER_GROUP, nested);
+    addLayer(nested, IMM_AUTHORING_LAYER_PAINT, leaf);
+    uint64_t flatHandle = 0, leafHandle = 0;
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, flat, 0, &flatHandle) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, leaf, 0, &leafHandle) == 0 &&
+        ImmAuthoring_DrawingSetGeometry(doc, leaf, leafHandle, &geometry) == 0, "populate nested paint");
+    present();
+    const int beforeFlatten = player.GetLayerCount(doc);
+    const auto queueFlatten = [&]() {
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, flat, flatHandle, &geometry) == 0 &&
+            ImmAuthoring_PaintMergeDown(doc, flat, folder) == IMM_AUTHORING_UNSUPPORTED &&
+            ImmAuthoring_GroupFlatten(doc, folder, flat) == 0, "only flatten accepts a group");
+    };
+    queueFlatten();
+    rejectBatch();
+    requireRepeat(player.GetLayerCount(doc) == beforeFlatten &&
+        ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(leaf, leafHandle) == 2,
+        "failed flatten retains nested paint");
+    queueFlatten();
+    present();
+    requireRepeat(player.GetLayerCount(doc) == beforeFlatten - 3 &&
+        ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 && countAt(flat, flatHandle) == 2,
+        "flatten publishes geometry and removes exactly the source subtree");
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     requireRepeat(checkBackground(scene), "preserve edited background in saved scene");

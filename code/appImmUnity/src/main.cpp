@@ -2520,6 +2520,14 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Paint
     }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GroupFlatten(
+    int32_t docId, int32_t group, int32_t destination)
+{
+    if (group < 0 || destination < 0 || group == destination) return IMM_AUTHORING_INVALID_ARGUMENT;
+    try { return iPlayer().QueueLayerDeletion(docId, static_cast<uint32_t>(group), destination, true); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LayerReparent(
     int32_t docId, int32_t layerId, int32_t parentLayerId, int32_t childIndex)
 {

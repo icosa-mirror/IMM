@@ -3392,13 +3392,36 @@ namespace ImmPlayer
             return dynamic_cast<DrawingStatic *>(paint->GetDrawing(0));
         };
         DrawingStatic * a = drawing(upper);
+        if (!a || !a->GetLoaded() || entry->mDrawingIndex != 0) return nullptr;
+        if (lower->GetType() == Layer::Type::Group)
+        {
+            // Flatten only into a blank sibling. Count every descendant again
+            // at preparation so the queued replacement cannot omit a layer.
+            if (a->GetNumStrokes() != 0 || edit.mElements.empty()) return nullptr;
+            size_t remaining = edit.mElements.size();
+            const auto consume = [&](const auto & self, Layer * node) -> bool
+            {
+                if (node->GetIsTimeline()) return false;
+                if (node->GetType() == Layer::Type::Group)
+                {
+                    for (uint32_t i = 0; i < node->GetNumChildren(); ++i)
+                        if (!self(self, node->GetChild(i))) return false;
+                    return true;
+                }
+                DrawingStatic * source = drawing(node);
+                if (!source || !source->GetLoaded() || source->GetNumStrokes() > remaining) return false;
+                remaining -= source->GetNumStrokes();
+                return true;
+            };
+            return consume(consume, lower) && remaining == 0 ? a : nullptr;
+        }
         DrawingStatic * b = drawing(lower);
-        if (!a || !b || !a->GetLoaded() || !b->GetLoaded() || entry->mDrawingIndex != 0 ||
+        if (!b || !b->GetLoaded() ||
             edit.mElements.size() != static_cast<size_t>(a->GetNumStrokes()) + b->GetNumStrokes()) return nullptr;
         return a;
     }
 
-    int32_t Document::QueueLayerDeletion(uint32_t layerId, int32_t mergeInto)
+    int32_t Document::QueueLayerDeletion(uint32_t layerId, int32_t mergeInto, bool flatten)
     {
         if (!mEditing)
             return -4;
@@ -3436,7 +3459,8 @@ namespace ImmPlayer
         };
         if (!isDeletableGroupSubtree(layer))
             return -3;
-        if (merging && (mOpenGeometryEdits[0].mLayerId != static_cast<uint32_t>(mergeInto) ||
+        if (merging && (layer->GetType() != (flatten ? Layer::Type::Group : Layer::Type::Paint) ||
+            mOpenGeometryEdits[0].mLayerId != static_cast<uint32_t>(mergeInto) ||
             !iMergeTarget(mOpenGeometryEdits[0], layer))) return -3;
         mOpenLayerDeletions.emplace_back();
         auto & deletion = mOpenLayerDeletions.back();

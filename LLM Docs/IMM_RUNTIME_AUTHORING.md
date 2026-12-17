@@ -791,6 +791,13 @@ animation compatibility. Native code checks adjacency, revision and
 combined stroke count, prepares both retirements, then publishes the
 replacement and lower layer removal together. Requires updated binaries.
 
+For a group, prepare an empty single-frame paint sibling immediately above
+it and queue its replacement geometry. `ImmAuthoring_GroupFlatten` takes
+the group ID and destination ID. Native validation counts all strokes in
+the nested static paint layers. It rejects sequences and non-paint leaves.
+The final commit publishes the replacement and removal together. The
+caller handles visibility, key compatibility and coordinate conversion.
+
 Spawn updates support sphere or axis-aligned box volume, floor/eye tracking, per-axis
 locomotion mask, and the owning layer's rigid transform. Validation rejects invalid enums/masks,
 non-finite values, non-positive radii/scale, inverted bounds, and non-unit quaternions. Volume

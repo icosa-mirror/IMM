@@ -353,6 +353,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerDestroy(int32_
 // lower paint layer in the same commit. Discard pending edits on failure.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintMergeDown(int32_t docId,
     int32_t upper, int32_t lower);
+// Queue replacement geometry on an empty single-frame paint layer immediately
+// above group, then flatten. Callers bake transforms and check visibility and
+// animation. Commit publishes the geometry and group removal together.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GroupFlatten(int32_t docId,
+    int32_t group, int32_t destination);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerReparent(int32_t docId,
     int32_t layerId, int32_t parentLayerId, int32_t childIndex);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetProperties(int32_t docId, int32_t layerId,
