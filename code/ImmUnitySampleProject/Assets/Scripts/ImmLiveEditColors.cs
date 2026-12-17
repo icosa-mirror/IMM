@@ -66,6 +66,7 @@ namespace ImmPlayer
                 colorButton.EnableInClassList("primary", open);
                 feedback.style.display = list.style.display = open ? DisplayStyle.None : DisplayStyle.Flex;
                 if (!open) { LayoutTimeline(); return; }
+                LayoutDrawingBar(false);
                 exposureBar.style.display = zoomBar.style.display = transport.style.display =
                     ruler.style.display = needle.style.display = DisplayStyle.None;
                 RefreshPicker();

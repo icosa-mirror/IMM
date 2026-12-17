@@ -165,6 +165,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Hold up for successive blank drawings or down to extend a hold.
    Frame shortcuts continue to edit the active drawing with transform
    or opacity keys visible. Finish a grip, recording or sweep first.
+   The full VR timeline keeps drawing or group controls in a separate row
+   above the key controls. Opening Brush returns to the compact single row.
    Each insertion waits for the previous slot to be presented and has
    its own undo. ALT duplicate and remove fire once per flick.
    Remove key extends the preceding drawing through the gap. Remove frame

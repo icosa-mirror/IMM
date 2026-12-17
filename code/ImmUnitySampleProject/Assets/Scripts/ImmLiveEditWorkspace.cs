@@ -231,7 +231,10 @@ namespace ImmPlayer
                 needle = Element(panel, "needle");
                 needle.pickingMode = PickingMode.Ignore;
                 scaleRow.RegisterCallback<GeometryChangedEvent>(e => needle.style.top = e.newRect.y);
-                needle.style.bottom = 82;
+                layerBar.RegisterCallback<GeometryChangedEvent>(e =>
+                {
+                    if (e.newRect.height > 0) needle.style.bottom = panel.layout.height - e.newRect.y;
+                });
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
                 fullRange = MeasureTimeline();
@@ -262,6 +265,7 @@ namespace ImmPlayer
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 if (pickerOpen) SetPickerVisible(false);
                 if (brushBar != null) brushBar.style.display = DisplayStyle.None;
+                LayoutDrawingBar(false);
                 header.style.display = zoomBar.style.display = transport.style.display = ruler.style.display =
                     layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 panel.style.width = IsSpatial ? 920 : 960;
@@ -914,6 +918,7 @@ namespace ImmPlayer
 
             private void LayoutTimeline()
             {
+                if (layersOnly) LayoutDrawingBar(false);
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
                 onion.style.display = onionRange.style.display = transport.style.display;

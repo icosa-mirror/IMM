@@ -147,7 +147,7 @@ namespace ImmPlayer
                     $"{data.Duration:0.###} s × {data.Repeat}" : "Set loop end at the playhead";
             }
 
-            private VisualElement exposureBar;
+            private VisualElement exposureBar, drawingBar;
             private Button blank, holdBefore, hold, duplicate, unique, loop, removeKey, remove, undo, redo;
             private Button exposure;
             private Button copyToFrame, copyToAll;
@@ -327,6 +327,8 @@ namespace ImmPlayer
 
             private void BuildExposureBar()
             {
+                drawingBar = Element(panel, "bar");
+                drawingBar.style.display = DisplayStyle.None;
                 exposureBar = Element(panel, "bar");
                 BuildKeyBar();
                 frameTools = Element(exposureBar, "bar");
@@ -405,6 +407,26 @@ namespace ImmPlayer
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
             }
 
+            private void LayoutDrawingBar(bool separate)
+            {
+                // The compact inspector and expanded brush controls only have
+                // room for one row. Reuse the same controls in both layouts.
+                var parent = separate ? drawingBar : exposureBar;
+                if (frameTools.parent == parent) return;
+                drawingBar.style.display = separate ? DisplayStyle.Flex : DisplayStyle.None;
+                if (separate)
+                {
+                    drawingBar.Add(frameTools);
+                    drawingBar.Add(groupTools);
+                }
+                else
+                {
+                    int index = exposureBar.IndexOf(actionTools);
+                    exposureBar.Insert(index, frameTools);
+                    exposureBar.Insert(index + 1, groupTools);
+                }
+            }
+
             private void UpdateExposureBar()
             {
                 owner.timelineData.TryGetValue(owner.selected, out var track);
@@ -435,11 +457,20 @@ namespace ImmPlayer
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
                 bool group = track != null && owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                     node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group;
-                groupTools.style.display = group && !editingKeys && !rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                bool separate = editingKeys && IsSpatial && !rangeOpen &&
+                    brushBar.style.display.value == DisplayStyle.None && (group || track?.Drawings.Length > 0);
+                LayoutDrawingBar(separate);
+                bool showTools = !rangeOpen && (!editingKeys || separate);
+                groupTools.style.display = group && showTools ? DisplayStyle.Flex : DisplayStyle.None;
                 bool root = RootActions && track != null;
                 actionTools.style.display = root ? DisplayStyle.Flex : DisplayStyle.None;
-                frameTools.style.display = group || root || editingKeys || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
-                if (editingKeys) { UpdateKeyBar(track); return; }
+                frameTools.style.display = !group && !root && showTools ? DisplayStyle.Flex : DisplayStyle.None;
+                if (editingKeys)
+                {
+                    UpdateKeyBar(track);
+                    if (!separate) return;
+                    editable &= !FrameInsertionBlocked;
+                }
                 if (root)
                 {
                     previousDrawing.SetEnabled(false);
@@ -449,13 +480,19 @@ namespace ImmPlayer
                 }
                 if (group)
                 {
-                    previousDrawing.SetEnabled(false);
-                    nextDrawing.SetEnabled(false);
-                    if (!rangeOpen) UpdateGroupTools(track, ready && !locked && owner.timelineClockValid);
+                    if (!editingKeys)
+                    {
+                        previousDrawing.SetEnabled(false);
+                        nextDrawing.SetEnabled(false);
+                    }
+                    if (!rangeOpen) UpdateGroupTools(track, ready && !locked && owner.timelineClockValid && !FrameInsertionBlocked);
                     return;
                 }
-                previousDrawing.SetEnabled(ready && index > 0);
-                nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
+                if (!editingKeys)
+                {
+                    previousDrawing.SetEnabled(ready && index > 0);
+                    nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
+                }
                 blank.SetEnabled(editable);
                 holdBefore.SetEnabled(editable);
                 hold.SetEnabled(editable);
