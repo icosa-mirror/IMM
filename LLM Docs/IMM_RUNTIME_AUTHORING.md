@@ -159,6 +159,10 @@ reusable by Open Brush.
    and their interpolation without changing key times or unselected keys.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
+   Outside Keys mode, touch a clip and use Delete clip to remove that span
+   and its animation keys. The layer and its drawings remain available.
+   Undo restores the clip. A layer with no clips stays hidden until a new
+   clip starts.
    Selected keys also support batch deletion and interpolation changes.
    In View, Snap to frames controls timing edits and
    new paint, group and sequence clips can start at the playhead.

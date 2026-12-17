@@ -975,6 +975,7 @@ namespace ImmPlayer
                 addSequence.SetEnabled(canCreate);
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);
                 UpdateLayerArrows();
+                deleteClip.SetEnabled(CanDeleteClip(out _));
                 if (layersOnly) { needle.style.display = DisplayStyle.None; return; }
                 UpdateClipButtons();
                 UpdateExposureBar();

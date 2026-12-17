@@ -147,6 +147,9 @@ namespace ImmPlayer
                 layerDown = Control(layerBar, "↓", () => StepLayer(1));
                 layerUp.tooltip = "Move selected layer up";
                 layerDown.tooltip = "Move selected layer down";
+                deleteClip = Control(layerBar, "Delete clip", DeleteSelectedClip);
+                deleteClip.tooltip = "Remove the selected clip and its keys, keeping the layer and drawings";
+                deleteClip.SetEnabled(false);
                 onion = Control(layerBar, "Onion skin", ToggleOnion);
                 onion.EnableInClassList("primary", owner.onionEnabled);
                 onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);

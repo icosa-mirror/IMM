@@ -169,6 +169,51 @@ namespace ImmPlayer
             return result.ToArray();
         }
 
+        private static N.Key[] RemoveClip(N.Key[] before, ClipSpan span)
+        {
+            var result = new List<N.Key>(before.Length);
+            long nextStart = long.MaxValue;
+            bool previousActive = false, anyVisibility = false;
+            foreach (var key in before)
+            {
+                long tick = SequenceTick(key.seconds);
+                if (span.Contains(tick)) continue;
+                if (key.property == 0)
+                {
+                    if (tick == span.End && key.boolean == 0) continue;
+                    if (tick < span.Start) previousActive = key.boolean != 0;
+                    else if (key.boolean != 0) nextStart = Math.Min(nextStart, tick);
+                    anyVisibility = true;
+                }
+                result.Add(key);
+            }
+            // Adjacent clips share a boundary. With no visibility keys the layer
+            // would instead revert to its canonical visibility for the entire scene.
+            if (previousActive) result.Add(Boundary(span.Start, false));
+            else if (!anyVisibility) result.Add(Boundary(0, false));
+
+            if (nextStart != long.MaxValue)
+            {
+                foreach (int property in ClipChannels)
+                {
+                    if (property == 0) continue;
+                    N.Key inherited = default;
+                    long last = -1;
+                    foreach (var key in before)
+                    {
+                        if (key.property != property) continue;
+                        long tick = SequenceTick(key.seconds);
+                        if (tick <= nextStart && tick > last) { inherited = key; last = tick; }
+                    }
+                    // Preserve a value carried into the next clip unless it has its own key.
+                    if (!span.Contains(last)) continue;
+                    inherited.seconds = nextStart / (double)SequenceTicksPerSecond;
+                    result.Add(inherited);
+                }
+            }
+            return result.ToArray();
+        }
+
         private static N.Key[] AddClipBoundary(N.Key[] before, long tick, bool start, bool playback)
         {
             var result = new List<N.Key>(before.Length + 3);
@@ -319,6 +364,34 @@ namespace ImmPlayer
                 clipLayer = layer;
                 clipStart = start ? tick : -1;
                 if (!start && ActiveClip(data, tick, out var span, out _)) clipStart = span.Start;
+            }
+
+            private Button deleteClip;
+
+            private bool CanDeleteClip(out ClipSpan span)
+            {
+                span = default;
+                return clipLayer >= 0 && clipLayer == owner.selected && clipLayer != owner.timelineScope &&
+                    Ready && !Playing && !layersOnly && !editingKeys && !rangeOpen && clipTrack == null &&
+                    !SelectionLocked && owner.CanEditTimelineChannel(clipLayer, 0) &&
+                    owner.timelineData.TryGetValue(clipLayer, out var data) &&
+                    ActiveClip(data, clipStart, out span, out _) && span.Start == clipStart;
+            }
+
+            private void DeleteSelectedClip()
+            {
+                if (!CanDeleteClip(out var span)) return;
+                int layer = clipLayer;
+                owner.Submit("Delete clip", () =>
+                {
+                    owner.RecordTimelineBefore(layer, ClipProperty);
+                    var before = owner.historyRecording.Before;
+                    if (before.Revision != owner.revisions.Presented)
+                        throw new InvalidOperationException("The timeline changed. Select the clip again.");
+                    return owner.QueueClip(layer, before.Keys, RemoveClip(before.Keys, span));
+                });
+                if (owner.pending != 0 || owner.awaitingCommit) clipLayer = -1;
+                else Notice(owner.status);
             }
 
             private int clipLayer = -1;
