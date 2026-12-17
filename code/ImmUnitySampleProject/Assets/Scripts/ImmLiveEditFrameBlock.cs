@@ -19,6 +19,12 @@ namespace ImmPlayer
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
 
                 var frames = new List<ulong>(edit.Before.Frames);
+                if (action == BlockEdit.Remove && first == 0 && last == frames.Count - 1)
+                {
+                    // Return the layer to its first drawing without seeking the scene.
+                    if (frames.Count < 2) throw new InvalidOperationException("This layer has only one frame.");
+                    return ImmLiveDrawingEdits.SetFrameSequence(Doc, layer, new[] { frames[0] });
+                }
                 int count = last - first + 1;
                 edit.OriginalSlot = slot;
                 edit.ResultSlot = first;
@@ -138,7 +144,10 @@ namespace ImmPlayer
                     earlier.SetEnabled(first > 0);
                     later.SetEnabled(last < frames.Length - 1);
                     reverse.SetEnabled(first != last);
-                    remove.SetEnabled(last - first + 1 < frames.Length);
+                    bool entireLayer = first == 0 && last == frames.Length - 1;
+                    remove.text = entireLayer ? "Delete all frames" : "Remove";
+                    remove.tooltip = entireLayer ? "Keep the first drawing as a static layer" : "Remove the selected frame range";
+                    remove.SetEnabled(frames.Length > 1);
                 }
             }
         }

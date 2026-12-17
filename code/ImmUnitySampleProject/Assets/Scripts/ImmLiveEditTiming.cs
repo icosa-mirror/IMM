@@ -158,6 +158,14 @@ namespace ImmPlayer
                 run = Control(modes, "This drawing", () => Choose(false));
                 all = Control(modes, "Double all frames", () => Choose(true));
                 Control(modes, "Edit frame block…", () => OpenFrameBlock(layer, slot, start, end - 1, revision));
+                var deleteFrames = Control(modes, "Delete all frames", () =>
+                {
+                    if (!Ready || SelectionLocked) return;
+                    ClosePage();
+                    owner.EditBlock(layer, slot, 0, frames.Length - 1, revision, BlockEdit.Remove);
+                });
+                deleteFrames.tooltip = "Keep the first drawing as a static layer";
+                deleteFrames.SetEnabled(frames.Length > 1);
                 description = new Label();
                 description.AddToClassList("timing-note");
                 page.Add(description);

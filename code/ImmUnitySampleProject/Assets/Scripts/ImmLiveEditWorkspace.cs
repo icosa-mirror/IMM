@@ -544,7 +544,7 @@ namespace ImmPlayer
                         float x = (tick - start) * pixels;
                         // Only the authored pass occupies the full height. Playback can
                         // repeat it or continue displaying its final drawing indefinitely.
-                        bool tail = phase == ExposurePhase.Tail;
+                        bool tail = phase == ExposurePhase.Tail && data.Drawings.Length > 1;
                         bool hold = held && data.Drawings.Length > 1;
                         bool repeat = phase == ExposurePhase.Repeat;
                         painter.lineWidth = tail ? 3 : hold ? (repeat ? 4 : 7) : repeat ? 11 : 22;
