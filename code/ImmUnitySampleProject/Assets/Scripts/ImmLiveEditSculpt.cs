@@ -129,6 +129,8 @@ namespace ImmPlayer
                             bounds.Encapsulate(points[i].Position + extent);
                             continue;
                         }
+                        // Thickening a collapsed end ring would reopen the tip.
+                        if ((i == 0 || i == points.Length - 1) && stroke.Points[i].Width == 0) continue;
                         float minimum = Mathf.Min(stroke.Points[i].Width, radius * 0.001f);
                         float width = Mathf.Max(minimum, points[i].Width + step * fraction * falloff);
                         if (width == points[i].Width) continue;

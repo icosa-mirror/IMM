@@ -24,7 +24,10 @@ namespace ImmPlayer
                 keep[0] = true;
                 for (int i = 1; i < points.Length; i++)
                 {
-                    if (i < points.Length - 1 && (touched == null || touched[i] > 0)) continue;
+                    // Keep the rim beside a flat cap even when the centreline is straight.
+                    bool rim = (i == 1 && points[0].Width == 0 && points[0].Position.Equals(points[i].Position)) ||
+                        (i == points.Length - 2 && points[i + 1].Width == 0 && points[i + 1].Position.Equals(points[i].Position));
+                    if (!rim && i < points.Length - 1 && (touched == null || touched[i] > 0)) continue;
                     keep[i] = true;
                     if (i > previous + 1) spans.Push((previous, i));
                     previous = i;

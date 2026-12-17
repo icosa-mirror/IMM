@@ -38,7 +38,8 @@ controls and artwork. Keep items open until the interaction is verified.
    tips, flat and rounded profiles, short marks and pressure tapering.
    New solid marks close with zero-width endpoints. A flat end keeps
    its centre at the cut face. Rounded profiles taper to zero at the pole.
-   Flat ribbons retain their straight edge.
+   Flat ribbons retain their straight edge. Thickness leaves zero-width
+   endpoints closed and Optimize retains the rim of each flat cap.
 5. [ ] Match brush shape and pressure response during drawing, after
    release and after saving and reopening the drawing.
 
