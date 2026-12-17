@@ -977,6 +977,7 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
+                if (showingAltLine != UsingAltLine) refreshTool?.Invoke();
                 if (pointer != null) UpdateHandReadout();
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
                 brushGrid?.UpdateTip(page == null && poseLayer < 0 && pointer?.BrushPose is Pose tip ?

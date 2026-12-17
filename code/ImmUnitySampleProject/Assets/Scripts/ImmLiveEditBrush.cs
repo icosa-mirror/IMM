@@ -58,7 +58,7 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"{owner.brushWidth * 1000:0.#} mm";
-                string label = ToolName(owner.paintTool);
+                string label = showingAltLine ? "Line (ALT)" : ToolName(owner.paintTool);
                 brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
             }
 
@@ -105,10 +105,14 @@ namespace ImmPlayer
                 BindDrag(track, (value, _) => change(Mathf.Clamp01(value)), finish);
             }
 
-            private System.Action toggleSelection;
+            private System.Action toggleSelection, refreshTool;
+            private bool showingAltLine;
+
+            private bool UsingAltLine => owner.paintTool == PaintTool.Brush &&
+                (ink.Count > 0 || pass != null ? straight : pointer?.Alternate == true);
 
             private static string ToolName(PaintTool tool) =>
-                tool == PaintTool.Recolour ? "Colorize" : tool.ToString();
+                tool == PaintTool.Brush ? "Paint" : tool == PaintTool.Recolour ? "Colorize" : tool.ToString();
 
             private void BuildBrushBar()
             {
@@ -203,7 +207,7 @@ namespace ImmPlayer
                 Control(optimize, "Optimize all layers", () => OptimizeLayers(true));
                 var guides = Element(brushBar, "bar");
                 BuildAnimatedDuration(guides);
-                var lineHint = new Label("Panel trigger snaps to an axis    /    Grip moves the line start");
+                var lineHint = new Label();
                 lineHint.style.flexGrow = 1;
                 guides.Add(lineHint);
                 floorGridShortcut = AddFloorGridButton(guides);
@@ -271,6 +275,7 @@ namespace ImmPlayer
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
                     Control(modes, ToolName(tool), () => SelectTool(tool)).style.flexGrow = 1;
                 PaintTool previousTool = PaintTool.Brush;
+                refreshTool = RefreshTool;
                 SelectTool(owner.paintTool);
                 toggleSelection = () =>
                 {
@@ -291,6 +296,17 @@ namespace ImmPlayer
                 {
                     if (tool == PaintTool.Selection && owner.paintTool != tool) previousTool = owner.paintTool;
                     owner.paintTool = tool;
+                    RefreshTool();
+                }
+
+                void RefreshTool()
+                {
+                    // ALT borrows the straight gesture but keeps Paint's width and opacity.
+                    // Keep the selected tool unchanged for snap and previous-tool routing.
+                    showingAltLine = UsingAltLine;
+                    var tool = showingAltLine ? PaintTool.Line : owner.paintTool;
+                    lineHint.text = showingAltLine ? "ALT · Paint settings    /    Grip moves the start" :
+                        "Panel trigger snaps to an axis    /    Grip moves the line start";
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
                     durationRow.style.display = tool == PaintTool.Brush ? DisplayStyle.Flex : DisplayStyle.None;
