@@ -422,10 +422,12 @@ namespace ImmPlayer
                 copyToFrame.style.display = showCopy && selectedCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 copyToAll.style.display = showCopy && (selectedCount > 0 || clipboard != null) ? DisplayStyle.Flex : DisplayStyle.None;
                 copyToAll.text = selectedCount > 0 ? "To all" : "Paste all";
-                ulong? source = null;
-                bool canCopy = showCopy && editable && owner.canSavePaint && FrameCopySource(out source, out _);
-                copyToFrame.SetEnabled(showCopy && editable && owner.canSavePaint && selectedCount > 0 && SelectionCurrent());
-                copyToAll.SetEnabled(canCopy && (usage.Count > 1 || track.Drawings[index] != source));
+                bool canCopy = showCopy && editable && owner.canSavePaint;
+                bool fromSelection = canCopy && selectedCount > 0 && SelectionCurrent();
+                copyToFrame.SetEnabled(fromSelection);
+                copyToAll.SetEnabled(canCopy && (selectedCount > 0
+                    ? fromSelection && (usage.Count > 1 || selectedDrawings.Count > 1 || !selectedDrawings.ContainsKey(track.Drawings[index]))
+                    : clipboard != null && (usage.Count > 1 || clipboardLayer != owner.selected || clipboardDrawing != track.Drawings[index])));
                 unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
                 removeKey.SetEnabled(editable && index > 0 && !IsHeldFrame(track.Drawings, index));
                 remove.SetEnabled(editable && track.Drawings.Length > 1);

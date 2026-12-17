@@ -525,50 +525,63 @@ namespace ImmPlayer
                 });
             }
 
-            // Seeking a different frame hides the source ghost but keeps its selection.
-            private bool FrameCopySource(out ulong? source, out IList<Stroke> strokes)
-            {
-                source = null;
-                strokes = null;
-                if (selectedCount > 0)
-                {
-                    if (acrossLayers || selectedDrawings.Count != 1 || !SelectionCurrent()) return false;
-                    foreach (var pair in selectedDrawings)
-                    {
-                        source = pair.Key;
-                        strokes = pair.Value.Values;
-                    }
-                }
-                else if (clipboard != null)
-                {
-                    if (clipboardLayer == owner.selected) source = clipboardDrawing;
-                    strokes = clipboard;
-                }
-                return strokes != null && strokes.Count > 0;
-            }
-
             private void CopyToFrames(bool all)
             {
                 if (!owner.canSavePaint || !ResolvePaintTarget()) return;
                 var frames = owner.timelineData[inkLayer].Drawings;
-                if (!all)
+                if (selectedCount > 0)
                 {
-                    if (selectedCount == 0 || !SelectionCurrent()) return;
+                    if (!SelectionCurrent()) return;
                     var sources = SelectedPasses(true);
-                    AppendSelection("Copy to frame", frames[inkSlot],
-                        ProjectSelection(sources, CapturePlacements(sources), selectedCount));
+                    var strokes = ProjectSelection(sources, CapturePlacements(sources), selectedCount);
+                    if (all) CopyToOtherDrawings(frames, sources, strokes);
+                    else AppendSelection("Copy to frame", frames[inkSlot], strokes);
                     return;
                 }
-                if (!FrameCopySource(out var source, out var strokes)) return;
-                var local = selectedCount > 0 ? Matrix4x4.identity : ClipboardPlacement();
+                if (!all || clipboard == null) return;
+                var local = ClipboardPlacement();
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
-                var copies = new List<Stroke>(strokes.Count);
-                foreach (var stroke in strokes) copies.Add(TransformStroke(stroke, local, scale));
-                var targets = new Dictionary<ulong, List<Stroke>>();
-                foreach (ulong drawing in frames)
-                    if (drawing != source) targets[drawing] = copies;
-                owner.PublishPass(inkLayer, inkRevision, targets, "Copy selection to all frames");
+                var copies = Array.ConvertAll(clipboard, stroke => TransformStroke(stroke, local, scale));
+                var source = new DrawingPass { Layer = clipboardLayer, Drawing = clipboardDrawing, Strokes = clipboard };
+                CopyToOtherDrawings(frames, new[] { source }, copies);
+            }
+
+            private void CopyToOtherDrawings(ulong[] frames, DrawingPass[] sources, Stroke[] strokes)
+            {
+                // ProjectSelection emits contiguous runs in source order. Each target
+                // gets the whole selection except the run that already belongs to it.
+                var targets = new HashSet<ulong>(frames);
+                var skip = new Dictionary<ulong, (int first, int count)>();
+                int first = 0;
+                long bytes = 0;
+                foreach (var source in sources)
+                {
+                    bool exclude = source.Layer == inkLayer && targets.Contains(source.Drawing);
+                    if (exclude) skip.Add(source.Drawing, (first, source.Strokes.Length));
+                    int repeats = targets.Count - (exclude ? 1 : 0);
+                    foreach (var stroke in source.Strokes)
+                        bytes += stroke.Points.LongLength * 80 * repeats;
+                    first += source.Strokes.Length;
+                }
+                if (bytes > HistoryByteLimit - 2 * sizeof(uint))
+                { Notice("Too many points to undo. Select fewer strokes."); return; }
+
+                var passes = new List<DrawingPass>();
+                foreach (ulong drawing in targets)
+                {
+                    var copies = strokes;
+                    if (skip.TryGetValue(drawing, out var run))
+                    {
+                        if (run.count == strokes.Length) continue;
+                        copies = new Stroke[strokes.Length - run.count];
+                        Array.Copy(strokes, copies, run.first);
+                        Array.Copy(strokes, run.first + run.count, copies, run.first, copies.Length - run.first);
+                    }
+                    passes.Add(new DrawingPass { Layer = inkLayer, Drawing = drawing, Strokes = copies });
+                }
+                if (passes.Count > 0)
+                    owner.PublishPass(inkLayer, inkRevision, passes.ToArray(), "Copy selection to all frames");
             }
 
             private Matrix4x4 ClipboardPlacement() => clipboardLayer == inkLayer ? Matrix4x4.identity :
