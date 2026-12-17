@@ -228,6 +228,7 @@ namespace ImmPlayer
 
             private bool frameStickHeld = true, frameClickHeld = true;
             private int shuttleDirection;
+            private bool fastShuttle;
             private float nextShuttle;
 
             private void UpdateFrameStick(Vector2 axis, bool click, bool alternate, bool available)
@@ -254,15 +255,20 @@ namespace ImmPlayer
                     shuttleDirection = 0;
                     return;
                 }
-                if (!alternate || axis.x * shuttleDirection < 0.6f) shuttleDirection = 0;
+                if (alternate != fastShuttle || axis.x * shuttleDirection < 0.6f) shuttleDirection = 0;
                 if (!frameStickHeld && Mathf.Max(Mathf.Abs(axis.x), Mathf.Abs(axis.y)) >= 0.75f)
                 {
                     frameStickHeld = true;
                     if (Mathf.Abs(axis.x) > Mathf.Abs(axis.y))
                     {
-                        int direction = axis.x > 0 ? 1 : -1;
-                        if (!alternate) { Step(direction); return; }
-                        shuttleDirection = direction;
+                        shuttleDirection = axis.x > 0 ? 1 : -1;
+                        fastShuttle = alternate;
+                        if (!fastShuttle)
+                        {
+                            Step(shuttleDirection);
+                            nextShuttle = Time.unscaledTime + 0.5f;
+                            return;
+                        }
                         nextShuttle = 0;
                     }
                     else
@@ -279,7 +285,8 @@ namespace ImmPlayer
                 if (shuttleDirection != 0 && Time.unscaledTime >= nextShuttle &&
                     owner.timelineSeekRequest == 0 && !owner.queuedTimelineSeekTicks.HasValue)
                 {
-                    Step(shuttleDirection * Math.Max(1, owner.timelineFrameRate / 4));
+                    int frames = fastShuttle ? Math.Max(1, owner.timelineFrameRate / 4) : 1;
+                    Step(shuttleDirection * frames);
                     nextShuttle = Time.unscaledTime + 0.1f;
                 }
             }

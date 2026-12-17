@@ -66,7 +66,7 @@ namespace ImmPlayer
                 Row(support, left ? "B" : "Y", "Hide / show panel");
                 Row(support, left ? "A" : "X", "Selection / previous tool");
                 Row(support, "Click stick", "Play / pause");
-                Row(support, "Stick ← →", "Step one frame");
+                Row(support, "Stick ← →", "Step a frame / hold to repeat");
                 Row(support, "Stick ↑ ↓", "Blank / hold");
                 Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
                 Row(support, "Trigger + ← →", "Rewind / fast forward");

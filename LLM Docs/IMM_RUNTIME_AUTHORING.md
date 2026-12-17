@@ -83,6 +83,9 @@ reusable by Open Brush.
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
    drawing. Previous key from a hold returns to the start of that drawing.
+   Flick the panel-hand stick left or right to step one frame. Hold it
+   to repeat after half a second. ALT with a horizontal hold shuttles
+   through larger intervals. Return to centre before changing modes.
    Remove key extends the preceding drawing through the gap. Remove frame
    also shortens the sequence by one slot. The timeline onion skin control
    cycles through one, two or three neighbouring drawings per side and All.
