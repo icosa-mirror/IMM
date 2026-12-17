@@ -202,7 +202,8 @@ namespace ImmPlayer
                         pending = 0;
                         if (commit.State == ImmLiveDrawingEdits.CommitState.Presented)
                         {
-                            Refresh();
+                            // An intermediate range copy has no visible slots yet.
+                            if (continueDrawingCopy == null) Refresh();
                             FinishTimelineHistory(true);
                             Log($"Revision {completed}: Presented");
                         }

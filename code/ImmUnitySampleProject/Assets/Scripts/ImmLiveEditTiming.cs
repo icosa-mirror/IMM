@@ -8,6 +8,7 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private (int layer, int first, ulong[] frames)? drawingSource;
+        private Action<ulong> continueDrawingCopy;
 
         private int SourceSlot()
         {
@@ -27,28 +28,76 @@ namespace ImmPlayer
             if (!drawingSource.HasValue) return;
             var source = drawingSource.Value;
             if (linked && source.layer != selected) return;
-            Submit(linked ? "Insert linked frames" : "Insert frame copies", () =>
+            int destination = selected;
+            if (SourceSlot() < 0 || !timelineData.TryGetValue(destination, out var target) ||
+                slot < 0 || slot >= target.Drawings.Length)
             {
-                RecordTimelineBefore(selected, -1);
+                artistPanel?.Notice("The sequence changed. Reopen Timing.");
+                return;
+            }
+            if (target.Drawings.Length + source.frames.Length > 1_000_000)
+            {
+                artistPanel?.Notice("The destination would exceed one million frames.");
+                return;
+            }
+            var originals = new Queue<ulong>();
+            var copies = new Dictionary<ulong, ulong>();
+            if (!linked)
+            {
+                foreach (ulong handle in source.frames)
+                    if (copies.TryAdd(handle, 0)) originals.Enqueue(handle);
+            }
+            InsertNext(revision);
+
+            void InsertNext(ulong expected)
+            {
+                bool prepare = originals.Count > 1;
+                string label = linked ? "Insert linked frames" : "Insert frame copies";
+                if (copies.Count > 1)
+                    artistPanel?.Notice($"Copy drawing {copies.Count - originals.Count + 1} of {copies.Count}");
+                Submit(label, () =>
+                {
+                    if (selected != destination || HistoryRevisions().Presented != expected)
+                        throw new InvalidOperationException("The destination changed. Reopen Timing.");
+                    // Native creation accepts one new drawing per commit. Keep intermediate
+                    // drawings off the timeline until the final sequence can be published.
+                    if (prepare)
+                    {
+                        if (historyPresented != expected) ClearTimelineHistory();
+                        CopyNext(expected);
+                        continueDrawingCopy = InsertNext;
+                        return 0;
+                    }
+                    return PublishSequence(expected);
+                });
+            }
+
+            void CopyNext(ulong expected)
+            {
+                ulong handle = originals.Dequeue();
+                copies[handle] = CopyDrawing(handle, expected, source.layer);
+            }
+
+            int PublishSequence(ulong expected)
+            {
+                RecordTimelineBefore(destination, -1);
                 var edit = historyRecording;
-                if (edit.Before.Revision != revision || SourceSlot() < 0)
+                if (edit.Before.Revision != expected || SourceSlot() < 0)
                     throw new InvalidOperationException("Reopen Timing after editing the layer.");
+                if (!linked) CopyNext(expected);
                 var frames = edit.Before.Frames;
                 var result = new ulong[checked(frames.Length + source.frames.Length)];
                 Array.Copy(frames, result, slot + 1);
-                var copies = new Dictionary<ulong, ulong>();
                 for (int i = 0; i < source.frames.Length; i++)
                 {
                     ulong original = source.frames[i];
-                    if (!linked && !copies.ContainsKey(original))
-                        copies.Add(original, CopyDrawing(original, revision, source.layer));
                     result[slot + 1 + i] = linked ? original : copies[original];
                 }
                 Array.Copy(frames, slot + 1, result, slot + 1 + source.frames.Length, frames.Length - slot - 1);
                 edit.OriginalSlot = slot;
                 edit.ResultSlot = slot + 1;
-                return ImmLiveDrawingEdits.SetFrameSequence(Doc, selected, result);
-            });
+                return ImmLiveDrawingEdits.SetFrameSequence(Doc, destination, result);
+            }
         }
 
         private void RetimeDrawing(int layer, int slot, int start, int end, int length, bool doubleAll, ulong revision)

@@ -202,6 +202,7 @@ namespace ImmPlayer
 
         private void ClearTimelineHistory(string reason = "")
         {
+            continueDrawingCopy = null;
             pendingNewLayer = -1;
             onLayerCreated = null;
             timelineUndo.Clear(); timelineRedo.Clear();
@@ -212,6 +213,7 @@ namespace ImmPlayer
 
         private void AbandonHistoryRequest()
         {
+            continueDrawingCopy = null;
             pendingNewLayer = -1;
             onLayerCreated = null;
             historyRecording = historyReplay = null;
@@ -226,6 +228,14 @@ namespace ImmPlayer
         private void CompleteTimelineHistory(bool presented)
         {
             if (!presented) { AbandonHistoryRequest(); return; }
+            if (continueDrawingCopy != null)
+            {
+                var next = continueDrawingCopy;
+                continueDrawingCopy = null;
+                historyPresented = revisions.Presented;
+                next(historyPresented);
+                return;
+            }
             if (pendingNewLayer >= 0)
             {
                 // Addition leaves existing layer and drawing handles valid.
