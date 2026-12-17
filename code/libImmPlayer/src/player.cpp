@@ -1178,14 +1178,14 @@ namespace ImmPlayer
     }
 
     int32_t Player::QueueGroupLayerCreation(int docId, uint32_t parentLayerId,
-        std::wstring name, uint32_t & layerIdOut, int32_t childIndex)
+        std::wstring name, uint32_t & layerIdOut, int32_t childIndex, bool sequence)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
         return doc->QueueGroupLayerCreation(
-            parentLayerId, std::move(name), &layerIdOut, childIndex);
+            parentLayerId, std::move(name), &layerIdOut, childIndex, sequence);
     }
 
     int32_t Player::QueuePaintLayerCreation(int docId, uint32_t parentLayerId,

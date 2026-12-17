@@ -248,7 +248,7 @@ namespace ImmPlayer {
             ImmImporter::LayerSpawnArea::TrackingLevel tracking,
             const ImmCore::trans3d & transform);
         int32_t QueueGroupLayerCreation(int docId, uint32_t parentLayerId,
-            std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1);
+            std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1, bool sequence = false);
         int32_t QueuePaintLayerCreation(int docId, uint32_t parentLayerId,
             std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1);
         int32_t GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);

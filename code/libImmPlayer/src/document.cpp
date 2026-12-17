@@ -3262,9 +3262,11 @@ namespace ImmPlayer
     }
 
     int32_t Document::QueueGroupLayerCreation(uint32_t parentLayerId,
-        std::wstring name, uint32_t * layerIdOut, int32_t childIndex)
+        std::wstring name, uint32_t * layerIdOut, int32_t childIndex, bool sequence)
     {
-        return iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Group, layerIdOut, childIndex);
+        const int result = iQueueLayerCreation(parentLayerId, std::move(name), Layer::Type::Group, layerIdOut, childIndex);
+        if (!result) mOpenLayerCreations.back().mSequence = sequence;
+        return result;
     }
 
     int32_t Document::QueuePaintLayerCreation(uint32_t parentLayerId,
@@ -4196,8 +4198,8 @@ namespace ImmPlayer
             std::unique_ptr<Layer> layer(new (std::nothrow) Layer(
                 &mSequence, parent, creation.mLayerId));
             if (!layer || !layer->Init(creation.mType, creation.mName.c_str(), true,
-                trans3d::identity(), trans3d::identity(), 1.0f, false, piTick(0),
-                creation.mType == Layer::Type::Paint ? 1 : 0,
+                trans3d::identity(), trans3d::identity(), 1.0f, creation.mSequence, piTick(0),
+                (creation.mSequence || creation.mType == Layer::Type::Paint) ? 1 : 0,
                 UINT32_MAX, log, false))
             {
                 iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);

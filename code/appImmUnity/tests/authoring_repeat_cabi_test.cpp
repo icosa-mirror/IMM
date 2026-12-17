@@ -2003,6 +2003,15 @@ int wmain(int argc, wchar_t ** argv)
     const auto afterGroupEdit = readClock(finiteId);
     requireRepeat(afterGroupEdit.durationTicks == 3150 && afterGroupEdit.canonicalRepeat == 0 &&
         readClock(clockRootId).localTicks == beforeGroupEdit.localTicks, "group loop preserves main clock");
+    int32_t newSequenceId = -1;
+    requireRepeat(ImmAuthoring_LayerCreateAt(clockDoc, clockRootId, IMM_AUTHORING_LAYER_SEQUENCE,
+        0, "Nested", 6, &newSequenceId) == IMM_AUTHORING_OK, "queue sequence directly");
+    presentPreviewEdit();
+    const auto createdClock = readClock(newSequenceId);
+    requireRepeat(createdClock.parentTimelineLayerId == clockRootId &&
+        createdClock.durationTicks == 0 && createdClock.canonicalRepeat == 1 &&
+        readClock(clockRootId).localTicks == beforeGroupEdit.localTicks,
+        "sequence publishes with its own non-looping clock and preserves parent time");
     std::puts("[IMM_GROUP_TIMING] converted=1 loop=1 rootPreserved=1");
     // Execution history, not key-time sorting, determines the effective default.
     void * defaultSequence = ImmExporter_CreateSequence(1, 0, 0, 0, 0, 30, 0, 0, 0, 0);

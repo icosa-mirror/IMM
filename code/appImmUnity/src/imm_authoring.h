@@ -65,7 +65,8 @@ typedef enum ImmAuthoringLayerType
 {
     IMM_AUTHORING_LAYER_GROUP = 0,
     IMM_AUTHORING_LAYER_PAINT = 1,
-    IMM_AUTHORING_LAYER_SPAWN_AREA = 2
+    IMM_AUTHORING_LAYER_SPAWN_AREA = 2,
+    IMM_AUTHORING_LAYER_SEQUENCE = 3 // Group with its own non-looping timeline
 } ImmAuthoringLayerType;
 
 typedef enum ImmAuthoringAnimProperty
@@ -346,7 +347,7 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SoundCreatePcm16(in
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreate(int32_t docId,
     int32_t parentLayerId, int32_t layerType, const char * nameUtf8, uint32_t nameLength,
     int32_t * layerIdOut);
-// Insert paint or group before the zero-based child index. -1 appends as in LayerCreate.
+// Insert paint, group or sequence before the zero-based child index. -1 appends as in LayerCreate.
 // A paint layer inserted before another paint layer inherits its frame rate.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerCreateAt(int32_t docId,
     int32_t parentLayerId, int32_t layerType, int32_t childIndex, const char * nameUtf8,
