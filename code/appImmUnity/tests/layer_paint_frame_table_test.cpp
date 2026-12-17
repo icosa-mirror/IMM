@@ -175,12 +175,22 @@ static void CheckLayerDrivenSoundOffsets()
     player.Update(epoch + piTick(1000));
     const bool actualWrap = layer->GetStartTime() == epoch + piTick(1000) &&
         sound->GetOffset() == 0 && !sound->GetForceRestart();
+
+    // A live edit at the same transport position is different from passing a
+    // key during ordinary playback. The current voice must adopt the new offset.
+    value.mInt = 50;
+    requireFrames(layer->AddKey(piTick(0), Layer::AnimProperty::Offset, value,
+        Layer::InterpolationType::None), "sound live offset edit");
+    layer->ReevaluatePlaybackAt(epoch + piTick(1000), &log, false);
+    const bool liveEdit = sound->GetPlaying() && sound->GetForceRestart() &&
+        sound->GetOffset() == piTick::ToMicroSeconds(piTick(50));
     std::printf("[IMM_SOUND_OFFSET_TEST] midspanBoundaryStable=%d midspanNextTickStable=%d forceRestartUnchanged=%d actualWrapRetrigger=%d\n",
         stableAtBoundary ? 1 : 0, stableAfterBoundary ? 1 : 0, noForceRestart ? 1 : 0, actualWrap ? 1 : 0);
     player.Exit();
     player.Deinit();
     sequence.Deinit(&log);
     log.End();
+    requireFrames(liveEdit, "editing the active sound offset retimes the current voice");
     requireFrames(actualWrap, "actual looping ancestor wrap retriggers sound with active Offset");
     requireFrames(stableAtBoundary && stableAfterBoundary && noForceRestart,
         "decreasing midspan Offset alone must not masquerade as an ancestor wrap");
