@@ -26,6 +26,29 @@ namespace ImmPlayer.Authoring
         private const int Unsupported = -3;
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_SoundCreatePcm16(int document, int parentLayerId,
+            byte[] nameUtf8, uint nameLength, uint sampleRate, uint channels,
+            [In] byte[] pcm, uint byteCount, out int layerId);
+
+        /// <summary>Queue one sound layer in the current document. Commit separately.</summary>
+        public static int CreateSoundLayer(int document, int parentLayerId, string name,
+            ImmAuthoringAudio audio, out int layerId)
+        {
+            layerId = -1;
+            if (string.IsNullOrWhiteSpace(name) || name.IndexOf('\0') >= 0 || audio == null)
+                return InvalidArgument;
+            if (audio.Encoding != ImmAuthoringAudioEncoding.Pcm16 || audio.Channels > 2)
+                return Unsupported;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+            try
+            {
+                return ImmAuthoring_SoundCreatePcm16(document, parentLayerId, bytes, (uint)bytes.Length,
+                    (uint)audio.SampleRate, (uint)audio.Channels, audio.NativeInput, (uint)audio.ByteCount, out layerId);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_SetPlaybackRange(int document, long startTicks, long endTicks);
 
         /// <summary>Loop root playback in [startTicks, endTicks) at 12600 ticks per second.

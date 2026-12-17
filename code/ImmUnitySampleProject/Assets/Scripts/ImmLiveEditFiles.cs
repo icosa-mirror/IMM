@@ -1,4 +1,5 @@
 using System;
+using ImmPlayer.Authoring;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
@@ -70,16 +71,18 @@ namespace ImmPlayer
             private Button up, open;
             private string folder, selectedFile;
             private int folderRequest;
+            private int? soundParent;
 
             private bool savingCopy, allowPartial;
             private VisualElement rates;
             private static readonly int[] BlankRates = { 8, 12, 15, 18, 24, 25, 30, 60 };
             private int blankRate = 24;
 
-            internal void OpenFiles(bool save)
+            internal void OpenFiles(bool save, int? importSoundInto = null)
             {
                 if (!BeginPage()) return;
                 savingCopy = save;
+                soundParent = importSoundInto;
                 var top = Element(page, "bar");
                 Control(top, "Locations", () => Browse(null));
                 up = Control(top, "Up", () => Browse(Directory.GetParent(folder)?.FullName));
@@ -96,7 +99,7 @@ namespace ImmPlayer
                 page.Add(fileList);
                 var scroll = fileList.Q<ScrollView>();
                 if (pointer != null) pointer.ScrollTarget = scroll;
-                if (!save)
+                if (!save && !soundParent.HasValue)
                 {
                     rates = Element(page, "bar");
                     rates.Add(new Label("Frame rate    "));
@@ -110,7 +113,7 @@ namespace ImmPlayer
                 var footer = Element(page, "bar");
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
-                if (!save) Control(footer, "New blank", () => SelectBlank(blankRate));
+                if (!save && !soundParent.HasValue) Control(footer, "New blank", () => SelectBlank(blankRate));
                 footer.Add(message);
                 if (save)
                 {
@@ -118,6 +121,7 @@ namespace ImmPlayer
                     open = Control(footer, "Save copy", SaveSelectedCopy);
                     PrepareSaveName();
                 }
+                else if (soundParent.HasValue) open = Control(footer, "Import WAV", ImportSound);
                 else open = Control(footer, "Open", OpenSelectedFile);
                 open.AddToClassList("primary");
                 Browse(save ? SaveFolder() : owner.lastFolder);
@@ -163,7 +167,7 @@ namespace ImmPlayer
                 var entry = (FileEntry)fileList.itemsSource[index];
                 row.userData = entry;
                 row.EnableInClassList("chosen", entry.Path == selectedFile);
-                string type = entry.IsFolder ? "Folder" : IsQuill(entry.Path) ? "Quill" : "IMM";
+                string type = entry.IsFolder ? "Folder" : soundParent.HasValue ? "WAV" : IsQuill(entry.Path) ? "Quill" : "IMM";
                 ((Button)row[0]).text = $"{type}     {entry.Name}";
             }
 
@@ -174,6 +178,14 @@ namespace ImmPlayer
                 {
                     inputText = Path.GetFileNameWithoutExtension(entry.Name);
                     ShowSaveName();
+                    return;
+                }
+                if (soundParent.HasValue)
+                {
+                    selectedFile = entry.Path;
+                    message.text = entry.Name;
+                    open.SetEnabled(true);
+                    fileList.RefreshItems();
                     return;
                 }
                 SelectSource(entry.Path, entry.Name);
@@ -199,6 +211,46 @@ namespace ImmPlayer
                 open.text = edited ? $"Discard edits and {action.ToLowerInvariant()}" : action;
                 open.SetEnabled(true);
                 fileList.RefreshItems();
+            }
+
+            private async void ImportSound()
+            {
+                if (!Ready || selectedFile == null || !soundParent.HasValue) return;
+                int parentId = soundParent.Value;
+                int doc = owner.Doc;
+                string path = selectedFile;
+                int request = ++folderRequest;
+                open.SetEnabled(false);
+                fileList.SetEnabled(false);
+                message.text = "Reading WAV...";
+                try
+                {
+                    var audio = await Task.Run(() => ImmAuthoringAudio.ReadPcm16Wav(path));
+                    if (request != folderRequest) return;
+                    if (!Ready || owner.Doc != doc || !owner.treeNodes.TryGetValue(parentId, out var parent) || Locked(parent))
+                    {
+                        message.text = "Select an editable group to import sound.";
+                        return;
+                    }
+                    string stem = Path.GetFileNameWithoutExtension(path).Trim();
+                    string name = NextLayerName(parent, stem.Length == 0 ? "Sound" : stem);
+                    owner.QueueLayerCreation("Import sound", (out int id) =>
+                        ImmLiveDrawingEdits.CreateSoundLayer(doc, parentId, name, audio, out id));
+                    if (owner.awaitingCommit || owner.pending != 0) ClosePage();
+                    else message.text = owner.status;
+                }
+                catch (Exception error)
+                {
+                    if (request == folderRequest) message.text = error.Message;
+                }
+                finally
+                {
+                    if (request == folderRequest)
+                    {
+                        fileList.SetEnabled(true);
+                        open.SetEnabled(true);
+                    }
+                }
             }
 
             private void OpenSelectedFile()
@@ -246,10 +298,10 @@ namespace ImmPlayer
                 folder = path;
                 selectedFile = null;
                 if (rates != null) rates.style.display = DisplayStyle.None;
-                location.text = path ?? (savingCopy ? "Save IMM copy" : "Open IMM or Quill");
+                location.text = path ?? (savingCopy ? "Save IMM copy" : soundParent.HasValue ? "Import sound" : "Open IMM or Quill");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
-                open.text = savingCopy ? "Save copy" : "Open";
+                open.text = savingCopy ? "Save copy" : soundParent.HasValue ? "Import WAV" : "Open";
                 fileList.itemsSource = Array.Empty<FileEntry>();
                 message.text = "Reading folder…";
                 try
@@ -258,17 +310,18 @@ namespace ImmPlayer
                     string current = owner.loadedPath;
                     string local = Application.persistentDataPath;
                     bool android = Application.platform == RuntimePlatform.Android;
-                    bool importing = !savingCopy;
-                    var entries = await Task.Run(() => Entries(path, current, local, android, importing));
+                    bool audio = soundParent.HasValue;
+                    bool importing = !savingCopy && !audio;
+                    var entries = await Task.Run(() => Entries(path, current, local, android, importing, audio));
                     if (request != folderRequest) return;
-                    if (!savingCopy) owner.lastFolder = path;
+                    if (importing) owner.lastFolder = path;
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
                     if (savingCopy) ShowSaveName();
                     else if (!open.enabledSelf) message.text = entries.Count != 0
-                        ? "Choose an IMM file or Quill project."
+                        ? audio ? "Choose a mono or stereo 16-bit PCM WAV." : "Choose an IMM file or Quill project."
                         : android && !HasAllFilesAccess() ? "Shared files may be hidden. Select Allow all files."
-                        : "No projects or files here.";
+                        : audio ? "No WAV files here." : "No projects or files here.";
                 }
                 catch (Exception error)
                 {
@@ -276,7 +329,7 @@ namespace ImmPlayer
                 }
             }
 
-            private static List<FileEntry> Entries(string path, string current, string local, bool android, bool importing)
+            private static List<FileEntry> Entries(string path, string current, string local, bool android, bool importing, bool audio)
             {
                 var entries = new List<FileEntry>();
                 if (path == null)
@@ -311,7 +364,7 @@ namespace ImmPlayer
                     string manifest = directory ? Path.Combine(item.FullName, "Quill.json") : item.FullName;
                     if (importing && IsQuill(manifest) && File.Exists(manifest))
                         entries.Add(new FileEntry(manifest, DocumentStem(manifest), false));
-                    else if (directory || string.Equals(item.Extension, ".imm", StringComparison.OrdinalIgnoreCase))
+                    else if (directory || string.Equals(item.Extension, audio ? ".wav" : ".imm", StringComparison.OrdinalIgnoreCase))
                         entries.Add(new FileEntry(item.FullName, item.Name, directory));
                 }
                 entries.Sort((a, b) => a.IsFolder != b.IsFolder ? b.IsFolder.CompareTo(a.IsFolder)

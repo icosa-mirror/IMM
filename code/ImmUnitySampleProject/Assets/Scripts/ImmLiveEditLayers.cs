@@ -19,11 +19,19 @@ namespace ImmPlayer
 
         private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null)
         {
-            Submit("Create layer", () =>
+            var bytes = Encoding.UTF8.GetBytes(name);
+            QueueLayerCreation("Create layer", (out int id) =>
+                N.ImmAuthoring_LayerCreate(Doc, parentId, type, bytes, (uint)bytes.Length, out id), created);
+        }
+
+        private delegate int CreateLayerOperation(out int id);
+
+        private void QueueLayerCreation(string label, CreateLayerOperation create, Action<int> created = null)
+        {
+            Submit(label, () =>
             {
                 if (HistoryRevisions().Presented != historyPresented) ClearTimelineHistory();
-                var bytes = Encoding.UTF8.GetBytes(name);
-                int result = N.ImmAuthoring_LayerCreate(Doc, parentId, type, bytes, (uint)bytes.Length, out int id);
+                int result = create(out int id);
                 if (result == 0)
                 {
                     pendingNewLayer = id;
@@ -51,6 +59,11 @@ namespace ImmPlayer
                 paint = Control(top, "New paint", () => ChooseAction(LayerAction.Paint));
                 group = Control(top, "New group", () => ChooseAction(LayerAction.Group));
                 rename = Control(top, "Rename", () => ChooseAction(LayerAction.Rename));
+                Control(top, "Sound...", () =>
+                {
+                    ClosePage();
+                    OpenFiles(false, parent.Info.Id);
+                }).SetEnabled(owner.canSavePaint && !Locked(parent));
                 paint.SetEnabled(!Locked(parent));
                 group.SetEnabled(!Locked(parent));
                 rename.SetEnabled(!Locked(selected));
