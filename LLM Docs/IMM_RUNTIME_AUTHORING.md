@@ -87,8 +87,10 @@ reusable by Open Brush.
    next frame. Duplicate on a paint layer creates an independent sibling
    with its own drawings and preserves links inside the copy. ALT grip
    also offsets its pose and transform keys. Undo removes the copied
-   frames but leaves the sibling. Imported drawings can change rate when
-   the new layer inherits the scene rate. View > Transform includes free
+   frames but leaves the sibling. + Paint and + Group create a layer immediately.
+   Indexed creation inserts before the active sibling and inherits the frame
+   rate when both layers are paint. Older plugins append using the scene
+   rate. View > Transform includes free
    grip constraints, rotation snap steps, axis flips and reset. Review pivot
    behaviour and nested group duplication next.
 4. **Animate without redrawing.** Review the distinction between drawing

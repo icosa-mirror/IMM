@@ -4054,7 +4054,13 @@ namespace ImmPlayer
                 try
                 {
                     std::unique_ptr<LayerPaintStatic> paint(new (std::nothrow) LayerPaintStatic());
-                    uint32_t frameRate = mSequence.GetFrameRate();
+                    // Indexed creation places a new drawing track directly before
+                    // the active sibling. Preserve that track's timing on duplication.
+                    Layer * sibling = creation.mChildIndex < parent->GetNumChildren()
+                        ? parent->GetChild(creation.mChildIndex) : nullptr;
+                    uint32_t frameRate = sibling && sibling->GetType() == Layer::Type::Paint
+                        ? iPaintRate(sibling, false) : 0;
+                    if (!frameRate) frameRate = mSequence.GetFrameRate();
                     if (!frameRate) frameRate = iPaintRate(parent, false);
                     if (!frameRate) frameRate = iPaintRate(mSequence.GetRoot(), true);
                     if (!frameRate) frameRate = 30;
