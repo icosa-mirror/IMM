@@ -143,9 +143,11 @@ namespace ImmPlayer
                 }
                 else
                 {
-                    bool live = (tool is PaintTool.Nudge or PaintTool.Erase or PaintTool.Recolour) &&
+                    bool live = (tool is PaintTool.Nudge or PaintTool.Erase or PaintTool.Recolour or
+                            PaintTool.Thickness or PaintTool.Grab) &&
                         Playing && owner.timelineClockValid &&
                         owner.timelineData.TryGetValue(owner.selected, out var data) &&
+                        (tool != PaintTool.Grab || data.Drawings.Length == 1) &&
                         owner.treeNodes.TryGetValue(owner.selected, out var node) &&
                         owner.SampleExposure(node, data, owner.timelineClock.local, out _, out _, out _, out var phase) &&
                         CanPaintExposure(data, phase);
@@ -227,28 +229,37 @@ namespace ImmPlayer
                     FinishSweep();
                     return;
                 }
-                // Only hand motion pushes points. Colour and erase also follow
-                // artwork passing under a stationary brush.
-                bool nudge = sweepTool == PaintTool.Nudge;
-                Vector3 from = nudge ? inverse.MultiplyPoint3x4(lastSweepTip) : liveTarget.Source.Previous;
+                // Only hand motion pushes or pulls points. Other brushes also
+                // affect artwork passing under a stationary hand.
+                bool displace = sweepTool is PaintTool.Nudge or PaintTool.Grab;
+                Vector3 from = displace ? inverse.MultiplyPoint3x4(lastSweepTip) : liveTarget.Source.Previous;
                 liveTarget.Source.Previous = from;
                 liveTarget.Inverse = inverse;
                 lastSweepTip = tip;
                 Vector3 local = inverse.MultiplyPoint3x4(tip);
                 float influence = pressure * sweepStrength;
+                float consumed = 0;
                 if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing))
                 {
                     FinishSweep();
                     return;
                 }
                 ChangeDrawing(slot, now);
-                Apply(local, true);
+                Apply(local, true, 1);
                 sweepTick = now;
 
-                void Apply(Vector3 point, bool preview)
+                void Apply(Vector3 point, bool preview, float fraction)
                 {
                     if (influence <= 0) return;
-                    if (nudge) SweepSculpt(liveTarget, point, influence, preview);
+                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, influence);
+                    else if (sweepTool is PaintTool.Nudge or PaintTool.Thickness)
+                    {
+                        // Thickness accumulates with elapsed time. Nudge already
+                        // receives only the displacement within this exposure.
+                        float weight = sweepTool == PaintTool.Thickness ? fraction - consumed : 1;
+                        SweepSculpt(liveTarget, point, influence * weight, preview);
+                        consumed = fraction;
+                    }
                     else SweepColour(liveTarget, point, influence, preview);
                 }
 
@@ -258,7 +269,7 @@ namespace ImmPlayer
                     if (drawing == liveTarget.Source.Drawing) return;
                     float t = now > sweepTick ? (tick - sweepTick) / (float)(now - sweepTick) : 1;
                     Vector3 edge = Vector3.Lerp(from, local, t);
-                    Apply(edge, false);
+                    Apply(edge, false, t);
                     liveTarget.Preview?.Dispose();
                     liveTarget.Preview = null;
                     liveTarget.Source.Strokes = null;
@@ -271,7 +282,7 @@ namespace ImmPlayer
                     liveTarget.Inverse = inverse;
                     // Colour weights blend from the original, even on revisiting linked drawings.
                     liveTarget.Source = ReadSweepTarget(inkLayer, drawing, inkRevision, edge,
-                        nudge ? liveTarget.Changes : null);
+                        sweepTool is PaintTool.Nudge or PaintTool.Thickness ? liveTarget.Changes : null);
                 }
 
                 void FinishSweep()

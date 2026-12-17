@@ -46,8 +46,10 @@ reusable by Open Brush.
    Thickness affects strokes throughout the sweep and builds while held.
    Colorize has 14 blend modes. Strength is independent for Colorize,
    Erase, Grab, Thickness and Nudge. Nudge displaces points along the
-   hand path. Nudge, Colorize and Erase can span successive drawings
-   during playback. Each gesture has one undo entry. Repeated exposures
+   hand path. Nudge, Colorize, Erase and Thicken/Thin can span successive
+   drawings during playback. Grab keeps playing on single-drawing layers
+   and pauses on multi-frame layers to preserve the original point binding.
+   Each gesture has one undo entry. Repeated exposures
    share the strongest colour or erasure influence at each point. Masked
    sweeps still pause. Optimize simplifies points under the brush or across
    all drawings on the current layer or all unlocked layers. It skips linked
