@@ -119,7 +119,13 @@ reusable by Open Brush.
    Merge down combines adjacent single-frame paint siblings in the upper
    layer's coordinates. Both must be visible, unlocked and have matching
    opacity and animation. Like layer deletion it asks for confirmation and
-   clears history. Reversible merges and flattening groups remain open.
+   clears history. Layer > Flatten combines nested, visible, unlocked
+   static paint in group coordinates. The replacement keeps the group's
+   name, pivot, pose and compatible animation keys. Sequences, animated
+   children, faded children and non-paint leaves are excluded. A failure
+   after creating the destination can leave an empty paint sibling. The
+   group is only removed when its replacement drawing publishes.
+   Reversible merge and flatten operations remain open.
    Use the layer arrows to reorder siblings. They enter expanded groups,
    pass collapsed groups and leave a group at its first or last child.
    Layer → Move and the arrows share the same undoable reparent operation.

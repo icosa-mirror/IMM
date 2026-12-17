@@ -700,21 +700,28 @@ namespace ImmPlayer.Authoring
         private static bool s_TailEditsUnavailable;
         private static bool s_SectionEditsUnavailable;
 
-        private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
-            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null,
-            int[] replacementIndices = null, int[] insertionIndices = null, int[] removed = null)
+        /// <summary>Check stroke and point counts before allocating a destination drawing.</summary>
+        public static bool FitsDrawingLimits(Stroke[] strokes)
         {
             if (strokes == null || strokes.Length == 0 || strokes.Length > MaxStrokes)
-                return InvalidArgument;
+                return false;
 
             int totalPoints = 0;
             foreach (Stroke stroke in strokes)
             {
                 int count = stroke.Points?.Length ?? 0;
+                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - totalPoints)
+                    return false;
                 totalPoints += count;
-                if (count < 2 || count > MaxStrokePoints || totalPoints > MaxDrawingPoints)
-                    return InvalidArgument;
             }
+            return true;
+        }
+
+        private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
+            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null,
+            int[] replacementIndices = null, int[] insertionIndices = null, int[] removed = null)
+        {
+            if (!FitsDrawingLimits(strokes)) return InvalidArgument;
 
             var elements = new Element[strokes.Length];
             var pins = new GCHandle[strokes.Length];

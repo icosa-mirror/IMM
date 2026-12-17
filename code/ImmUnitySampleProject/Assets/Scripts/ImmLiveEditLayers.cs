@@ -199,6 +199,12 @@ namespace ImmPlayer
                 }
                 if (MergeSibling(selected) is LayerNode lower)
                     Control(top, "Merge down", () => ConfirmMerge(selected, lower));
+                else if (selected.Parent != null && selected.Info.Type == ImmDocument.LayerType.Group)
+                {
+                    var flatten = Control(top, "Flatten", () => ConfirmMerge(selected, null));
+                    flatten.tooltip = "Combine visible, unlocked static paint into one layer";
+                    flatten.SetEnabled(CanFlatten(selected));
+                }
                 Control(top, "Move…", () => OpenMovePage(selected))
                     .SetEnabled(!Locked(selected) && selected.Parent != null && selected != owner.ScopeNode);
                 Control(top, "Delete…", () => ConfirmDeletion(selected))
@@ -354,6 +360,42 @@ namespace ImmPlayer
                 return lower;
             }
 
+            private bool CanFlatten(LayerNode group)
+            {
+                if (group == owner.ScopeNode || group.Info.Type != ImmDocument.LayerType.Group ||
+                    !CanDuplicateLayer(group) || !CanDelete(group) || Hidden(group)) return false;
+                bool hasInk = false;
+                return Visit(group) && hasInk;
+
+                bool Visit(LayerNode parent)
+                {
+                    foreach (var child in parent.Children)
+                    {
+                        var data = owner.timelineData[child.Info.Id];
+                        if (Hidden(child) || !data.CanonicalVisible || data.Canonical.opacity != 1) return false;
+                        // Time-varying child channels cannot survive as one static drawing.
+                        foreach (var track in data.Keys.Values)
+                        {
+                            if (track.Length == 0) continue;
+                            var key = track[0];
+                            if (track.Length != 1 || SequenceTick(key.seconds) != 0 ||
+                                !(key.property == 0 && key.boolean != 0 || key.property == 1 && key.value == 1 ||
+                                  key.property == (int)KeyChannel.Transform)) return false;
+                        }
+                        if (child.Info.Type == ImmDocument.LayerType.Group)
+                        {
+                            if (!Visit(child)) return false;
+                        }
+                        else
+                        {
+                            if (data.Drawings.Length != 1 || child.Info.PaintNumDrawings != 1) return false;
+                            hasInk |= child.Info.PaintNumStrokes > 0;
+                        }
+                    }
+                    return true;
+                }
+            }
+
             private void ConfirmMerge(LayerNode upper, LayerNode lower)
             {
                 ClosePage();
@@ -361,28 +403,99 @@ namespace ImmPlayer
                 if (Playing) owner.document.Pause();
                 ulong revision = owner.revisions.Presented;
                 var top = Element(page, "bar");
-                var title = new Label("Merge down?");
+                bool flatten = lower == null;
+                var title = new Label(flatten ? "Flatten group?" : "Merge down?");
                 title.AddToClassList("title");
                 top.Add(title);
                 Control(top, "Cancel", ClosePage);
-                var names = new Label($"Keep {upper.Info.Name} and merge in {lower.Info.Name}") { enableRichText = false };
+                var names = new Label(flatten ? $"Replace {upper.Info.Name} with one paint layer" :
+                    $"Keep {upper.Info.Name} and merge in {lower.Info.Name}") { enableRichText = false };
                 names.AddToClassList("file-path");
                 page.Add(names);
-                var warning = new Label("Removes the lower layer and clears Undo and Redo. Save a copy first if you need the layers separately.");
+                var warning = new Label(flatten
+                    ? "Removes the group and all its children and clears Undo and Redo."
+                    : "Removes the lower layer and clears Undo and Redo. Save a copy first if you need the layers separately.");
                 warning.AddToClassList("timing-note");
                 page.Add(warning);
                 var actions = Element(page, "bar");
                 Control(actions, "Keep separate", ClosePage);
-                Control(actions, "Merge down", () =>
+                Control(actions, flatten ? "Flatten" : "Merge down", () =>
                 {
                     ClosePage();
                     if (!Ready || Playing || owner.selected != upper.Info.Id || owner.revisions.Presented != revision ||
                         !owner.treeNodes.TryGetValue(owner.selected, out var current) || current != upper ||
-                        MergeSibling(upper) != lower)
+                        (flatten ? !CanFlatten(upper) : MergeSibling(upper) != lower))
                     { Notice("Reopen Layer before merging."); return; }
+                    if (flatten)
+                    {
+                        owner.Run(() => FlattenGroup(upper, revision));
+                        return;
+                    }
                     owner.Submit("Merge down", () => QueueMerge(upper.Info.Id, lower.Info.Id, revision));
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                 }).AddToClassList("delete-layer");
+            }
+
+            private void FlattenGroup(LayerNode group, ulong revision)
+            {
+                int source = group.Info.Id;
+                // Resolve the optional export before creating anything. A negative
+                // destination is rejected by the ABI before queuing an edit.
+                try { N.ImmAuthoring_GroupFlatten(owner.Doc, source, -1); }
+                catch (EntryPointNotFoundException)
+                { Notice("Flatten requires an updated IMM plugin."); return; }
+                if (!TryWorldToInk(source, out var toGroup))
+                    throw new InvalidOperationException("Invalid group transform.");
+                var strokes = new List<Stroke>();
+                float width = 0;
+                bool gamma = false, flipped = false;
+                Collect(group);
+                if (strokes.Count == 0) { Notice("No visible strokes to flatten."); return; }
+                var geometry = strokes.ToArray();
+                if (!ImmLiveDrawingEdits.FitsDrawingLimits(geometry))
+                { Notice("Too many strokes or points for a single drawing."); return; }
+                var data = owner.timelineData[source];
+                var pivot = owner.ReadPivot(source);
+                var keys = owner.ReadClipKeys(source);
+                owner.AddWorkspaceLayer(group.Parent.Info.Id, 1, group.Info.Name, id =>
+                    owner.PopulateLayer(id, source, data, data.Canonical, pivot, keys, expected =>
+                        owner.Submit("Flatten group", () =>
+                        {
+                            if (owner.selected != id || owner.HistoryRevisions().Presented != expected)
+                                throw new InvalidOperationException("The destination changed.");
+                            var handle = owner.timelineData[id].Drawings[0];
+                            N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(owner.Doc, id, handle, geometry,
+                                width, gamma, flipped));
+                            return N.ImmAuthoring_GroupFlatten(owner.Doc, source, id);
+                        })));
+
+                void Collect(LayerNode node)
+                {
+                    int layer = node.Info.Id;
+                    if (owner.document.GetLayerDiagnostics(layer)?.IsWorldVisible != true)
+                        throw new InvalidOperationException("Show all layers in the group before flattening.");
+                    if (node.Info.Type == ImmDocument.LayerType.Group)
+                    {
+                        foreach (var child in node.Children) Collect(child);
+                        return;
+                    }
+                    if (!TryWorldToInk(layer, out var toChild))
+                        throw new InvalidOperationException("Invalid paint transform.");
+                    Matrix4x4 local = toGroup * toChild.inverse;
+                    float scale = local.MultiplyVector(Vector3.right).magnitude;
+                    if (!(scale > 0) || !float.IsFinite(scale))
+                        throw new InvalidOperationException("Invalid layer scale.");
+                    ulong drawing = owner.timelineData[layer].Drawings[0];
+                    N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, drawing, revision, out var info));
+                    if (info.StrokeCount == 0) return;
+                    if (strokes.Count == 0) { gamma = info.ColorSpace != 0; flipped = info.Flipped != 0; }
+                    width = Mathf.Max(width, info.BiggestStroke * scale);
+                    for (int i = 0; i < info.StrokeCount; ++i)
+                    {
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, layer, drawing, revision, i, out var stroke, out _));
+                        strokes.Add(TransformStroke(stroke, local, scale));
+                    }
+                }
             }
 
             private int QueueMerge(int upper, int lower, ulong revision)
