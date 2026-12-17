@@ -95,6 +95,7 @@ namespace ImmPlayer
                 internal readonly SortedList<int, Stroke> Changes = new();
                 internal readonly Dictionary<int, float[]> Strength = new();
                 internal StrokeGhost Preview;
+                internal int MaskedCount;
             }
 
             private readonly List<PointTarget> pointTargets = new();
@@ -109,9 +110,31 @@ namespace ImmPlayer
 
             private void ClearPointSweep()
             {
-                foreach (var target in pointTargets) target.Preview?.Dispose();
+                bool masked = false;
+                foreach (var target in pointTargets)
+                {
+                    masked |= target.MaskedCount > 0;
+                    target.Preview?.Dispose();
+                }
+                if (masked) ClearPreviewInk();
                 pointTargets.Clear();
                 liveTargets.Clear();
+            }
+
+            private bool MaskSweepInk(PointTarget target)
+            {
+                // Static colour and sculpt gestures only add ordinals as the tool sweeps.
+                // Playback changes drawings and Optimize can remove entries mid-gesture.
+                if (liveTargets.Count != 0 || sweepTool == PaintTool.Optimize || owner.TimelinePreviewActive ||
+                    target.MaskedCount < 0 || target.Changes.Count == 0) return false;
+                if (target.MaskedCount == target.Changes.Count) return true;
+                if (!MaskPreviewInk(target.Layer, target.Source.Drawing, inkRevision, target.Changes.Keys))
+                {
+                    if (target.MaskedCount == 0) target.MaskedCount = -1;
+                    return target.MaskedCount > 0;
+                }
+                target.MaskedCount = target.Changes.Count;
+                return true;
             }
 
             private void BeginPointSweep(Vector3 tip, PaintTool tool)
@@ -399,7 +422,8 @@ namespace ImmPlayer
                 if (changed || (target.Preview == null && target.Changes.Count > 0))
                 {
                     target.Preview ??= new StrokeGhost();
-                    target.Preview.SetSweep(target.Changes, erasing ? source.Strokes : null);
+                    bool masked = MaskSweepInk(target);
+                    target.Preview.SetSweep(target.Changes, erasing && !masked ? source.Strokes : null);
                 }
                 target.Preview?.Render(target.Inverse.inverse, owner.view);
             }

@@ -75,11 +75,12 @@ namespace ImmPlayer
                 return stroke.Points;
             }
 
-            private static void PreviewSculpt(PointTarget target, Camera view)
+            private void PreviewSculpt(PointTarget target, Camera view)
             {
                 if (target.VisibleAtStart != target.Source.Drawing || target.Changes.Count == 0) return;
                 target.Preview ??= new StrokeGhost();
                 target.Preview.SetSelection(target.Changes.Values);
+                MaskSweepInk(target);
                 target.Preview.Render(target.Inverse.inverse, view);
             }
 

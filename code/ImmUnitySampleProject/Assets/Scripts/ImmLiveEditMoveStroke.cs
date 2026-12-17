@@ -75,33 +75,44 @@ namespace ImmPlayer
             private bool copyStroke;
             private bool gripMasked;
 
+            private bool MaskPreviewInk(int layer, ulong drawing, ulong revision, System.Collections.Generic.IList<int> keys)
+            {
+                if (keys.Count == 0) return false;
+                var indices = new uint[keys.Count];
+                for (int i = 0; i < indices.Length; ++i) indices[i] = (uint)keys[i];
+                try
+                {
+                    return N.ImmAuthoring_SetGripMask(owner.Doc, layer, drawing, revision,
+                        indices, (uint)indices.Length) == 0;
+                }
+                catch (EntryPointNotFoundException) { return false; }
+            }
+
             private void MaskGripSources()
             {
                 if (copyStroke || Playing || owner.TimelinePreviewActive || poseLayer >= 0) return;
-                try
+                foreach (var pair in selectedDrawings)
                 {
-                    foreach (var pair in selectedDrawings)
+                    var hits = pair.Value;
+                    if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
+                    if (!MaskPreviewInk(hits.Layer, pair.Key, selectionRevision, hits.Keys))
                     {
-                        var hits = pair.Value;
-                        if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
-                        var indices = new uint[hits.Count];
-                        for (int i = 0; i < indices.Length; ++i) indices[i] = (uint)hits.Keys[i];
-                        if (N.ImmAuthoring_SetGripMask(owner.Doc, hits.Layer, pair.Key, selectionRevision,
-                            indices, (uint)indices.Length) != 0)
-                        {
-                            ClearGripMask();
-                            return;
-                        }
-                        gripMasked = true;
+                        ClearGripMask();
+                        return;
                     }
+                    gripMasked = true;
                 }
-                catch (EntryPointNotFoundException) { /* Older plugins show the moving overlay only. */ }
             }
 
             private void ClearGripMask()
             {
                 if (!gripMasked) return;
                 gripMasked = false;
+                ClearPreviewInk();
+            }
+
+            private void ClearPreviewInk()
+            {
                 if (owner.attached && owner.document != null)
                     N.ImmAuthoring_SetGripMask(owner.Doc, 0, 0, 0, null, 0);
             }
