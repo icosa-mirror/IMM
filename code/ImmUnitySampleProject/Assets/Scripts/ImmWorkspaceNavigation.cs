@@ -7,6 +7,9 @@ namespace ImmPlayer
     // transition so adding, losing or releasing a controller never moves the scene.
     internal sealed class ImmWorkspaceNavigation
     {
+        // Keep ownership of a grip with no usable pose until a fresh sample
+        // can seed the transform. Otherwise the UI can claim it mid-drag.
+        private const int WaitingForPose = -1;
         private int held;
         private Pose previous;
         private float previousSpan;
@@ -90,20 +93,20 @@ namespace ImmPlayer
             {
                 across = b.position - a.position;
                 span = across.magnitude;
-                if (span < 0.04f) { held = 0; return false; }
+                if (span < 0.04f) { held = WaitingForPose; return false; }
                 across /= span;
                 current = new Pose((a.position + b.position) * 0.5f, Quaternion.identity);
                 if (upright)
                 {
                     Vector3 forward = Vector3.Cross(across, Vector3.up);
-                    if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
+                    if (forward.sqrMagnitude < 0.001f) { held = WaitingForPose; return false; }
                     current.rotation = Quaternion.LookRotation(forward);
                 }
             }
             else if (upright)
             {
                 Vector3 forward = Vector3.ProjectOnPlane(current.forward, Vector3.up);
-                if (forward.sqrMagnitude < 0.001f) { held = 0; return false; }
+                if (forward.sqrMagnitude < 0.001f) { held = WaitingForPose; return false; }
                 current.rotation = Quaternion.LookRotation(forward);
             }
 

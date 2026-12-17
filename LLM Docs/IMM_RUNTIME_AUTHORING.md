@@ -27,6 +27,8 @@ controls and artwork. Keep items open until the interaction is verified.
    the average wrist twist around that span. Headset review remains open.
 2. [ ] Avoid jumps on one-to-two-hand transitions, release, tracking loss
    and near-coincident hands. Preserve the optional yaw constraint.
+   Navigation retains grip ownership when the hands come together or
+   yaw has no stable direction. The next valid pose resets the baseline.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
 
