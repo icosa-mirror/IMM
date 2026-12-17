@@ -38,11 +38,11 @@ reusable by Open Brush.
 ### Creation priorities
 
 1. **Refine the drawing.** Start with the [painting and selection tools](https://quill.art/tutorials_tools.html).
-   The current sculpt path chooses one stroke on trigger-down. Compare a
-   continuous sweep across several strokes in Quill, first with no selection
-   and then with a selection across layers. Prioritise Recolour and Erase.
-   Preserve pressure, inner and outer radius, opacity restoration, removal of
-   fully erased strokes and one undo per gesture. Review Grab and Thickness
+   Recolour and Erase now follow a continuous sweep across strokes. The
+   gesture may start in empty space. Limit it to the active drawing or the
+   visible members of a selection. Keep surviving strokes selected for the
+   next pass. Preserve pressure, opacity restoration, removal of fully erased
+   strokes and one undo per gesture. Review Grab and Thickness
    separately for when they acquire points. Check colour blending, tool switching,
    eyedropper, quick delete and the feedback at the brush tip.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
