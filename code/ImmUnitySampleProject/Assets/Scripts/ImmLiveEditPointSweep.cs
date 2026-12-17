@@ -123,9 +123,9 @@ namespace ImmPlayer
 
             private bool MaskSweepInk(PointTarget target)
             {
-                // Static colour and sculpt gestures only add ordinals as the tool sweeps.
-                // Playback changes drawings and Optimize can remove entries mid-gesture.
-                if (liveTargets.Count != 0 || sweepTool == PaintTool.Optimize || owner.TimelinePreviewActive ||
+                // Colour and sculpt gestures only add ordinals within one drawing.
+                // Optimize can remove entries mid-gesture.
+                if (sweepTool == PaintTool.Optimize || owner.TimelinePreviewActive ||
                     target.MaskedCount < 0 || target.Changes.Count == 0) return false;
                 if (target.MaskedCount == target.Changes.Count) return true;
                 if (!MaskPreviewInk(target.Layer, target.Source.Drawing, inkRevision, target.Changes.Keys))
@@ -282,11 +282,33 @@ namespace ImmPlayer
                 bool active = false;
                 if (pressure > 0 && Playing)
                 {
+                    bool leftMaskedDrawing = false;
                     for (int i = 0; i < liveTargets.Count; i++)
                     {
-                        if (liveTargets[i] == null) continue;
-                        liveTargets[i] = SampleLiveLayer(liveTargets[i], now, tip, pressure);
-                        active |= liveTargets[i] != null;
+                        var previous = liveTargets[i];
+                        if (previous == null) continue;
+                        var current = SampleLiveLayer(previous, now, tip, pressure);
+                        liveTargets[i] = current;
+                        active |= current != null;
+                        if (previous != current && previous.MaskedCount > 0)
+                        {
+                            // Clear before forgetting the last owner so cancellation
+                            // during a later layer's sample cannot strand a mask.
+                            if (!leftMaskedDrawing) ClearPreviewInk();
+                            previous.MaskedCount = 0;
+                            leftMaskedDrawing = true;
+                        }
+                    }
+                    // The native clear covers the document. Restore only masks
+                    // paired with a preview on the current exposure of each layer.
+                    if (leftMaskedDrawing)
+                    {
+                        foreach (var current in liveTargets)
+                        {
+                            if (current == null || current.MaskedCount <= 0) continue;
+                            current.MaskedCount = 0;
+                            MaskSweepInk(current);
+                        }
                     }
                 }
                 lastSweepTip = tip;

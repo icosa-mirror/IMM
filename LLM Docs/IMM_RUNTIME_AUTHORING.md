@@ -111,9 +111,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Colorize has 14 blend modes. Opacity restores points toward fully opaque
    using pressure and Strength, independent of Paint opacity.
    Holding Colorize or Erase in place builds up the effect over time.
-   While paused, Erase previews the surviving ink before release. Colorize,
+   Erase previews the surviving ink before release. Colorize,
    Grab, Nudge and Thickness replace the touched strokes in the preview too.
-   Playback and older plugins retain the overlay preview.
+   During playback, leaving a drawing clears its temporary mask, keeping
+   previews on other active layers intact. Older plugins use an overlay.
    RGB approaches one blend result per gesture. Opacity and Erase can
    reach the endpoints at partial strength. Playback divides elapsed
    time between crossed drawings. Strength is independent for Colorize,
