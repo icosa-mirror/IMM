@@ -114,6 +114,45 @@ namespace ImmPlayer
             private static string ToolName(PaintTool tool) =>
                 tool == PaintTool.Brush ? "Paint" : tool == PaintTool.Recolour ? "Colorize" : tool.ToString();
 
+            private static void DrawBrushChoice(MeshGenerationContext context, BrushSectionType shape,
+                bool capped, Vector2[] section, int sides)
+            {
+                var button = context.visualElement;
+                var rect = button.contentRect;
+                if (rect.width < 48 || rect.height < 22) return;
+                var pen = context.painter2D;
+                var ink = button.ClassListContains("primary") ? new Color32(11, 33, 38, 255) :
+                    new Color32(223, 233, 237, 255);
+                var centre = new Vector2(rect.xMin + 10, rect.center.y);
+                var u = new Vector2(7, -5);
+                var v = new Vector2(5, 7);
+                Vector2 Project(Vector2 point) => centre + point.x * u + point.y * v;
+                pen.strokeColor = pen.fillColor = ink;
+                pen.BeginPath();
+                pen.MoveTo(Project(section[0]));
+                for (int i = 1; i < sides; i++) pen.LineTo(Project(section[i]));
+                if (shape == BrushSectionType.Segment)
+                {
+                    pen.lineWidth = 2.5f;
+                    pen.Stroke();
+                }
+                else
+                {
+                    pen.ClosePath();
+                    pen.Fill();
+                }
+
+                // A side view distinguishes rounded ends from a flat cut.
+                pen.lineWidth = shape == BrushSectionType.Segment ? 6 : 11;
+                pen.lineCap = capped ? LineCap.Round : LineCap.Butt;
+                var a = new Vector2(rect.xMin + 30, centre.y + 5);
+                var b = new Vector2(rect.xMax - 6, centre.y - 5);
+                pen.BeginPath();
+                pen.MoveTo(a);
+                pen.BezierCurveTo(a + Vector2.right * 14, b - Vector2.right * 14, b);
+                pen.Stroke();
+            }
+
             private void BuildBrushBar()
             {
                 brushBar = new VisualElement();
@@ -177,13 +216,24 @@ namespace ImmPlayer
                     owner.brushShape = shape;
                     owner.roundedEnds = capped;
                     foreach (var button in shapes.Children())
+                    {
                         button.EnableInClassList("primary", button.name == $"{shape}-{capped}");
+                        button.MarkDirtyRepaint();
+                    }
                 }
-                void Shape(string label, BrushSectionType shape, bool capped = false) =>
-                    Control(shapes, label, () => Choose(shape, capped)).name = $"{shape}-{capped}";
-                Shape("Capped\ncylinder", BrushSectionType.Circle, true);
-                Shape("Capped\nellipse", BrushSectionType.Ellipse, true);
-                Shape("Rounded\nribbon", BrushSectionType.Segment, true);
+                void Shape(string label, BrushSectionType shape, bool capped = false)
+                {
+                    var button = Control(shapes, "", () => Choose(shape, capped));
+                    button.name = $"{shape}-{capped}";
+                    button.tooltip = label;
+                    button.style.width = 76;
+                    var section = new Vector2[7];
+                    int sides = ImmStrokePreview.FillSection(shape, section);
+                    button.generateVisualContent += context => DrawBrushChoice(context, shape, capped, section, sides);
+                }
+                Shape("Capped cylinder", BrushSectionType.Circle, true);
+                Shape("Capped ellipse", BrushSectionType.Ellipse, true);
+                Shape("Rounded ribbon", BrushSectionType.Segment, true);
                 Shape("Cylinder", BrushSectionType.Circle);
                 Shape("Ellipse", BrushSectionType.Ellipse);
                 Shape("Ribbon", BrushSectionType.Segment);

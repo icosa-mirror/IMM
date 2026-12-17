@@ -49,6 +49,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Thickness affects strokes throughout the sweep and builds while held.
    Each tool remembers its size for the session. Paint and Line share colour
    and brush shape but keep separate opacity settings.
+   The seven brush buttons pair the live stroke cross-section with a side
+   view of the ends. Hover to read the shape name.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's
    width and opacity. A line started this way stays straight through
    release. ALT on the dedicated Line tool snaps to the axes. Both ways
