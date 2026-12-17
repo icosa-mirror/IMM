@@ -369,14 +369,14 @@ namespace ImmPlayer
                 return result.ToArray();
             }
 
-            internal void RestoreSweepSelection(TimelineEdit edit, bool undo, ulong revision)
+            internal void RestoreStrokeSelection(TimelineEdit edit, bool undo, ulong revision)
             {
                 ClearSelection();
                 if (owner.selected != edit.Layer) return;
                 selectionLayer = edit.Layer;
                 selectionRevision = revision;
                 acrossLayers = edit.AcrossLayers;
-                foreach (var pass in undo ? edit.SelectionBeforeSweep : edit.SelectionAfterSweep)
+                foreach (var pass in undo ? edit.SelectionBeforeEdit : edit.SelectionAfterEdit)
                 {
                     var hits = new DrawingHits { Layer = pass.Layer };
                     foreach (int index in pass.Indices)
@@ -462,8 +462,8 @@ namespace ImmPlayer
                     if (maskedSweep)
                     {
                         edit.AcrossLayers = acrossLayers;
-                        edit.SelectionBeforeSweep = SweepSelection(null);
-                        edit.SelectionAfterSweep = SweepSelection(deletions);
+                        edit.SelectionBeforeEdit = SweepSelection(null);
+                        edit.SelectionAfterEdit = SweepSelection(deletions);
                         edit.BatchBytes = selectedCount * 2L * sizeof(int);
                     }
                     return owner.QueueSweep(edit, edit.Before, edits.ToArray());

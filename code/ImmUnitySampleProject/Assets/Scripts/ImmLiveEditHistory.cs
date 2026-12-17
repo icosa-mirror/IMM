@@ -57,7 +57,7 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
             internal DrawingPass[] Passes;
-            internal DrawingPass[] SelectionBeforeSweep, SelectionAfterSweep;
+            internal DrawingPass[] SelectionBeforeEdit, SelectionAfterEdit;
             internal long BatchBytes;
             internal bool Erased, Gamma, Flipped, GeometrySweep;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (RateLayers?.LongLength ?? 0) * sizeof(int) + (Stroke.Points?.LongLength ?? 0) * 80;
@@ -297,8 +297,8 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 FocusHistoryEdit(entry, replayIsUndo);
-                if (entry.SelectionBeforeSweep != null)
-                    artistPanel?.RestoreSweepSelection(entry, replayIsUndo, revisions.Presented);
+                if (entry.SelectionBeforeEdit != null)
+                    artistPanel?.RestoreStrokeSelection(entry, replayIsUndo, revisions.Presented);
                 if (entry.PreviousSelectionPivot.HasValue || (!replayIsUndo && entry.SelectionPivot.HasValue))
                     artistPanel?.SelectPresentedStrokes(entry, replayIsUndo, revisions.Presented);
                 historyReplay = null; historyPresented = revisions.Presented; historyNotice = "";
@@ -314,8 +314,8 @@ namespace ImmPlayer
             historyPresented = revisions.Presented;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
-            if (recorded.SelectionAfterSweep != null)
-                artistPanel?.RestoreSweepSelection(recorded, false, recorded.After.Revision);
+            if (recorded.SelectionAfterEdit != null)
+                artistPanel?.RestoreStrokeSelection(recorded, false, recorded.After.Revision);
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
             timelineRedo.Clear();
             if (recorded.Bytes > HistoryByteLimit)

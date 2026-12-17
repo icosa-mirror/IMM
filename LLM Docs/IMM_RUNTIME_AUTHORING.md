@@ -107,7 +107,8 @@ reusable by Open Brush.
    including selected strokes already there. Other layers use their current
    placement. To all copies strokes from every selected source into each
    distinct drawing of the active layer, skipping only that drawing's own
-   selected strokes. Large copies are checked against the undo budget.
+   selected strokes. The original selection remains active after To all,
+   including undo and redo. Large copies are checked against the undo budget.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.

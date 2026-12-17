@@ -554,7 +554,7 @@ namespace ImmPlayer
                 var targets = new HashSet<ulong>(frames);
                 var skip = new Dictionary<ulong, (int first, int count)>();
                 int first = 0;
-                long bytes = 0;
+                long bytes = selectedCount * (long)sizeof(int);
                 foreach (var source in sources)
                 {
                     bool exclude = source.Layer == inkLayer && targets.Contains(source.Drawing);
@@ -581,7 +581,8 @@ namespace ImmPlayer
                     passes.Add(new DrawingPass { Layer = inkLayer, Drawing = drawing, Strokes = copies });
                 }
                 if (passes.Count > 0)
-                    owner.PublishPass(inkLayer, inkRevision, passes.ToArray(), "Copy selection to all frames");
+                    owner.PublishPass(inkLayer, inkRevision, passes.ToArray(), "Copy selection to all frames",
+                        selectedCount > 0 ? SelectedPasses(false) : null);
             }
 
             private Matrix4x4 ClipboardPlacement() => clipboardLayer == inkLayer ? Matrix4x4.identity :
