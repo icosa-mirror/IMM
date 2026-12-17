@@ -485,6 +485,7 @@ namespace ImmPlayer
                     if (next != long.MaxValue && (!found || next - tick < tick - SequenceTick(key.seconds)))
                         found = SequenceKeyAt(data, property, next, out key, out _);
                     if (!found || System.Math.Abs(key.seconds - time) * track.layout.width > 12 * shownRange ||
+                        (pointer?.GrippingControl == true && Mathf.Abs(pointer.ControlGripY - KeyHeight(key)) > 11) ||
                         !AuthoredKeyVisible(node, origin, SequenceTick(key.seconds)))
                         return false;
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
@@ -559,6 +560,17 @@ namespace ImmPlayer
                 });
             }
 
+            private static float KeyHeight(N.Key key)
+            {
+                float level = (KeyChannel)key.property switch
+                {
+                    KeyChannel.Visibility => key.boolean,
+                    KeyChannel.Opacity => key.value,
+                    _ => 0.5f
+                };
+                return 31 - 20 * Mathf.Clamp01(level);
+            }
+
             private void PaintLayerKeys(Painter2D pen, LayerNode node, TimelineData data, long start, long end,
                 float pixels, KeyChannel track)
             {
@@ -591,9 +603,9 @@ namespace ImmPlayer
                 {
                     bool selected = data == selectedKeyData && selectedKeyTicks.Contains(tick);
                     bool moving = selected && data == draggedData && movingKeys.Count > 0;
-                    float level = track == KeyChannel.Visibility ? key.boolean :
-                        track == KeyChannel.Opacity ? key.value : 0.5f;
-                    float y = 31 - 20 * Mathf.Clamp01(level);
+                    float y = KeyHeight(key);
+                    if (clipTrack != null && clipLayer == node.Info.Id && clipHandle == ClipHandle.Body &&
+                        originalClip.Contains(tick)) origin += proposedClip.Start - originalClip.Start;
                     if (!moving || duplicateKey)
                         Diamond(origin + tick, y, selected ? Color.white : repeated ? new Color32(173, 188, 206, 210) :
                             track == KeyChannel.Action ? ActionColor(key.ticks) : new Color32(101, 225, 196, 255));

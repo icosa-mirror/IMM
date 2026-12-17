@@ -501,7 +501,7 @@ namespace ImmPlayer
                 lastFrame = -1;
                 track.MarkDirtyRepaint();
                 int layer = clipLayer;
-                if (!commit || !Ready || editingKeys || owner.selected != layer ||
+                if (!commit || !Ready || owner.selected != layer ||
                     track.parent?.userData is not LayerNode row || row.Info.Id != layer ||
                     !owner.treeNodes.TryGetValue(layer, out var node) || Locked(node) ||
                     !owner.timelineData.TryGetValue(layer, out var data) || data != clipData ||

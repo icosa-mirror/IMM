@@ -168,6 +168,7 @@ namespace ImmPlayer
         private float hintAt;
         private Vector3 hoverPoint;
         internal bool GrippingControl { get; private set; }
+        internal float ControlGripY { get; private set; }
 
         internal bool RouteControlGrip(bool held)
         {
@@ -178,7 +179,9 @@ namespace ImmPlayer
             }
             if (!held || pressed || drawing || drag != null ||
                 hovered?.userData is not Slider slider || slider.Grab == null) return false;
-            float fraction = Local(hovered, hoverPoint).x / hovered.layout.width;
+            var local = Local(hovered, hoverPoint);
+            float fraction = local.x / hovered.layout.width;
+            ControlGripY = local.y;
             GrippingControl = true;
             if (!slider.Grab(fraction)) { GrippingControl = false; return false; }
             drag = hovered;

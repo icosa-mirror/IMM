@@ -764,7 +764,7 @@ namespace ImmPlayer
                         if (start)
                         {
                             Select(node);
-                            if (!editingKeys && !RootActions) PickClip(node, fraction);
+                            if (!RootActions) PickClip(node, fraction);
                         }
                         if ((editingKeys || RootActions) && DragLayerKey(target, node, fraction, start)) return;
                     }
@@ -786,11 +786,13 @@ namespace ImmPlayer
                 ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
                 {
                     if (target.parent?.userData is not LayerNode node) return false;
-                    if (!editingKeys && (rangeOpen || !owner.IsRootScope || node != owner.ScopeNode))
-                        return GrabClip(target, node, fraction);
-                    if (!DragLayerKey(target, node, fraction, true)) return false;
-                    Select(node);
-                    return true;
+                    bool keys = editingKeys || (!rangeOpen && owner.IsRootScope && node == owner.ScopeNode);
+                    if (keys && DragLayerKey(target, node, fraction, true))
+                    {
+                        Select(node);
+                        return true;
+                    }
+                    return GrabClip(target, node, fraction);
                 };
             }
 
