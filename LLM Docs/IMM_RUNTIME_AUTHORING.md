@@ -159,6 +159,9 @@ reusable by Open Brush.
    new paint, group and sequence clips can start at the playhead.
    **+ Sequence** creates and selects a nested timeline with no loop in
    one edit. The Sequence toggle still converts existing groups either way.
+   Loop uses the playhead relative to the active sequence clip, including
+   its time offset. A clip starting at 3 s loops every 2 s when Loop is
+   set at 5 s with no offset. Ancestor loops are evaluated first.
    Rec sits beside Play
    in VR. Rec stays armed across layer changes and gestures. Grip a transform
    target or drag opacity in the layer row. Paused gestures set one key at

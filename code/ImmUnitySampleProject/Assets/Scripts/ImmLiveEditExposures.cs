@@ -120,8 +120,9 @@ namespace ImmPlayer
                 bool enabled = changeLoop || !data.IsTimeline;
                 bool loop = changeLoop && data.IsTimeline && !(data.Duration > 0 && data.Repeat == 0);
                 long duration = 0;
-                if (loop && !owner.MapToParentTime(node.Parent, owner.timelineClock.local, out duration, out _, out _))
-                { Notice("Move the playhead into the parent sequence"); return; }
+                if (loop && (!owner.MapToParentTime(node, owner.timelineClock.local, out duration,
+                        out _, out bool frozen, beforeRepeat: true) || frozen))
+                { Notice("Move the playhead inside the sequence clip"); return; }
                 if (loop && duration <= 0) { Notice("Move the playhead to the loop end"); return; }
                 string action = changeLoop ? loop ? "Set sequence loop" : "Clear sequence loop" :
                     enabled ? "Convert to sequence" : "Convert to group";

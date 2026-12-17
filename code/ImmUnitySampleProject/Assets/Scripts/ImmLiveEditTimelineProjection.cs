@@ -67,7 +67,8 @@ namespace ImmPlayer
 
         // Walk from the active timeline down to the drawing. Each sequence starts
         // a local clock. Report the next change in the original ruler coordinates.
-        private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen)
+        private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
+            bool beforeRepeat = false)
         {
             tick = root;
             next = long.MaxValue;
@@ -96,6 +97,8 @@ namespace ImmPlayer
             long elapsed = tick - SequenceTick(visibility.seconds);
             if (offset < 0 || elapsed > long.MaxValue - offset) return false;
             tick = elapsed + offset;
+            // A new loop endpoint uses this clip's elapsed time. Ancestors still wrap normally.
+            if (beforeRepeat) return true;
             long duration = SequenceTick(data.Duration);
             if (duration == 0) return true;
             if (repeat != 0 && tick / duration >= repeat)
