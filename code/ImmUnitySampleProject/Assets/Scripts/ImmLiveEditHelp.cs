@@ -61,7 +61,7 @@ namespace ImmPlayer
                 if (!posing && selection.Count == 0)
                 {
                     Row(tool, "Timeline key", "Trigger selects / grip moves");
-                    Row(tool, "Stick over UI", "Fine-tune colour / scroll");
+                    Row(tool, "Stick over UI", "Adjust FPS, colour or scroll");
                 }
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");

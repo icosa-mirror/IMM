@@ -231,6 +231,12 @@ namespace ImmPlayer
             private TimelineEdit repeatingFrame;
             private FrameAction repeatAction;
 
+            // Showing transform or opacity keys does not change what the panel
+            // stick edits. Only a gesture already using the drawing blocks it.
+            private bool FrameInsertionBlocked => sweeping || rangeOpen || recordingPose || opacityLayer >= 0 ||
+                draggedTrack != null || clipTrack != null || selectionGrip != null || layerGrip != null ||
+                pointTargets.Count > 0;
+
             private void UpdateFrameStick(Vector2 axis, bool click, bool alternate, bool available)
             {
                 bool play = click && !frameClickHeld;
@@ -238,7 +244,7 @@ namespace ImmPlayer
                 if (repeatingFrame != null)
                 {
                     int sign = repeatAction == FrameAction.Blank ? 1 : -1;
-                    if (!available || click || alternate || page != null || sweeping || editingKeys || rangeOpen ||
+                    if (!available || click || alternate || page != null || FrameInsertionBlocked ||
                         ink.Count > 0 || owner.loading || !owner.timelineClockValid || owner.selected != repeatingFrame.Layer ||
                         axis.y * sign < 0.6f || Mathf.Abs(axis.x) >= Mathf.Abs(axis.y))
                         repeatingFrame = null;
@@ -292,7 +298,7 @@ namespace ImmPlayer
                     }
                     else
                     {
-                        if (sweeping || editingKeys || rangeOpen) return;
+                        if (FrameInsertionBlocked) return;
                         if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
                         FrameAction action = axis.y > 0
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)

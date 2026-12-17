@@ -163,6 +163,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    to repeat after half a second. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
    Hold up for successive blank drawings or down to extend a hold.
+   Frame shortcuts continue to edit the active drawing with transform
+   or opacity keys visible. Finish a grip, recording or sweep first.
    Each insertion waits for the previous slot to be presented and has
    its own undo. ALT duplicate and remove fire once per flick.
    Remove key extends the preceding drawing through the gap. Remove frame
