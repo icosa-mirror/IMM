@@ -215,14 +215,6 @@ namespace ImmPlayer
                 previewGeometry.Apply(mesh);
             }
 
-            internal void SetStroke(ImmLiveDrawingEdits.Stroke stroke, bool pointColors = false, PaintPoint[] erasedFrom = null)
-            {
-                var geometry = previewGeometry;
-                geometry.Clear();
-                geometry.Add(stroke, new Color(0.2f, 0.94f, 1), pointColors ? 1 : 0.65f, pointColors, erasedFrom);
-                geometry.Apply(mesh);
-            }
-
             private sealed class Geometry
             {
                 private readonly List<Vector3> vertices = new();

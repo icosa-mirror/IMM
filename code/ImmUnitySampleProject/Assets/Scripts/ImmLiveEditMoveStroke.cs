@@ -40,14 +40,14 @@ namespace ImmPlayer
         }
 
         private int ReplaceDrawingStrokes(int layer, ulong drawing, ulong revision,
-            ImmLiveDrawingEdits.StrokeInfo info, int[] indices, Stroke[] replacements)
+            ImmLiveDrawingEdits.StrokeInfo info, int[] indices, Stroke[] replacements, float? restoreScale = null)
         {
-            float scale = info.BiggestStroke;
+            float scale = restoreScale ?? info.BiggestStroke;
             foreach (var replacement in replacements)
                 foreach (var point in replacement.Points) scale = Mathf.Max(scale, point.Width);
-            if (scale > info.BiggestStroke)
+            if (scale != info.BiggestStroke)
             {
-                // The width scale belongs to the entire drawing, not the selected stroke.
+                // Repack every stroke when growing the drawing scale or restoring it on undo.
                 var strokes = new Stroke[info.StrokeCount];
                 int next = 0;
                 for (int i = 0; i < strokes.Length; i++)
@@ -67,9 +67,6 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private StrokeGhost movedGhost;
-            private StrokeHit grabbedStroke;
-            private ulong grabbedDrawing;
             private StrokeGhost selectionGhost;
             private ImmWorkspaceNavigation selectionGrip;
             private Matrix4x4 selectionInverse;
@@ -80,7 +77,7 @@ namespace ImmPlayer
                 if (selectionGrip == null)
                 {
                     if ((!left && !right) || Playing || sweeping || selection.Count == 0 || !Ready || page != null ||
-                        !owner.visible || !SelectionCurrent() || grabbedStroke.Found || ink.Count > 0 ||
+                        !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = new ImmWorkspaceNavigation();
@@ -131,17 +128,6 @@ namespace ImmPlayer
                 return new Stroke(original.Brush, original.Visibility, points);
             }
 
-            private void CommitStrokeChange(string label, Stroke moved)
-            {
-                owner.Submit(label, () =>
-                {
-                    owner.RecordTimelineBefore(inkLayer, MoveStrokeProperty, grabbedDrawing, grabbedStroke.Index);
-                    var entry = owner.historyRecording;
-                    if (entry.Before.Revision != inkRevision)
-                        throw new InvalidOperationException("Drawing changed while editing the stroke.");
-                    return owner.ReplaceMovedStrokes(entry, entry.Before, new[] { moved });
-                });
-            }
         }
     }
 }

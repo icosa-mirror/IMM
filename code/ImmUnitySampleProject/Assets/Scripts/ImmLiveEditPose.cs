@@ -105,7 +105,7 @@ namespace ImmPlayer
                 {
                     if (RouteSelectionGrip(left, a, right, b, stick)) return true;
                     if (!autoTransform || (!left && !right) || !owner.visible || !Ready || page != null ||
-                        !owner.timelineClockValid || pickerOpen || ink.Count != 0 || grabbedStroke.Found ||
+                        !owner.timelineClockValid || pickerOpen || ink.Count != 0 || pointTargets.Count != 0 ||
                         selection.Count > 0 || Playing) return false;
                     try
                     {
@@ -123,7 +123,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!Posing || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
-                        (!recordingPose && Playing) || ink.Count != 0 || grabbedStroke.Found)
+                        (!recordingPose && Playing) || ink.Count != 0 || pointTargets.Count != 0)
                     {
                         if (!posePending) ClearPosePreview();
                         return true;

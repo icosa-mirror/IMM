@@ -64,7 +64,7 @@ namespace ImmPlayer
                 inverse = default;
                 if (!showGimbal || !IsSpatial || page != null || pickerOpen || !owner.visible ||
                     !Ready || Playing || !owner.timelineClockValid ||
-                    (!(acrossLayers && selection.Count > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || grabbedStroke.Found)
+                    (!(acrossLayers && selection.Count > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
                     return false;
                 if (selection.Count != 0)
                 {

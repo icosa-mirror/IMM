@@ -53,7 +53,7 @@ namespace ImmPlayer
             internal DrawingPass[] SelectionBeforeSweep, SelectionAfterSweep;
             internal Color? SweepInk;
             internal long BatchBytes;
-            internal bool Erased, Gamma, Flipped;
+            internal bool Erased, Gamma, Flipped, GeometrySweep;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (Stroke.Points?.LongLength ?? 0) * 80;
         }
 
@@ -134,7 +134,7 @@ namespace ImmPlayer
             }
             else if (property == PaintStrokeProperty)
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(Doc, layer, entry.Drawing, before.Presented, out state.Geometry));
-            else if (property == ColourSweepProperty) CaptureSweep(entry, state);
+            else if (property == PointSweepProperty) CaptureSweep(entry, state);
             else if (property == StrokeColorsProperty)
                 state.Colors = ReadStrokeColors(entry, before.Presented);
             else if (property == -1)
@@ -336,7 +336,7 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
-            if ((entry.Property == ColourSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
+            if ((entry.Property == PointSweepProperty || entry.Property == StrokeColorsProperty || entry.Property == PaintStrokeProperty ||
                 entry.Property == MoveStrokeProperty || entry.Property == AnimatedPaintProperty) && TimelinePreviewActive)
             { Log("Exit timeline preview before changing stroke colours."); return; }
             TimelineState current = CaptureTimelineState(entry);
@@ -376,7 +376,7 @@ namespace ImmPlayer
                     return QueueBaseProperties(entry.Layer, current.BaseProperties, target.BaseProperties);
                 if (entry.Property == LayerNameProperty)
                     return QueueLayerName(entry.Layer, target.LayerName);
-                if (entry.Property == ColourSweepProperty)
+                if (entry.Property == PointSweepProperty)
                     return QueueSweep(entry, current, target.Sweep, target);
                 if (entry.Property == StrokeColorsProperty)
                     return QueueStrokeColors(entry, current.Revision, target.Colors);

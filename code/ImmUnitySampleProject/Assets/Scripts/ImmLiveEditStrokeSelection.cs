@@ -385,7 +385,7 @@ namespace ImmPlayer
 
             private void DrawSelection()
             {
-                if (selectedCount == 0 || grabbedStroke.Found || colourTargets.Count != 0 || selectionGrip != null) return;
+                if (selectedCount == 0 || pointTargets.Count != 0 || selectionGrip != null) return;
                 if (!SelectionCurrent())
                 {
                     ClearSelection();

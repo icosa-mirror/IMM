@@ -10,7 +10,7 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private const int ColourSweepProperty = -14;
+        private const int PointSweepProperty = -14;
 
         // Sparse colour edits keep native geometry intact. A sweep that also removes
         // a stroke needs the complete drawing to restore both order and point alpha.
@@ -64,12 +64,12 @@ namespace ImmPlayer
                         ? ImmLiveDrawingEdits.SetBlankDrawingGeometry(Doc, pass.Layer, pass.Drawing)
                         : ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, target[i],
                             info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
-                else if (edit.Passes.Length == 1)
+                else if (edit.Passes.Length == 1 && !edit.GeometrySweep)
                     result = ImmLiveDrawingEdits.SetStrokeColorBatch(Doc, pass.Layer, pass.Drawing,
                         current.Revision, pass.Indices, target[i]);
                 else
                     result = ReplaceDrawingStrokes(pass.Layer, pass.Drawing, current.Revision,
-                        info, pass.Indices, target[i]);
+                        current.Drawings[i], pass.Indices, target[i], info.BiggestStroke);
                 if (result != 0) return result;
             }
             return 0;
@@ -77,7 +77,7 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private sealed class ColourTarget
+            private sealed class PointTarget
             {
                 internal int Layer;
                 internal Matrix4x4 Inverse;
@@ -88,24 +88,26 @@ namespace ImmPlayer
                 internal StrokeGhost Preview;
             }
 
-            private readonly List<ColourTarget> colourTargets = new();
+            private readonly List<PointTarget> pointTargets = new();
             private bool erasing, opacitySweep, maskedSweep;
+            private PaintTool sweepTool;
             private float targetAlpha;
             private Color pigment;
 
-            private void ClearColourSweep()
+            private void ClearPointSweep()
             {
-                foreach (var target in colourTargets) target.Preview?.Dispose();
-                colourTargets.Clear();
+                foreach (var target in pointTargets) target.Preview?.Dispose();
+                pointTargets.Clear();
             }
 
-            private void BeginColourSweep(Vector3 tip, bool erase)
+            private void BeginPointSweep(Vector3 tip, PaintTool tool)
             {
                 CancelPaint();
                 if (!Ready || page != null) return;
-                erasing = erase;
-                opacitySweep = erase || paintOpacity;
-                targetAlpha = erase ? 0 : owner.brushOpacity;
+                sweepTool = tool;
+                erasing = tool == PaintTool.Erase;
+                opacitySweep = erasing || paintOpacity;
+                targetAlpha = erasing ? 0 : owner.brushOpacity;
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
                 if (maskedSweep)
@@ -120,7 +122,7 @@ namespace ImmPlayer
                         if (VisibleDrawing(layer, out ulong visible, out var inverse) && visible == pair.Key)
                             AddTarget(layer, visible, inverse, pair.Value);
                     }
-                    if (colourTargets.Count == 0) Notice("No selected strokes on this frame.");
+                    if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");
                 }
                 else if (ResolvePaintTarget())
                 {
@@ -130,40 +132,46 @@ namespace ImmPlayer
 
                 void AddTarget(int layer, ulong drawing, Matrix4x4 inverse, DrawingHits mask)
                 {
-                    colourTargets.Add(new ColourTarget
+                    var target = new PointTarget
                     {
                         Layer = layer, Inverse = inverse, Mask = mask,
                         Source = ReadSweepTarget(layer, drawing, inkRevision, inverse.MultiplyPoint3x4(tip))
-                    });
+                    };
+                    if (tool == PaintTool.Grab) BindGrab(target);
+                    pointTargets.Add(target);
                 }
             }
 
-            private void ColourInput(Pose hand, float pressure, bool start, bool erase)
+            private void PointToolInput(Pose hand, float pressure, bool start, PaintTool tool)
             {
                 Vector3 tip = TipPosition(hand);
-                if (start) BeginColourSweep(tip, erase);
-                if (colourTargets.Count == 0) return;
+                if (start) BeginPointSweep(tip, tool);
+                if (pointTargets.Count == 0) return;
                 if (!Ready || owner.selected != inkLayer || owner.revisions.Presented != inkRevision ||
-                    erasing != erase || (maskedSweep && !SelectionCurrent()))
+                    sweepTool != tool || (maskedSweep && !SelectionCurrent()))
                 {
-                    ClearColourSweep();
+                    ClearPointSweep();
                     return;
                 }
-                foreach (var target in colourTargets)
+                foreach (var target in pointTargets)
                 {
                     // Playback is paused during a sweep. Recheck the frame before publishing.
                     if (pressure <= 0 && (!VisibleDrawing(target.Layer, out ulong drawing, out _) ||
                         drawing != target.Source.Drawing))
                     {
-                        ClearColourSweep();
+                        ClearPointSweep();
                         return;
                     }
-                    if (pressure > 0) SweepColour(target, target.Inverse.MultiplyPoint3x4(tip), pressure);
+                    if (pressure <= 0) continue;
+                    Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
+                    if (tool == PaintTool.Grab) PullGrab(target, local, pressure);
+                    else if (tool == PaintTool.Thickness) SweepThickness(target, local, pressure);
+                    else SweepColour(target, local, pressure);
                 }
-                if (pressure <= 0) CommitColourSweep();
+                if (pressure <= 0) CommitPointSweep();
             }
 
-            private void SweepColour(ColourTarget target, Vector3 tip, float pressure)
+            private void SweepColour(PointTarget target, Vector3 tip, float pressure)
             {
                 var source = target.Source;
                 Vector3 from = source.Previous;
@@ -261,15 +269,16 @@ namespace ImmPlayer
                 UpdateSelectionMesh();
             }
 
-            private void CommitColourSweep()
+            private void CommitPointSweep()
             {
                 var passes = new List<DrawingPass>();
                 var edits = new List<Stroke[]>();
                 var deletions = new Dictionary<ulong, HashSet<int>>();
-                foreach (var target in colourTargets)
+                foreach (var target in pointTargets)
                 {
                     var changes = target.Changes;
                     if (changes.Count == 0) continue;
+                    if (sweepTool == PaintTool.Grab) UpdateGrabLengths(target);
                     var pass = new DrawingPass { Layer = target.Layer, Drawing = target.Source.Drawing };
                     var removed = new HashSet<int>();
                     if (erasing)
@@ -296,12 +305,20 @@ namespace ImmPlayer
                     passes.Add(pass);
                 }
                 if (passes.Count == 0) return;
-                owner.Submit(erasing ? "Erase points" : opacitySweep ? "Paint opacity" : "Recolour points", () =>
+                string label = sweepTool switch
                 {
-                    owner.RecordTimelineBefore(inkLayer, ColourSweepProperty, passes: passes.ToArray());
+                    PaintTool.Grab => "Grab points",
+                    PaintTool.Thickness => "Adjust thickness",
+                    PaintTool.Erase => "Erase points",
+                    _ => opacitySweep ? "Paint opacity" : "Recolour points"
+                };
+                owner.Submit(label, () =>
+                {
+                    owner.RecordTimelineBefore(inkLayer, PointSweepProperty, passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
-                    if (!opacitySweep) edit.SweepInk = owner.brushColor;
+                    edit.GeometrySweep = sweepTool == PaintTool.Thickness || sweepTool == PaintTool.Grab;
+                    if (sweepTool == PaintTool.Recolour && !opacitySweep) edit.SweepInk = owner.brushColor;
                     if (maskedSweep)
                     {
                         edit.AcrossLayers = acrossLayers;

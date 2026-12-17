@@ -163,11 +163,9 @@ namespace ImmPlayer
             private void CancelPaint()
             {
                 ClearPosePreview();
-                grabbedStroke = default;
                 sweeping = false;
                 sweepTargets.Clear();
-                adjustedPoints = null;
-                ClearColourSweep();
+                ClearPointSweep();
                 ink.Clear();
                 pass = null;
                 showPreviousPass = false;
@@ -327,14 +325,10 @@ namespace ImmPlayer
                 try
                 {
                     if (Posing || poseLayer >= 0) return;
-                    if (owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase)
+                    if (owner.paintTool == PaintTool.Recolour || owner.paintTool == PaintTool.Erase ||
+                        owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab)
                     {
-                        ColourInput(aim, pressure, start, owner.paintTool == PaintTool.Erase);
-                        return;
-                    }
-                    if (owner.paintTool == PaintTool.Thickness || owner.paintTool == PaintTool.Grab)
-                    {
-                        SculptInput(aim, pressure, start, owner.paintTool);
+                        PointToolInput(aim, pressure, start, owner.paintTool);
                         return;
                     }
                     if (owner.paintTool == PaintTool.Selection)
