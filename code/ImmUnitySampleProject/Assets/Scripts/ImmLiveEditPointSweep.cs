@@ -93,6 +93,8 @@ namespace ImmPlayer
             private bool erasing, opacitySweep, maskedSweep;
             private PaintTool sweepTool;
             private float targetAlpha;
+            private BlendMode sweepMode;
+            private float sweepStrength;
             private Color pigment;
 
             private void ClearPointSweep()
@@ -107,7 +109,9 @@ namespace ImmPlayer
                 if (!Ready || page != null) return;
                 sweepTool = tool;
                 erasing = tool == PaintTool.Erase;
-                opacitySweep = erasing || paintOpacity;
+                sweepMode = colourMode;
+                sweepStrength = erasing ? 1 : colourStrength;
+                opacitySweep = erasing || sweepMode == BlendMode.Opacity;
                 targetAlpha = erasing ? 0 : owner.brushOpacity;
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
@@ -195,7 +199,7 @@ namespace ImmPlayer
                         float falloff = SweepFalloff(point.Position, from, delta, lengthSquared, radius + point.Width);
                         if (falloff <= 0) continue;
                         float blend = falloff / (erasing ? 0.75f : Mathf.Max(0.0001f, 1 - colourCore * colourCore));
-                        float strength = pressure * Mathf.SmoothStep(0, 1, blend);
+                        float strength = sweepStrength * pressure * Mathf.SmoothStep(0, 1, blend);
                         if (strength <= (weights == null ? 0 : weights[i])) continue;
                         if (opacitySweep)
                         {
@@ -205,7 +209,7 @@ namespace ImmPlayer
                         }
                         else
                         {
-                            Color mixed = Color.Lerp(point.Color, pigment, strength);
+                            Color mixed = Color.Lerp(point.Color, BlendColour(point.Color, pigment, sweepMode), strength);
                             if (mixed == point.Color) continue;
                             point.Color = mixed;
                         }

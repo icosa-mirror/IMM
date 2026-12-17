@@ -58,7 +58,7 @@ namespace ImmPlayer
                 sizeFill.style.width = Length.Percent(100 * Mathf.Log(owner.brushWidth / MinBrush) /
                     Mathf.Log(MaxBrush / MinBrush));
                 sizeLabel.text = $"{owner.brushWidth * 1000:0.#} mm";
-                string label = owner.paintTool.ToString();
+                string label = ToolName(owner.paintTool);
                 brush.text = $"{label}  {owner.brushWidth * 1000:0.#} mm";
             }
 
@@ -107,6 +107,9 @@ namespace ImmPlayer
 
             private System.Action toggleSelection;
 
+            private static string ToolName(PaintTool tool) =>
+                tool == PaintTool.Recolour ? "Colorize" : tool.ToString();
+
             private void BuildBrushBar()
             {
                 brushBar = new VisualElement();
@@ -142,10 +145,29 @@ namespace ImmPlayer
                 scopeButton.style.display = frameScope.style.display = DisplayStyle.None;
                 clearSelection = Control(tools, "Clear", ClearSelection);
                 ClearSelection();
-                var colourModes = Element(tools, "bar");
-                Button colour = null, alpha = null;
-                colour = Control(colourModes, "Colour", () => SetColourMode(false));
-                alpha = Control(colourModes, "Opacity", () => SetColourMode(true));
+                var colourModes = new VisualElement();
+                brushBar.Add(colourModes);
+                var choices = (BlendMode[])System.Enum.GetValues(typeof(BlendMode));
+                var blendButtons = new Button[choices.Length];
+                VisualElement row = null;
+                foreach (var mode in choices)
+                {
+                    if ((int)mode % 7 == 0)
+                    {
+                        row = Element(colourModes, "bar");
+                        row.AddToClassList("brush-options");
+                    }
+                    var text = mode switch
+                    {
+                        BlendMode.Normal => "Normal RGB",
+                        BlendMode.Colour => "Colour HS",
+                        BlendMode.Luminosity => "Luminosity V",
+                        _ => mode.ToString()
+                    };
+                    var button = Control(row, text, () => SetColourMode(mode));
+                    button.style.flexGrow = 1;
+                    blendButtons[(int)mode] = button;
+                }
                 modes.AddToClassList("brush-options");
                 shapes.AddToClassList("brush-options");
                 void Choose(BrushSectionType shape)
@@ -164,6 +186,16 @@ namespace ImmPlayer
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
                 BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
+                VisualElement strengthFill = null;
+                Label strengthLabel = null;
+                BrushSlider(tools, SetStrength, out strengthFill, out strengthLabel);
+                SetStrength(colourStrength);
+                void SetStrength(float value)
+                {
+                    colourStrength = value;
+                    strengthFill.style.width = Length.Percent(value * 100);
+                    strengthLabel.text = $"Strength {value:P0}";
+                }
                 SetWidth(owner.brushWidth);
                 SetOpacity(owner.brushOpacity);
 
@@ -229,7 +261,7 @@ namespace ImmPlayer
                 }
 
                 foreach (PaintTool tool in System.Enum.GetValues(typeof(PaintTool)))
-                    Control(modes, tool.ToString(), () => SelectTool(tool));
+                    Control(modes, ToolName(tool), () => SelectTool(tool));
                 PaintTool previousTool = PaintTool.Brush;
                 SelectTool(owner.paintTool);
                 toggleSelection = () =>
@@ -239,12 +271,12 @@ namespace ImmPlayer
                     Notice(brush.text);
                 };
 
-                void SetColourMode(bool useOpacity)
+                void SetColourMode(BlendMode mode)
                 {
-                    paintOpacity = useOpacity;
-                    colour.EnableInClassList("primary", !useOpacity);
-                    alpha.EnableInClassList("primary", useOpacity);
-                    opacityFill.parent.style.display = useOpacity ? DisplayStyle.Flex : DisplayStyle.None;
+                    colourMode = mode;
+                    foreach (var choice in choices)
+                        blendButtons[(int)choice].EnableInClassList("primary", choice == mode);
+                    opacityFill.parent.style.display = mode == BlendMode.Opacity ? DisplayStyle.Flex : DisplayStyle.None;
                     UpdateCoreCaption();
                 }
 
@@ -267,9 +299,10 @@ namespace ImmPlayer
                     ShowSelectionActions(selecting);
                     if (selecting) caption.text = "ALT · Half adds / Full removes";
                     if (tool == PaintTool.Grab) UpdateCoreCaption();
-                    colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (tool == PaintTool.Recolour) SetColourMode(paintOpacity);
-                    if (tool == PaintTool.Erase) caption.text = "Erase points / Recolour › Opacity to restore";
+                    strengthFill.parent.style.display = colourModes.style.display =
+                        tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (tool == PaintTool.Recolour) SetColourMode(colourMode);
+                    if (tool == PaintTool.Erase) caption.text = "Erase points / Colorize › Opacity to restore";
                     SetWidth(owner.brushWidth);
                 }
             }

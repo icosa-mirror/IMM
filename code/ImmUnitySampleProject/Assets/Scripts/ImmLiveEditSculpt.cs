@@ -9,7 +9,50 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private float grabCore, colourCore;
-            private bool paintOpacity;
+            private enum BlendMode
+            {
+                Normal, Darken, Multiply, Overlay, Burn, Lighten, Screen,
+                Add, Dodge, Hue, Saturation, Colour, Luminosity, Opacity
+            }
+
+            private BlendMode colourMode;
+            private float colourStrength = 1;
+
+            // Stroke colours are linear. Evaluate the colour operations in display RGB,
+            // then mix by the brush influence in the same linear space as normal paint.
+            private static Color BlendColour(Color original, Color paint, BlendMode mode)
+            {
+                if (mode == BlendMode.Normal) return paint;
+                Color dst = original.gamma;
+                Color src = paint.gamma;
+                if (mode is BlendMode.Hue or BlendMode.Saturation or BlendMode.Colour or BlendMode.Luminosity)
+                {
+                    Color.RGBToHSV(dst, out float h, out float s, out float v);
+                    Color.RGBToHSV(src, out float hue, out float saturation, out float value);
+                    if (mode is BlendMode.Hue or BlendMode.Colour) h = hue;
+                    if (mode is BlendMode.Saturation or BlendMode.Colour) s = saturation;
+                    if (mode == BlendMode.Luminosity) v = value;
+                    return Color.HSVToRGB(h, s, v).linear;
+                }
+
+                for (int i = 0; i < 3; i++)
+                {
+                    float a = Mathf.Clamp01(dst[i]), b = Mathf.Clamp01(src[i]);
+                    dst[i] = mode switch
+                    {
+                        BlendMode.Darken => Mathf.Min(a, b),
+                        BlendMode.Multiply => a * b,
+                        BlendMode.Overlay => a <= 0.5f ? 2 * a * b : 1 - 2 * (1 - a) * (1 - b),
+                        BlendMode.Burn => a >= 1 ? 1 : b <= 0 ? 0 : Mathf.Max(0, 1 - (1 - a) / b),
+                        BlendMode.Lighten => Mathf.Max(a, b),
+                        BlendMode.Screen => 1 - (1 - a) * (1 - b),
+                        BlendMode.Add => Mathf.Min(1, a + b),
+                        BlendMode.Dodge => a <= 0 ? 0 : b >= 1 ? 1 : Mathf.Min(1, a / (1 - b)),
+                        _ => b
+                    };
+                }
+                return dst.linear;
+            }
 
             private static float SweepFalloff(Vector3 position, Vector3 from, Vector3 delta,
                 float lengthSquared, float reach)
