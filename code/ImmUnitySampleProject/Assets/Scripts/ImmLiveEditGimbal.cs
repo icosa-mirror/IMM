@@ -384,6 +384,9 @@ namespace ImmPlayer
                 if (movingPivot) return true;
                 if (layerGrip == null && selectionGrip == null && pointer != null &&
                     pointer.RouteControlGrip(tool)) return true;
+                if (layerGrip == null && selectionGrip == null && gimbal.Active == Handle.None && pointer != null &&
+                    pointer.RoutePanelGrip(tool, owner.leftHanded ? a : b,
+                        pointer.ToolAim is Pose toolAim ? TipPosition(toolAim) : null)) return true;
                 if (tool && pointer?.ToolAim is Pose aim)
                 {
                     var tip = TipPose(aim);

@@ -50,6 +50,9 @@ controls and artwork. Keep items open until the interaction is verified.
    Pin and To hand are available at the top right in VR. Pinning holds
    the workspace at its current world pose until reattached.
 7. [ ] Detach and reposition the panel by gripping its body anywhere.
+   Grip near the panel with the drawing hand to lift it off the other
+   hand or reposition a pinned workspace. Release leaves it in place.
+   A timeline grip control takes precedence over lifting the panel.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
 9. [ ] Show the frame number and loop progress on the non-dominant hand

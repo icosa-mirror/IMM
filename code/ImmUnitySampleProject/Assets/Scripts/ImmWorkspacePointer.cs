@@ -74,6 +74,34 @@ namespace ImmPlayer
         internal Pose HandSurface { get; private set; }
         internal bool Pinned { get; private set; }
         internal void SetPinned(bool pinned) => Pinned = pinned;
+        private bool movingPanel;
+        private Pose panelInGrip;
+
+        internal bool RoutePanelGrip(bool held, Pose grip, Vector3? toolTip)
+        {
+            if (movingPanel)
+            {
+                if (!held) movingPanel = false;
+                else
+                {
+                    var pose = panelInGrip.GetTransformedBy(grip);
+                    surface.SetPositionAndRotation(pose.position, pose.rotation);
+                }
+                return true;
+            }
+            if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured ||
+                panel.style.display.value == DisplayStyle.None || !panel.visible) return false;
+            // A distant ray crossing the panel must not hijack a scene grab.
+            float depth = Vector3.Dot(tip - surface.position, surface.forward);
+            if (Mathf.Abs(depth) > 0.065f ||
+                !Inside(panel, surface.InverseTransformPoint(tip - depth * surface.forward))) return false;
+            Quaternion inverse = Quaternion.Inverse(grip.rotation);
+            panelInGrip = new Pose(inverse * (surface.position - grip.position), inverse * surface.rotation);
+            SetPinned(true);
+            movingPanel = true;
+            PointerExit();
+            return true;
+        }
 
         private void PanelButtons(bool hide, bool help, bool select, bool available, bool onPage)
         {
@@ -109,7 +137,7 @@ namespace ImmPlayer
             device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
             ToolAim = pointing ? aim : null;
             ToolTrigger = toolDown;
-            bool idle = mounted && !navigating && !toolDown && !pressed && !drawing;
+            bool idle = mounted && !navigating && !movingPanel && !toolDown && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool toolClick);
             if (toolClick && !gimbalClick && idle && !onPage) ToggleGimbal?.Invoke();
             gimbalClick = toolClick;
@@ -134,7 +162,7 @@ namespace ImmPlayer
                 HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
             }
-            if (navigating || !pointing)
+            if (navigating || movingPanel || !pointing)
             {
                 CancelGesture();
                 device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
