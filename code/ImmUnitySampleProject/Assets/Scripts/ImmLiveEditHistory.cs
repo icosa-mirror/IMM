@@ -224,7 +224,8 @@ namespace ImmPlayer
             if (edit.FallbackLayer is int fallback)
             {
                 bool present = (undo ? edit.Before : edit.After).LayerPresent;
-                artistPanel?.FocusLayer(present ? edit.Layer : fallback, present ? (undo ? "Restored" : "Added") : "Selected");
+                int focus = edit.SelectionAnchor ?? (present ? edit.Layer : fallback);
+                artistPanel?.FocusLayer(focus, focus != edit.Layer ? "Selected" : undo ? "Restored" : "Added");
                 return;
             }
             if (edit.Property == BackgroundProperty) return;

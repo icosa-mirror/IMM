@@ -482,9 +482,19 @@ namespace ImmPlayer
             private void ConfirmMerge(LayerNode upper, LayerNode lower)
             {
                 ClosePage();
-                if (!BeginPage()) return;
                 if (Playing) owner.document.Pause();
                 ulong revision = owner.revisions.Presented;
+                // Budget for the retained lower layer and its transformed strokes.
+                if (lower != null && Ready && owner.selected == upper.Info.Id && MergeSibling(upper) == lower &&
+                    owner.SupportsPaintLayerHistory(lower.Info.Id) &&
+                    N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, lower.Info.Id, out ulong bytes) == 0 &&
+                    bytes <= (HistoryByteLimit - 2 * sizeof(uint)) / 2)
+                {
+                    owner.Submit("Merge down", () => QueueMerge(upper.Info.Id, lower.Info.Id, revision, (long)bytes));
+                    if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+                    return;
+                }
+                if (!BeginPage()) return;
                 var top = Element(page, "bar");
                 bool flatten = lower == null;
                 var title = new Label(flatten ? "Flatten group?" : "Merge down?");
@@ -581,7 +591,7 @@ namespace ImmPlayer
                 }
             }
 
-            private int QueueMerge(int upper, int lower, ulong revision)
+            private int QueueMerge(int upper, int lower, ulong revision, long retained = -1)
             {
                 if (owner.document.GetLayerDiagnostics(upper)?.IsWorldVisible != true ||
                     owner.document.GetLayerDiagnostics(lower)?.IsWorldVisible != true ||
@@ -594,6 +604,28 @@ namespace ImmPlayer
                 ulong first = owner.timelineData[upper].Drawings[0], second = owner.timelineData[lower].Drawings[0];
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, upper, first, revision, out var a));
                 N.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, lower, second, revision, out var b));
+                if (retained >= 0)
+                {
+                    var strokes = new Stroke[checked((int)b.StrokeCount)];
+                    var pass = new DrawingPass { Layer = upper, Drawing = first, Strokes = strokes,
+                        Width = b.BiggestStroke * scale };
+                    for (int i = 0; i < strokes.Length; i++)
+                    {
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, lower, second, revision, i, out var stroke, out _));
+                        strokes[i] = TransformStroke(stroke, local, scale);
+                        retained += stroke.Points.LongLength * 80 + sizeof(int);
+                    }
+                    owner.RecordTimelineBefore(lower, AnimatedPaintProperty,
+                        passes: strokes.Length == 0 ? Array.Empty<DrawingPass>() : new[] { pass });
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != revision || retained + edit.Before.Bytes * 2 > HistoryByteLimit)
+                        throw new InvalidOperationException("Cannot preserve the merge for undo.");
+                    edit.Before.LayerPresent = true;
+                    edit.FallbackLayer = edit.SelectionAnchor = upper;
+                    edit.BatchBytes = retained;
+                    N.Check(owner.QueuePass(edit, edit.Before, false));
+                    return N.ImmAuthoring_PaintLayerHistory(owner.Doc, lower, 1);
+                }
                 var merged = new Stroke[checked((int)(a.StrokeCount + b.StrokeCount))];
                 int offset = 0;
                 for (int i = 0; i < a.StrokeCount; i++)

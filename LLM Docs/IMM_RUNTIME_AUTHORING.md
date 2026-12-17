@@ -216,8 +216,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    + Paint and + Group create a layer immediately.
    Merge down combines adjacent single-frame paint siblings in the upper
    layer's coordinates. Both must be visible, unlocked and have matching
-   opacity and animation. Like layer deletion it asks for confirmation and
-   clears history. Layer > Flatten combines nested, visible, unlocked
+   opacity and animation. Undo restores the lower layer and removes the
+   appended strokes from the upper layer. Both directions keep the upper
+   row selected. Over-budget merges and older plugins still require
+   confirmation and clear history. Layer > Flatten combines nested, visible, unlocked
    static paint in group coordinates. The replacement keeps the group's
    name, pivot, pose and compatible animation keys. Sequences, animated
    children, faded children and non-paint leaves are excluded. A failure
