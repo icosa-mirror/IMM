@@ -554,15 +554,24 @@ namespace ImmPlayer
                 if (!(width > 0)) return;
                 long start = SequenceTick(owner.timelineStart), end = SequenceTick(owner.timelineStart + owner.timelineRange);
                 float pixels = width / (end - start);
-                if (editingKeys)
-                {
-                    PaintLayerKeys(context.painter2D, data, start, end, pixels, channel);
-                    return;
-                }
                 if (data.Drawings.Length > 0)
                     PaintExposures(context.painter2D, node, data, start, end, pixels);
                 PaintClips(context.painter2D, node, data, start, end, pixels);
-                PaintActionGuides(context.painter2D, node, start, end, pixels);
+                if (!editingKeys)
+                {
+                    PaintActionGuides(context.painter2D, node, start, end, pixels);
+                    return;
+                }
+
+                // Keep holds and clip edges visible under the active key channel.
+                var pen = context.painter2D;
+                pen.strokeColor = new Color32(8, 15, 24, 130);
+                pen.lineWidth = 32;
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(0, 21));
+                pen.LineTo(new Vector2(width, 21));
+                pen.Stroke();
+                PaintLayerKeys(pen, data, start, end, pixels, channel);
             }
 
             private void PaintExposures(Painter2D painter, LayerNode node, TimelineData data,

@@ -530,6 +530,9 @@ namespace ImmPlayer
                     pen.LineTo(new Vector2(x - 7, y));
                     pen.ClosePath();
                     pen.Fill();
+                    pen.lineWidth = 1.5f;
+                    pen.strokeColor = new Color32(8, 15, 24, 255);
+                    pen.Stroke();
                 }
             }
         }
