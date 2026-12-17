@@ -17,7 +17,7 @@ namespace ImmPlayer
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
             private static readonly string[] Curves = { "Step", "Linear", "Smooth", "Ease in", "Ease out", "Spline", "Auto" };
-            private VisualElement frameTools, keyTools, fadeFill;
+            private VisualElement frameTools, keyTools, curveTools, fadeFill;
             private Button keyMode, opacityMode, visibilityMode, poseMode, visibleValue, curve, setKey, deleteKey;
             private Label fadeLabel;
             private bool editingKeys;
@@ -35,7 +35,7 @@ namespace ImmPlayer
                 keyMode.text = editingKeys ? "Frames" : "Keys";
                 previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
                 nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
-                keyTools.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
+                ShowCurveChoices(false);
                 frameTools.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
                 keyTick = -1;
                 list.RefreshItems();
@@ -62,15 +62,46 @@ namespace ImmPlayer
                 // Leave room for a controller ray to hit either endpoint inside the track.
                 BrushSlider(keyTools, DragOpacity, out fadeFill, out fadeLabel, FinishOpacityRecording);
                 fadeFill.parent.style.flexBasis = 116;
-                curve = Control(keyTools, "Linear", () =>
-                {
-                    fadeCurve = (fadeCurve + 1) % Curves.Length;
-                    curve.text = Curves[fadeCurve];
-                });
+                curve = Control(keyTools, "Linear", () => ShowCurveChoices(true));
+                curve.tooltip = "Choose key interpolation";
                 setKey = Control(keyTools, "Add key", () => SetLayerKey());
                 setKey.AddToClassList("primary");
-                deleteKey = Control(keyTools, "Delete key", DeleteLayerKeys);
+                deleteKey = Control(keyTools, "Delete key", () => EditExistingKeys(null));
+                curveTools = Element(exposureBar, "bar");
+                curveTools.style.flexGrow = 1;
+                curveTools.AddToClassList("key-tools");
+                curveTools.style.display = DisplayStyle.None;
+                for (int i = 0; i < Curves.Length; i++)
+                {
+                    int choice = i;
+                    Control(curveTools, Curves[i], () => ChooseCurve(choice));
+                }
+                Control(curveTools, "Back", () => ShowCurveChoices(false));
                 SelectKeyTrack(KeyChannel.Opacity);
+            }
+
+            private void ShowCurveChoices(bool show)
+            {
+                keyTools.style.display = editingKeys && !show ? DisplayStyle.Flex : DisplayStyle.None;
+                curveTools.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!show) return;
+                for (int i = 0; i < Curves.Length; i++)
+                    curveTools[i].EnableInClassList("primary", i == fadeCurve);
+            }
+
+            private void ChooseCurve(int choice)
+            {
+                ShowCurveChoices(false);
+                if (!CanWriteKey() || channel == KeyChannel.Visibility) return;
+                if (SequenceKeyAt(keyTrack, KeyProperty, keyTick, out var key, out _) &&
+                    SequenceTick(key.seconds) == keyTick)
+                {
+                    if (MultipleKeysAtPlayhead || key.interpolation != choice) EditExistingKeys(choice);
+                    return;
+                }
+                // Between keys the choice belongs to the next Add key operation.
+                fadeCurve = choice;
+                curve.text = Curves[choice];
             }
 
             private void SelectKeyTrack(KeyChannel next)
@@ -110,6 +141,7 @@ namespace ImmPlayer
                 keyTools.SetEnabled(ready);
                 if (!ready)
                 {
+                    ShowCurveChoices(false);
                     keyTick = -1;
                     previousDrawing.SetEnabled(false);
                     nextDrawing.SetEnabled(false);
@@ -120,6 +152,7 @@ namespace ImmPlayer
                 }
                 long tick = SequenceTick(owner.timelinePlayTime);
                 if (keyTrack == track && keyTick == tick) return;
+                ShowCurveChoices(false);
                 keyTrack = track;
                 keyTick = tick;
                 bool found = SequenceKeyAt(track, KeyProperty, tick, out var key, out long next);
@@ -169,19 +202,26 @@ namespace ImmPlayer
                 owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
                 owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick == SequenceTick(owner.timelinePlayTime);
 
-            private void DeleteLayerKeys()
+            private void EditExistingKeys(int? interpolation)
             {
                 if (!CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
                 bool multiple = MultipleKeysAtPlayhead;
                 int layer = owner.selected;
-                owner.Submit(multiple ? "Delete selected keys" : $"Delete {channel} key", () =>
+                string action = interpolation.HasValue ? "Set interpolation on" : "Delete";
+                owner.Submit(multiple ? $"{action} selected keys" : $"{action} {channel} key", () =>
                 {
                     owner.RecordTimelineBefore(layer, KeyProperty);
-                    foreach (var key in keys)
+                    foreach (var original in keys)
                     {
-                        long tick = SequenceTick(key.seconds);
+                        long tick = SequenceTick(original.seconds);
                         if (multiple ? !selectedKeyTicks.Contains(tick) : tick != keyTick) continue;
-                        N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, key.seconds));
+                        if (interpolation.HasValue)
+                        {
+                            var key = original;
+                            key.interpolation = interpolation.Value;
+                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                        }
+                        else N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, original.seconds));
                     }
                     return 0;
                 });
