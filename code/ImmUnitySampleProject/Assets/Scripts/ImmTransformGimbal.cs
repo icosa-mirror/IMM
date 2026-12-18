@@ -33,7 +33,8 @@ namespace ImmPlayer
             for (int i = 0; i < 3; ++i)
             {
                 float a = local[i], b = local[(i + 1) % 3], c = local[(i + 2) % 3];
-                float along = a - Mathf.Clamp(a, .02f, Length);
+                float axial = Mathf.Abs(a);
+                float along = axial - Mathf.Clamp(axial, .02f, Length);
                 Consider(Handle.X + i, along * along + b * b + c * c);
                 float db = b - Mathf.Clamp(b, PlaneStart, PlaneEnd);
                 float dc = c - Mathf.Clamp(c, PlaneStart, PlaneEnd);
@@ -123,8 +124,9 @@ namespace ImmPlayer
                     var a = Circle(j * 2 * Mathf.PI / sides);
                     var b = Circle((j + 1) * 2 * Mathf.PI / sides);
                     var neck = axis * (Length - .025f);
-                    Quad(Handle.X + i, a * .0025f, b * .0025f, neck + b * .0025f, neck + a * .0025f);
+                    Quad(Handle.X + i, -neck + a * .0025f, -neck + b * .0025f, neck + b * .0025f, neck + a * .0025f);
                     Quad(Handle.X + i, neck + a * .01f, neck + b * .01f, axis * Length, axis * Length);
+                    Quad(Handle.X + i, -neck + b * .01f, -neck + a * .01f, -axis * Length, -axis * Length);
                     for (int k = 0; k < segments; ++k)
                     {
                         Vector3 Rim(int s, int t)
