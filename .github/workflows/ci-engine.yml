@@ -2253,6 +2253,7 @@ jobs:
 
       - name: Restore Unity Android OpenXR Quest Library cache
         id: cache_unity_android_quest_library
+        if: steps.cache_unity_android_quest_shell.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -2393,7 +2394,10 @@ jobs:
           fi
 
       - name: Save Unity Android OpenXR Quest Library cache
-        if: always() && steps.unity_android_quest_build.outcome == 'success' && steps.cache_unity_android_quest_library.outputs.cache-hit != 'true'
+        if: >-
+          always() && github.ref == 'refs/heads/main' &&
+          steps.unity_android_quest_build.outcome == 'success' &&
+          steps.cache_unity_android_quest_library.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         continue-on-error: true
         env:

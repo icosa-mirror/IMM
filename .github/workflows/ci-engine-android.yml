@@ -129,8 +129,11 @@ jobs:
           path: ${{ matrix.shell_apk }}
           key: UnityAndroidVulkanShell-v2-${{ matrix.variant }}-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('tests/tools/prepare_unity_ci_project.py', 'tests/unity/**', 'exampleImmFiles/urp-content/**', 'code/ImmUnitySampleProject/Assets/**', 'code/ImmUnitySampleProject/Packages/**', 'code/ImmUnitySampleProject/ProjectSettings/**', '!code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/Android/libs/arm64-v8a/libImmUnityPlugin.so', '!code/ImmUnitySampleProject/Packages/**/Plugins/x86_64/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/macOS/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/OSX/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/iOS/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/WebGL/**', '!code/ImmUnitySampleProject/Packages/**/*.md') }}
 
+      # Both smoke players import the same non-XR project. Only the build
+      # method and output differ. Quest uses a separate OpenXR project.
       - name: Restore Unity Android Library cache
         id: cache_unity_android_library
+        if: steps.cache_unity_android_vulkan_shell.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -142,12 +145,13 @@ jobs:
             .ci-workspace/unity-android-vulkan-nonxr/Library/SourceAssetDB
             .ci-workspace/unity-android-vulkan-nonxr/Library/ShaderCache/
             .ci-workspace/unity-android-vulkan-nonxr/Library/ShaderCache.db
-          key: UnityLibrary-allowlist-v1-android-vulkan-${{ matrix.variant }}-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+          key: UnityLibrary-allowlist-v1-android-vulkan-runtime-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
           restore-keys: |
-            UnityLibrary-allowlist-v1-android-vulkan-${{ matrix.variant }}-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-
+            UnityLibrary-allowlist-v1-android-vulkan-runtime-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-
 
       - name: Restore Unity PackageCache cache
         id: cache_unity_android_packagecache
+        if: steps.cache_unity_android_vulkan_shell.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -323,7 +327,10 @@ jobs:
           fi
 
       - name: Save Unity PackageCache cache
-        if: always() && steps.cache_unity_android_packagecache.outputs.cache-hit != 'true'
+        if: >-
+          always() && github.ref == 'refs/heads/main' &&
+          steps.unity_android_vulkan_build.outcome == 'success' &&
+          steps.cache_unity_android_packagecache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         continue-on-error: true
         env:
@@ -333,7 +340,10 @@ jobs:
           key: UnityPackageCache-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
 
       - name: Save Unity Android Library cache
-        if: always() && steps.cache_unity_android_library.outputs.cache-hit != 'true'
+        if: >-
+          always() && github.ref == 'refs/heads/main' &&
+          steps.unity_android_vulkan_build.outcome == 'success' &&
+          steps.cache_unity_android_library.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         continue-on-error: true
         env:
@@ -346,7 +356,7 @@ jobs:
             .ci-workspace/unity-android-vulkan-nonxr/Library/SourceAssetDB
             .ci-workspace/unity-android-vulkan-nonxr/Library/ShaderCache/
             .ci-workspace/unity-android-vulkan-nonxr/Library/ShaderCache.db
-          key: UnityLibrary-allowlist-v1-android-vulkan-${{ matrix.variant }}-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+          key: UnityLibrary-allowlist-v1-android-vulkan-runtime-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
 
       - name: Upload Android player build evidence
         if: always()
