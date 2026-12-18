@@ -76,6 +76,11 @@ def main() -> int:
             "preserve_xr=args.preserve_xr",
             '"Assets/Editor/ImmUrpXrBuild.cs"',
         ],
+        ROOT / ".github/workflows/build.yml": [
+            "name: ImmUnityEditor-Quest",
+            "--include release-assets/ImmUnityEditor-Quest/ImmUnityEditor.apk",
+            "\n          release-assets/ImmUnityEditor-Quest/ImmUnityEditor.apk",
+        ],
         ROOT / ".github/workflows/ci-engine.yml": [
             "unity-windows-openxr-vr",
             "unity-android-openxr-quest-vr",

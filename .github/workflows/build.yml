@@ -1785,6 +1785,12 @@ jobs:
         name: ImmViewer-Android
         path: release-assets/ImmViewer-Android
 
+    - name: Download Quest editor APK
+      uses: actions/download-artifact@v4
+      with:
+        name: ImmUnityEditor-Quest
+        path: release-assets/ImmUnityEditor-Quest
+
     - name: Download macOS Metal viewer
       uses: actions/download-artifact@v4
       with:
@@ -1873,6 +1879,7 @@ jobs:
           --include release-assets/ImmViewer-Windows \
           --include release-assets/ImmViewer-macOS \
           --include release-assets/ImmViewer-Android \
+          --include release-assets/ImmUnityEditor-Quest/ImmUnityEditor.apk \
           --include release-assets/ImmPlayerPlugin-Godot \
           --include release-assets/matrix-audit.json \
           --include release-assets/matrix-audit.md \
@@ -1911,7 +1918,7 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
-        release_notes="$(printf 'UPM Install URLs\n\nStroke Reader:\n`%s`\n\nImmUnity:\n`%s`\n\nValidation\n\nRelease validation manifest, artifact summary, matrix audit, and baseline drift reports are attached.\n' \
+        release_notes="$(printf 'Quest Editor\n\nDownload `ImmUnityEditor.apk` from the release assets to install the VR editor on Quest.\n\nUPM Install URLs\n\nStroke Reader:\n`%s`\n\nImmUnity:\n`%s`\n\nValidation\n\nRelease validation manifest, artifact summary, matrix audit, and baseline drift reports are attached.\n' \
           "${{ steps.release_meta.outputs.stroke_url }}" \
           "${{ steps.release_meta.outputs.unity_url }}")"
         gh release create "${{ steps.release_meta.outputs.release_tag }}" \
@@ -1927,6 +1934,7 @@ jobs:
           release-assets/ImmViewer-Android/ImmViewer-Android-OpenGL.apk \
           release-assets/ImmViewer-Android/ImmViewer-Android-OpenGL-VR.apk \
           release-assets/ImmViewer-Android/ImmViewer-Android-Vulkan.apk \
+          release-assets/ImmUnityEditor-Quest/ImmUnityEditor.apk \
           release-assets/ImmViewer-Windows/sample1.imm \
           release-assets/release-validation-manifest.json \
           release-assets/release-artifact-summary.json \
