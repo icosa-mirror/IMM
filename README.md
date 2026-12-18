@@ -4,6 +4,12 @@
 
 # About this fork
 
+**[Download the latest Quest Editor APK](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor.apk)** · [Preview build details](https://github.com/icosa-mirror/IMM/releases/tag/editor-latest)
+
+The preview updates after the Quest APK checks pass. It can include changes
+that have not passed full validation. [Official releases](https://github.com/icosa-mirror/IMM/releases/latest)
+follow the full release process.
+
 This fork is a version of the IMM code base with the dependencies vendored in and committed. This is to have a reference snapshot of a reproducible build for the Windows IMM player, as some of the dependencies may become hard to find in the future. 
 
 The dependencies are under the `thirdparty` directory. The table below details where each dependency was sourced from and which version is committed. I moved all the dependencies of libImmCore into a single .props file. For the 3 SDK a full copy of the original .zip will be included in a github "release".

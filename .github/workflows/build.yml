@@ -685,7 +685,7 @@ jobs:
 
   build-android:
     name: Android
-    if: inputs.mode == 'build'
+    if: inputs.mode == 'build' || inputs.mode == 'editor'
     runs-on: ubuntu-latest
     env:
       GODOT_CPP_REF: godot-4.5-stable
@@ -722,14 +722,17 @@ jobs:
         sdkmanager --install "ndk;28.1.13356709"
 
     - name: Set up Python
+      if: inputs.mode != 'editor'
       uses: actions/setup-python@v5
       with:
         python-version: '3.x'
 
     - name: Install SCons
+      if: inputs.mode != 'editor'
       run: python -m pip install scons
 
     - name: Cache godot-cpp
+      if: inputs.mode != 'editor'
       uses: actions/cache@v6
       with:
         path: thirdparty/godot-cpp
@@ -760,26 +763,32 @@ jobs:
       run: ./gradlew :appImmUnity:assembleDebug
 
     - name: Build appImmViewer
+      if: inputs.mode != 'editor'
       working-directory: code/projects/android
       run: ./gradlew :appImmViewer:assembleDebug
 
     - name: Build appImmViewer (Vulkan)
+      if: inputs.mode != 'editor'
       working-directory: code/projects/android
       run: ./gradlew :appImmViewer:assembleDebug -PimmNonVr=ON -PimmRendererApi=Vulkan -PimmBuildDir=build_vulkan
 
     - name: Build Android Godot GDExtension
+      if: inputs.mode != 'editor'
       shell: pwsh
       run: .\code\projects\android\build-godot-extension-android.ps1 -Configuration Debug -BootstrapGodotCpp -BuildGodotCpp -GodotCppRef $env:GODOT_CPP_REF
 
     - name: Build appImmViewer (VR)
+      if: inputs.mode != 'editor'
       working-directory: code/projects/android
       run: ./gradlew :libImmCore:assembleDebug :libImmImporter:assembleDebug :libImmPlayer:assembleDebug -PimmBuildDir=build_vr && ./gradlew :appImmViewer:assembleDebug -PimmNonVr=OFF -PimmBuildDir=build_vr
 
     - name: Build appImmStrokeReader
+      if: inputs.mode != 'editor'
       working-directory: code/projects/android
       run: ./gradlew :appImmStrokeReader:assembleDebug
 
     - name: Verify Android stroke reader codec versions
+      if: inputs.mode != 'editor'
       run: python tests/tools/verify_android_codec_versions.py code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/Android/arm64-v8a/libImmStrokeReader.so
 
     - name: Upload Unity Plugin
@@ -800,6 +809,7 @@ jobs:
         retention-days: 7
 
     - name: Upload Stroke Reader
+      if: inputs.mode != 'editor'
       shell: bash
       run: |
         set -euo pipefail
@@ -808,6 +818,7 @@ jobs:
         cp "$so_file" artifacts/Internal-ImmStrokeReaderPlugin-Android/libImmStrokeReader.so
 
     - name: Upload Stroke Reader
+      if: inputs.mode != 'editor'
       uses: actions/upload-artifact@v4
       with:
         name: Internal-ImmStrokeReaderPlugin-Android
@@ -816,6 +827,7 @@ jobs:
         retention-days: 1
 
     - name: Stage Android Viewer APKs
+      if: inputs.mode != 'editor'
       shell: bash
       run: |
         set -euo pipefail
@@ -843,12 +855,15 @@ jobs:
         cp "${vulkan_apk[0]}" "$staging/ImmViewer-Android-Vulkan.apk"
 
     - name: Write Android viewer artifact manifest
+      if: inputs.mode != 'editor'
       run: python tests/tools/write_ci_manifest.py --status "${{ job.status }}" --failure-class packaging --output artifacts/ImmViewer-Android/manifest.json --product standalone --platform-name android --mode packaged --renderer mixed --include artifacts/ImmViewer-Android
 
     - name: Collect Android viewer artifact summary
+      if: inputs.mode != 'editor'
       run: python tests/tools/collect_ci_artifacts.py --artifact-dir artifacts/ImmViewer-Android --require-manifest --output artifacts/ImmViewer-Android/artifact-summary.json
 
     - name: Upload Android Viewer APKs
+      if: inputs.mode != 'editor'
       uses: actions/upload-artifact@v4
       with:
         name: ImmViewer-Android
@@ -857,6 +872,7 @@ jobs:
         if-no-files-found: error
 
     - name: Upload Android Godot GDExtension platform binaries
+      if: inputs.mode != 'editor'
       uses: actions/upload-artifact@v4
       with:
         name: Internal-ImmGodotGDExtension-Android-platform
@@ -869,7 +885,7 @@ jobs:
 
   quest-apk:
     name: Quest APK
-    if: inputs.mode == 'build' && inputs.build_quest_apk
+    if: inputs.mode == 'editor' || (inputs.mode == 'build' && inputs.build_quest_apk)
     needs: build-android
     uses: ./.github/workflows/ci-engine.yml
     permissions:
@@ -879,6 +895,33 @@ jobs:
     with:
       evidence_scope: quest
     secrets: inherit
+
+  publish-editor:
+    name: Publish Quest editor preview
+    needs: quest-apk
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: imm-editor-latest
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ImmUnityEditor-Quest
+          path: editor-preview
+      - name: Update the public editor download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/tools/publish_quest_editor.py editor-preview/ImmUnityEditor.apk
 
   android-runtime:
     name: Android Runtime

@@ -1168,7 +1168,7 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
     apk = build_jobs.get("quest-apk", "")
     if not re.search(r"^    needs: build-android$", apk, re.MULTILINE):
         errors.append("Quest APK must depend only on the native Android job")
-    for token in ("if: inputs.mode == 'build' && inputs.build_quest_apk",
+    for token in ("if: inputs.mode == 'editor' || (inputs.mode == 'build' && inputs.build_quest_apk)",
                   "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest"):
         if token not in apk:
             errors.append(f"Quest APK build workflow missing {token}")
@@ -1177,13 +1177,21 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
     trigger = pipeline["build"].partition("build_quest_apk:")[2].partition("release:")[0]
     for token in ("github.event_name == 'push'", "github.event_name == 'workflow_dispatch'",
                   "inputs.mode == 'build'", "inputs.mode == 'full'", "inputs.mode == 'hardware'",
-                  "inputs.mode == 'release'", "contains(github.event.head_commit.message, '[CI BUILD]')",
+                  "inputs.mode == 'release'",
                   "contains(github.event.head_commit.message, '[CI VALIDATION]')",
                   "contains(github.event.head_commit.message, '[RELEASE]')"):
         if token not in trigger:
             errors.append(f"Quest APK trigger missing {token}")
     if "github.ref" in trigger:
         errors.append("Quest APK pushes must be gated by commit tags")
+    for token in ("mode: editor", "contains(github.event.head_commit.message, '[CI BUILD]')",
+                  "inputs.mode == 'editor'", "uses: ./.github/workflows/build.yml"):
+        if token not in pipeline.get("editor", ""):
+            errors.append(f"Quest editor trigger missing {token}")
+    for token in ("needs: quest-apk", "github.ref == 'refs/heads/main'", "name: ImmUnityEditor-Quest",
+                  "publish_quest_editor.py", "group: imm-editor-latest"):
+        if token not in build_jobs.get("publish-editor", ""):
+            errors.append(f"Quest preview publication missing {token}")
     packaging = build_jobs["package-unity-plugins"]
     for token in ("inputs.release && 'macos-15-intel'", 'architectures="arm64;x86_64"',
                   "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):

@@ -12,6 +12,7 @@ on:
         type: choice
         options:
           - quick
+          - editor
           - build
           - full
           - hardware
@@ -33,15 +34,32 @@ permissions:
   contents: read
 
 jobs:
+  editor:
+    name: Quest Editor
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'editor') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[CI BUILD]') &&
+      !contains(github.event.head_commit.message, '[CI VALIDATION]') &&
+      !contains(github.event.head_commit.message, '[RELEASE]') &&
+      !contains(github.event.head_commit.message, '[CI IOS]'))
+    uses: ./.github/workflows/build.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: write
+    with:
+      mode: editor
+    secrets: inherit
+
   build:
     name: Build
     if: >-
       !contains(github.event.head_commit.message, '[CI IOS]') &&
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
-      contains(github.event.head_commit.message, '[CI BUILD]') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/build.yml
@@ -53,7 +71,6 @@ jobs:
       mode: build
       build_quest_apk: >-
         ${{ (github.event_name == 'push' && (
-          contains(github.event.head_commit.message, '[CI BUILD]') ||
           contains(github.event.head_commit.message, '[CI VALIDATION]') ||
           contains(github.event.head_commit.message, '[RELEASE]'))) ||
           (github.event_name == 'workflow_dispatch' && (inputs.mode == 'build' ||
@@ -80,9 +97,9 @@ jobs:
       !contains(github.event.head_commit.message, '[CI IOS]') &&
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
-      contains(github.event.head_commit.message, '[CI BUILD]') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/build.yml
@@ -132,9 +149,9 @@ jobs:
       !contains(github.event.head_commit.message, '[CI IOS]') &&
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
-      contains(github.event.head_commit.message, '[CI BUILD]') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/web-pages.yml
@@ -145,7 +162,12 @@ jobs:
 
   core:
     name: Core
-    if: ${{ !contains(github.event.head_commit.message, '[CI IOS]') }}
+    if: >-
+      !contains(github.event.head_commit.message, '[CI IOS]') &&
+      inputs.mode != 'editor' &&
+      (!contains(github.event.head_commit.message, '[CI BUILD]') ||
+      contains(github.event.head_commit.message, '[CI VALIDATION]') ||
+      contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/ci-core.yml
     secrets: inherit
 
@@ -214,7 +236,12 @@ jobs:
 
   validation-evidence:
     name: Validation Evidence
-    if: ${{ always() && !contains(github.event.head_commit.message, '[CI IOS]') }}
+    if: >-
+      always() && !contains(github.event.head_commit.message, '[CI IOS]') &&
+      inputs.mode != 'editor' &&
+      (!contains(github.event.head_commit.message, '[CI BUILD]') ||
+      contains(github.event.head_commit.message, '[CI VALIDATION]') ||
+      contains(github.event.head_commit.message, '[RELEASE]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs:
