@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from run_unity_editor_native_tests import REQUIRED_TESTS, license_serial, run_tests
+from run_unity_editor_native_tests import PAINT_TEST, REQUIRED_TESTS, TEST_CLASS, license_serial, run_tests
 
 
 class NativeEditorRunnerTests(unittest.TestCase):
@@ -25,6 +25,13 @@ class NativeEditorRunnerTests(unittest.TestCase):
 
             def runner(arguments, **kwargs):
                 phase = 'activation' if '-serial' in arguments else 'return' if '-returnlicense' in arguments else 'tests'
+                if phase == 'tests':
+                    mode = arguments[arguments.index('-testPlatform') + 1]
+                    self.assertIn(mode, ('EditMode', 'PlayMode'))
+                    if mode == 'PlayMode':
+                        phase = 'paint'
+                    self.assertEqual(arguments[arguments.index('-testFilter') + 1],
+                                     PAINT_TEST if phase == 'paint' else TEST_CLASS)
                 calls.append(phase)
                 if phase == 'activation':
                     self.assertNotIn('-projectPath', arguments)
@@ -38,17 +45,19 @@ class NativeEditorRunnerTests(unittest.TestCase):
                 log = Path(arguments[arguments.index('-logFile') + 1])
                 log.write_text(f'{serial} {password} {env["UNITY_EMAIL"]}')
                 kwargs['stdout'].write(f'{serial} {password}')
-                if phase == 'tests':
+                if phase in ('tests', 'paint'):
                     self.assertNotIn('-quit', arguments)
                     self.assertEqual(arguments[arguments.index('-projectPath') + 1], str(project))
                     if fail == 'timeout':
                         raise subprocess.TimeoutExpired(arguments, 1)
-                    document = ET.Element('test-run', result='Passed', total='3', passed='3', failed='0')
-                    for name in REQUIRED_TESTS:
+                    names = [PAINT_TEST] if phase == 'paint' else REQUIRED_TESTS
+                    count = str(len(names))
+                    document = ET.Element('test-run', result='Passed', total=count, passed=count, failed='0')
+                    for name in names:
                         ET.SubElement(document, 'test-case', fullname=name, result='Passed')
-                    if fail == 'missing-test':
+                    if fail == f'missing-{phase}':
                         document.remove(document[-1])
-                    if fail == 'skipped-test':
+                    if fail == f'skipped-{phase}':
                         for case in document:
                             case.set('result', 'Skipped')
                     ET.ElementTree(document).write(arguments[arguments.index('-testResults') + 1])
@@ -66,10 +75,11 @@ class NativeEditorRunnerTests(unittest.TestCase):
     def test_successful_activation_test_and_return(self):
         report, calls = self.exercise()
         self.assertTrue(report['passed'])
-        self.assertEqual(calls, ['activation', 'tests', 'return'])
+        self.assertEqual(calls, ['activation', 'tests', 'paint', 'return'])
 
     def test_failure_and_timeout_always_return_license(self):
-        for failure in ['activation', 'tests', 'return', 'timeout', 'missing-test', 'skipped-test']:
+        for failure in ['activation', 'tests', 'paint', 'return', 'timeout',
+                        'missing-tests', 'skipped-tests', 'missing-paint', 'skipped-paint']:
             with self.subTest(failure=failure):
                 report, calls = self.exercise(failure)
                 self.assertFalse(report['passed'])

@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from verify_unity_test_results import verify_results
 
 TEST_CLASS = 'ImmPlayer.Editor.Tests.QuillToImmEditorTests'
+PAINT_TEST = 'ImmPlayer.Tests.ImmAuthoringImportTests.SharedPaintDocumentPreservesLayerLocalDrawingsAndHolds'
 REQUIRED_TESTS = [f'{TEST_CLASS}.{name}' for name in (
     'OutputMustBeAnImmFileInsideAssets',
     'ExistingOutputAndPreCancellationArePreserved',
@@ -46,8 +47,11 @@ def run_tests(editor: Path, project: Path, output: Path, env: dict[str, str],
     if not email or not password:
         raise ValueError('UNITY_EMAIL and UNITY_PASSWORD are required for native Editor activation')
     output.mkdir(parents=True, exist_ok=True)
-    result_path = output / 'quill-editor-tests.xml'
-    if result_path.exists():
+    suites = (
+        ('tests', 'EditMode', TEST_CLASS, output / 'quill-editor-tests.xml', REQUIRED_TESTS),
+        ('paint', 'PlayMode', PAINT_TEST, output / 'paint-round-trip.xml', [PAINT_TEST]),
+    )
+    if any(path.exists() for _, _, _, path, _ in suites):
         raise ValueError('Native Editor result XML already exists; use a fresh output directory')
     secrets = [serial, email, password, env.get('UNITY_LICENSE', '')]
     report = {'passed': False, 'scope': 'real native Editor tests with independent serial activation/return', 'phases': {}}
@@ -89,16 +93,23 @@ def run_tests(editor: Path, project: Path, output: Path, env: dict[str, str],
             # scratch project rather than treating an empty directory as one.
             if phase('activation', [*common, '-createProject', str(activation_project),
                                     '-serial', serial], activation_root):
-                tests_ok = phase('tests', ['-batchmode', '-nographics', '-projectPath', str(project),
-                    '-runTests', '-testPlatform', 'EditMode', '-testFilter', TEST_CLASS,
-                    '-testResults', str(result_path)], project)
-                errors = verify_results(result_path, REQUIRED_TESTS)
+                tests_ok = True
+                errors = []
+                for name, mode, test_filter, result_path, required in suites:
+                    completed = phase(name, ['-batchmode', '-nographics', '-projectPath', str(project),
+                        '-runTests', '-testPlatform', mode, '-testFilter', test_filter,
+                        '-testResults', str(result_path)], project)
+                    errors.extend(verify_results(result_path, required))
+                    if not completed:
+                        tests_ok = False
+                        break
                 report['testResultErrors'] = errors
                 report['testsPassed'] = tests_ok and not errors
         finally:
             returned = phase('return', [*common, '-projectPath', str(activation_project),
                                        '-returnlicense'], activation_root)
-            redact(result_path)
+            for _, _, _, path, _ in suites:
+                redact(path)
             report['passed'] = report.get('testsPassed', False) and returned
             (output / 'quill-editor-runner.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     return report

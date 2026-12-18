@@ -14,8 +14,7 @@ namespace ImmPlayer.Tests
 {
     public sealed class ImmAuthoringImportTests
     {
-        [Test]
-        public void SharedPaintDocumentPreservesLayerLocalDrawingsAndHolds()
+        private static ImmLivePaintTrack.Layer[] SharedPaintLayers()
         {
             ImmLivePaintTrack.Drawing Drawing(long id, float offset)
             {
@@ -27,11 +26,24 @@ namespace ImmPlayer.Tests
             var held = new ImmLivePaintTrack.Layer(7, new[] { Drawing(1, 0f) }, new long[] { 1, 1, 1 });
             var moving = new ImmLivePaintTrack.Layer(3, new[] { Drawing(1, 1f), Drawing(2, 2f) },
                 new long[] { 1, 2, 2 });
-            var layers = new[] { held, moving };
+            return new[] { held, moving };
+        }
+
+        [Test]
+        public void SharedPaintDocumentDetectsExposureChangesAcrossLayers()
+        {
+            var layers = SharedPaintLayers();
             ImmLivePaintTrack.ValidateLayers(layers);
             Assert.That(ImmLivePaintTrack.SameExposure(layers, 0, 1), Is.False);
             Assert.That(ImmLivePaintTrack.SameExposure(layers, 1, 2), Is.True);
+        }
 
+        [Test]
+        [UnityPlatform(RuntimePlatform.WindowsEditor, RuntimePlatform.OSXEditor,
+            RuntimePlatform.WindowsPlayer, RuntimePlatform.OSXPlayer)]
+        public void SharedPaintDocumentPreservesLayerLocalDrawingsAndHolds()
+        {
+            var layers = SharedPaintLayers();
             var bytes = ImmLivePaintTrack.Compile(layers, 30, default);
             var imported = ImmAuthoringImporter.ImportFromMemory(bytes);
             using (imported.Document)
@@ -39,7 +51,7 @@ namespace ImmPlayer.Tests
                 AssertLossless(imported);
                 var paint = Require(imported.Document.CreateSnapshot()).Layers
                     .Where(layer => layer.Drawings.Count > 0).ToArray();
-                Assert.That(paint.Select(layer => layer.Properties.Name), Is.EqualTo(new[] { held.Name, moving.Name }));
+                Assert.That(paint.Select(layer => layer.Properties.Name), Is.EqualTo(layers.Select(layer => layer.Name)));
                 var a = paint[0].Frames.Select(frame => frame.DrawingId).ToArray();
                 var b = paint[1].Frames.Select(frame => frame.DrawingId).ToArray();
                 Assert.That(a, Is.EqualTo(new[] { a[0], a[0], a[0] }));

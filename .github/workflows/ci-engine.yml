@@ -220,6 +220,7 @@ jobs:
             --require-test ImmPlayer.Editor.Tests.QuillToImmEditorTests.ExistingOutputAndPreCancellationArePreserved
           python tests/tools/verify_unity_test_results.py \
             artifacts/unity-package-import/test-runner/playmode-results.xml \
+            --require-test ImmPlayer.Tests.ImmAuthoringImportTests.SharedPaintDocumentDetectsExposureChangesAcrossLayers \
             --require-test ImmPlayer.Tests.ImmCameraMatrixFrameGateTests.TwoCamerasCanSubmitInTheSameFrameWhileEachReusesItsMultipassPose \
             --require-test ImmPlayer.Tests.ImmCameraMatrixFrameGateTests.XrCameraAcceptsTheNextFramesChangedPose \
             --require-test ImmPlayer.Tests.ImmCameraMatrixFrameGateTests.MonoAndDiagnosticModesCanSubmitEveryCallback \
@@ -385,7 +386,7 @@ jobs:
           cacheUnityInstallationOnMac: true
           customParameters: -immSmokePlayerPath ${{ github.workspace }}/build/unity-smoke/macos-metal/ImmUnitySmoke.app -immSmokeCapturePath ${{ github.workspace }}/artifacts/unity-macos-metal-composition/unity-macos-metal-editor-play.png
 
-      - name: Run native Unity Editor converter tests
+      - name: Run native Unity converter and paint round-trip tests
         timeout-minutes: 15
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
@@ -397,7 +398,7 @@ jobs:
           --project "$GITHUB_WORKSPACE/code/ImmUnitySampleProject"
           --output-dir "$GITHUB_WORKSPACE/artifacts/unity-macos-metal-composition"
 
-      - name: Verify native Unity Editor converter tests ran
+      - name: Verify native Unity converter and paint round-trip tests ran
         if: always()
         run: |
           python3 tests/tools/verify_unity_test_results.py \
@@ -405,6 +406,9 @@ jobs:
             --require-test ImmPlayer.Editor.Tests.QuillToImmEditorTests.OutputMustBeAnImmFileInsideAssets \
             --require-test ImmPlayer.Editor.Tests.QuillToImmEditorTests.ExistingOutputAndPreCancellationArePreserved \
             --require-test ImmPlayer.Editor.Tests.QuillToImmEditorTests.NativeProjectConversionImportsAnAssetAndProtectsExistingOutput
+          python3 tests/tools/verify_unity_test_results.py \
+            artifacts/unity-macos-metal-composition/paint-round-trip.xml \
+            --require-test ImmPlayer.Tests.ImmAuthoringImportTests.SharedPaintDocumentPreservesLayerLocalDrawingsAndHolds
 
       - name: Confirm Unity project Play-button smoke capture
         id: unity_editor_play
