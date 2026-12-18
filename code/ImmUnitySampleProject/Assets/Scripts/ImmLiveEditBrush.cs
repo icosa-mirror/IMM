@@ -15,7 +15,9 @@ namespace ImmPlayer
             private VisualElement sizeFill, opacityFill;
             private VisualElement opacityRamp;
             private Texture2D opacityChecks, opacityGradient;
-            private const float MinBrush = 0.001f, MaxBrush = 0.1f;
+            private const float MinBrush = 0.001f;
+            private float MaxBrush => owner.paintTool is PaintTool.Selection or PaintTool.Thickness or PaintTool.Grab
+                ? 1f : 0.1f;
 
             private void UpdateToolStick(Vector2 axis, bool available)
             {

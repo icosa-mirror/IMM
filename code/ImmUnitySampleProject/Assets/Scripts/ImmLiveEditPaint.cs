@@ -13,10 +13,11 @@ namespace ImmPlayer
     {
         private const int PaintStrokeProperty = -4;
         private readonly Dictionary<PaintTool, float> toolWidths = new();
+        private PaintTool WidthTool => paintTool == PaintTool.Line ? PaintTool.Brush : paintTool;
         private float brushWidth
         {
-            get => toolWidths.TryGetValue(paintTool, out float width) ? width : 0.01f;
-            set => toolWidths[paintTool] = value;
+            get => toolWidths.TryGetValue(WidthTool, out float width) ? width : 0.01f;
+            set => toolWidths[WidthTool] = value;
         }
         private Color brushColor = new Color32(255, 173, 65, 255);
         private float paintOpacity = 1, lineOpacity = 1;

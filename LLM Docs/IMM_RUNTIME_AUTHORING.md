@@ -122,8 +122,8 @@ controls and artwork. Keep items open until the interaction is verified.
    Existing files retain their authored background. The grid is a workspace overlay.
 5. [ ] Scale a duplicate with the thumbstick during the same grip.
 6. [ ] Await clarification on gimbal Z direction.
-7. [ ] Increase the reach of selection, thickness and grab tools.
-8. [ ] Match Paint and Line sizes when switching tools.
+7. [x] Raise the selection, thickness and grab radius limit from 10 cm to 1 m.
+8. [x] Share the width setting between Paint and Line when switching tools.
 9. [ ] Await clarification on minimum line length and square marks.
 
 #### Tools, Colour and Timeline
