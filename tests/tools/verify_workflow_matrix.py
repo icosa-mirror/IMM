@@ -29,7 +29,9 @@ REQUIRED_JOBS = {
     },
     ".github/workflows/ci-ios.yml": {
         "standalone-ios-metal": ["Prepare standalone iOS artifact directory", "Configure standalone iOS Simulator application", "Compile standalone iOS application without signing", "Boot deterministic iOS Simulator for standalone viewer", "Run standalone iOS Metal visual and lifecycle validation", "Compare standalone iOS Metal render evidence", "Write standalone iOS Metal render report", "Package standalone iOS arm64 release input after visual validation", "Write standalone iOS Metal visual manifest", "Collect standalone iOS Metal evidence", "Upload standalone iOS Metal evidence", "Enforce standalone iOS Metal result"],
-        "unity-ios-player-build": ["Build iOS Simulator native libraries", "Export Unity iOS Metal Simulator Xcode project", "Verify generated Unity iOS Simulator project contract", "Compile generated Unity iOS Simulator application", "Boot deterministic iOS Simulator", "Run Unity iOS Metal visual smokes", "Record Unity iOS Metal render metrics", "Classify Unity iOS Metal evidence", "Write Unity iOS Metal render reports", "Write Unity iOS Metal visual manifest", "Collect compact diagnostic summary", "Upload compact Unity iOS diagnostics"],
+        "unity-ios-simulator-native": ["Build iOS Simulator native libraries", "Upload same-commit Simulator libraries"],
+        "unity-ios-export": ["Download same-commit Simulator libraries", "Export Unity iOS Metal Simulator Xcode project", "Verify generated Unity iOS Simulator project contract", "Archive Unity iOS Xcode projects", "Upload Unity iOS Xcode projects"],
+        "unity-ios-player-build": ["Download Unity iOS Xcode projects", "Restore Unity iOS Xcode projects", "Verify Simulator architecture", "Compile generated Unity iOS Simulator application", "Boot deterministic iOS Simulator", "Run Unity iOS Metal visual smokes", "Record Unity iOS Metal render metrics", "Classify Unity iOS Metal evidence", "Write Unity iOS Metal render reports", "Write Unity iOS Metal visual manifest", "Collect compact diagnostic summary", "Upload compact Unity iOS diagnostics"],
         "godot-ios-package": ["Restore Godot iOS native build cache", "Build Godot iOS static GDExtension", "Save Godot iOS native build cache", "Download Godot and iOS export templates", "Export ordinary Godot sample to iOS Xcode project", "Compile exported Godot iOS application without signing", "Package Godot iOS application for Firebase Test Lab", "Check Firebase Test Lab configuration", "Authenticate to Google Cloud", "Set up gcloud", "Run ordinary Godot iOS sample on Firebase Test Lab", "Record Godot iOS Metal render metrics", "Classify Godot iOS Metal evidence", "Write Godot iOS Metal render reports", "Write Godot iOS package manifest", "Write Godot iOS Metal visual manifest", "Collect Godot iOS diagnostics", "Upload Godot iOS diagnostics"],
     },
     ".github/workflows/ci-device.yml": {
@@ -45,7 +47,8 @@ REQUIRED_JOBS = {
         "unity-windows-native-plugin-build": ["Download same-commit Unity native plugin build artifact", "Stage same-commit Unity native plugin", "Verify Unity native plugin exports", "Upload same-commit Unity native plugin"],
         "unity-package-import": ["Verify Unity package import harness", "Preflight Unity runner", "Run Unity batchmode package import tests", "Verify Unity XR matrix regression tests ran", "Write CI manifest", "Collect artifact summary"],
         "unity-macos-metal-composition": ["Download same-commit macOS Unity package", "Stage same-commit macOS Unity native plugin", "Download same-commit macOS reader native plugin", "Sign same-commit macOS reader native plugin", "Preflight Unity macOS Metal runner", "Build Unity macOS Metal smoke player and run project Play-button smoke", "Run native Unity Editor converter tests", "Verify native Unity Editor converter tests ran", "Confirm Unity project Play-button smoke capture", "Record Unity project Play-button render metrics", "Write Unity project Play-button render report", "Run Unity macOS Metal visual smokes", "Classify Unity macOS Metal visual smokes", "Record Unity macOS Metal render metrics", "Classify Unity macOS Metal evidence", "Write Unity macOS Metal render reports", "Verify Unity macOS Metal log contract", "Write CI manifest", "Collect artifact summary", "Upload Unity macOS Metal artifacts"],
-        "unity-ios-player-build": ["Download same-commit Unity package", "Download same-commit Stroke Reader package", "Stage same-commit iOS native libraries", "Prepare Unity iOS artifact directory", "Export Unity iOS Metal Xcode project", "Verify generated Unity iOS project contract", "Compile generated Unity iOS application without signing", "Write Unity iOS application-build manifest", "Collect Unity iOS application-build summary", "Upload Unity iOS player-build artifacts"],
+        "unity-ios-export": ["Download same-commit Unity package", "Download same-commit Stroke Reader package", "Stage same-commit iOS native libraries", "Prepare Unity iOS artifact directory", "Export Unity iOS Metal Xcode project", "Verify generated Unity iOS project contract", "Archive Unity iOS Xcode projects", "Upload Unity iOS Xcode projects"],
+        "unity-ios-player-build": ["Download Unity iOS Xcode projects", "Restore Unity iOS Xcode projects", "Compile generated Unity iOS application without signing", "Write Unity iOS application-build manifest", "Collect Unity iOS application-build summary", "Upload Unity iOS player-build artifacts"],
         "unity-windows-directx-player-build": ["Download same-commit Unity native plugin", "Preflight Unity DirectX runner", "Build Unity DirectX smoke player", "Write CI manifest", "Collect artifact summary", "Upload Unity DirectX smoke player", "Upload Unity DirectX build artifacts"],
         "unity-windows-directx-composition": ["Preflight Unity DirectX runner", "Run Unity DirectX composition smoke", "Compare Unity DirectX render metrics against committed DirectX baseline", "Classify Unity DirectX visual evidence", "Write Unity DirectX composition report", "Verify Unity DirectX composition log contract", "Write CI manifest", "Collect artifact summary"],
         "unity-windows-vulkan-player-build": ["Download same-commit Unity native plugin", "Preflight Unity Vulkan runner", "Build Unity Vulkan smoke player", "Write CI manifest", "Collect artifact summary", "Upload Unity Vulkan smoke player", "Upload Unity Vulkan build artifacts"],
@@ -85,6 +88,8 @@ REQUIRED_JOBS = {
 REQUIRED_RUNS_ON = {
     ".github/workflows/ci-ios.yml": {
         "standalone-ios-metal": {"macos-15"},
+        "unity-ios-simulator-native": {"macos-15"},
+        "unity-ios-export": {"ubuntu-latest"},
         "unity-ios-player-build": {"macos-15"},
         "godot-ios-package": {"macos-26"},
     },
@@ -100,6 +105,7 @@ REQUIRED_RUNS_ON = {
         "unity-windows-native-plugin-build": {"windows-latest"},
         "unity-package-import": {"ubuntu-latest"},
         "unity-macos-metal-composition": {"macos-15"},
+        "unity-ios-export": {"ubuntu-latest"},
         "unity-ios-player-build": {"macos-15"},
         "unity-windows-directx-player-build": {"ubuntu-latest"},
         "unity-windows-directx-composition": {"windows-latest"},
@@ -130,6 +136,8 @@ REQUIRED_RUNS_ON = {
 REQUIRED_JOB_TIMEOUTS = {
     ".github/workflows/ci-ios.yml": {
         "standalone-ios-metal",
+        "unity-ios-simulator-native",
+        "unity-ios-export",
         "unity-ios-player-build",
         "godot-ios-package",
     },
@@ -153,6 +161,7 @@ REQUIRED_JOB_TIMEOUTS = {
         "unity-windows-native-plugin-build",
         "unity-package-import",
         "unity-macos-metal-composition",
+        "unity-ios-export",
         "unity-ios-player-build",
         "unity-windows-directx-player-build",
         "unity-windows-directx-composition",
@@ -1144,6 +1153,16 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
         text = (workflows / name).read_text(encoding="utf-8")
         return dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", text))
 
+    for workflow, flavor in (("ci-engine.yml", "Device"), ("ci-ios.yml", "Simulator")):
+        lane = jobs(workflow)
+        export = lane.get("unity-ios-export", "")
+        compile_job = lane.get("unity-ios-player-build", "")
+        artifact = f"name: UnityIOS{flavor}Xcode\n"
+        if "needs: unity-ios-export" not in compile_job or artifact not in export or artifact not in compile_job:
+            errors.append(f"{workflow} must pass the Unity {flavor} export to Xcode")
+        if flavor == "Simulator" and "needs: unity-ios-simulator-native" not in export:
+            errors.append("Simulator export requires same-commit native libraries")
+
     pipeline = jobs("ci-validation.yml")
     build_jobs = jobs("build.yml")
     apk = build_jobs.get("quest-apk", "")
@@ -1183,7 +1202,7 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
             errors.append(f"Unity packages require {required}")
     for lane, checks in {
         "device": ("ios-device-smoke",),
-        "engine": ("unity-macos-metal-composition", "unity-ios-player-build"),
+        "engine": ("unity-macos-metal-composition", "unity-ios-export", "unity-ios-player-build"),
         "gpu": ("macos-standalone-metal", "macos-godot-metal"),
         "ios": (),
     }.items():

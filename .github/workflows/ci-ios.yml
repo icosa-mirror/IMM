@@ -367,15 +367,11 @@ jobs:
           test "${{ steps.standalone_ios_metrics.outcome }}" = success
           test "${{ steps.standalone_ios_package.outcome }}" = success
 
-  unity-ios-player-build:
-    concurrency:
-      group: imm-shared-unity-license
-      queue: max
-      cancel-in-progress: false
-    name: Unity iOS Metal Simulator Validation
+  unity-ios-simulator-native:
+    name: Build Unity iOS Simulator plugins
     if: inputs.run_validation == true || github.event_name == 'workflow_dispatch' || (contains(github.event.head_commit.message, '[CI IOS]') && !contains(github.event.head_commit.message, '[CI IOS GODOT]'))
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -395,7 +391,7 @@ jobs:
             ARM64) simulator_arch=arm64 ;;
             *) echo "Unsupported macOS runner architecture: ${RUNNER_ARCH}" >&2; exit 1 ;;
           esac
-          echo "SIMULATOR_ARCH=$simulator_arch" >> "$GITHUB_ENV"
+          echo "$simulator_arch" > simulator-arch.txt
           cmake -S code/projects/ios -B build/ios-simulator-native \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphonesimulator \
@@ -408,6 +404,49 @@ jobs:
           test -s code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/iOS/libImmStrokeReader.a
           lipo -info code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/iOS/libImmUnityPlugin.a
           lipo -info code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/iOS/libImmStrokeReader.a
+
+      - name: Upload same-commit Simulator libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityIOSSimulatorNative
+          path: |
+            simulator-arch.txt
+            code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/iOS/libImmUnityPlugin.a
+            code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/iOS/libImmStrokeReader.a
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  unity-ios-export:
+    concurrency:
+      group: imm-shared-unity-license
+      queue: max
+      cancel-in-progress: false
+    name: Export Unity iOS Simulator project
+    needs: unity-ios-simulator-native
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Download same-commit Simulator libraries
+        uses: actions/download-artifact@v4
+        with:
+          name: UnityIOSSimulatorNative
+          path: simulator-native
+
+      - name: Stage same-commit Simulator libraries
+        run: |
+          set -euo pipefail
+          cp simulator-native/simulator-arch.txt .
+          for plugin in com.immersive-foundation.imm-unity/Plugins/iOS/libImmUnityPlugin.a \
+                        com.immersive-foundation.imm-stroke-reader/Plugins/iOS/libImmStrokeReader.a; do
+            target="code/ImmUnitySampleProject/Packages/$plugin"
+            test -s "simulator-native/$target"
+            cp "simulator-native/$target" "$target"
+          done
 
       - name: Restore Unity iOS Library cache
         id: cache_library
@@ -422,9 +461,9 @@ jobs:
             code/ImmUnitySampleProject/Library/SourceAssetDB
             code/ImmUnitySampleProject/Library/ShaderCache/
             code/ImmUnitySampleProject/Library/ShaderCache.db
-          key: UnityLibrary-allowlist-v1-ios-simulator-metal-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+          key: UnityLibrary-allowlist-v1-linux-ios-simulator-metal-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
           restore-keys: |
-            UnityLibrary-allowlist-v1-ios-simulator-metal-${{ env.UNITY_VERSION }}-
+            UnityLibrary-allowlist-v1-linux-ios-simulator-metal-${{ env.UNITY_VERSION }}-
 
       - name: Prepare compact diagnostic artifact
         run: mkdir -p artifacts/unity-ios-player-build
@@ -432,14 +471,8 @@ jobs:
       - name: Install inactive Unity performance probe in Simulator CI checkout
         run: python3 tests/tools/prepare_unity_ci_project.py --output code/ImmUnitySampleProject --install-performance-probe-only
 
-      # The installed Editor takes 5.7 GB of shared cache space. Keep the
-      # project Library cache and let the installer reuse any local Editor.
-      - name: Install Unity Editor and iOS Build Support
-        run: bash tests/tools/install_unity_ios_ci.sh "$UNITY_VERSION"
-
       - name: Export Unity iOS Metal Simulator Xcode project
         id: unity_ios_simulator_export
-        continue-on-error: true
         uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
@@ -452,11 +485,9 @@ jobs:
           versioning: None
           buildMethod: ImmPlayer.Editor.BuildAutomation.BuildIOSSimulatorCIPlayer
           allowDirtyBuild: true
-          cacheUnityInstallationOnMac: true
-          customParameters: -logFile ${{ github.workspace }}/artifacts/unity-ios-player-build/unity-editor.log -immIosPlayerPath ${{ github.workspace }}/build/unity-ios-player/simulator-xcode
+          customParameters: -logFile /github/workspace/artifacts/unity-ios-player-build/unity-editor.log -immIosPlayerPath /github/workspace/build/unity-ios-player/simulator-xcode
 
       - name: Verify generated Unity iOS Simulator project contract
-        continue-on-error: true
         run: |
           set -euo pipefail
           test -f build/unity-ios-player/simulator-xcode/Unity-iPhone.xcodeproj/project.pbxproj
@@ -464,6 +495,68 @@ jobs:
           grep -R -q 'libImmStrokeReader.a' build/unity-ios-player/simulator-xcode
           grep -q 'libz.tbd' build/unity-ios-player/simulator-xcode/Unity-iPhone.xcodeproj/project.pbxproj
           printf '%s\n' 'target=iOS Simulator' 'renderer=Metal' 'scene=Assets/Scenes/SampleScene.unity' 'xrStartup=disabled' 'visualEvidence=required' > artifacts/unity-ios-player-build/generated-project-contract.txt
+
+      - name: Save Unity iOS Library cache
+        if: success() && github.ref == 'refs/heads/main' && steps.cache_library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
+        with:
+          path: |
+            code/ImmUnitySampleProject/Library/PackageCache/
+            code/ImmUnitySampleProject/Library/DataStore/
+            code/ImmUnitySampleProject/Library/ArtifactDB
+            code/ImmUnitySampleProject/Library/SourceAssetDB
+            code/ImmUnitySampleProject/Library/ShaderCache/
+            code/ImmUnitySampleProject/Library/ShaderCache.db
+          key: UnityLibrary-allowlist-v1-linux-ios-simulator-metal-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
+
+      # Archive before uploading to preserve executable bits and symlinks.
+      - name: Archive Unity iOS Xcode projects
+        run: tar -cf unity-ios.tar build/unity-ios-player artifacts/unity-ios-player-build simulator-arch.txt
+
+      - name: Upload Unity iOS Xcode projects
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityIOSSimulatorXcode
+          path: unity-ios.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+      - name: Upload failed Unity iOS export diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityIOSSimulatorXcodeDiagnostics
+          path: artifacts/unity-ios-player-build
+          overwrite: true
+          retention-days: 14
+
+  unity-ios-player-build:
+    name: Unity iOS Metal Simulator Validation
+    needs: unity-ios-export
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Download Unity iOS Xcode projects
+        uses: actions/download-artifact@v4
+        with:
+          name: UnityIOSSimulatorXcode
+
+      - name: Restore Unity iOS Xcode projects
+        run: tar -xf unity-ios.tar
+
+      - name: Verify Simulator architecture
+        run: |
+          arch="$(cat simulator-arch.txt)"
+          test "$arch" = "$(uname -m)"
+          echo "SIMULATOR_ARCH=$arch" >> "$GITHUB_ENV"
 
       - name: Compile generated Unity iOS Simulator application
         id: unity_ios_simulator_compile
@@ -830,22 +923,6 @@ jobs:
       - name: Collect compact diagnostic summary
         if: always()
         run: python3 tests/tools/collect_ci_artifacts.py --artifact-dir artifacts/unity-ios-player-build --require-manifest --output artifacts/unity-ios-player-build/artifact-summary.json
-
-      - name: Save Unity iOS Library cache
-        if: always() && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        continue-on-error: true
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
-        with:
-          path: |
-            code/ImmUnitySampleProject/Library/PackageCache/
-            code/ImmUnitySampleProject/Library/DataStore/
-            code/ImmUnitySampleProject/Library/ArtifactDB
-            code/ImmUnitySampleProject/Library/SourceAssetDB
-            code/ImmUnitySampleProject/Library/ShaderCache/
-            code/ImmUnitySampleProject/Library/ShaderCache.db
-          key: UnityLibrary-allowlist-v1-ios-simulator-metal-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json') }}
 
       - name: Upload compact Unity iOS diagnostics
         if: always()

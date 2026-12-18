@@ -59,12 +59,17 @@ completed the unsigned arm64 device application build. This completes the
 Phase 1 compile/package milestone; it does not constitute runtime visual
 evidence, so the Unity iOS visual-matrix cell remains not tested.
 
-Iteration note: commits containing `[CI IOS]` run the focused iOS workflow and
-skip the full validation pipeline. The focused workflow rebuilds the iOS native
-libraries, exports Unity, and compiles Xcode in one macOS job. Generated Xcode
-output and derived data are not uploaded; only compact diagnostic logs,
-contracts, and manifests are retained. Full `[CI VALIDATION]` remains the
-cross-platform regression gate after the focused lane is stable.
+Commits containing `[CI IOS]` run the focused iOS workflow. macOS builds
+the Simulator plugins, then Linux exports the Unity projects with those
+libraries. The device export uses the same commit's packaged device libraries.
+Only the export jobs hold the shared Unity license. They cache selected
+Library files separately for device and Simulator builds.
+
+Each export passes its Xcode projects to macOS in a tar archive that preserves
+permissions and symlinks. The Simulator job checks the plugin architecture
+before compiling and running the visual checks. Intermediate archives expire
+after two days. Derived data stays on the runner. The historical results
+above predate this split. Hosted validation of the split is still pending.
 
 ### Implementation
 
