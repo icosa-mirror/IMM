@@ -39,6 +39,7 @@ namespace ImmPlayer
                 new ImmWorkspaceNavigation(freeTranslate ? (Vector3?)null : pivot, freeRotate, freeScale);
             private Pose selectionPivot, pivotPreview;
             private Matrix4x4 gimbalMotion, pivotInverse;
+            private float selectionHandleScale;
             private int pivotLayer;
             private bool pivotForSelection;
 
@@ -397,10 +398,25 @@ namespace ImmPlayer
                         GetGimbalFrame(out var frame, out _))
                     {
                         var handle = ImmTransformGimbal.Pick(frame, tip.position);
-                        if (handle != Handle.None) gimbal.Begin(handle, frame, tip);
+                        if (handle != Handle.None)
+                        {
+                            gimbal.Begin(handle, frame, tip);
+                            selectionHandleScale = 1f;
+                        }
                     }
                     if (gimbal.Active != Handle.None)
+                    {
                         gimbalMotion = gimbal.Motion(tip, pointer.ToolTrigger ? 360f / snapSteps : 0);
+                        if (selectionGrip != null && freeScale)
+                        {
+                            // Apply the accumulated scale around the original pivot before moving it.
+                            selectionHandleScale = Mathf.Clamp(selectionHandleScale *
+                                ImmWorkspaceNavigation.StickScaleFactor(stick, Time.unscaledDeltaTime), 0.001f, 1000f);
+                            var pivot = gimbal.Origin.position;
+                            gimbalMotion *= Matrix4x4.TRS(pivot, Quaternion.identity, Vector3.one * selectionHandleScale)
+                                * Matrix4x4.Translate(-pivot);
+                        }
+                    }
                 }
                 if (gimbal.Active != Handle.None)
                 {

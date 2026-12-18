@@ -120,7 +120,7 @@ controls and artwork. Keep items open until the interaction is verified.
 3. [ ] Show wireframe and geometry counts for the active layer.
 4. [x] Start blank VR documents with a grey background and visible floor grid.
    Existing files retain their authored background. The grid is a workspace overlay.
-5. [ ] Scale a duplicate with the thumbstick during the same grip.
+5. [x] Apply thumbstick scaling to held selections and duplicates grabbed by a transform handle.
 6. [ ] Await clarification on gimbal Z direction.
 7. [x] Raise the selection, thickness and grab radius limit from 10 cm to 1 m.
 8. [x] Share the width setting between Paint and Line when switching tools.
