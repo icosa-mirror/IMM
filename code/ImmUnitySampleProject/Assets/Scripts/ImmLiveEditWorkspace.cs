@@ -353,6 +353,8 @@ namespace ImmPlayer
             private bool BeginPage()
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
+                // A dialog can depend on the current layer or selection until it closes.
+                foreach (var window in floating.Values) window.Panel.SetEnabled(false);
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
                 if (settingsButton != null) settingsButton.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
@@ -396,6 +398,7 @@ namespace ImmPlayer
                 }
                 page.RemoveFromHierarchy();
                 page = null;
+                foreach (var window in floating.Values) window.Panel.SetEnabled(true);
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
                 if (settingsButton != null) settingsButton.style.display = DisplayStyle.Flex;
@@ -1103,7 +1106,7 @@ namespace ImmPlayer
                 DrawSelection();
                 DrawGimbal();
                 updateSound?.Invoke();
-                if (page != null) return;
+                if (page != null && !floating.ContainsKey(WorkspaceTab.Timeline)) return;
                 UpdateFeedback();
                 if (activeTab != WorkspaceTab.Timeline)
                 {

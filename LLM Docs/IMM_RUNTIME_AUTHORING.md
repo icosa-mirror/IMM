@@ -88,6 +88,8 @@ controls and artwork. Keep items open until the interaction is verified.
     Quick copy opens Save as on first use for each document. Subsequent
     presses create timestamped IMM copies in the chosen folder. Save as
     changes the destination. Neither action overwrites an existing file.
+    While a dialog is open, detached controls are disabled and the
+    detached timeline continues to show playback progress.
     A camera monitor still needs an authored camera source. The current
     runtime exposes spawn areas, which represent viewer entry points.
 12. [ ] Return an individual page to its original panel with its close control.
