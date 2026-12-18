@@ -420,9 +420,7 @@ def verify_consolidated_workflow(path: Path, workflow_rel: str, workflow_files: 
         "workflow_dispatch:",
         "schedule:",
         "push:",
-        "- main",
-        "- develop",
-        "- feature/**",
+        "branches: ['**']",
         "pull_request:",
         "types: [opened, synchronize, reopened, labeled]",
     ]
@@ -1185,7 +1183,13 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
             errors.append(f"Quest APK trigger missing {token}")
     if "github.ref" in trigger:
         errors.append("Quest APK pushes must be gated by commit tags")
-    for token in ("mode: editor", "contains(github.event.head_commit.message, '[CI BUILD]')",
+    if "[CI BUILD]" in trigger or "[CI BUILD EDITOR]" in trigger:
+        errors.append("Build-only tags must not opt into the combined Quest APK job")
+    for job in ("build", "macos", "web"):
+        if "contains(github.event.head_commit.message, '[CI BUILD]')" not in pipeline[job] or \
+                "!contains(github.event.head_commit.message, '[CI BUILD EDITOR]')" not in pipeline[job]:
+            errors.append(f"General and editor-only triggers must be separated for {job}")
+    for token in ("mode: editor", "contains(github.event.head_commit.message, '[CI BUILD EDITOR]')",
                   "inputs.mode == 'editor'", "uses: ./.github/workflows/build.yml"):
         if token not in pipeline.get("editor", ""):
             errors.append(f"Quest editor trigger missing {token}")

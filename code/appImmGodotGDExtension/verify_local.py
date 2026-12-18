@@ -553,7 +553,7 @@ def verify_windows_build_wiring() -> None:
         raise RuntimeError("Binary sync must only publish on pushes to main or develop")
     if "workflow_call:" not in workflow:
         raise RuntimeError("Reusable build workflow is missing workflow_call")
-    for token in ["- feature/**", "- experiment/**", "contains(github.event.head_commit.message, '[CI BUILD]')", "uses: ./.github/workflows/build.yml", "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'"]:
+    for token in ["branches: ['**']", "contains(github.event.head_commit.message, '[CI BUILD]')", "uses: ./.github/workflows/build.yml", "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'"]:
         if token not in orchestrator:
             raise RuntimeError(f"CI orchestrator is missing branch/build token: {token}")
 

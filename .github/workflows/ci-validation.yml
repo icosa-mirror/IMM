@@ -20,11 +20,8 @@ on:
   schedule:
     - cron: '17 2 * * *'
   push:
-    branches:
-      - main
-      - develop
-      - feature/**
-      - experiment/**
+    # Commit-message opt-ins must also reach branches outside the default lanes.
+    branches: ['**']
   pull_request:
     branches: [ main ]
     types: [opened, synchronize, reopened, labeled]
@@ -38,7 +35,7 @@ jobs:
     name: Quest Editor
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.mode == 'editor') ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[CI BUILD]') &&
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
       !contains(github.event.head_commit.message, '[CI VALIDATION]') &&
       !contains(github.event.head_commit.message, '[RELEASE]') &&
       !contains(github.event.head_commit.message, '[CI IOS]'))
@@ -58,8 +55,9 @@ jobs:
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
-      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      contains(github.event.head_commit.message, '[CI BUILD]'))) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/build.yml
@@ -98,8 +96,9 @@ jobs:
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
-      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      contains(github.event.head_commit.message, '[CI BUILD]'))) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/build.yml
@@ -150,8 +149,9 @@ jobs:
       (github.event_name == 'pull_request' ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != 'quick' && inputs.mode != 'editor') ||
-      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD]') &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'push' && !contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      contains(github.event.head_commit.message, '[CI BUILD]'))) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/web-pages.yml
@@ -165,7 +165,11 @@ jobs:
     if: >-
       !contains(github.event.head_commit.message, '[CI IOS]') &&
       inputs.mode != 'editor' &&
-      (!contains(github.event.head_commit.message, '[CI BUILD]') ||
+      (github.event_name != 'push' ||
+      (!contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/experiment/') ||
+      contains(github.event.head_commit.message, '[CI BUILD]'))) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     uses: ./.github/workflows/ci-core.yml
@@ -239,7 +243,11 @@ jobs:
     if: >-
       always() && !contains(github.event.head_commit.message, '[CI IOS]') &&
       inputs.mode != 'editor' &&
-      (!contains(github.event.head_commit.message, '[CI BUILD]') ||
+      (github.event_name != 'push' ||
+      (!contains(github.event.head_commit.message, '[CI BUILD EDITOR]') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' ||
+      startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/experiment/') ||
+      contains(github.event.head_commit.message, '[CI BUILD]'))) ||
       contains(github.event.head_commit.message, '[CI VALIDATION]') ||
       contains(github.event.head_commit.message, '[RELEASE]'))
     runs-on: ubuntu-latest
