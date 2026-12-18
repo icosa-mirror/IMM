@@ -213,7 +213,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Cache Playwright Firefox
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-firefox-${{ runner.os }}-${{ hashFiles('code/projects/web/app/bun.lock') }}

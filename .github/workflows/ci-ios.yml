@@ -411,7 +411,7 @@ jobs:
 
       - name: Restore Unity iOS Library cache
         id: cache_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -440,7 +440,7 @@ jobs:
       - name: Export Unity iOS Metal Simulator Xcode project
         id: unity_ios_simulator_export
         continue-on-error: true
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -833,7 +833,7 @@ jobs:
 
       - name: Save Unity iOS Library cache
         if: always() && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -888,7 +888,7 @@ jobs:
 
       - name: Restore Godot iOS Metal Simulator engine cache
         id: godot_ios_metal_simulator_engine_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/godot-ios-metal-simulator-engine/libgodot.a
           key: godot-ios-metal-simulator-engine-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_IOS_METAL_SIMULATOR_ENGINE_REF }}-simulator-present-fallback-v3
@@ -1038,7 +1038,7 @@ jobs:
 
       - name: Save Godot iOS Metal Simulator engine cache
         if: steps.godot_ios_metal_simulator_engine.outcome == 'success' && steps.godot_ios_metal_simulator_engine_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/godot-ios-metal-simulator-engine/libgodot.a
           key: godot-ios-metal-simulator-engine-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_IOS_METAL_SIMULATOR_ENGINE_REF }}-simulator-present-fallback-v3
@@ -1046,7 +1046,7 @@ jobs:
       - name: Restore stock Godot iOS Compatibility Simulator engine cache
         id: godot_ios_compatibility_simulator_engine_cache
         if: contains(github.event.head_commit.message, '[CI IOS GODOT COMPAT]')
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/godot-ios-compatibility-simulator-engine/libgodot.a
           key: godot-ios-compatibility-simulator-engine-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_IOS_METAL_SIMULATOR_ENGINE_REF }}-v1
@@ -1099,14 +1099,14 @@ jobs:
 
       - name: Save stock Godot iOS Compatibility Simulator engine cache
         if: contains(github.event.head_commit.message, '[CI IOS GODOT COMPAT]') && steps.godot_ios_compatibility_simulator_engine.outcome == 'success' && steps.godot_ios_compatibility_simulator_engine_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/godot-ios-compatibility-simulator-engine/libgodot.a
           key: godot-ios-compatibility-simulator-engine-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_IOS_METAL_SIMULATOR_ENGINE_REF }}-v1
 
       - name: Restore Godot iOS native build cache
         id: godot_ios_native_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             thirdparty/godot-cpp
@@ -1190,7 +1190,7 @@ jobs:
 
       - name: Save Godot iOS native build cache
         if: steps.godot_ios_extension.outcome == 'success' && steps.godot_ios_native_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             thirdparty/godot-cpp

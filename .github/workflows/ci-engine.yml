@@ -154,7 +154,7 @@ jobs:
 
       - name: Restore Unity Library cache
         id: cache_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -171,7 +171,7 @@ jobs:
 
       - name: Restore Unity PackageCache cache
         id: cache_packagecache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -234,7 +234,7 @@ jobs:
 
       - name: Save Unity PackageCache cache
         if: always() && steps.cache_packagecache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -244,7 +244,7 @@ jobs:
 
       - name: Save Unity Library cache
         if: always() && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -321,7 +321,7 @@ jobs:
 
       - name: Restore Unity macOS Library cache
         id: cache_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -368,7 +368,7 @@ jobs:
         id: unity_macos_metal_player_build
         timeout-minutes: 25
         continue-on-error: true
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -697,7 +697,7 @@ jobs:
 
       - name: Save Unity macOS Library cache
         if: always() && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -758,7 +758,7 @@ jobs:
 
       - name: Restore Unity iOS Library cache
         id: cache_library_ios
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -786,7 +786,7 @@ jobs:
 
       - name: Export Unity iOS Metal Xcode project
         id: unity_ios_export
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -852,7 +852,7 @@ jobs:
 
       - name: Save Unity iOS Library cache
         if: always() && steps.cache_library_ios.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -898,7 +898,7 @@ jobs:
 
       - name: Restore Unity Library cache
         id: cache_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -915,7 +915,7 @@ jobs:
 
       - name: Restore Unity PackageCache cache
         id: cache_packagecache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -942,7 +942,7 @@ jobs:
       - name: Build Unity DirectX smoke player
         id: unity_directx_player_build
         timeout-minutes: 25
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -991,7 +991,7 @@ jobs:
 
       - name: Save Unity PackageCache cache
         if: always() && steps.cache_packagecache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -1001,7 +1001,7 @@ jobs:
 
       - name: Save Unity Library cache
         if: always() && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -1335,7 +1335,7 @@ jobs:
 
       - name: Restore Unity Library cache
         id: cache_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -1352,7 +1352,7 @@ jobs:
 
       - name: Restore Unity PackageCache cache
         id: cache_packagecache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -1376,7 +1376,7 @@ jobs:
       - name: Build Unity Vulkan smoke player
         id: unity_vulkan_player_build
         timeout-minutes: 25
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -1424,7 +1424,7 @@ jobs:
 
       - name: Save Unity PackageCache cache
         if: always() && steps.cache_packagecache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -1434,7 +1434,7 @@ jobs:
 
       - name: Save Unity Library cache
         if: steps.unity_vulkan_player_build.outcome == 'success' && steps.cache_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
@@ -2246,14 +2246,14 @@ jobs:
 
       - name: Restore cached Unity Android OpenXR Quest shell APK
         id: cache_unity_android_quest_shell
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .ci-cache/unity-android-openxr-quest-shell/
           key: UnityAndroidOpenXRQuestShell-v3-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('tests/tools/prepare_unity_ci_project.py', 'tests/unity/**', 'exampleImmFiles/urp-content/**', 'code/ImmUnitySampleProject/Assets/**', 'code/ImmUnitySampleProject/Packages/**', 'code/ImmUnitySampleProject/ProjectSettings/**', '!code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/Android/libs/arm64-v8a/libImmUnityPlugin.so', '!code/ImmUnitySampleProject/Packages/**/Plugins/x86_64/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/macOS/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/OSX/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/iOS/**', '!code/ImmUnitySampleProject/Packages/**/Plugins/WebGL/**', '!code/ImmUnitySampleProject/Packages/**/*.md') }}
 
       - name: Restore Unity Android OpenXR Quest Library cache
         id: cache_unity_android_quest_library
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
         with:
@@ -2278,7 +2278,7 @@ jobs:
         id: unity_android_quest_build
         if: steps.cache_unity_android_quest_shell.outputs.cache-hit != 'true'
         timeout-minutes: 50
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v5
         env:
           UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
@@ -2319,7 +2319,7 @@ jobs:
 
       - name: Save Unity Android OpenXR Quest shell APK cache
         if: steps.cache_unity_android_quest_shell.outputs.cache-hit != 'true' && steps.unity_android_quest_build.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .ci-cache/unity-android-openxr-quest-shell/
           key: ${{ steps.cache_unity_android_quest_shell.outputs.cache-primary-key }}
@@ -2394,7 +2394,7 @@ jobs:
 
       - name: Save Unity Android OpenXR Quest Library cache
         if: always() && steps.unity_android_quest_build.outcome == 'success' && steps.cache_unity_android_quest_library.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         continue-on-error: true
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 10
