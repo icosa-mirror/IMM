@@ -14,6 +14,47 @@ namespace ImmPlayer
             private Mesh grid;
             private Material gridMaterial;
             private Button floorGridShortcut;
+            private StrokeGhost wireframe;
+            private Button wireButton;
+            private Label wireDetail;
+
+            private void ReleaseWireframe()
+            {
+                wireframe?.Dispose();
+                wireframe = null;
+                wireButton?.EnableInClassList("primary", false);
+            }
+
+            private void DrawWireframe()
+            {
+                if (wireframe == null || !owner.attached) return;
+                try
+                {
+                    string status = WireframeStatus();
+                    if (wireDetail != null && wireDetail.text != status) wireDetail.text = status;
+                }
+                catch (System.Exception error)
+                {
+                    ReleaseWireframe();
+                    if (wireDetail != null) wireDetail.text = "Wireframe unavailable";
+                    Notice($"Wireframe unavailable: {error.Message}");
+                }
+            }
+
+            private string WireframeStatus()
+            {
+                if (Playing) return "Pause to inspect geometry";
+                if (!Ready || owner.view == null || selectionGrip != null) return "Waiting for drawing";
+                int layer = owner.selected;
+                int slot = CurrentSlot();
+                if (slot < 0) return "Select a paint drawing";
+                var state = owner.document.GetLayerDiagnostics(layer);
+                if (owner.workspaceHidden.Contains(layer) || !state.HasValue || !state.Value.IsWorldVisible ||
+                    state.Value.WorldOpacity <= 0 || !TryWorldToInk(layer, out var inverse))
+                    return "Layer hidden";
+                return wireframe.DrawWireframe(owner.Doc, layer, owner.timelineData[layer].Drawings[slot],
+                    owner.revisions.Presented, inverse.inverse, owner.view);
+            }
 
             private Button AddFloorGridButton(VisualElement row)
             {
@@ -258,7 +299,24 @@ namespace ImmPlayer
                 });
                 var guides = Element(page, "bar");
                 AddFloorGridButton(guides);
-                guides.Add(new Label("    10 cm squares    /    Red X axis    /    Blue Z axis"));
+                const string gridHint = "10 cm squares    /    Red X axis    /    Blue Z axis";
+                wireDetail = new Label(gridHint);
+                wireButton = Control(guides, "Wireframe", () =>
+                {
+                    if (wireframe == null)
+                    {
+                        wireframe = new StrokeGhost();
+                        wireButton.EnableInClassList("primary", true);
+                    }
+                    else
+                    {
+                        ReleaseWireframe();
+                        wireDetail.text = gridHint;
+                    }
+                });
+                wireButton.tooltip = "Inspect the selected layer’s current drawing while paused";
+                wireButton.EnableInClassList("primary", wireframe != null);
+                guides.Add(wireDetail);
 
                 BuildOnionOptions();
                 BuildPlaybackVolume();

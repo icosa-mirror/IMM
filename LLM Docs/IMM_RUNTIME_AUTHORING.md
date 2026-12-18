@@ -117,7 +117,8 @@ controls and artwork. Keep items open until the interaction is verified.
 
 1. [x] Label the grip area for detaching multiple pages and keep page shortcuts along the bottom.
 2. [ ] Integrate the supplied icons when available.
-3. [ ] Show wireframe and geometry counts for the active layer.
+3. [x] View → Wireframe shows the active layer's paused drawing with stroke and
+   point counts and the triangle count of the editor preview mesh.
 4. [x] Start blank VR documents with a grey background and visible floor grid.
    Existing files retain their authored background. The grid is a workspace overlay.
 5. [x] Apply thumbstick scaling to held selections and duplicates grabbed by a transform handle.

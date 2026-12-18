@@ -237,6 +237,35 @@ namespace ImmPlayer
 
             private readonly Geometry previewGeometry = new();
 
+            private ulong wireDrawing;
+            private string wireStats;
+
+            internal string DrawWireframe(int doc, int layer, ulong drawing, ulong revision,
+                Matrix4x4 placement, Camera view)
+            {
+                if (cachedLayer != layer || wireDrawing != drawing || cachedRevision != revision)
+                {
+                    N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
+                    var geometry = new Geometry { Wireframe = true };
+                    var tint = new Color(0.05f, 0.95f, 1f);
+                    int points = 0;
+                    for (int i = 0; i < info.StrokeCount; ++i)
+                    {
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision, i, out var stroke, out _));
+                        points += stroke.Points.Length;
+                        geometry.Add(stroke, tint, 1);
+                    }
+                    geometry.Apply(mesh);
+                    material.SetFloat("_DepthBias", -2);
+                    wireStats = $"{info.StrokeCount:N0} strokes   {points:N0} points   {geometry.Triangles:N0} preview triangles";
+                    cachedLayer = layer;
+                    wireDrawing = drawing;
+                    cachedRevision = revision;
+                }
+                Render(placement, view);
+                return wireStats;
+            }
+
             internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes)
             {
                 previewGeometry.Clear();
@@ -264,6 +293,8 @@ namespace ImmPlayer
 
             private sealed class Geometry
             {
+                internal bool Wireframe;
+                internal int Triangles { get; private set; }
                 private readonly List<Vector3> vertices = new();
                 private readonly List<Color32> colors = new();
                 private readonly List<int> indices = new();
@@ -271,6 +302,7 @@ namespace ImmPlayer
 
                 internal void Clear()
                 {
+                    Triangles = 0;
                     vertices.Clear();
                     colors.Clear();
                     indices.Clear();
@@ -283,7 +315,7 @@ namespace ImmPlayer
                     mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                     mesh.SetVertices(vertices);
                     mesh.SetColors(colors);
-                    mesh.SetTriangles(indices, 0);
+                    mesh.SetIndices(indices, Wireframe ? MeshTopology.Lines : MeshTopology.Triangles, 0);
                 }
 
                 internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null, bool pointColors = false, PaintPoint[] erasedFrom = null)
@@ -306,6 +338,17 @@ namespace ImmPlayer
                             colors.Add(tint);
                             if (j == 0 || (sides == 2 && k > 0)) continue;
                             int a = start + k, b = start + (k + 1) % sides;
+                            if (Wireframe)
+                            {
+                                // Emit each shared edge once, including the open ribbon's far edge.
+                                if (j == 1) { indices.Add(a - sides); indices.Add(b - sides); }
+                                indices.Add(a); indices.Add(b);
+                                indices.Add(a - sides); indices.Add(a);
+                                indices.Add(b - sides); indices.Add(a);
+                                if (sides == 2) { indices.Add(b - sides); indices.Add(b); }
+                                Triangles += 2;
+                                continue;
+                            }
                             indices.Add(a - sides); indices.Add(b - sides); indices.Add(a);
                             indices.Add(b - sides); indices.Add(b); indices.Add(a);
                         }

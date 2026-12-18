@@ -420,6 +420,8 @@ namespace ImmPlayer
                 bool inDocument = page.parent == documentBody;
                 page.RemoveFromHierarchy();
                 page = null;
+                wireDetail = null;
+                wireButton = null;
                 foreach (var window in floating.Values) window.Panel.SetEnabled(true);
                 if (inDocument)
                 {
@@ -1107,6 +1109,7 @@ namespace ImmPlayer
                     RefreshRange();
                 }
                 DrawGrid();
+                DrawWireframe();
                 DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 foreach (var item in floating.Values) item.Panel.style.display = panel.style.display;
@@ -1189,6 +1192,7 @@ namespace ImmPlayer
                 EndSelectionGrip();
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
+                ReleaseWireframe();
                 brushGrid?.Dispose();
                 if (boxMesh != null) UnityEngine.Object.Destroy(boxMesh);
                 if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);

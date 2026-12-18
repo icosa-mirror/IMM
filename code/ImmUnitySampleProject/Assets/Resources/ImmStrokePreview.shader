@@ -4,6 +4,7 @@ Shader "Hidden/IMM/StrokePreview"
     {
         _Cull ("Cull", Float) = 0
         _ZWrite ("Write depth", Float) = 1
+        _DepthBias ("Depth bias", Float) = 0
         _PreviewOpacity ("Preview opacity", Range(0, 1)) = 1
         _SelectionTint ("Selection tint", Color) = (0, 0, 0, 0)
     }
@@ -15,6 +16,7 @@ Shader "Hidden/IMM/StrokePreview"
             Blend SrcAlpha OneMinusSrcAlpha
             Cull [_Cull]
             ZWrite [_ZWrite]
+            Offset 0, [_DepthBias]
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
