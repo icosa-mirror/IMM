@@ -113,6 +113,19 @@ controls and artwork. Keep items open until the interaction is verified.
     confirmation. With unsaved edits, Save copy opens the existing file
     browser and leaves the editor open. Discard edits and quit exits.
 
+#### Second headset review
+
+1. [ ] Make floating pages easier to discover and keep page shortcuts along the bottom.
+2. [ ] Integrate the supplied icons when available.
+3. [ ] Show wireframe and geometry counts for the active layer.
+4. [x] Start blank VR documents with a grey background and visible floor grid.
+   Existing files retain their authored background. The grid is a workspace overlay.
+5. [ ] Scale a duplicate with the thumbstick during the same grip.
+6. [ ] Await clarification on gimbal Z direction.
+7. [ ] Increase the reach of selection, thickness and grab tools.
+8. [ ] Match Paint and Line sizes when switching tools.
+9. [ ] Await clarification on minimum line length and square marks.
+
 #### Tools, Colour and Timeline
 
 15. [ ] Keep the generous panel width, increase usable height and reduce

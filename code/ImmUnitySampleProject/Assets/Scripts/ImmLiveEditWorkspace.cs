@@ -152,6 +152,7 @@ namespace ImmPlayer
                 resetTransform.style.display = DisplayStyle.None;
                 if (spatial)
                 {
+                    if (owner.floorGridVisible) ToggleGrid();
                     timelineTab = Control(header, "Timeline", () => ShowTab(WorkspaceTab.Timeline));
                     timelineTab.AddToClassList("primary");
                     BuildBrushBar();

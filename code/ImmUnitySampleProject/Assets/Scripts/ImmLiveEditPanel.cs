@@ -165,7 +165,8 @@ namespace ImmPlayer
 
         private static string ExportBlankTemplate(int rate)
         {
-            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, (uint)rate, Color.black, default);
+            var background = new Color(0.6f, 0.6f, 0.6f).linear;
+            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, (uint)rate, background, default);
             var paint = sequence?.CreatePaintLayer("Paint");
             using (var drawing = paint?.CreateDrawing())
             {
@@ -721,6 +722,7 @@ namespace ImmPlayer
                 quickCopyBase = null;
                 lastCopyPath = null;
                 loadedPath = source;
+                floorGridVisible = blankTemplates.ContainsValue(source);
             });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }
             document.Show(); document.Resume();

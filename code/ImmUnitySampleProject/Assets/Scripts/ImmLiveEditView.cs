@@ -7,6 +7,8 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private bool floorGridVisible;
+
         private sealed partial class TimelinePanel
         {
             private Mesh grid;
@@ -19,6 +21,7 @@ namespace ImmPlayer
                 floor = Control(row, "Floor grid", () =>
                 {
                     ToggleGrid();
+                    owner.floorGridVisible = grid != null;
                     floor.EnableInClassList("primary", grid != null);
                     floorGridShortcut?.EnableInClassList("primary", grid != null);
                 });
