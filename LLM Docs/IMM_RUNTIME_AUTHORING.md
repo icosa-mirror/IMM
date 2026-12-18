@@ -79,17 +79,23 @@ controls and artwork. Keep items open until the interaction is verified.
    when the panel is hidden or pinned. Animated drawings also show their
    current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
-    Tools, Colour and Timeline can each be lifted by the centre of the
+    Tools, Colour, Timeline and Document can each be lifted by the centre of the
     title bar. The main surface shows another available page. Detached
     Timeline retains its layer list, playback, frame and timing controls.
     Detached pages can be repositioned by grip and retain their state.
 11. [ ] Keep several pages active together, including brush controls,
     camera view and the document's quick save action.
+    Select Document, then grip its title and position the page alongside
+    Tools, Colour or Timeline. The page shows the source, edit status,
+    destination folder and most recent copy. Its position is saved with
+    the other floating windows.
     Quick copy opens Save as on first use for each document. Subsequent
     presses create timestamped IMM copies in the chosen folder. Save as
     changes the destination. Neither action overwrites an existing file.
-    While a dialog is open, detached controls are disabled and the
-    detached timeline continues to show playback progress.
+    Open and Save as from a floating Document page use that same window.
+    While a file dialog is open, other panels are disabled and a visible
+    timeline continues to show playback progress. Quick copy needs no
+    dialog once a destination is set.
     A camera monitor still needs an authored camera source. The current
     runtime exposes spawn areas, which represent viewer entry points.
 12. [ ] Return an individual page to its original panel with its close control.
@@ -103,7 +109,7 @@ controls and artwork. Keep items open until the interaction is verified.
     The guide also explains the difference between gripping the panel
     body and gripping a page title, and how to return detached pages.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
-    The VR document bar groups Open, Quick copy, Save as and Quit. Quit asks for
+    The main panel keeps Document, Open and Quit in reach. Quit asks for
     confirmation. With unsaved edits, Save copy opens the existing file
     browser and leaves the editor open. Discard edits and quit exits.
 
@@ -114,10 +120,10 @@ controls and artwork. Keep items open until the interaction is verified.
     Timeline stays at 46 × 28 cm. Tools uses 43 × 34 cm with taller
     buttons and sliders, and Colour uses 43 × 37 cm with a square tone pad.
     These sizes follow each page when detached. The hand mount keeps the
-    lower edge above the controller. Open and Save use 37 × 26 cm, and
+    lower edge above the controller. Document, Open and Save use 37 × 26 cm, and
     Settings and Quit use 30 × 15 cm.
 16. [ ] Review page grouping and action placement, including the separate
-    Tools, Colour and Timeline pages already present.
+    Tools, Colour, Timeline and Document pages already present.
     Colour leaves the Selection shortcut, gimbal and grip transform
     targets available whether the picker is attached or floating.
 17. [ ] Give the colour picker a square saturation/value area without

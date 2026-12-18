@@ -110,9 +110,9 @@ namespace ImmPlayer
                 });
             }
 
-            internal void OpenFiles(bool save, int? importInto = null, bool picture = false)
+            internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false)
             {
-                if (!BeginPage(FilesSize)) return;
+                if (!BeginPage(FilesSize, fromDocument)) return;
                 savingCopy = save;
                 importParent = importInto;
                 importingPicture = picture;

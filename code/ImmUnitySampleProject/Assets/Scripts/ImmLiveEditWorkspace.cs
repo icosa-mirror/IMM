@@ -163,16 +163,11 @@ namespace ImmPlayer
                     documentActions.style.position = Position.Absolute;
                     documentActions.style.left = 8;
                     documentActions.style.top = 4;
+                    BuildDocumentPage();
                 }
                 Control(documentActions, "Open", () => OpenFiles(false));
-                if (spatial)
-                {
-                    var quick = Control(documentActions, "Quick copy", QuickCopy);
-                    quick.tooltip = "Save a new timestamped IMM copy in the last chosen folder";
-                    quick.SetEnabled(owner.canSavePaint);
-                }
-                Control(documentActions, spatial ? "Save as…" : "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 if (spatial) Control(documentActions, "Quit", ConfirmQuit);
+                else Control(documentActions, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
                 else Control(header, "Inspector", owner.CloseTimelinePanel);
@@ -353,11 +348,24 @@ namespace ImmPlayer
                 workspaceFooter.Add(feedback);
             }
 
-            private bool BeginPage(Vector2? size = null)
+            private bool BeginPage(Vector2? size = null, bool fromDocument = false)
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 // A dialog can depend on the current layer or selection until it closes.
-                foreach (var window in floating.Values) window.Panel.SetEnabled(false);
+                bool inDocument = fromDocument && floating.ContainsKey(WorkspaceTab.Document);
+                foreach (var window in floating)
+                    window.Value.Panel.SetEnabled(inDocument && window.Key == WorkspaceTab.Document);
+                page = new VisualElement();
+                page.style.flexGrow = 1;
+                if (inDocument)
+                {
+                    panel.SetEnabled(false);
+                    documentClose.SetEnabled(false);
+                    documentHome.style.display = DisplayStyle.None;
+                    documentBody.Add(page);
+                    return true;
+                }
+                if (documentBody?.parent == panel) documentBody.style.display = DisplayStyle.None;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
                 if (settingsButton != null) settingsButton.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
@@ -377,8 +385,6 @@ namespace ImmPlayer
                 }
                 if (IsSpatial) ResizeWorkspace(size ?? TimelineSize);
                 else panel.style.width = 960;
-                page = new VisualElement();
-                page.style.flexGrow = 1;
                 // Keep the pointer cursor above both views.
                 panel.Insert(0, page);
                 return true;
@@ -400,9 +406,16 @@ namespace ImmPlayer
                     }
                     helpOpen = false;
                 }
+                bool inDocument = page.parent == documentBody;
                 page.RemoveFromHierarchy();
                 page = null;
                 foreach (var window in floating.Values) window.Panel.SetEnabled(true);
+                if (inDocument)
+                {
+                    panel.SetEnabled(true);
+                    documentClose.SetEnabled(true);
+                    documentHome.style.display = DisplayStyle.Flex;
+                }
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
                 if (settingsButton != null) settingsButton.style.display = DisplayStyle.Flex;
@@ -412,6 +425,7 @@ namespace ImmPlayer
                 inputChanged = null;
                 savingCopy = false;
                 if (pointer != null) pointer.ScrollTarget = list.Q<ScrollView>();
+                if (inDocument) return;
                 header.style.display = layerBar.style.display = list.style.display = DisplayStyle.Flex;
                 if (IsSpatial) ShowTab(activeTab);
                 else LayoutTimeline();
@@ -1102,6 +1116,7 @@ namespace ImmPlayer
                     list.RefreshItems();
                 }
                 if (IsSpatial) RestoreLayout();
+                if (IsSpatial && DocumentVisible) UpdateDocumentPage();
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();
                 if (pointer != null) UpdateHandReadout();
@@ -1112,7 +1127,8 @@ namespace ImmPlayer
                 DrawSelection();
                 DrawGimbal();
                 updateSound?.Invoke();
-                if (page != null && !floating.ContainsKey(WorkspaceTab.Timeline)) return;
+                if (page != null && !floating.ContainsKey(WorkspaceTab.Timeline) &&
+                    !(page.parent == documentBody && activeTab == WorkspaceTab.Timeline)) return;
                 UpdateFeedback();
                 if (activeTab != WorkspaceTab.Timeline)
                 {

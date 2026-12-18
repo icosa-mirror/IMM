@@ -10,7 +10,7 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private enum WorkspaceTab { Timeline, Tools, Colour, Empty }
+            private enum WorkspaceTab { Timeline, Tools, Colour, Document, Empty }
             // UI Toolkit points at the shared 0.5 mm per point. Keep button sizes
             // consistent and give each page the space its controls need.
             private static readonly Vector2 TimelineSize = new Vector2(920, 560);
@@ -21,6 +21,7 @@ namespace ImmPlayer
             {
                 WorkspaceTab.Tools => new Vector2(860, 680),
                 WorkspaceTab.Colour => new Vector2(860, 740),
+                WorkspaceTab.Document => FilesSize,
                 _ => TimelineSize
             };
 
@@ -41,6 +42,7 @@ namespace ImmPlayer
                 WorkspaceTab.Tools => brushBar,
                 WorkspaceTab.Colour => picker,
                 WorkspaceTab.Timeline => timelineBody,
+                WorkspaceTab.Document => documentBody,
                 _ => throw new ArgumentOutOfRangeException(nameof(tab))
             };
             private Label pageHandle;
@@ -50,7 +52,7 @@ namespace ImmPlayer
             [Serializable]
             private sealed class Layout
             {
-                public Pose main, tools, colour, timeline;
+                public Pose main, tools, colour, timeline, document;
             }
             private const string LayoutKey = "Imm.Editor.Workspace.v1";
             private bool layoutRestored;
@@ -73,6 +75,7 @@ namespace ImmPlayer
                     main = pointer.Pinned ? Relative(surface.transform) : default,
                     tools = Page(WorkspaceTab.Tools),
                     timeline = Page(WorkspaceTab.Timeline),
+                    document = Page(WorkspaceTab.Document),
                     colour = Page(WorkspaceTab.Colour)
                 }));
             }
@@ -113,6 +116,7 @@ namespace ImmPlayer
                 RestorePage(WorkspaceTab.Tools, layout.tools);
                 RestorePage(WorkspaceTab.Colour, layout.colour);
                 RestorePage(WorkspaceTab.Timeline, layout.timeline);
+                RestorePage(WorkspaceTab.Document, layout.document);
             }
 
             private void ResetPanels()
@@ -147,14 +151,17 @@ namespace ImmPlayer
                     timelineModeIndex = header.IndexOf(mode);
                     top.Add(mode);
                 }
-                Control(top, "×", () => DockPage(tab)).tooltip = "Return page to workspace";
+                var close = Control(top, "×", () => DockPage(tab));
+                close.tooltip = "Return page to workspace";
+                if (tab == WorkspaceTab.Document) documentClose = close;
                 window.Add(content);
                 if (tab == WorkspaceTab.Timeline) window.Add(timelineOptions);
                 var item = pointer.Register(document.transform, window);
                 floating.Add(tab, item);
                 ShowTab(!floating.ContainsKey(WorkspaceTab.Timeline) ? WorkspaceTab.Timeline :
                     !floating.ContainsKey(WorkspaceTab.Tools) ? WorkspaceTab.Tools :
-                    !floating.ContainsKey(WorkspaceTab.Colour) ? WorkspaceTab.Colour : WorkspaceTab.Empty);
+                    !floating.ContainsKey(WorkspaceTab.Colour) ? WorkspaceTab.Colour :
+                    !floating.ContainsKey(WorkspaceTab.Document) ? WorkspaceTab.Document : WorkspaceTab.Empty);
                 return item;
             }
 
@@ -162,6 +169,7 @@ namespace ImmPlayer
             {
                 if (!floating.Remove(tab, out var item)) return;
                 pointer.Unregister(item);
+                if (tab == WorkspaceTab.Document) documentClose = null;
                 var content = TabContent(tab);
                 if (tab == WorkspaceTab.Timeline)
                 {
@@ -189,6 +197,8 @@ namespace ImmPlayer
                 timelineTab.EnableInClassList("primary", timeline);
                 brush.EnableInClassList("primary", tools);
                 colorButton.EnableInClassList("primary", pickerOpen);
+                documentTab.EnableInClassList("primary", tab == WorkspaceTab.Document);
+                documentBody.style.display = DocumentVisible ? DisplayStyle.Flex : DisplayStyle.None;
                 brushBar.style.display = tools || floating.ContainsKey(WorkspaceTab.Tools) ? DisplayStyle.Flex : DisplayStyle.None;
                 if (pickerOpen && picker == null) BuildPicker();
                 if (picker != null) picker.style.display = ColourVisible ? DisplayStyle.Flex : DisplayStyle.None;

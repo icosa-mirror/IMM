@@ -7,18 +7,77 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
-        private string quickCopyBase;
+        private string quickCopyBase, lastCopyPath;
 
         private sealed partial class TimelinePanel
         {
             private Button renameCopy;
             private string suggestedSaveName;
+            private VisualElement documentBody, documentHome;
+            private Button documentTab, documentClose, quickCopyButton, saveAsButton;
+            private Label documentName, documentStatus, copyFolder, copyResult;
+            private string displayedSource, displayedCopy;
+            private bool DocumentVisible => activeTab == WorkspaceTab.Document || floating.ContainsKey(WorkspaceTab.Document);
+
+            private void BuildDocumentPage()
+            {
+                documentTab = Control(documentActions, "Document", () => ShowTab(WorkspaceTab.Document));
+                documentBody = new VisualElement();
+                documentBody.style.display = DisplayStyle.None;
+                documentBody.style.flexGrow = 1;
+                panel.Add(documentBody);
+                documentHome = Element(documentBody, "document-home");
+
+                Label Line(string text, string style)
+                {
+                    var label = new Label(text) { enableRichText = false };
+                    label.AddToClassList(style);
+                    documentHome.Add(label);
+                    return label;
+                }
+
+                documentName = Line("", "document-name");
+                documentStatus = Line("", "document-status");
+                var actions = Element(documentHome, "bar");
+                Control(actions, "Open…", () => OpenFiles(false, fromDocument: true));
+                saveAsButton = Control(actions, "Save as…", () => OpenFiles(true, fromDocument: true));
+                quickCopyButton = Control(actions, "Quick copy", QuickCopy);
+                quickCopyButton.AddToClassList("primary");
+                quickCopyButton.tooltip = "Save a timestamped IMM copy without overwriting previous copies";
+                Line("Quick copy destination", "document-heading");
+                copyFolder = Line("", "document-path");
+                copyResult = Line("", "document-path");
+                UpdateDocumentPage();
+            }
+
+            private void UpdateDocumentPage()
+            {
+                if (displayedSource != owner.loadedPath || displayedCopy != owner.lastCopyPath ||
+                    string.IsNullOrEmpty(documentName.text))
+                {
+                    displayedSource = owner.loadedPath;
+                    displayedCopy = owner.lastCopyPath;
+                    documentName.text = string.IsNullOrEmpty(displayedSource) ? "Untitled" : DocumentStem(displayedSource);
+                    copyFolder.text = string.IsNullOrEmpty(owner.quickCopyBase)
+                        ? "Choose a folder and name on your first quick copy."
+                        : Path.GetDirectoryName(owner.quickCopyBase);
+                    copyResult.text = displayedCopy == null ? "" : $"Saved {Path.GetFileName(displayedCopy)}";
+                }
+                documentStatus.text = !owner.canSavePaint ? "Saving is unavailable for this document." :
+                    owner.revisions.Presented != owner.savedRevision ? "Unsaved edits" : "No unsaved edits";
+                bool canSave = owner.canSavePaint && Ready;
+                if (quickCopyButton.enabledSelf != canSave)
+                {
+                    quickCopyButton.SetEnabled(canSave);
+                    saveAsButton.SetEnabled(canSave);
+                }
+            }
 
             private void QuickCopy()
             {
                 if (string.IsNullOrEmpty(owner.quickCopyBase))
                 {
-                    OpenFiles(true);
+                    OpenFiles(true, fromDocument: true);
                     return;
                 }
                 try
@@ -27,7 +86,11 @@ namespace ImmPlayer
                     owner.WritePaintCopy(path);
                     Notice($"Saved {Path.GetFileName(path)}");
                 }
-                catch (Exception error) { Notice(error.Message); }
+                catch (Exception error)
+                {
+                    copyResult.text = error.Message;
+                    Notice(error.Message);
+                }
             }
 
             private string SaveFolder()
