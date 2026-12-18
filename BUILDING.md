@@ -399,6 +399,9 @@ and verifies its signature, package, VR metadata and storage permission.
 Editor previews reuse the arm64 plugin only on an exact match of the native
 source trees, third-party dependencies, Android project and build workflow.
 General builds, validation and releases continue to compile the plugin.
+When the editor APK cannot be reused, Unity can reuse cached Android Bee
+and IL2CPP outputs for the same Unity version, package lock, player settings
+and build script. The first successful build populates this separate cache.
 
 Use `[CI BUILD]` on any branch for the general build without opting into
 Quest APKs, full validation or a release. The manual `build` option also

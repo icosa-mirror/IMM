@@ -2314,6 +2314,22 @@ jobs:
           restore-keys: |
             UnityLibrary-allowlist-v1-android-openxr-quest-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-
 
+      # Seed subsequent editor builds without snapshotting a new multi-file
+      # compiler cache for every script change. Bee checks changed inputs.
+      - name: Cache Quest editor Bee and IL2CPP outputs
+        if: inputs.editor_only && steps.cache_unity_android_quest_shell.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        continue-on-error: true
+        with:
+          path: |
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/artifacts/Android/
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/artifacts/Android_CodeGen/
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/TundraBuildState.state
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/TundraBuildState.state.map
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/tundra.digestcache
+            .ci-workspace/unity-android-openxr-quest/Library/Bee/tundra.scancache
+          key: UnityBee-quest-editor-v1-${{ env.UNITY_ANDROID_VULKAN_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json', 'code/ImmUnitySampleProject/ProjectSettings/ProjectSettings.asset', 'code/ImmUnitySampleProject/Assets/**/ImmUrpXrBuild.cs') }}
+
       - name: Start live Unity quest memory diagnostics
         run: |
           mkdir -p artifacts/unity-android-vulkan

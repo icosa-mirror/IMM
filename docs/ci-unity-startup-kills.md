@@ -18,7 +18,7 @@ yet been measured; one successful run does not establish a failure rate.
    contains `burst.pid = 2234` and `ilpp.pid = 2347`. The former exactly matches
    the kill argument. This explains why failures depend on PID reuse rather than
    a fixed execution-time or memory limit.
-3. All eight production Library cache configurations save and restore only:
+3. All eight shared Library cache configurations save and restore only:
 
    ```text
    Library/PackageCache/
@@ -30,12 +30,17 @@ yet been measured; one successful run does not establish a failure rate.
    ```
 
    This preserves package contents, imported asset data and indexes, and shader
-   caches. Unity regenerates all other Library state, including compiler PID
+   caches. These archives exclude compiler PID
    records, database lock files, Bee build state, script assemblies, Burst cache,
    temporary artifacts, editor preferences and build history. New unlisted
    session files are excluded automatically. This is our initial cache boundary,
    not a Unity guarantee that every retained file is portable between machines.
-4. Every production key and fallback uses `UnityLibrary-allowlist-v1-`, so old
+   Quest editor previews have a separate `UnityBee-quest-editor-v1-` cache
+   for the Android and Android_CodeGen artifacts (including IL2CPP objects),
+   Tundra build state and digest and scan caches. The cache excludes the
+   generated Gradle project and process metadata. Only editor previews with
+   a shell APK cache miss restore it. The policy test checks this list too.
+4. Every shared Library key and fallback uses `UnityLibrary-allowlist-v1-`, so old
    whole-Library archives cannot match. Saves and restores use the same paths.
    `test_unity_library_cache_policy.py` checks all eight configurations in CI.
    The separate PackageCache-only caches remain unchanged.
