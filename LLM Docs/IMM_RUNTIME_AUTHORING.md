@@ -40,9 +40,10 @@ controls and artwork. Keep items open until the interaction is verified.
    Gripping selected strokes during playback pauses at the hit and
    starts the move or ALT copy in that gesture. Empty-space navigation
    leaves playback running.
-   With recording off, an unkeyed layer can be gripped and repositioned
-   during playback. Its parent transform is evaluated throughout the drag
-   and the operation writes one base transform without adding keys.
+   With recording off, grip a targeted layer during playback to move its
+   entire animation in one undo step. The preview follows the current
+   pose. Releasing on a key still offsets all transform keys. An unkeyed
+   layer gets one base transform without adding keys.
 
 #### Painting
 
@@ -417,7 +418,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    to move them. Grip elsewhere to move the target layer or, without a
    target, navigate the view. Free grips hide the gimbal during the drag.
    A handle drag keeps the constrained gimbal visible.
-   Targeting a layer keeps the current track open. With recording off, grip
+   Targeting a layer keeps the current track open. With playback paused and recording off, grip
    at a transform key to edit just that pose. Between keys, the same motion
    offsets every transform key together in one undo step, preserving timing
    and interpolation. A layer without transform keys moves as a whole.

@@ -73,7 +73,6 @@ namespace ImmPlayer
                     return;
                 }
                 Select(node);
-                if (Playing && !recordArmed && HasPoseKeys()) owner.document.Pause();
                 SetTransformTarget(owner.selected);
                 Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
@@ -83,6 +82,7 @@ namespace ImmPlayer
 
             private bool poseChanged, posePending;
             private bool duplicateLayerGrip;
+            private bool movingDuringPlayback;
 
             private Matrix4x4 ReadLocalPose(int layer, out Matrix4x4 parentFromWorld)
             {
@@ -138,7 +138,7 @@ namespace ImmPlayer
                 try
                 {
                     if (!LayerTargetActive || !Ready || SelectionLocked || !owner.visible || !owner.timelineClockValid ||
-                        (!recordArmed && Playing && HasPoseKeys()) || opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
+                        opacityLayer >= 0 || ink.Count != 0 || pointTargets.Count != 0)
                     {
                         if (!posePending) ClearPosePreview();
                         return true;
@@ -160,6 +160,7 @@ namespace ImmPlayer
                         { Notice("Show the layer before moving it"); return true; }
                         var local = ReadLocalPose(transformLayer, out worldToParent);
                         startLocal = local;
+                        movingDuringPlayback = Playing && !recordArmed;
                         startWorld = worldToParent.inverse * local;
                         poseLayer = transformLayer;
                         if (recordArmed) BeginPoseRecording(local);
@@ -190,7 +191,7 @@ namespace ImmPlayer
                             }
                             else
                             {
-                                CommitPose(poseLayer, startLocal, previewLocal);
+                                CommitPose(poseLayer, startLocal, previewLocal, movingDuringPlayback);
                                 posePending = owner.pending != 0 || owner.awaitingCommit;
                             }
                         }
@@ -206,7 +207,7 @@ namespace ImmPlayer
                         if (recordingPose) SamplePose(previewLocal);
                         return true;
                     }
-                    if ((recordingPose || Playing) && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
+                    if ((recordingPose || movingDuringPlayback) && owner.treeNodes[poseLayer].Parent is LayerNode parent &&
                         !TryWorldToInk(parent.Info.Id, out worldToParent))
                         throw new InvalidOperationException("Parent scale reached zero.");
                     if (!TryPreviewPose(motion))
@@ -278,20 +279,21 @@ namespace ImmPlayer
                 SetPoseKey(ref key, motion * local);
             }
 
-            private void CommitPose(int layer, Matrix4x4 start, Matrix4x4 local)
+            private void CommitPose(int layer, Matrix4x4 start, Matrix4x4 local, bool offsetTrack = false)
             {
                 if (HasPoseKeys())
                 {
                     const int property = (int)KeyChannel.Transform;
                     long tick = CurrentKeyTick(out _);
-                    if (tick < 0 || !owner.CanEditTimelineChannel(layer, property)) return;
+                    if ((!offsetTrack && tick < 0) || !owner.CanEditTimelineChannel(layer, property)) return;
                     var data = owner.timelineData[layer];
                     bool exact = SequenceKeyAt(data, property, tick, out var current, out _) &&
-                        SequenceTick(current.seconds) == tick;
+                        !offsetTrack && SequenceTick(current.seconds) == tick;
                     var motion = local * start.inverse;
                     owner.Submit(exact ? "Update transform key" : "Move all transform keys", () =>
                     {
                         owner.RecordTimelineBefore(layer, property);
+                        owner.historyRecording.KeepPlaybackOnPublish = offsetTrack && Playing;
                         if (exact)
                         {
                             var key = current;
@@ -319,9 +321,18 @@ namespace ImmPlayer
 
             private bool TryPreviewPose(Matrix4x4 motion)
             {
-                previewLocal = worldToParent * motion * startWorld;
+                // Moving a playing track must not bake parent animation into the offset.
+                previewLocal = worldToParent * motion * (movingDuringPlayback ? worldToParent.inverse * startLocal : startWorld);
+                var display = previewLocal;
+                if (movingDuringPlayback && HasPoseKeys())
+                {
+                    // Read this frame without feeding the previous override back into the drag.
+                    if (poseChanged) owner.document.ClearLayerTransformOverride(poseLayer);
+                    var animated = ReadLocalPose(poseLayer, out _);
+                    display = previewLocal * startLocal.inverse * animated;
+                }
                 // The native binding appends a Z reflection.
-                if (!owner.document.SetLayerTransform(poseLayer, previewLocal * Matrix4x4.Scale(new Vector3(1, 1, -1))))
+                if (!owner.document.SetLayerTransform(poseLayer, display * Matrix4x4.Scale(new Vector3(1, 1, -1))))
                     return false;
                 poseChanged = true;
                 return true;
@@ -330,6 +341,7 @@ namespace ImmPlayer
             private void ClearPosePreview()
             {
                 layerGrip = null;
+                movingDuringPlayback = false;
                 if (poseLayer < 0) return;
                 recordingPose = false;
                 if (poseChanged) owner.document?.ClearLayerTransformOverride(poseLayer);
