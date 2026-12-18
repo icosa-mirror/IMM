@@ -68,7 +68,7 @@ namespace ImmPlayer
                 var title = new Label("Sequence frames") { enableRichText = false };
                 title.AddToClassList("title");
                 top.Add(title);
-                Control(top, "Back", () => { ClosePage(); OpenTiming(); });
+                Control(top, "Back", () => { ClosePage(); OpenTiming(); }, dismiss: true);
                 Control(top, "Cancel", ClosePage);
 
                 const int perPage = 10;

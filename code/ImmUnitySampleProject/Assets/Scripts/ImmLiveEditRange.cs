@@ -55,7 +55,7 @@ namespace ImmPlayer
                     ToggleRange();
                 });
                 Control(rangeBar, "Keys…", OpenRangeKeys);
-                Control(rangeBar, "Done", ToggleRange);
+                Control(rangeBar, "Done", ToggleRange, dismiss: true);
             }
 
             private void UseClipRange()

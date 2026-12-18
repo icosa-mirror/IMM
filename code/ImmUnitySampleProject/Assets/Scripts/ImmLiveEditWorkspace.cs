@@ -9,6 +9,26 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private AudioSource uiAudio;
+        private AudioClip clickSound, exitSound;
+
+        private void PrepareUiSounds()
+        {
+            if (uiAudio != null) return;
+            clickSound = Resources.Load<AudioClip>("Click_Button");
+            exitSound = Resources.Load<AudioClip>("Exit_Button");
+            uiAudio = gameObject.AddComponent<AudioSource>();
+            uiAudio.playOnAwake = false;
+            uiAudio.spatialBlend = 0;
+        }
+
+        private void PlayUiSound(bool dismiss)
+        {
+            var clip = dismiss ? exitSound : clickSound;
+            if (clip != null && uiAudio != null && uiAudio.isActiveAndEnabled)
+                uiAudio.PlayOneShot(clip, 0.5f);
+        }
+
         private TimelinePanel artistPanel;
 
         [SerializeField, Tooltip("Keep the horizon level when using the grips to navigate.")]
@@ -108,6 +128,7 @@ namespace ImmPlayer
             internal TimelinePanel(ImmLiveEditPanel owner)
             {
                 this.owner = owner;
+                owner.PrepareUiSounds();
                 bool spatial = XRSettings.isDeviceActive && owner.view != null;
                 surface = new GameObject("Animation workspace");
                 surface.SetActive(false);
@@ -241,7 +262,10 @@ namespace ImmPlayer
                     BuildHandReadout(document);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
-                          Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping, ToggleHelp = ToggleHelp, ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
+                          Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping,
+                          ToggleHelp = () => { owner.PlayUiSound(helpOpen); ToggleHelp(); },
+                          PanelHidden = () => owner.PlayUiSound(true),
+                          ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
                 }
                 scrollView.verticalScrollerVisibility = ScrollerVisibility.Hidden;
                 timelineBody.Add(list);
@@ -305,9 +329,15 @@ namespace ImmPlayer
                 return element;
             }
 
-            private Button Control(VisualElement parent, string text, Action action)
+            private Button Control(VisualElement parent, string text, Action action, bool dismiss = false)
             {
-                Action invoke = () => owner.Run(action);
+                // Mouse, ray and direct touch share this one activation path.
+                bool exit = dismiss || action == ClosePage;
+                Action invoke = () =>
+                {
+                    owner.PlayUiSound(exit);
+                    owner.Run(action);
+                };
                 var button = new Button(invoke) { text = text, userData = invoke };
                 button.AddToClassList("control");
                 parent.Add(button);

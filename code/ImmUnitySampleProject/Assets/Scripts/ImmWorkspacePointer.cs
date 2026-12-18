@@ -125,7 +125,7 @@ namespace ImmPlayer
             PointerExit();
         }
 
-        internal Action ToggleHelp, ToggleSelection;
+        internal Action ToggleHelp, ToggleSelection, PanelHidden;
         private bool hideHeld, helpHeld, selectHeld, hidden;
         internal bool ShowHandReadout { get; private set; }
         internal Pose HandSurface { get; private set; }
@@ -230,7 +230,11 @@ namespace ImmPlayer
                 hidden = false;
                 ToggleHelp?.Invoke();
             }
-            else if (toggle && !onPage) hidden = !hidden;
+            else if (toggle && !onPage)
+            {
+                hidden = !hidden;
+                if (hidden) PanelHidden?.Invoke();
+            }
             else if (selection && !onPage) ToggleSelection?.Invoke();
         }
 

@@ -155,7 +155,7 @@ namespace ImmPlayer
                     timelineModeIndex = header.IndexOf(mode);
                     top.Add(mode);
                 }
-                var close = Control(top, "×", () => DockPage(tab));
+                var close = Control(top, "×", () => DockPage(tab), dismiss: true);
                 close.tooltip = "Return page to workspace";
                 if (tab == WorkspaceTab.Document) documentClose = close;
                 window.Add(content);
