@@ -894,6 +894,7 @@ jobs:
       contents: read
     with:
       evidence_scope: quest
+      editor_only: ${{ inputs.mode == 'editor' }}
     secrets: inherit
 
   publish-editor:

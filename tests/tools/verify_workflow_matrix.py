@@ -1169,7 +1169,8 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
     if not re.search(r"^    needs: build-android$", apk, re.MULTILINE):
         errors.append("Quest APK must depend only on the native Android job")
     for token in ("if: inputs.mode == 'editor' || (inputs.mode == 'build' && inputs.build_quest_apk)",
-                  "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest"):
+                  "uses: ./.github/workflows/ci-engine.yml", "evidence_scope: quest",
+                  "editor_only: ${{ inputs.mode == 'editor' }}"):
         if token not in apk:
             errors.append(f"Quest APK build workflow missing {token}")
     if "quest-apk" in pipeline or "needs: build" not in pipeline.get("engine", ""):
