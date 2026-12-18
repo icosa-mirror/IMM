@@ -118,7 +118,7 @@ namespace ImmPlayer
                 {
                     settings.renderMode = PanelRenderMode.WorldSpace;
                     document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                    document.worldSpaceSize = TimelineSize;
+                    document.worldSpaceSize = MainSize(WorkspaceTab.Timeline);
                     // World-space UI Toolkit uses 100 points per metre before transform scaling.
                     surface.transform.localScale = Vector3.one * 0.05f;
                 }
@@ -251,8 +251,16 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     BuildWorkspaceFooter();
+                    pageTabs = Element(panel, "bar");
+                    pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
+                    foreach (var tab in new[] { brush, colorButton, timelineTab, documentTab })
+                    {
+                        pageTabs.Add(tab);
+                        tab.style.flexGrow = 1;
+                        tab.style.flexBasis = 0;
+                    }
                     panel.style.paddingTop = 52;
-                    pageHandle = new Label("Timeline");
+                    pageHandle = new Label(PageTitle(WorkspaceTab.Timeline));
                     pageHandle.AddToClassList("page-handle");
                     panel.Add(pageHandle);
                     pointer.LiftPage = LiftPage;
@@ -308,6 +316,7 @@ namespace ImmPlayer
 
             private Button timelineTab;
             private VisualElement workspaceFooter, timelineOptions;
+            private readonly VisualElement pageTabs;
             private Label toolLayer;
             private long toolFrame = -1;
             private string toolLayerName;
@@ -370,6 +379,7 @@ namespace ImmPlayer
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
                 if (settingsButton != null) settingsButton.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
+                if (pageTabs != null) pageTabs.style.display = DisplayStyle.None;
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
                 if (workspaceFooter != null) workspaceFooter.style.display = DisplayStyle.None;
                 if (brushBar != null && brushBar.parent == panel) brushBar.style.display = DisplayStyle.None;

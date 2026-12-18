@@ -25,6 +25,10 @@ namespace ImmPlayer
                 _ => TimelineSize
             };
 
+            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
+            private static string PageTitle(WorkspaceTab tab) =>
+                tab == WorkspaceTab.Empty ? "Pages detached" : $"{tab} · Grip to detach";
+
             private void ResizeWorkspace(Vector2 size)
             {
                 var document = surface.GetComponent<UIDocument>();
@@ -189,8 +193,9 @@ namespace ImmPlayer
             {
                 if (floating.ContainsKey(tab)) { DockPage(tab); return; }
                 activeTab = tab;
-                ResizeWorkspace(PageSize(tab));
-                if (pageHandle != null) pageHandle.text = tab == WorkspaceTab.Empty ? "Pages detached" : tab.ToString();
+                ResizeWorkspace(MainSize(tab));
+                if (pageHandle != null) pageHandle.text = PageTitle(tab);
+                if (pageTabs != null) pageTabs.style.display = DisplayStyle.Flex;
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;
                 bool tools = tab == WorkspaceTab.Tools;

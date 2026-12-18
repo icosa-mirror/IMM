@@ -115,7 +115,7 @@ controls and artwork. Keep items open until the interaction is verified.
 
 #### Second headset review
 
-1. [ ] Make floating pages easier to discover and keep page shortcuts along the bottom.
+1. [x] Label the grip area for detaching multiple pages and keep page shortcuts along the bottom.
 2. [ ] Integrate the supplied icons when available.
 3. [ ] Show wireframe and geometry counts for the active layer.
 4. [x] Start blank VR documents with a grey background and visible floor grid.
