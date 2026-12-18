@@ -328,6 +328,9 @@ namespace ImmPlayer
                 workspaceFooter.Add(toolLayer);
                 timelineOptions = Element(workspaceFooter, "bar");
                 timelineOptions.style.height = 38;
+                // Keep history in a stable row when frame tools give way to key controls.
+                timelineOptions.Add(undo);
+                timelineOptions.Add(redo);
                 timelineOptions.Add(fadeFill.parent);
                 Button snap = null, start = null;
                 snap = Control(timelineOptions, "Snap to frames", () =>
@@ -1047,6 +1050,8 @@ namespace ImmPlayer
                 if (layersOnly) LayoutDrawingBar(false);
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
+                if (IsSpatial)
+                    undo.style.display = redo.style.display = layersOnly || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 onion.style.display = onionRange.style.display = transport.style.display;
                 panel.style.width = IsSpatial ? 920 : layersOnly ? 610 : 960;
                 list.RefreshItems();
