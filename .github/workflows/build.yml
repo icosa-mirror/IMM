@@ -697,18 +697,42 @@ jobs:
       with:
         submodules: recursive
 
+    # Hash tracked trees (including submodule revisions) rather than generated
+    # Gradle outputs or the Unity project's checked-in copy of the plugin.
+    - name: Identify Quest editor native inputs
+      if: inputs.mode == 'editor'
+      id: editor_native
+      shell: bash
+      run: |
+        set -euo pipefail
+        digest=$(git ls-tree HEAD -- .github/workflows/build.yml .gitmodules thirdparty \
+          code/projects/android code/appImmUnity code/appImmShared code/libImmCore \
+          code/libImmImporter code/libImmPlayer code/libImmExporter | sha256sum | cut -d' ' -f1)
+        echo "key=quest-editor-native-arm64-debug-v1-$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Quest editor Android Unity plugin
+      if: inputs.mode == 'editor'
+      id: editor_plugin
+      uses: actions/cache@v6
+      with:
+        path: artifacts/Internal-ImmViewerPlugin-Android/libImmUnityPlugin.so
+        key: ${{ steps.editor_native.outputs.key }}
+
     - name: Set up JDK 17
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       uses: actions/setup-java@v4
       with:
         java-version: '17'
         distribution: 'temurin'
 
     - name: Setup Android SDK
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       uses: android-actions/setup-android@v3
       with:
         packages: 'platform-tools'
 
     - name: Cache Android NDK
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       uses: actions/cache@v6
       with:
         path: |
@@ -717,6 +741,7 @@ jobs:
         key: ndk-${{ runner.os }}-26.1.10909125-28.1.13356709
 
     - name: Install Android NDK
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       run: |
         sdkmanager --install "ndk;26.1.10909125"
         sdkmanager --install "ndk;28.1.13356709"
@@ -741,24 +766,29 @@ jobs:
           godot-cpp-android-${{ runner.os }}-${{ env.GODOT_CPP_REF }}-
 
     - name: Build libImmCore
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       working-directory: code/projects/android
       run: |
         chmod +x gradlew
         ./gradlew :libImmCore:assembleDebug
 
     - name: Build libImmImporter
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       working-directory: code/projects/android
       run: ./gradlew :libImmImporter:assembleDebug
 
     - name: Build libImmPlayer
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       working-directory: code/projects/android
       run: ./gradlew :libImmPlayer:assembleDebug
 
     - name: Build libImmExporter
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       working-directory: code/projects/android
       run: ./gradlew :libImmExporter:assembleDebug
 
     - name: Build appImmUnity
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       working-directory: code/projects/android
       run: ./gradlew :appImmUnity:assembleDebug
 
@@ -791,7 +821,8 @@ jobs:
       if: inputs.mode != 'editor'
       run: python tests/tools/verify_android_codec_versions.py code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/Android/arm64-v8a/libImmStrokeReader.so
 
-    - name: Upload Unity Plugin
+    - name: Stage Unity Plugin
+      if: steps.editor_plugin.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail

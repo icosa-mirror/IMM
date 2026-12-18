@@ -396,6 +396,9 @@ Put `[CI BUILD EDITOR]` in the tip commit message or select `editor` in the
 Build and Validation Pipeline dispatch menu for the Quest editor alone.
 The job builds or repacks ImmUnityEditor.apk with the Android Unity plugin
 and verifies its signature, package, VR metadata and storage permission.
+Editor previews reuse the arm64 plugin only on an exact match of the native
+source trees, third-party dependencies, Android project and build workflow.
+General builds, validation and releases continue to compile the plugin.
 
 Use `[CI BUILD]` on any branch for the general build without opting into
 Quest APKs, full validation or a release. The manual `build` option also
