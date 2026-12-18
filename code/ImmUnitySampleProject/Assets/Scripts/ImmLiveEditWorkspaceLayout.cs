@@ -11,6 +11,28 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private enum WorkspaceTab { Timeline, Tools, Colour, Empty }
+            // UI Toolkit points at the shared 0.5 mm per point. Keep button sizes
+            // consistent and give each page the space its controls need.
+            private static readonly Vector2 TimelineSize = new Vector2(920, 560);
+            private static readonly Vector2 FilesSize = new Vector2(740, 520);
+            private static readonly Vector2 SettingsSize = new Vector2(600, 300);
+
+            private static Vector2 PageSize(WorkspaceTab tab) => tab switch
+            {
+                WorkspaceTab.Tools => new Vector2(860, 680),
+                WorkspaceTab.Colour => new Vector2(860, 740),
+                _ => TimelineSize
+            };
+
+            private void ResizeWorkspace(Vector2 size)
+            {
+                var document = surface.GetComponent<UIDocument>();
+                if (document.worldSpaceSize == size) return;
+                document.worldSpaceSize = size;
+                panel.style.width = size.x;
+                panel.style.height = size.y;
+                pointer.SetMountHeight(size.y);
+            }
             private readonly VisualElement timelineBody;
             private int timelineModeIndex;
             private bool TimelineVisible => activeTab == WorkspaceTab.Timeline || floating.ContainsKey(WorkspaceTab.Timeline);
@@ -112,7 +134,7 @@ namespace ImmPlayer
             private ImmWorkspacePointer.Surface DetachPage(WorkspaceTab tab)
             {
                 VisualElement content = TabContent(tab);
-                var document = CreateSurface($"Workspace {tab}", surface.GetComponent<UIDocument>());
+                var document = CreateSurface($"Workspace {tab}", PageSize(tab));
                 var window = Element(document.rootVisualElement, "workspace");
                 window.style.width = document.worldSpaceSize.x;
                 window.style.height = document.worldSpaceSize.y;
@@ -159,6 +181,7 @@ namespace ImmPlayer
             {
                 if (floating.ContainsKey(tab)) { DockPage(tab); return; }
                 activeTab = tab;
+                ResizeWorkspace(PageSize(tab));
                 if (pageHandle != null) pageHandle.text = tab == WorkspaceTab.Empty ? "Pages detached" : tab.ToString();
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;
@@ -226,7 +249,7 @@ namespace ImmPlayer
             private int handSlot = -1, handCount = -1;
             private long handTimelineFrame = -1;
 
-            private UIDocument CreateSurface(string name, UIDocument workspace)
+            private UIDocument CreateSurface(string name, Vector2 size)
             {
                 var host = new GameObject(name);
                 host.SetActive(false);
@@ -234,7 +257,7 @@ namespace ImmPlayer
                 host.transform.localScale = surface.transform.localScale;
                 var document = host.AddComponent<UIDocument>();
                 document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                document.worldSpaceSize = workspace.worldSpaceSize;
+                document.worldSpaceSize = size;
                 document.panelSettings = settings;
                 host.SetActive(true);
                 var root = document.rootVisualElement;
@@ -245,7 +268,7 @@ namespace ImmPlayer
 
             private void BuildHandReadout(UIDocument workspace)
             {
-                var readout = CreateSurface("Animation hand readout", workspace);
+                var readout = CreateSurface("Animation hand readout", workspace.worldSpaceSize);
                 readoutSurface = readout.gameObject;
                 var root = readout.rootVisualElement;
                 handReadout = Element(root, "hand-readout");

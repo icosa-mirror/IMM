@@ -111,6 +111,11 @@ controls and artwork. Keep items open until the interaction is verified.
 
 15. [ ] Keep the generous panel width, increase usable height and reduce
     crowding. Keep frequent controls in predictable positions.
+    Timeline stays at 46 × 28 cm. Tools uses 43 × 34 cm with taller
+    buttons and sliders, and Colour uses 43 × 37 cm with a square tone pad.
+    These sizes follow each page when detached. The hand mount keeps the
+    lower edge above the controller. Open and Save use 37 × 26 cm, and
+    Settings and Quit use 30 × 15 cm.
 16. [ ] Review page grouping and action placement, including the separate
     Tools, Colour and Timeline pages already present.
     Colour leaves the Selection shortcut, gimbal and grip transform

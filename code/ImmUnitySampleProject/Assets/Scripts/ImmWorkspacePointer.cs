@@ -66,7 +66,7 @@ namespace ImmPlayer
         }
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
         private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
-        private readonly Pose mount;
+        private Pose mount;
         private readonly ImmWorkspaceControllers controllers;
 
         internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView,
@@ -79,11 +79,16 @@ namespace ImmPlayer
             this.toolHand = toolHand;
             panelHand = toolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
             controllers = new ImmWorkspaceControllers();
+            SetMountHeight(surface.GetComponent<UIDocument>().worldSpaceSize.y);
+            panel.style.visibility = Visibility.Hidden;
+        }
+
+        internal void SetMountHeight(float height)
+        {
             // Position the lower edge above the thumb, regardless of panel height.
             Quaternion tilt = Quaternion.Euler(10, 0, 0);
-            float halfHeight = surface.GetComponent<UIDocument>().worldSpaceSize.y * surface.localScale.y / 200f;
+            float halfHeight = height * surface.localScale.y / 200f;
             mount = new Pose(new Vector3(0, 0.075f, 0.01f) + tilt * (Vector3.up * halfHeight), tilt);
-            panel.style.visibility = Visibility.Hidden;
         }
 
         internal void Dispose() => controllers.Dispose();

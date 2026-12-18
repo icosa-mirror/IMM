@@ -118,7 +118,7 @@ namespace ImmPlayer
                 {
                     settings.renderMode = PanelRenderMode.WorldSpace;
                     document.worldSpaceSizeMode = WorldSpaceSizeMode.Fixed;
-                    document.worldSpaceSize = new Vector2(920, 560);
+                    document.worldSpaceSize = TimelineSize;
                     // World-space UI Toolkit uses 100 points per metre before transform scaling.
                     surface.transform.localScale = Vector3.one * 0.05f;
                 }
@@ -136,7 +136,7 @@ namespace ImmPlayer
                 panel = Element(root, "workspace");
                 panel.style.position = Position.Absolute;
                 panel.style.left = panel.style.bottom = spatial ? 0 : 16;
-                panel.style.width = spatial ? 920 : 960;
+                panel.style.width = spatial ? document.worldSpaceSize.x : 960;
                 panel.style.height = spatial ? document.worldSpaceSize.y : 320;
 
                 header = Element(panel, "bar");
@@ -353,7 +353,7 @@ namespace ImmPlayer
                 workspaceFooter.Add(feedback);
             }
 
-            private bool BeginPage()
+            private bool BeginPage(Vector2? size = null)
             {
                 if (page != null || owner.loading || owner.awaitingCommit || owner.pending != 0) return false;
                 // A dialog can depend on the current layer or selection until it closes.
@@ -375,7 +375,8 @@ namespace ImmPlayer
                     zoomBar.style.display = transport.style.display = ruler.style.display =
                         layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 }
-                panel.style.width = IsSpatial ? 920 : 960;
+                if (IsSpatial) ResizeWorkspace(size ?? TimelineSize);
+                else panel.style.width = 960;
                 page = new VisualElement();
                 page.style.flexGrow = 1;
                 // Keep the pointer cursor above both views.
@@ -1053,7 +1054,7 @@ namespace ImmPlayer
                 if (IsSpatial)
                     undo.style.display = redo.style.display = layersOnly || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 onion.style.display = onionRange.style.display = transport.style.display;
-                panel.style.width = IsSpatial ? 920 : layersOnly ? 610 : 960;
+                if (!IsSpatial) panel.style.width = layersOnly ? 610 : 960;
                 list.RefreshItems();
             }
 

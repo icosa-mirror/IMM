@@ -189,8 +189,7 @@ namespace ImmPlayer
 
             private void BuildBrushBar()
             {
-                brushBar = new VisualElement();
-                panel.Add(brushBar);
+                brushBar = Element(panel, "paint-tools");
                 brushBar.style.flexShrink = 0;
                 brushBar.style.display = DisplayStyle.None;
                 brushBar.style.flexGrow = 1;
@@ -258,6 +257,7 @@ namespace ImmPlayer
                     button.name = $"{shape}-{capped}";
                     button.tooltip = label;
                     button.style.width = 76;
+                    button.style.flexGrow = 1;
                     var section = new Vector2[7];
                     int sides = ImmStrokePreview.FillSection(shape, section);
                     button.generateVisualContent += context => DrawBrushChoice(context, shape, capped, section, sides);

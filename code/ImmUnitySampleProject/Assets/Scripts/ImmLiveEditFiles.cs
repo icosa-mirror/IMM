@@ -84,7 +84,7 @@ namespace ImmPlayer
 
             private void ConfirmQuit()
             {
-                if (!BeginPage()) return;
+                if (!BeginPage(SettingsSize)) return;
                 bool edited = owner.revisions.Presented != owner.savedRevision;
                 var prompt = new Label(edited ? "Quit with unsaved edits?" : "Quit the editor?");
                 prompt.AddToClassList("title");
@@ -112,7 +112,7 @@ namespace ImmPlayer
 
             internal void OpenFiles(bool save, int? importInto = null, bool picture = false)
             {
-                if (!BeginPage()) return;
+                if (!BeginPage(FilesSize)) return;
                 savingCopy = save;
                 importParent = importInto;
                 importingPicture = picture;

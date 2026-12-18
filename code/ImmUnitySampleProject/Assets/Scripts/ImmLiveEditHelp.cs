@@ -10,7 +10,7 @@ namespace ImmPlayer
 
             private void OpenSettings()
             {
-                if (!BeginPage()) return;
+                if (!BeginPage(SettingsSize)) return;
                 var top = Element(page, "bar");
                 var title = new Label("Settings");
                 title.AddToClassList("title");

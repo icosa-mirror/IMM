@@ -13,6 +13,8 @@
 }
 .bar, .layer { flex-direction: row; align-items: center; }
 .bar { height: 44px; flex-shrink: 0; }
+.paint-tools .bar { height: 60px; }
+.paint-tools .control { height: 50px; }
 .page-handle {
     position: absolute;
     top: 4px;
