@@ -110,6 +110,7 @@ namespace ImmPlayer
         {
             mesh = new Mesh { name = "Transform handles" };
             material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
+            material.SetInt("_ZWrite", 0);
             const int sides = 12, segments = 64;
             for (int i = 0; i < 3; ++i)
             {
@@ -167,6 +168,9 @@ namespace ImmPlayer
                 {
                     Color32 colour = part == focus ? new Color32(255, 208, 58, 255) :
                         part == Handle.Centre ? new Color32(255, 255, 255, 255) : Colours[Axis(part)];
+                    // Closed handles blend twice (front and back). Plane pads have one surface.
+                    if (part != focus)
+                        colour.a = part >= Handle.YZ && part <= Handle.XY ? (byte)96 : (byte)56;
                     for (int i = 0; i < 4; i++) colours.Add(colour);
                 }
                 mesh.SetColors(colours);

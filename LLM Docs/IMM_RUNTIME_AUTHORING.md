@@ -123,6 +123,7 @@ controls and artwork. Keep items open until the interaction is verified.
    Existing files retain their authored background. The grid is a workspace overlay.
 5. [x] Apply thumbstick scaling to held selections and duplicates grabbed by a transform handle.
 6. [x] Draw and accept grabs on both ends of all three translation axes.
+   Keep idle handles translucent and highlight the hovered or held handle at full opacity.
 7. [x] Raise the selection, thickness and grab radius limit from 10 cm to 1 m.
 8. [x] Share the width setting between Paint and Line when switching tools.
 9. [x] Stamp a centred, brush-sized mark with a stationary Paint or Line tap.
