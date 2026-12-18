@@ -101,6 +101,8 @@ namespace ImmPlayer
             private Vector3 lastTip;
             private bool straight;
             private PaintPoint lineStart;
+            private Vector3 tapAxis;
+            private bool tapCandidate;
             private bool lineGrip, liveLine;
             private Vector3 lastLineTip;
             private Material inkMaterial;
@@ -295,6 +297,7 @@ namespace ImmPlayer
                     preview.Hide();
                     return;
                 }
+                tapCandidate = false;
                 if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
                 // The editing tools operate on points. Keep the middle of a
                 // straight stroke editable even when it was drawn in one step.
@@ -464,6 +467,42 @@ namespace ImmPlayer
                 }
             }
 
+            private void BuildTap()
+            {
+                // A tap spans one brush diameter, centred on the press. Use ordinary
+                // stroke points so the result remains selectable and editable.
+                var centre = ink[0];
+                var points = EndPoints > 0 ? cappedInk : ink;
+                points.Clear();
+                void Add(float offset, float radius)
+                {
+                    var point = centre;
+                    point.Position += tapAxis * (offset * inkWidth);
+                    point.Width = radius * inkWidth;
+                    point.Alpha = owner.brushOpacity;
+                    if (owner.viewFade) point.Direction = ViewDirection(point.Position);
+                    points.Add(point);
+                }
+                if (owner.roundedEnds)
+                {
+                    // Join two hemispheres at a single full-width ring.
+                    for (int i = -CapSteps; i <= CapSteps; ++i)
+                    {
+                        float angle = i * (Mathf.PI * 0.5f / CapSteps);
+                        Add(Mathf.Sin(angle), Mathf.Abs(i) == CapSteps ? 0 : Mathf.Cos(angle));
+                    }
+                }
+                else
+                {
+                    if (EndPoints > 0) Add(-1, 0);
+                    Add(-1, 1);
+                    Add(0, 1);
+                    Add(1, 1);
+                    if (EndPoints > 0) Add(1, 0);
+                }
+                preview.Append(points, owner.viewFade, 0);
+            }
+
             private Stroke FinishInk()
             {
                 var points = (EndPoints > 0 ? cappedInk : ink).ToArray();
@@ -494,6 +533,8 @@ namespace ImmPlayer
                     {
                         CancelPaint();
                         if (!BeginPaint()) return;
+                        tapAxis = worldToInk.MultiplyVector(aim.forward).normalized;
+                        tapCandidate = true;
                     }
                     else if (ink.Count == 0) return;
 
@@ -530,9 +571,10 @@ namespace ImmPlayer
                     }
 
                     if (pass != null) { FinishPass(); return; }
-                    if (ink.Count < 2) return;
+                    if (ink.Count < 2 && (!tapCandidate || ink.Count == 0)) return;
                     if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                     { Notice("The drawing changed. Stroke cancelled."); return; }
+                    if (ink.Count == 1) BuildTap();
                     var stroke = FinishInk();
                     if (liveLine)
                     {

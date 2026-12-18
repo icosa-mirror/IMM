@@ -125,7 +125,8 @@ controls and artwork. Keep items open until the interaction is verified.
 6. [x] Draw and accept grabs on both ends of all three translation axes.
 7. [x] Raise the selection, thickness and grab radius limit from 10 cm to 1 m.
 8. [x] Share the width setting between Paint and Line when switching tools.
-9. [ ] Await clarification on minimum line length and square marks.
+9. [x] Stamp a centred, brush-sized mark with a stationary Paint or Line tap.
+   A line dragged out and then retracted still cancels.
 
 #### Tools, Colour and Timeline
 
