@@ -178,7 +178,7 @@ namespace ImmPlayer
             string path = Path.Combine(Application.temporaryCachePath, rate == 24 ? "Untitled.imm" : $"Untitled-{rate}fps.imm");
             if (!sequence.ExportToFile(path))
                 throw new IOException("Could not write the blank document.");
-            return path;
+            return Path.GetFullPath(path);
         }
 
 
