@@ -10,9 +10,10 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private enum WorkspaceTab { Timeline, Tools, Colour, Document, Transform, Settings, Monitor, Empty }
+            private enum WorkspaceTab { Timeline, Tools, Colour, Document, Transform, Settings, Monitor, Performance, Empty }
             private static readonly WorkspaceTab[] PageOrder = { WorkspaceTab.Timeline, WorkspaceTab.Tools,
-                WorkspaceTab.Colour, WorkspaceTab.Document, WorkspaceTab.Transform, WorkspaceTab.Settings, WorkspaceTab.Monitor };
+                WorkspaceTab.Colour, WorkspaceTab.Document, WorkspaceTab.Transform, WorkspaceTab.Settings,
+                WorkspaceTab.Monitor, WorkspaceTab.Performance };
             // UI Toolkit points at the shared 0.5 mm per point. Keep button sizes
             // consistent and give each page the space its controls need.
             private static readonly Vector2 TimelineSize = new Vector2(920, 560);
@@ -27,6 +28,7 @@ namespace ImmPlayer
                 WorkspaceTab.Transform => new Vector2(860, 500),
                 WorkspaceTab.Settings => new Vector2(740, 300),
                 WorkspaceTab.Monitor => new Vector2(860, 720),
+                WorkspaceTab.Performance => new Vector2(780, 510),
                 _ => TimelineSize
             };
 
@@ -72,6 +74,7 @@ namespace ImmPlayer
                 WorkspaceTab.Transform => transformBody,
                 WorkspaceTab.Settings => settingsBody,
                 WorkspaceTab.Monitor => monitorBody,
+                WorkspaceTab.Performance => performanceBody,
                 _ => throw new ArgumentOutOfRangeException(nameof(tab))
             };
             private Label pageHandle;
@@ -81,7 +84,7 @@ namespace ImmPlayer
             [Serializable]
             private sealed class Layout
             {
-                public Pose main, tools, colour, timeline, document, transformPage, settings, monitor;
+                public Pose main, tools, colour, timeline, document, transformPage, settings, monitor, performance;
             }
             private const string LayoutKey = "Imm.Editor.Workspace.v1";
             private bool layoutRestored;
@@ -108,6 +111,7 @@ namespace ImmPlayer
                     transformPage = Page(WorkspaceTab.Transform),
                     settings = Page(WorkspaceTab.Settings),
                     monitor = Page(WorkspaceTab.Monitor),
+                    performance = Page(WorkspaceTab.Performance),
                     colour = Page(WorkspaceTab.Colour)
                 }));
             }
@@ -152,6 +156,7 @@ namespace ImmPlayer
                 RestorePage(WorkspaceTab.Transform, layout.transformPage);
                 RestorePage(WorkspaceTab.Settings, layout.settings);
                 RestorePage(WorkspaceTab.Monitor, layout.monitor);
+                RestorePage(WorkspaceTab.Performance, layout.performance);
             }
 
             private void ResetPanels()

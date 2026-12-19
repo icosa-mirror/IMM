@@ -281,6 +281,7 @@ namespace ImmPlayer
                     BuildSettingsPage();
                     BuildTransformPage();
                     BuildMonitorPage();
+                    BuildPerformancePage();
                     BuildWorkspaceFooter();
                     pageTabs = Element(panel, "page-tabs");
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
@@ -288,6 +289,7 @@ namespace ImmPlayer
                     var lower = Element(pageTabs, "bar");
                     AddShortcut(upper, WorkspaceTab.Document, documentTab);
                     AddShortcut(upper, WorkspaceTab.Settings, Shortcut(upper, "Settings", "settings", () => ShowTab(WorkspaceTab.Settings)));
+                    AddShortcut(upper, WorkspaceTab.Performance, Shortcut(upper, "Performance", "performance", () => ShowTab(WorkspaceTab.Performance)));
                     AddShortcut(lower, WorkspaceTab.Tools, brush);
                     AddShortcut(lower, WorkspaceTab.Colour, colorButton);
                     AddShortcut(lower, WorkspaceTab.Transform, Shortcut(lower, "Transform", "transform", () => ShowTab(WorkspaceTab.Transform)));
@@ -431,6 +433,7 @@ namespace ImmPlayer
                 if (settingsBody?.parent == panel) settingsBody.style.display = DisplayStyle.None;
                 if (transformBody?.parent == panel) transformBody.style.display = DisplayStyle.None;
                 if (monitorBody?.parent == panel) monitorBody.style.display = DisplayStyle.None;
+                if (performanceBody?.parent == panel) performanceBody.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
                 if (pageTabs != null) pageTabs.style.display = DisplayStyle.None;
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
@@ -1168,6 +1171,8 @@ namespace ImmPlayer
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 foreach (var item in floating.Values) item.Panel.style.display = panel.style.display;
                 if (IsSpatial) UpdateMonitor(visible);
+                if (IsSpatial && visible && (floating.ContainsKey(WorkspaceTab.Performance) ||
+                    (activeTab == WorkspaceTab.Performance && page == null))) UpdatePerformancePage();
                 if (!visible)
                 {
                     if (handReadout != null) handReadout.style.display = DisplayStyle.None;

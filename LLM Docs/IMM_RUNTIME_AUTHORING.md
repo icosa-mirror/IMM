@@ -165,7 +165,11 @@ controls and artwork. Keep items open until the interaction is verified.
    uses the presented root clock. The preview has grid guides and a choice of
    resolution on the long edge. It renders only while the Monitor is visible.
    This requires the v1 camera plugin. Headset rendering remains to be checked.
-3. [ ] Add a Performance page with current and peak scene costs and guidance.
+3. [x] Performance shows current and sampled peak IMM draw calls and triangles
+   for the last rendered view, active source channels and Unity allocations.
+   Select a metric for guidance. Peaks accumulate while the page is visible.
+   Memory and sound sample at 4 Hz. Unity allocation totals exclude the
+   native plugin's direct allocations. They do not represent a scene budget.
 4. [ ] Defer a dedicated Export page until the creation workflows are covered.
 
 The static paint renderer supports transient per-drawing stroke masks.
