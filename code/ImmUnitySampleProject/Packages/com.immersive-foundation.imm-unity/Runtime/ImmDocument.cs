@@ -1000,6 +1000,64 @@ namespace ImmPlayer
 
         #endregion
 
+        #region Directed camera playback
+
+        /// <summary>Read the current track after load or a presented edit. Empty arrays mean no cameras.</summary>
+        public bool TryGetCameraTrack(out int defaultLayer, out ImmCameraLens[] cameras, out ImmCameraCut[] cuts)
+        {
+            defaultLayer = -1;
+            cameras = Array.Empty<ImmCameraLens>();
+            cuts = Array.Empty<ImmCameraCut>();
+            if (!IsLoaded) return false;
+            try
+            {
+                if (ImmNativePlugin.ImmGetCameraTrackV1(DocumentId, out _, null, 0, out uint count,
+                    null, 0, out uint cutCount) != 0) return false;
+                if (count == 0) return true;
+                var lenses = new ImmCameraLens[count];
+                var changes = new ImmCameraCut[cutCount];
+                if (ImmNativePlugin.ImmGetCameraTrackV1(DocumentId, out int first, lenses, count, out uint written,
+                    changes, cutCount, out uint writtenCuts) != 0 || written != count || writtenCuts != cutCount)
+                    return false;
+                defaultLayer = first;
+                cameras = lenses;
+                cuts = changes;
+                return true;
+            }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        /// <summary>
+        /// Sample the presented frame in Unity document-local space. Use -1 to follow cuts or a
+        /// specific camera group ID to monitor one shot. Does not move the viewer or change playback.
+        /// </summary>
+        public bool TryEvaluateCamera(out ImmCameraLens lens, out Pose pose, int layer = -1)
+        {
+            lens = default;
+            pose = default;
+            if (!IsLoaded) return false;
+            var t = new ImmNativePlugin.CameraTransform
+            {
+                size = (uint)System.Runtime.InteropServices.Marshal.SizeOf<ImmNativePlugin.CameraTransform>(),
+                version = 1
+            };
+            try
+            {
+                if (ImmNativePlugin.ImmEvaluateCameraV1(DocumentId, layer, out lens, ref t) != 0 || t.scale == 0)
+                    return false;
+            }
+            catch (EntryPointNotFoundException) { return false; }
+            var rotation = new Quaternion(t.qx, t.qy, t.qz, t.qw);
+            var forward = rotation * (t.flip == 3 ? Vector3.forward : Vector3.back);
+            var up = rotation * (t.flip == 2 ? Vector3.down : Vector3.up);
+            forward.z = -forward.z;
+            up.z = -up.z;
+            pose = new Pose(new Vector3(t.tx, t.ty, -t.tz), Quaternion.LookRotation(forward, up));
+            return true;
+        }
+
+        #endregion
+
         #region Layer Editing
 
         public bool SetLayerVisible(int layerId, bool visible)

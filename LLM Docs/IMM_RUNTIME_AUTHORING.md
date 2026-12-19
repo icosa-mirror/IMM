@@ -96,8 +96,8 @@ controls and artwork. Keep items open until the interaction is verified.
     While a file dialog is open, other panels are disabled and a visible
     timeline continues to show playback progress. Quick copy needs no
     dialog once a destination is set.
-    A camera monitor still needs an authored camera source. The current
-    runtime exposes spawn areas, which represent viewer entry points.
+    The [camera track](../docs/imm-camera-track.md) supplies authored shots.
+    Spawn areas remain independent viewer entry points.
 12. [ ] Return an individual page to its original panel with its close control.
     Use the detached page's × or select its original tab to dock it.
 13. [ ] Restore floating panel positions across sessions and provide a way
@@ -158,7 +158,7 @@ controls and artwork. Keep items open until the interaction is verified.
 
 1. [x] Make Transform and Settings independent pages with saved positions.
    Keep Transform in sync with the current selection and layer while painting.
-2. [ ] Add authored camera layers and a detachable Monitor with camera selection,
+2. [ ] Expose the shared camera track through camera creation and a detachable Monitor with camera selection,
    framing guides and output dimensions. Keep viewer entry points separate.
 3. [ ] Add a Performance page with current and peak scene costs and guidance.
 4. [ ] Defer a dedicated Export page until the creation workflows are covered.

@@ -25,6 +25,25 @@ namespace ImmPlayer.Authoring
         private const int InvalidArgument = -2;
         private const int Unsupported = -3;
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetCameraTrackV1(int doc, int defaultLayer,
+            [In] ImmCameraLens[] cameras, uint count, [In] ImmCameraCut[] cuts, uint cutCount);
+
+        /// <summary>
+        /// Queue a replacement camera track as a standalone edit, then Commit. Names and animated
+        /// transforms come from the referenced groups. Use -1 and empty arrays to clear the track.
+        /// </summary>
+        public static int SetCameraTrack(int document, int defaultLayer, ImmCameraLens[] cameras, ImmCameraCut[] cuts)
+        {
+            if (cameras == null || cuts == null) return InvalidArgument;
+            try
+            {
+                return ImmAuthoring_SetCameraTrackV1(document, defaultLayer, cameras, (uint)cameras.Length,
+                    cuts, (uint)cuts.Length);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         public readonly struct SoundMix
         {
             public readonly float Gain;

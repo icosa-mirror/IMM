@@ -431,6 +431,24 @@ namespace ImmPlayer
         [DllImport(DllName)]
         public static extern bool GetSpawnAreaInfo(int docId, int spawnareaId, out SerializedSpawnArea serializedSpawnArea);
 
+        [DllImport(DllName)]
+        internal static extern int ImmGetCameraTrackV1(int doc, out int defaultLayer,
+            [Out] ImmCameraLens[] cameras, uint capacity, out uint count,
+            [Out] ImmCameraCut[] cuts, uint cutCapacity, out uint cutCount);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct CameraTransform
+        {
+            public uint size, version;
+            public float tx, ty, tz, qx, qy, qz, qw, scale;
+            public int flip;
+            public uint reserved;
+        }
+
+        [DllImport(DllName)]
+        internal static extern int ImmEvaluateCameraV1(int doc, int layer, out ImmCameraLens camera,
+            ref CameraTransform transform);
+
         // Timeline-driven spawn-area change signal (Quill MakeDefault keyframes);
         // consume with SetSpawnAreaNeedsUpdate(docId, false) after re-anchoring.
         [DllImport(DllName)]
@@ -475,6 +493,25 @@ namespace ImmPlayer
     {
         public int loadingState;
         public int playbackState;
+    }
+
+    /// <summary>
+    /// An animated group supplies the name and pose. Aspect is width divided by height.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ImmCameraLens
+    {
+        public int Layer;
+        public float VerticalFovDegrees, Aspect;
+    }
+
+    /// <summary>A shot change at a local root timeline tick (12,600 ticks per second).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ImmCameraCut
+    {
+        public long Tick;
+        public int Layer;
+        private uint reserved;
     }
 
     /// <summary>
