@@ -632,6 +632,29 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetGripMask(int document, int layer, ulong drawing,
+            ulong revision, [In] int[] indices, uint count);
+
+        /// <summary>Temporarily hide increasing stroke ordinals in one static drawing.
+        /// Use the presented revision. This does not queue an edit or alter Undo.</summary>
+        public static int SetGripMask(int document, int layer, ulong drawing, ulong revision, int[] indices)
+        {
+            if (!ValidIndices(indices)) return InvalidArgument;
+            try
+            {
+                return ImmAuthoring_SetGripMask(document, layer, drawing, revision, indices, (uint)indices.Length);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Clear every transient stroke mask on this document, including on cancellation.</summary>
+        public static int ClearGripMasks(int document)
+        {
+            try { return ImmAuthoring_SetGripMask(document, 0, 0, 0, null, 0); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         private static bool ValidIndices(int[] indices)
         {
             if (indices == null || indices.Length == 0 || indices.Length > MaxStrokes) return false;
