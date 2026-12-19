@@ -341,6 +341,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the extension. Repeating drawings edit the sampled slot as before.
    Previous Drawing on an open hold returns to the start of its drawing,
    including frame zero on a single-drawing track.
+   Previous and Next Drawing stay in the current loop pass. When an edit
+   changes the length of the loop, locate the pass using the old frame count
+   and the destination using the new count. Undo and redo use the same rule.
+   From a finite loop's final hold, navigate within the last completed pass.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
@@ -356,6 +360,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    cycles through one, two or three neighbouring drawings per side and All.
    Numbered ranges use earlier and later tints. All shows each other drawing
    on the selected layer once in its own colours. Thin strips indicate holds.
+   Stepping within a hold reuses the onion skin. Returning to a linked
+   drawing after another pose refreshes its numbered neighbours.
    While paused, use − and + beside FPS to change playback speed across
    all paint layers, including hidden layers. Frame slots stay in order.
    The clock, playback range and animation keys keep their times. Undo
