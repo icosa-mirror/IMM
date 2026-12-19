@@ -133,7 +133,8 @@ namespace Pick
                 pad = abs(x)*half.x + abs(y)*half.y + abs(z)*half.z;
                 radius = sqrtf(Sq(half));
             }
-            bounds = Box((a+b-abs(delta))*0.5f-pad,(a+b+abs(delta))*0.5f+pad);
+            bounds = Box(V(fminf(a.x,b.x),fminf(a.y,b.y),fminf(a.z,b.z))-pad,
+                         V(fmaxf(a.x,b.x),fmaxf(a.y,b.y),fmaxf(a.z,b.z))+pad);
             return Finite(Low(bounds)) && Finite(High(bounds));
         }
         V Local(V v) const { v -= a; return V(dot(v,x),dot(v,y),dot(v,z)); }
@@ -183,12 +184,12 @@ namespace Pick
             const float nn=Sq(n);
             if (nn>0)
             {
-                auto project = [&](V v) {
+                auto project = [&](V v, bool crossing = false) {
                     const float h=dot(v-p,n)/nn;
                     const V hit=v-n*h;
                     const float b=dot(cross(hit-p,r-p),n)/nn, c=dot(cross(q-p,hit-p),n)/nn;
                     if (b>=0 && c>=0 && b+c<=1)
-                        Consider(h*h*nn,tp+(tq-tp)*b+(tr-tp)*c,hit);
+                        Consider(crossing ? 0.0f : h*h*nn,tp+(tq-tp)*b+(tr-tp)*c,hit);
                 };
                 project(s.a);
                 if (Sq(s.delta)>0)
@@ -198,7 +199,7 @@ namespace Pick
                     if (slope!=0)
                     {
                         const float u=dot(p-s.a,n)/slope;
-                        if (u>=0 && u<=1) project(s.a+s.delta*u);
+                        if (u>=0 && u<=1) project(s.a+s.delta*u,true);
                     }
                 }
             }
