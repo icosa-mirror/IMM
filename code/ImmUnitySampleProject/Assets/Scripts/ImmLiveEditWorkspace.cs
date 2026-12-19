@@ -266,6 +266,9 @@ namespace ImmPlayer
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping,
+                          PressurePainting = () => owner.paintTool == PaintTool.Brush &&
+                              (ink.Count == 0 ? !pointer.Alternate : !straight) &&
+                              (owner.widthTaper == Taper.Pressure || owner.opacityTaper == Taper.Pressure),
                           ToggleHelp = () => { owner.PlayUiSound(helpOpen); ToggleHelp(); },
                           PanelHidden = () => owner.PlayUiSound(true),
                           ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };

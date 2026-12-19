@@ -114,6 +114,7 @@ namespace ImmPlayer
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
         internal Func<bool> Selecting;
+        internal Func<bool> PressurePainting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
@@ -520,8 +521,14 @@ namespace ImmPlayer
                 return;
             }
 
-            if (!device.TryGetFeatureValue(CommonUsages.trigger, out float pressure)) pressure = 1;
-            RouteTrigger(aim, mounted, trigger, pressure, device);
+            bool analog = device.TryGetFeatureValue(CommonUsages.trigger, out float pressure);
+            bool pressureBrush = analog && PressurePainting?.Invoke() == true;
+            // Keep the normal button edge for UI, pivot grabs and starting a stroke.
+            // A controller can release its digital button well before the end of
+            // the analog travel. Keep that light tail on an active pressure stroke.
+            if (drawing && pressureBrush && pressure > 0.01f) trigger = true;
+            float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
+            RouteTrigger(aim, mounted, trigger, strength, device);
         }
 
         private void RouteTrigger(Pose aim, bool mounted, bool trigger, float pressure, InputDevice device)
@@ -581,7 +588,7 @@ namespace ImmPlayer
             {
                 PointerExit();
                 pressed = drawing = trigger;
-                Paint?.Invoke(aim, trigger ? Mathf.Clamp(pressure, 0.1f, 1f) : 0f, start);
+                Paint?.Invoke(aim, trigger ? pressure : 0f, start);
                 return;
             }
             if (!hit) { PointerExit(); pressed = trigger; return; }
