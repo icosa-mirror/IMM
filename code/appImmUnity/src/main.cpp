@@ -3494,6 +3494,20 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetGr
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+static_assert(sizeof(ImmStrokeQueryV1) == 84 && sizeof(ImmStrokeHitV1) == 40 &&
+              sizeof(ImmStrokeQueryStatsV1) == 24, "Stroke query ABI changed");
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueryStrokesV1(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t revision, const ImmStrokeQueryV1 *query,
+    ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 *stats)
+{
+    if (!stats || !query || layerId < 0 || (capacity && !hits)) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *stats = {};
+    try { return iPlayer().QueryStrokes(docId, layerId, drawingId, revision, *query, hits, capacity, *stats); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+    catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points)

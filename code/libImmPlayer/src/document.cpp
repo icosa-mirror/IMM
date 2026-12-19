@@ -2627,6 +2627,27 @@ namespace ImmPlayer
         return 0;
     }
 
+    int Document::QueryStrokes(uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const ImmStrokeQueryV1 &query, ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats)
+    {
+        if (!mEditing || revision != mPresentedRevision || HasUnpublishedEdits()) return -4;
+        const auto *entry = iFindDrawingHandle(layerId, drawingId);
+        if (!entry) return -1;
+        Layer *layer = entry->mLayer;
+        auto *paint = static_cast<LayerPaint *>(layer->GetImplementation());
+        auto *drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry->mDrawingIndex));
+        if (!drawing || !drawing->GetLoaded()) return -3;
+        float drawTime = 1.e30f;
+        if (query.flags & IMM_PICK_CURRENT)
+        {
+            const auto *context = GetTimelinePreviewContext();
+            if ((context && !context->Contains(layer)) || !layer->GetWorldVisible(context) ||
+                layer->GetWorldOpacity(context) <= 0 || paint->GetCurrentDrawing() != drawing) return 0;
+            drawTime = 2.0f * float(layer->GetDrawInTime()) - float(layer->GetAnimParam(2));
+        }
+        return drawing->QueryStrokes(query, drawTime, int32_t(layerId), drawingId, hits, capacity, stats);
+    }
+
     int Document::ReadStroke(uint32_t layerId, uint64_t drawingId, uint64_t revision,
         uint32_t index, uint32_t capacity, StrokeSnapshot &out) const
     {

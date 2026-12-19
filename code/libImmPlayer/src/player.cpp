@@ -696,6 +696,17 @@ namespace ImmPlayer
         return doc ? doc->CapturePaintSave(revision, out) : -1;
     }
 
+    int Player::QueryStrokes(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const ImmStrokeQueryV1 &query, ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || uint64_t(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded || IsLoadingAsync(doc->GetSequence())) return -4;
+        stats = {};
+        return doc->QueryStrokes(layerId, drawingId, revision, query, hits, capacity, stats);
+    }
+
     int Player::ReadStroke(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
         uint32_t index, uint32_t capacity, Document::StrokeSnapshot &out)
     {

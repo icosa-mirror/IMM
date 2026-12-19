@@ -154,6 +154,8 @@ namespace ImmPlayer {
         bool GetAuthoringRevisions(int docId, Document::AuthoringRevisions & revisionsOut);
         bool GetAuthoringCommitStatus(int docId, uint64_t revision, Document::AuthoringCommitStatus & statusOut);
         int CapturePaintSave(int docId, uint64_t revision, Document::PaintSave &out);
+        int QueryStrokes(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const ImmStrokeQueryV1 &query, ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats);
         int ReadStroke(int docId, uint32_t layerId, uint64_t drawingId, uint64_t revision,
             uint32_t index, uint32_t capacity, Document::StrokeSnapshot &out);
         bool GetDrawingHandle(int docId, int layerId, int drawingIndex, uint64_t & drawingIdOut);

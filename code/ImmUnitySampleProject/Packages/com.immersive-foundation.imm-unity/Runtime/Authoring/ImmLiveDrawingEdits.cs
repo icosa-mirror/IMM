@@ -298,6 +298,82 @@ namespace ImmPlayer.Authoring
         private static extern int ImmAuthoring_DrawingReadStroke(int document, int layer, ulong drawing,
             ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points);
 
+        public enum QueryShape : uint { Nearest, Sphere, SweptSphere, Box }
+
+        [Flags]
+        public enum QueryFlags : uint
+        {
+            None = 0,
+            CurrentExposure = 1,
+            Eye = 2,
+            BoundsOnly = 4
+        }
+
+        /// <summary>Drawing-local units. Box axes must be orthonormal. Radius is a surface tolerance.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeQuery
+        {
+            public QueryShape Shape;
+            public QueryFlags Flags;
+            public UnityEngine.Vector3 From;
+            public float Radius;
+            public UnityEngine.Vector3 To, Eye, HalfSize, AxisX, AxisY;
+
+            /// <summary>Convert a world query using an IMM placement inverse (uniform scale, optional reflection).</summary>
+            public StrokeQuery ToDrawingSpace(UnityEngine.Matrix4x4 inverse)
+            {
+                var value = this;
+                float scale = inverse.MultiplyVector(UnityEngine.Vector3.right).magnitude;
+                value.From = inverse.MultiplyPoint3x4(From);
+                value.To = inverse.MultiplyPoint3x4(To);
+                value.Eye = inverse.MultiplyPoint3x4(Eye);
+                value.Radius *= scale;
+                value.HalfSize *= scale;
+                if (Shape == QueryShape.Box)
+                {
+                    value.AxisX = inverse.MultiplyVector(AxisX).normalized;
+                    value.AxisY = inverse.MultiplyVector(AxisY).normalized;
+                }
+                return value;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeHit
+        {
+            public ulong Drawing;
+            public uint Ordinal, Segment;
+            public float Fraction, DistanceSquared;
+            public UnityEngine.Vector3 Position;
+            public int Layer;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeQueryStats
+        {
+            public uint Count, Candidates, Indexed, IndexBytes, Built, RefitLeaves;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueryStrokesV1(int document, int layer, ulong drawing, ulong revision,
+            ref StrokeQuery query, [Out] StrokeHit[] hits, uint capacity, out StrokeQueryStats stats);
+
+        /// <summary>
+        /// Query one attached drawing without point readback. Use the presented revision.
+        /// Reuse the hits array. If Count exceeds its length, grow and retry at the same revision.
+        /// Nearest returns at most one hit. BoundsOnly returns candidate identities only.
+        /// </summary>
+        public static int QueryStrokes(int document, int layer, ulong drawing, ulong revision,
+            StrokeQuery query, StrokeHit[] hits, out StrokeQueryStats stats)
+        {
+            try
+            {
+                return ImmAuthoring_QueryStrokesV1(document, layer, drawing, revision, ref query, hits,
+                    (uint)(hits?.Length ?? 0), out stats);
+            }
+            catch (EntryPointNotFoundException) { stats = default; return Unsupported; }
+        }
+
         /// <summary>Get the stroke count and packing scale, including for empty drawings.</summary>
         public static int GetDrawingInfo(int document, int layer, ulong drawing, ulong revision, out StrokeInfo info)
             => QueryStroke(document, layer, drawing, revision, uint.MaxValue, out info);

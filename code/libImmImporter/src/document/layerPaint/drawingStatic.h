@@ -7,6 +7,7 @@
 #include "libImmCore/src/libBasics/piTArray.h"
 
 #include "element.h"
+#include "strokeQuery.h"
 #include "drawing.h"
 
 // 0: 36 bytes (PC/Windows)
@@ -143,6 +144,8 @@ namespace ImmImporter
 		const uint32_t GetNumGeometryChunks(uint32_t type) const override;
 		const Geometry::Chunk * GetGeometryChunk(uint32_t id, uint32_t type) const;
 		const Geometry *GetGeometry(void) const;
+        int QueryStrokes(const ImmStrokeQueryV1 &query, float drawTime, int32_t layer, uint64_t handle,
+            ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats);
         struct StrokeRange
         {
             uint32_t brush, start, count;
@@ -169,6 +172,17 @@ namespace ImmImporter
 		int      mGpuId;
 		Geometry mGeometry;
         std::vector<StrokeRange> mStrokeRanges;
+        // Heap order, leaves span [count*i/leaves, count*(i+1)/leaves).
+        struct StrokeTree
+        {
+            std::vector<bound3> boxes;
+            std::vector<uint32_t> order, leafOf;
+            uint32_t leaves = 0;
+            uint32_t refits = 0;
+            void Fit(const std::vector<StrokeRange> &ranges, uint32_t node);
+            void Build(const std::vector<StrokeRange> &ranges, uint32_t node, uint32_t first, uint32_t end);
+        } mStrokeTree;
+        void UpdateStrokeTree(const DrawingStatic &next);
         struct AppendCheckpoint
         {
             int brush = -1;

@@ -295,6 +295,7 @@ namespace ImmImporter
 
     bool DrawingStatic::StartAdding(float biggestStroke)
     {
+        mStrokeTree = {};
         mStrokeRanges.clear();
         mSources.reset();
         mAppendHistory.clear();
@@ -769,6 +770,8 @@ namespace ImmImporter
 
         // piTArray owns raw allocations and has an intentionally empty destructor. Swapping
         // the aggregate transfers those allocations without copying or freeing either side.
+        UpdateStrokeTree(*replacementStatic);
+        replacementStatic->mStrokeTree = {};
         mStrokeRanges.swap(replacementStatic->mStrokeRanges);
         mSources.swap(replacementStatic->mSources);
         std::swap(mSourceBytes, replacementStatic->mSourceBytes);
@@ -825,3 +828,5 @@ namespace ImmImporter
         return mFileOffset;
     }
 }
+
+#include "strokeQuery.inl"

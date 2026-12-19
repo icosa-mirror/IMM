@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "../../libImmImporter/src/document/layerPaint/strokeQuery.h"
 
 #if defined(_WIN32)
 #define IMM_AUTHORING_CALL __stdcall
@@ -520,6 +521,12 @@ typedef struct ImmAuthoringStrokeInfo
 // all masks in this document. The preview does not alter geometry or revisions.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetGripMask(int32_t docId,
     int32_t layerId, uint64_t drawingId, uint64_t revision, const uint32_t * strokes, uint32_t count);
+
+// Drawing-local query against the presented revision. count is the total number of hits.
+// If count exceeds capacity, retry with a larger buffer before consuming any results.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueryStrokesV1(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t revision, const ImmStrokeQueryV1 *query,
+    ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 *stats);
 
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,

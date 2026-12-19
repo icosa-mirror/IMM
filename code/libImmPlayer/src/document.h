@@ -315,6 +315,8 @@ namespace ImmPlayer {
             ImmImporter::Drawing::ColorSpace colorSpace{};
             AuthoringElementGeometry geometry;
         };
+        int QueryStrokes(uint32_t layerId, uint64_t drawingId, uint64_t revision,
+        const ImmStrokeQueryV1 &query, ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats);
         int ReadStroke(uint32_t layerId, uint64_t drawingId, uint64_t revision,
             uint32_t index, uint32_t capacity, StrokeSnapshot &out) const;
         bool GetDrawingHandle(uint32_t layerId, uint32_t drawingIndex, uint64_t * drawingIdOut) const;
