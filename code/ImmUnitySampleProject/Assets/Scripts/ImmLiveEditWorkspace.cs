@@ -64,7 +64,7 @@ namespace ImmPlayer
 
         private void LateUpdate()
         {
-            if (artistPanel?.UpdateStoryPreview() == true) return;
+            if (artistPanel?.UpdateStoryPreview() == true) { artistPanel.HideMonitor(); return; }
             if (attached && XRSettings.isDeviceActive)
             {
                 // A small document can attach before the OpenXR session starts.
@@ -280,6 +280,7 @@ namespace ImmPlayer
                     pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
                     BuildSettingsPage();
                     BuildTransformPage();
+                    BuildMonitorPage();
                     BuildWorkspaceFooter();
                     pageTabs = Element(panel, "page-tabs");
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
@@ -290,6 +291,7 @@ namespace ImmPlayer
                     AddShortcut(lower, WorkspaceTab.Tools, brush);
                     AddShortcut(lower, WorkspaceTab.Colour, colorButton);
                     AddShortcut(lower, WorkspaceTab.Transform, Shortcut(lower, "Transform", "transform", () => ShowTab(WorkspaceTab.Transform)));
+                    AddShortcut(lower, WorkspaceTab.Monitor, Shortcut(lower, "Monitor", "monitor", () => ShowTab(WorkspaceTab.Monitor)));
                     AddShortcut(lower, WorkspaceTab.Timeline, timelineTab);
                     void AddShortcut(VisualElement row, WorkspaceTab tab, Button button)
                     {
@@ -428,6 +430,7 @@ namespace ImmPlayer
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
                 if (settingsBody?.parent == panel) settingsBody.style.display = DisplayStyle.None;
                 if (transformBody?.parent == panel) transformBody.style.display = DisplayStyle.None;
+                if (monitorBody?.parent == panel) monitorBody.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
                 if (pageTabs != null) pageTabs.style.display = DisplayStyle.None;
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
@@ -623,6 +626,8 @@ namespace ImmPlayer
                 fold.style.marginLeft = 3 + indent;
                 var name = (Button)row[2];
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
+                if (IsCamera(node.Info.Id)) name.tooltip = $"Camera · {name.text}";
+                else name.tooltip = name.text;
                 name.style.width = width - indent;
                 bool inherited = Locked(node.Parent);
                 var box = row[3];
@@ -1162,6 +1167,7 @@ namespace ImmPlayer
                 DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 foreach (var item in floating.Values) item.Panel.style.display = panel.style.display;
+                if (IsSpatial) UpdateMonitor(visible);
                 if (!visible)
                 {
                     if (handReadout != null) handReadout.style.display = DisplayStyle.None;
@@ -1214,6 +1220,7 @@ namespace ImmPlayer
                 addPaint.tooltip = moveStrokes ? "Move selected strokes to a new paint layer" : "Create an empty paint layer";
                 addPaint.SetEnabled(canCreate && (!moveStrokes || (owner.canSavePaint && SelectionCurrent())));
                 addGroup.SetEnabled(canCreate);
+                addCamera.SetEnabled(canCreate && cameraTrack != null && owner.canSavePaint);
                 addSequence.SetEnabled(canCreate);
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);
                 UpdateLayerArrows();
@@ -1246,6 +1253,7 @@ namespace ImmPlayer
                 if (loopRange && owner.document != null) ApplyLoop(false, 0, 0);
                 ReleaseGrid();
                 ReleaseWireframe();
+                ReleaseMonitor();
                 brushGrid?.Dispose();
                 if (boxMesh != null) UnityEngine.Object.Destroy(boxMesh);
                 if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);

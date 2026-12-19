@@ -182,6 +182,8 @@ namespace ImmPlayer
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(NewLayer.Paint));
                 addGroup = LayerButton("Create a group", LayerIcon.Group, () => CreateLayer(NewLayer.Group));
                 addSequence = LayerButton("Create a sequence", LayerIcon.Sequence, () => CreateLayer(NewLayer.Sequence));
+                addCamera = LayerButton("Create a camera at the current view", LayerIcon.Camera, CreateCamera);
+                if (!IsSpatial) addCamera.style.display = DisplayStyle.None;
                 addPicture = LayerButton("Import a picture", LayerIcon.Picture, () =>
                 {
                     var parent = CreationParent();
@@ -227,7 +229,7 @@ namespace ImmPlayer
                 onionRange = Control(layerBar, OnionRangeLabel(), CycleOnionRange);
                 onionRange.tooltip = "Onion skin range per side: 1, 2, 3 or all drawings";
                 BrushSlider(layerBar, DragOpacity, out fadeFill, out fadeLabel, ReleaseOpacity);
-                fadeFill.parent.style.flexBasis = 162;
+                fadeFill.parent.style.flexBasis = IsSpatial ? 118 : 162;
                 fadeFill.parent.style.flexGrow = 0;
                 fadeFill.parent.SetEnabled(false);
                 feedback = new Label { enableRichText = false, pickingMode = PickingMode.Ignore };
@@ -238,7 +240,7 @@ namespace ImmPlayer
                 layerBar.Add(feedback);
             }
 
-            private enum LayerIcon { Group, Sequence, Picture, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity }
+            private enum LayerIcon { Group, Sequence, Picture, Camera, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity }
 
             private Button LayerButton(string label, LayerIcon icon, Action action, VisualElement bar = null)
             {
@@ -262,7 +264,7 @@ namespace ImmPlayer
                 {
                     Start(x, y); To(x + w, y); To(x + w, y + h); To(x, y + h); pen.ClosePath();
                 }
-                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture)
+                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture or LayerIcon.Camera)
                 {
                     Start(-13, -6); To(-5, -6);
                     Start(-9, -10); To(-9, -2);
@@ -276,6 +278,10 @@ namespace ImmPlayer
                     case LayerIcon.Sequence:
                         Box(-3, -8, 15, 16);
                         Start(2, -4); To(8, 0); To(2, 4); pen.ClosePath();
+                        break;
+                    case LayerIcon.Camera:
+                        Box(-6, -4, 11, 12);
+                        Start(5, 0); To(12, -4); To(12, 8); To(5, 4);
                         break;
                     case LayerIcon.Picture:
                         Box(-3, -8, 16, 16);
@@ -334,11 +340,12 @@ namespace ImmPlayer
             private LayerNode CreationParent()
             {
                 if (!Ready || !owner.treeNodes.TryGetValue(owner.selected, out var selected)) return null;
-                var parent = selected.Info.Type == ImmDocument.LayerType.Group ? selected : selected.Parent;
+                var parent = selected.Info.Type == ImmDocument.LayerType.Group && !IsCamera(selected.Info.Id)
+                    ? selected : selected.Parent;
                 return parent != null && !Locked(parent) ? parent : null;
             }
 
-            private void CreateLayer(NewLayer type)
+            private void CreateLayer(NewLayer type, Action<int, int, long> setupCamera = null)
             {
                 var parent = CreationParent();
                 if (parent == null) return;
@@ -356,10 +363,15 @@ namespace ImmPlayer
                     Notice("Move the playhead inside the parent clip.");
                     return;
                 }
-                string name = NextLayerName(parent, type.ToString());
+                string name = NextLayerName(parent, setupCamera != null ? "Camera" : type.ToString());
                 int previous = owner.selected;
                 owner.AddWorkspaceLayer(parent.Info.Id, (int)type, name, id =>
                 {
+                    if (setupCamera != null)
+                    {
+                        setupCamera(id, previous, tick);
+                        return;
+                    }
                     owner.RememberAddedLayer(id, previous, type switch
                     {
                         NewLayer.Group => "Create group",

@@ -11,10 +11,12 @@ namespace ImmPlayer
         private const int SoundMixProperty = -13;
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
+        private const int CameraTrackProperty = -18;
 
         private sealed class TimelineState
         {
             internal uint[] Rates = Array.Empty<uint>();
+            internal CameraTrackState Cameras;
             internal float SoundGain;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
@@ -34,7 +36,7 @@ namespace ImmPlayer
             internal N.Properties BaseProperties;
             internal (int parent, int index) Placement;
             internal Color[] Colors = Array.Empty<Color>();
-            internal long Bytes => MovedBytes + Rates.LongLength * sizeof(uint) + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
+            internal long Bytes => MovedBytes + (Cameras?.Bytes ?? 0) + Rates.LongLength * sizeof(uint) + (LayerName?.Length ?? 0) * 2L + Colors.LongLength * 16 + Keys.LongLength * 80 + Frames.LongLength * sizeof(ulong) + sizeof(uint);
         }
 
         private sealed class TimelineEdit
@@ -104,7 +106,9 @@ namespace ImmPlayer
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
             if (entry.FallbackLayer.HasValue) state.LayerPresent = treeNodes.ContainsKey(layer);
-            if (property == BackgroundProperty)
+            if (property == CameraTrackProperty)
+                state.Cameras = ReadCameraTrack() ?? throw new InvalidOperationException("Camera track unavailable.");
+            else if (property == BackgroundProperty)
                 state.Colors = new[] { ReadBackground() };
             else if (property == FrameRateProperty)
             {
@@ -230,7 +234,7 @@ namespace ImmPlayer
                 artistPanel?.FocusLayer(focus, focus != edit.Layer ? "Selected" : undo ? "Restored" : "Added");
                 return;
             }
-            if (edit.Property == BackgroundProperty) return;
+            if (edit.Property is BackgroundProperty or CameraTrackProperty) return;
             if (edit.Property == FrameRateProperty)
             {
                 timelineFrameRate = undo ? edit.OriginalViewRate : (int)edit.After.Rates[0];
@@ -388,6 +392,7 @@ namespace ImmPlayer
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
             if (a.LayerPresent != b.LayerPresent) return false;
+            if (a.Cameras != null || b.Cameras != null) return a.Cameras?.Matches(b.Cameras) == true;
             if (a.Rates.Length != b.Rates.Length) return false;
             for (int i = 0; i < a.Rates.Length; ++i)
                 if (a.Rates[i] != b.Rates[i]) return false;
@@ -437,6 +442,8 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
+            if (entry.Property == CameraTrackProperty && TimelinePreviewActive)
+            { Log("Exit timeline preview before changing cameras."); return; }
             if (entry.Property == BackgroundProperty && TimelinePreviewActive)
             { Log("Exit timeline preview before changing the background."); return; }
             if (entry.Property == FrameRateProperty && TimelinePreviewActive)
@@ -465,7 +472,8 @@ namespace ImmPlayer
                     if (!CanEditTimelineKey(entry.Layer, key)) { Log("This imported key is read-only on this layer."); return; }
             }
             historyReplay = entry; replayIsUndo = undo;
-            if (!entry.FallbackLayer.HasValue && entry.Property != FrameRateProperty && entry.Property != BackgroundProperty)
+            if (!entry.FallbackLayer.HasValue && entry.Property != FrameRateProperty &&
+                entry.Property != BackgroundProperty && entry.Property != CameraTrackProperty)
             {
                 int active = entry.SelectionAnchor ?? entry.Layer;
                 RevealTimelineLayer(active);
@@ -474,6 +482,7 @@ namespace ImmPlayer
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
                 if (entry.Property == BackgroundProperty) return QueueBackground(target.Colors[0]);
+                if (entry.Property == CameraTrackProperty) return target.Cameras.Queue(Doc);
                 if (entry.Property == FrameRateProperty)
                     return N.ImmAuthoring_PaintSetFrameRates(Doc, entry.RateLayers, target.Rates, (uint)target.Rates.Length);
                 if (entry.Property == AnimatedPaintProperty)

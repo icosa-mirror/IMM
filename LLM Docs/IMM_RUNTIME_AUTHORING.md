@@ -158,8 +158,13 @@ controls and artwork. Keep items open until the interaction is verified.
 
 1. [x] Make Transform and Settings independent pages with saved positions.
    Keep Transform in sync with the current selection and layer while painting.
-2. [ ] Expose the shared camera track through camera creation and a detachable Monitor with camera selection,
-   framing guides and output dimensions. Keep viewer entry points separate.
+2. [x] Expose authored cameras in Timeline and a detachable Monitor. A new
+   camera starts at the current view with a 60° vertical lens at 16:9.
+   Transform the group or animate its keys normally. Step between cameras to
+   change lens, aspect, default shot and cuts on the main timeline. Follow cuts
+   uses the presented root clock. The preview has grid guides and a choice of
+   resolution on the long edge. It renders only while the Monitor is visible.
+   This requires the v1 camera plugin. Headset rendering remains to be checked.
 3. [ ] Add a Performance page with current and peak scene costs and guidance.
 4. [ ] Defer a dedicated Export page until the creation workflows are covered.
 
