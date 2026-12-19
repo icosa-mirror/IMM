@@ -405,6 +405,22 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetName(int32_
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_KeySet(int32_t docId, int32_t layerId,
     const ImmAuthoringKey * key);
 // Document background in linear RGB. Set queues one edit, published by Commit.
+// Camera track v1. IDs refer to existing groups. The group supplies name and animated pose.
+// Ticks use the evaluated root timeline. A default of -1 with empty arrays clears the track.
+typedef struct ImmCameraLensV1 { int32_t layer; float verticalFovDegrees, aspect; } ImmCameraLensV1;
+typedef struct ImmCameraCutV1 { int64_t tick; int32_t layer; uint32_t reserved; } ImmCameraCutV1;
+
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetCameraTrackV1(int32_t docId,
+    int32_t defaultLayer, const ImmCameraLensV1 *cameras, uint32_t count,
+    const ImmCameraCutV1 *cuts, uint32_t cutCount);
+// Query sizes with both buffers null. Non-null buffers must hold the entire result.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmGetCameraTrackV1(int32_t docId,
+    int32_t *defaultLayer, ImmCameraLensV1 *cameras, uint32_t capacity, uint32_t *count,
+    ImmCameraCutV1 *cuts, uint32_t cutCapacity, uint32_t *cutCount);
+// -1 follows cuts. The pose is in IMM document space with local -Z forward and +Y up.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmEvaluateCameraV1(int32_t docId,
+    int32_t layer, ImmCameraLensV1 *lens, ImmAuthoringLayerPivot *pose);
+
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetBackgroundColor(int32_t docId,
     float * red, float * green, float * blue);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetBackgroundColor(int32_t docId,

@@ -726,6 +726,12 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
             bgR == 0.125f && bgG == 0.25f && bgB == 0.5f;
     };
     requireRepeat(checkBackground(doc), "publish document background");
+    ImmCameraLensV1 lenses[] = {{group, 52, 1.5f}, {sceneRoot, 75, 2}, {removed, 30, 1}};
+    ImmCameraCutV1 cuts[] = {{100, sceneRoot, 0}, {200, removed, 0}};
+    requireRepeat(ImmAuthoring_SetCameraTrackV1(doc, child, lenses, 3, cuts, 2) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject missing default camera");
+    requireRepeat(ImmAuthoring_SetCameraTrackV1(doc, group, lenses, 3, cuts, 2) == 0, "queue camera track");
+    present();
     const int32_t rateLayers[] = {layer, child};
     const uint32_t invalidRates[] = {25, 23};
     const uint32_t paintRates[] = {25, 28};
@@ -911,6 +917,12 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
     }
     requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
+    uint32_t cameraCount = 0, cutCount = 0;
+    int32_t defaultCamera = -1;
+    requireRepeat(ImmGetCameraTrackV1(scene, &defaultCamera, lenses, 3, &cameraCount, cuts, 2, &cutCount) == 0 &&
+        cameraCount == 2 && cutCount == 1 && defaultCamera == parent && lenses[0].layer == parent &&
+        lenses[0].verticalFovDegrees == 52 && lenses[0].aspect == 1.5f && cuts[0].tick == 100 &&
+        cuts[0].layer == lenses[1].layer, "preserve camera bindings and omit removed shots on reload");
     picturePixel = 0;
     requireRepeat(restoredPicture >= 0 && wait([&]() {
         return SamplePicture2D(scene, restoredPicture, 0, 0, &picturePixel);
@@ -1732,6 +1744,13 @@ int wmain(int argc, wchar_t ** argv)
         "clock fixture finite offset");
     requireRepeat(ImmExporter_LayerAddAnimationKey(clockRoot, 6, 700, 0, 0,
         static_cast<uint32_t>(Layer::AnimAction::Stop), 0, 0, &identity), "clock fixture Stop action");
+    ImmCore::CameraTrack shots;
+    shots.defaultLayer = static_cast<ImmExporter::Layer*>(infiniteTimeline)->GetID();
+    shots.cameras = {{shots.defaultLayer, 45, 1}, {static_cast<ImmExporter::Layer*>(previewChild)->GetID(), 60, 2}};
+    shots.cuts = {{350, shots.cameras[1].layer}};
+    requireRepeat(shots.Evaluate(349)->layer == shots.defaultLayer &&
+        shots.Evaluate(350)->layer == shots.cameras[1].layer &&
+        static_cast<ImmExporter::Sequence*>(clockSequence)->SetCameraTrack(shots), "export camera cut boundary");
     requireRepeat(ImmExporter_ExportToFile(clockSequence, "timeline-clock.imm", 96000, 0), "export timeline clock fixture");
     ImmExporter_DestroySequence(clockSequence);
     const int clockDoc = player.Load(L"timeline-clock.imm");
@@ -1779,6 +1798,12 @@ int wmain(int argc, wchar_t ** argv)
     player.SetTime(clockDoc, piTick(350), piTick(0));
     tick();
     requireRepeat(readClock(clockRootId).localTicks == 350, "paused seek outside work range");
+    ImmCameraLensV1 shot{};
+    ImmAuthoringLayerPivot shotPose{sizeof(ImmAuthoringLayerPivot), 1};
+    requireRepeat(ImmEvaluateCameraV1(clockDoc, -1, &shot, &shotPose) == 0 &&
+        shot.layer == previewChildId && shot.verticalFovDegrees == 60 &&
+        ImmEvaluateCameraV1(clockDoc, infiniteId, &shot, &shotPose) == 0 && shot.aspect == 1,
+        "directed camera follows root clock, explicit monitor camera overrides cut");
     player.Resume(clockDoc);
     requireRepeat(wait([&]() { return (readClock(clockRootId).flags & IMM_AUTHORING_TIMELINE_PLAYING) != 0; }),
         "resume in work range");
@@ -1907,6 +1932,8 @@ int wmain(int argc, wchar_t ** argv)
     requireRepeat(ImmAuthoring_KeySet(clockDoc, previewChildId, &localTransform) == IMM_AUTHORING_OK,
         "insert paused preview transform key");
     presentPreviewEdit(); requirePreviewPose(0.25f, 3);
+    requireRepeat(ImmEvaluateCameraV1(clockDoc, previewChildId, &shot, &shotPose) == 0 &&
+        std::abs(shotPose.tx - 3.0f) < 0.001f, "monitor samples animated preview transform");
     uint64_t paintA = 0, paintB = 0, frameHandle = 0;
     requireRepeat(ImmAuthoring_DrawingGetHandle(clockDoc, previewPaintId, 0, &paintA) == IMM_AUTHORING_OK &&
         ImmAuthoring_DrawingGetHandle(clockDoc, previewPaintId, 1, &paintB) == IMM_AUTHORING_OK && paintA != paintB,

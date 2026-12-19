@@ -15,6 +15,7 @@ Sequence::~Sequence() {}
 
 bool Sequence::Init(const Type & type, uint8_t caps, const Requirements & reqs, const vec3 & backgroundColor, uint32_t frameRate)
 {
+    mCameras = {};
     mBackgroundColor = backgroundColor;
 	mType = type;
 	mCaps = caps;

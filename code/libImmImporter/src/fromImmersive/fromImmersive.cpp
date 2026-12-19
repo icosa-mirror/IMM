@@ -190,6 +190,10 @@ namespace ImmImporter
                     return false;
                 }
             }
+            else if (chunkSignature == CameraTrack::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
+            }
             else if (chunkSignature == kSig_ResTable)
             {
                 if (!iReadAssetTable(fp, sq, log))
@@ -477,6 +481,10 @@ namespace ImmImporter
                     return false;
                 }
             }
+            else if (chunkSignature == CameraTrack::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
+            }
             else if (chunkSignature == kSig_ResTable)
             {
                 if (!iReadAssetTable(fp, sq, log))
@@ -685,6 +693,10 @@ namespace ImmImporter
             {
                 if (!iReadSceneGraph(fp, sq, log, sqType, sqCaps, renderingTechnique))
                     return false;
+            }
+            else if (chunkSignature == CameraTrack::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
             }
             else if (chunkSignature == kSig_ResTable)
             {

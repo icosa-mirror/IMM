@@ -232,7 +232,25 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
     }
     if (!parents.empty()) return IMM_AUTHORING_VALIDATION_FAILED;
     put(out, sequence - 8, static_cast<uint64_t>(out.size() - sequence));
-    out.insert(out.end(), src.begin() + sequenceEnd, src.begin() + table);
+    // Rebuild camera references against the new preorder. Keep unrelated
+    // extension chunks byte-for-byte, and never reinterpret a future version.
+    if (table < 16 || sequenceEnd > table - 16) return IMM_AUTHORING_VALIDATION_FAILED;
+    for (size_t pos = sequenceEnd; pos < table - 16;)
+    {
+        if (table - 16 - pos < 16) return IMM_AUTHORING_VALIDATION_FAILED;
+        const auto length = read<uint64_t>(src, pos + 8);
+        if (length > table - 16 - pos - 16) return IMM_AUTHORING_VALIDATION_FAILED;
+        const size_t next = pos + 16 + length;
+        if (read<uint64_t>(src, pos) == ImmCore::CameraTrack::Signature)
+        {
+            if (length < 4 || read<uint32_t>(src, pos + 16) != ImmCore::CameraTrack::Version)
+                return IMM_AUTHORING_UNSUPPORTED;
+        }
+        else out.insert(out.end(), src.begin() + pos, src.begin() + next);
+        pos = next;
+    }
+    if (!snapshot.cameras.AppendChunk(out)) return IMM_AUTHORING_VALIDATION_FAILED;
+    out.insert(out.end(), src.begin() + table - 16, src.begin() + table);
     put(out, out.size() - 8, uint64_t(4 + resources.size() * 20));
     append(out, static_cast<uint32_t>(resources.size()));
     size_t entry = out.size();

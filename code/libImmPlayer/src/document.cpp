@@ -1916,6 +1916,12 @@ namespace ImmPlayer
                 else
                 {
                     uint32_t edited = 0;
+                    if (mPendingPresentation.mSetCameras)
+                    {
+                        mSequence.mCameras = std::move(mPendingPresentation.mCameras);
+                        mSceneEdited = true;
+                        ++mEvaluationRevision;
+                    }
                     if (mPendingPresentation.mSetBackground)
                     {
                         mSequence.SetBackgroundColor(mPendingPresentation.mBackground);
@@ -2458,6 +2464,8 @@ namespace ImmPlayer
 
         // Capture under the player lock. No player-owned pointers survive encoding.
         out.source.assign(mMemoryData, mMemoryData + mMemorySize);
+        if (mSceneEdited && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras, CameraTrack::Mapping::File))
+            return -4;
         out.backgroundEdited = mBackgroundEdited;
         if (mBackgroundEdited) out.background = mSequence.GetBackgroundColor();
         if (mSceneEdited)
@@ -2980,7 +2988,7 @@ namespace ImmPlayer
         if (!mOpenDrawingCreations.empty() || (!allowGeometry && !mOpenGeometryEdits.empty()) ||
             (!mOpenFrameMappings.empty() || !mOpenFrameSequences.empty()) || !mOpenDrawingDeletions.empty() ||
             (!mOpenLayerPropertyEdits.empty() && (mOpenLayerPropertyEdits[0].mLayerId != layerId ||
-                mOpenLayerPropertyEdits[0].mSetBackground || !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
+                mOpenLayerPropertyEdits[0].mSetCameras || mOpenLayerPropertyEdits[0].mSetBackground || !mOpenLayerPropertyEdits[0].mPaintRates.empty())) ||
             !mOpenAnimationKeyEdits.empty() ||
             !mOpenInitialSpawnAreaEdits.empty() || !mOpenSpawnAreaEdits.empty() ||
             !mOpenLayerCreations.empty() || !mOpenLayerDeletions.empty() ||
@@ -2999,6 +3007,22 @@ namespace ImmPlayer
             if (rate.layer->GetType() != Layer::Type::Paint || !rate.layer->GetLoaded() ||
                 !dynamic_cast<LayerPaintStatic *>((LayerPaint *)rate.layer->GetImplementation())) return -3;
         }
+        return 0;
+    }
+
+    int32_t Document::QueueCameraTrack(const CameraTrack &track)
+    {
+        if (!mEditing || !mSequence.GetRoot()) return -4;
+        LayerPropertyEdit edit{};
+        edit.mLayerId = mSequence.GetRoot()->GetID();
+        const int status = iCheckPropertyQueue(edit.mLayerId);
+        if (status) return status;
+        if (!mOpenLayerPropertyEdits.empty() || mTimelinePreview) return -7;
+        CameraTrack mapped;
+        if (!track.Remap(mSequence.GetRoot(), mapped, ImmCore::CameraTrack::Mapping::Validate)) return -2;
+        edit.mSetCameras = true;
+        edit.mCameras = track;
+        mOpenLayerPropertyEdits.push_back(std::move(edit));
         return 0;
     }
 
@@ -4960,6 +4984,8 @@ namespace ImmPlayer
             mPendingPresentation.mLayerVisible = edit.mVisible;
             mPendingPresentation.mSetLayerOpacity = edit.mSetOpacity;
             mPendingPresentation.mLayerOpacity = edit.mOpacity;
+            mPendingPresentation.mSetCameras = edit.mSetCameras;
+            mPendingPresentation.mCameras = std::move(edit.mCameras);
             mPendingPresentation.mSetBackground = edit.mSetBackground;
             mPendingPresentation.mBackground = edit.mBackground;
             mPendingPresentation.mSetLayerTransform = edit.mSetTransform;

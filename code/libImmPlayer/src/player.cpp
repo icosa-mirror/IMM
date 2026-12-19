@@ -808,6 +808,51 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Player::QueueCameraTrack(int docId, const CameraTrack &track)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        if (IsLoadingAsync(doc->GetSequence())) return -7;
+        return doc->QueueCameraTrack(track);
+    }
+
+    int32_t Player::GetCameraTrack(int docId, CameraTrack &track)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        if (IsLoadingAsync(doc->GetSequence())) return -7;
+        auto *sequence = doc->GetSequence();
+        return sequence->GetCameraTrack().Remap(sequence->GetRoot(), track, CameraTrack::Mapping::Live) ? 0 : -4;
+    }
+
+    int32_t Player::EvaluateCamera(int docId, int32_t layerId, CameraTrack::Lens &lens, trans3d &world)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        if (IsLoadingAsync(doc->GetSequence())) return -7;
+        auto *sequence = doc->GetSequence();
+        if (doc->GetEvaluationRevision() == 0 || !sequence->GetRoot()) return -4;
+        auto *root = sequence->GetRoot();
+        const auto elapsed = piTick::CastInt(root->GetTimelineElapsed(doc->GetTimelineMainCPUTime()));
+        const auto duration = piTick::CastInt(root->GetDuration());
+        const auto repeat = root->GetEvaluatedMaxRepeatCount();
+        // Match the root timeline clock, including finite repeats and held stops.
+        uint64_t tick = elapsed > 0 ? elapsed : 0;
+        if (duration > 0)
+            tick = repeat && tick / duration >= repeat ? duration : tick % duration;
+        auto *layer = sequence->EvaluateCamera(tick, lens, layerId);
+        if (!layer) return -1;
+        const auto *context = doc->GetTimelinePreviewContext();
+        world = layer->GetTransformToWorld(context && context->Contains(layer) ? context : nullptr);
+        return 0;
+    }
+
     int32_t Player::QueueBackgroundColor(int docId, const ImmCore::vec3 & color)
     {
         std::lock_guard<std::mutex> guard(mMutex);

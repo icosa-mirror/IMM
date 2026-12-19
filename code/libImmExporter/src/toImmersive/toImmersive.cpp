@@ -111,6 +111,14 @@ namespace ImmExporter
 				return false;
 
 			iWriteBack64(fp, seqSizeOffset, fp->Tell() - seqSizeOffset - 8);
+            if (!sq->GetCameraTrack().cameras.empty())
+            {
+                ImmCore::CameraTrack mapped;
+                std::vector<uint8_t> chunk;
+                if (!sq->GetCameraTrack().Remap(root, mapped, ImmCore::CameraTrack::Mapping::File) || !mapped.AppendChunk(chunk))
+                    return false;
+                fp->Write(chunk.data(), chunk.size());
+            }
 		}
 		//-------------------------------------
 		{

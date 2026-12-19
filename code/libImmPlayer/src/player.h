@@ -172,6 +172,11 @@ namespace ImmPlayer {
         int32_t QueueFrameMapping(int docId, uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         int32_t QueueFrameSequence(int docId, uint32_t layerId, std::vector<uint64_t> drawingIds);
         int32_t GetBackgroundColor(int docId, ImmCore::vec3 & color);
+        int32_t QueueCameraTrack(int docId, const ImmCore::CameraTrack &track);
+        int32_t GetCameraTrack(int docId, ImmCore::CameraTrack &track);
+        // A negative layer selects the directed shot at the current root clock.
+        int32_t EvaluateCamera(int docId, int32_t layer, ImmCore::CameraTrack::Lens &lens,
+                               ImmCore::trans3d &world);
         int32_t QueueBackgroundColor(int docId, const ImmCore::vec3 & color);
         int32_t QueuePaintFrameRates(int docId, const int32_t * ids, const uint32_t * rates, uint32_t count);
         int32_t QueueLayerProperties(int docId, uint32_t layerId,

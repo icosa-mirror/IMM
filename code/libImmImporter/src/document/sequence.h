@@ -1,4 +1,6 @@
 #pragma once
+#include "libImmCore/src/cameraTrack.h"
+#include "libImmCore/src/libBasics/piStreamI.h"
 #include <atomic>
 #include <cstddef>
 #include <vector>
@@ -10,12 +12,21 @@
 #include "layer.h"
 #include "layerPaint.h"
 
+namespace ImmPlayer { class Document; }
+
 namespace ImmImporter
 {
 
 class Sequence
 {
+    friend class ImmPlayer::Document;
+    ImmCore::CameraTrack mCameras;
+    bool mCameraChunk = false;
 public:
+    const ImmCore::CameraTrack& GetCameraTrack() const { return mCameras; }
+    bool ReadCameras(ImmCore::piIStream &stream, uint64_t size);
+    const Layer* EvaluateCamera(uint64_t tick, ImmCore::CameraTrack::Lens &lens, int32_t layerId = -1) const;
+
     struct ImportState
     {
         std::atomic<bool> continueLoading{true};

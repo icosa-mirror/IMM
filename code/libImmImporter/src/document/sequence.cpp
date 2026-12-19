@@ -13,8 +13,44 @@ Sequence::Sequence() {}
 
 Sequence::~Sequence() {}
 
+bool Sequence::ReadCameras(piIStream &stream, uint64_t size)
+{
+    if (mCameraChunk || !mRoot) return false;
+    mCameraChunk = true;
+    if (!CameraTrack::ReadPayload(stream, size, mCameras)) return false;
+    // Initial import assigns layer IDs in file preorder, including root.
+    for (const auto &c : mCameras.cameras)
+        if (c.layer >= mLayers.GetLength() || mLayers.Get(c.layer)->GetType() != Layer::Type::Group)
+            return false;
+    return true;
+}
+
+const Layer* Sequence::EvaluateCamera(uint64_t tick, CameraTrack::Lens &lens, int32_t layerId) const
+{
+    const auto *camera = layerId < 0 ? mCameras.Evaluate(tick) : mCameras.Find(layerId);
+    if (!camera) return nullptr;
+    const auto find = [&](uint32_t id) -> const Layer*
+    {
+        if (id < mLayers.GetLength() && mLayers.Get(id)->GetID() == id) return mLayers.Get(id);
+        for (uint64_t i = 0; i < mLayers.GetLength(); ++i)
+            if (mLayers.Get(i)->GetID() == id) return mLayers.Get(i);
+        return nullptr;
+    };
+    if (auto *layer = find(camera->layer)) { lens = *camera; return layer; }
+    if (layerId >= 0) return nullptr;
+    // A deleted or temporarily suspended shot must behave like the saved track.
+    CameraTrack live;
+    if (!mCameras.Remap(mRoot, live, CameraTrack::Mapping::Live)) return nullptr;
+    camera = live.Evaluate(tick);
+    if (!camera) return nullptr;
+    lens = *camera;
+    return find(camera->layer);
+}
+
 bool Sequence::Init(const Type & type, uint16_t caps, const vec3 & backgroundColor)
 {
+    mCameras = {};
+    mCameraChunk = false;
     mInitialSpawnArea = nullptr;
     mInitialSpawnAreaBaseline = nullptr;
     mDefaultActionExecutions.clear();

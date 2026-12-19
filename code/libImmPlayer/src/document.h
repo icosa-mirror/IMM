@@ -260,6 +260,7 @@ namespace ImmPlayer {
 
         struct PaintSave
         {
+            ImmCore::CameraTrack cameras;
             bool backgroundEdited = false;
             ImmCore::vec3 background = ImmCore::vec3(0.0f);
             struct Drawing
@@ -338,6 +339,7 @@ namespace ImmPlayer {
             int64_t durationTicks = 0;
             uint32_t repeat = 1;
         };
+        int32_t QueueCameraTrack(const ImmCore::CameraTrack &track);
         int32_t QueueBackgroundColor(const ImmCore::vec3 & color);
         int32_t QueuePaintFrameRates(const int32_t * ids, const uint32_t * rates, uint32_t count);
         int32_t QueueLayerProperties(uint32_t layerId, bool setVisibility, bool visible,
@@ -470,6 +472,8 @@ namespace ImmPlayer {
 
         struct LayerPropertyEdit
         {
+            bool mSetCameras = false;
+            ImmCore::CameraTrack mCameras;
             bool mSetBackground = false;
             ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             uint32_t mLayerId = 0;
@@ -657,6 +661,8 @@ namespace ImmPlayer {
             bool mSetLayerVisibility = false;
             bool mLayerVisible = false;
             bool mSetLayerOpacity = false;
+            bool mSetCameras = false;
+            ImmCore::CameraTrack mCameras;
             bool mSetBackground = false;
             ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             float mLayerOpacity = 1.0f;

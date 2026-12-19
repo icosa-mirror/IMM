@@ -1,4 +1,5 @@
 #pragma once
+#include "libImmCore/src/cameraTrack.h"
 
 #include <functional>
 
@@ -10,7 +11,17 @@ namespace ImmExporter
 
 class Sequence
 {
+    ImmCore::CameraTrack mCameras;
 public:
+    const ImmCore::CameraTrack& GetCameraTrack() const { return mCameras; }
+    bool SetCameraTrack(const ImmCore::CameraTrack &track)
+    {
+        ImmCore::CameraTrack mapped;
+        if (!track.Remap(GetRoot(), mapped, ImmCore::CameraTrack::Mapping::Validate)) return false;
+        mCameras = track;
+        return true;
+    }
+
 
 	typedef enum { NoComicFeatures = 0, ComicFeatures = 1 } FileVersion;
 

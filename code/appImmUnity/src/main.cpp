@@ -2900,6 +2900,96 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Timel
     return iPlayer().ControlTimelinePreview(docId, timelineLayerId, action, ticks);
 }
 
+static ImmAuthoringLayerPivot iLayerPlacement(const ImmCore::trans3d &transform)
+{
+    ImmAuthoringLayerPivot value{};
+    value.structSize = sizeof(value); value.structVersion = IMM_AUTHORING_STRUCT_VERSION_1;
+    value.tx = static_cast<float>(transform.mTranslation.x);
+    value.ty = static_cast<float>(transform.mTranslation.y);
+    value.tz = static_cast<float>(transform.mTranslation.z);
+    value.qx = static_cast<float>(transform.mRotation.x);
+    value.qy = static_cast<float>(transform.mRotation.y);
+    value.qz = static_cast<float>(transform.mRotation.z);
+    value.qw = static_cast<float>(transform.mRotation.w);
+    value.scale = static_cast<float>(transform.mScale);
+    value.flip = static_cast<int32_t>(transform.mFlip);
+    return value;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetCameraTrackV1(
+    int32_t docId, int32_t defaultLayer, const ImmCameraLensV1 *cameras, uint32_t count,
+    const ImmCameraCutV1 *cuts, uint32_t cutCount)
+{
+    try
+    {
+        ImmCore::CameraTrack track;
+        if (defaultLayer < -1 || count > track.MaxCameras || cutCount > track.MaxCuts ||
+            (count && !cameras) || (cutCount && !cuts)) return IMM_AUTHORING_INVALID_ARGUMENT;
+        track.defaultLayer = static_cast<uint32_t>(defaultLayer);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const auto &c = cameras[i];
+            if (c.layer < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+            track.cameras.push_back({uint32_t(c.layer), c.verticalFovDegrees, c.aspect});
+        }
+        for (uint32_t i = 0; i < cutCount; ++i)
+        {
+            const auto &c = cuts[i];
+            if (c.tick < 0 || c.layer < 0 || c.reserved) return IMM_AUTHORING_INVALID_ARGUMENT;
+            track.cuts.push_back({uint64_t(c.tick), uint32_t(c.layer)});
+        }
+        return iPlayer().QueueCameraTrack(docId, track);
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+    catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmGetCameraTrackV1(
+    int32_t docId, int32_t *defaultLayer, ImmCameraLensV1 *cameras, uint32_t capacity,
+    uint32_t *count, ImmCameraCutV1 *cuts, uint32_t cutCapacity, uint32_t *cutCount)
+{
+    if (!defaultLayer || !count || !cutCount) return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        ImmCore::CameraTrack track;
+        const auto result = iPlayer().GetCameraTrack(docId, track);
+        if (result) return result;
+        *count = uint32_t(track.cameras.size());
+        *cutCount = uint32_t(track.cuts.size());
+        *defaultLayer = static_cast<int32_t>(track.defaultLayer);
+        if (!cameras && !cuts && !capacity && !cutCapacity) return IMM_AUTHORING_OK;
+        if (*count > capacity || *cutCount > cutCapacity || (*count && !cameras) || (*cutCount && !cuts))
+            return IMM_AUTHORING_INVALID_ARGUMENT;
+        for (uint32_t i = 0; i < *count; ++i)
+        {
+            const auto &c = track.cameras[i];
+            cameras[i] = {int32_t(c.layer), c.verticalFovDegrees, c.aspect};
+        }
+        for (uint32_t i = 0; i < *cutCount; ++i)
+        {
+            const auto &c = track.cuts[i];
+            cuts[i] = {int64_t(c.tick), int32_t(c.layer), 0};
+        }
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+    catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmEvaluateCameraV1(
+    int32_t docId, int32_t layer, ImmCameraLensV1 *lens, ImmAuthoringLayerPivot *pose)
+{
+    if (layer < -1 || !lens || !pose || pose->structSize < sizeof(*pose)) return IMM_AUTHORING_INVALID_ARGUMENT;
+    if (pose->structVersion != IMM_AUTHORING_STRUCT_VERSION_1) return IMM_AUTHORING_UNSUPPORTED;
+    ImmCore::CameraTrack::Lens camera{};
+    ImmCore::trans3d world;
+    const int result = iPlayer().EvaluateCamera(docId, layer, camera, world);
+    if (result) return result;
+    *lens = {int32_t(camera.layer), camera.verticalFovDegrees, camera.aspect};
+    *pose = iLayerPlacement(world);
+    return IMM_AUTHORING_OK;
+}
+
 static int32_t iReadLayerPlacement(int32_t docId, int32_t layerId,
     ImmAuthoringLayerPivot * transformOut, float * boundsOut)
 {
@@ -2920,18 +3010,7 @@ static int32_t iReadLayerPlacement(int32_t docId, int32_t layerId,
         boundsOut[4] = static_cast<float>(box.mMinZ);
         boundsOut[5] = static_cast<float>(box.mMaxZ);
     }
-    ImmAuthoringLayerPivot value{};
-    value.structSize = sizeof(value); value.structVersion = IMM_AUTHORING_STRUCT_VERSION_1;
-    value.tx = static_cast<float>(transform.mTranslation.x);
-    value.ty = static_cast<float>(transform.mTranslation.y);
-    value.tz = static_cast<float>(transform.mTranslation.z);
-    value.qx = static_cast<float>(transform.mRotation.x);
-    value.qy = static_cast<float>(transform.mRotation.y);
-    value.qz = static_cast<float>(transform.mRotation.z);
-    value.qw = static_cast<float>(transform.mRotation.w);
-    value.scale = static_cast<float>(transform.mScale);
-    value.flip = static_cast<int32_t>(transform.mFlip);
-    *transformOut = value;
+    *transformOut = iLayerPlacement(transform);
     return IMM_AUTHORING_OK;
 }
 
