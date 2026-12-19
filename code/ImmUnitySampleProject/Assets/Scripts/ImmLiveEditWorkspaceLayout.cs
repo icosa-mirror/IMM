@@ -28,10 +28,22 @@ namespace ImmPlayer
             private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
             private void UpdatePageHandle(WorkspaceTab tab)
             {
-                bool empty = tab == WorkspaceTab.Empty;
-                pageHandle.text = empty ? "Pages detached" : $"{tab} · Grip & drag";
-                pageHandle.tooltip = empty ? "Hold grip to move the workspace" :
-                    "Hold grip and move to detach this page. Release to place it.";
+                pageHandle.text = tab == WorkspaceTab.Empty ? "Pages" : tab.ToString();
+            }
+
+            private static void DrawGrip(MeshGenerationContext context)
+            {
+                var pen = context.painter2D;
+                pen.strokeColor = context.visualElement.resolvedStyle.color;
+                pen.lineWidth = 2;
+                float y = context.visualElement.layout.height * 0.5f;
+                pen.BeginPath();
+                for (int i = -1; i <= 1; ++i)
+                {
+                    pen.MoveTo(new Vector2(12, y + i * 5));
+                    pen.LineTo(new Vector2(26, y + i * 5));
+                }
+                pen.Stroke();
             }
 
             private void ResizeWorkspace(Vector2 size)
@@ -152,7 +164,8 @@ namespace ImmPlayer
                 window.style.width = document.worldSpaceSize.x;
                 window.style.height = document.worldSpaceSize.y;
                 var top = Element(window, "bar");
-                var label = new Label(tab.ToString()) { tooltip = "Hold grip and move this panel" };
+                var label = new Label(tab.ToString());
+                label.generateVisualContent += DrawGrip;
                 label.AddToClassList("title");
                 label.AddToClassList("floating-title");
                 top.Add(label);

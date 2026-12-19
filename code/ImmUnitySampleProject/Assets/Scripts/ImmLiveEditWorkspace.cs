@@ -288,6 +288,7 @@ namespace ImmPlayer
                     }
                     panel.style.paddingTop = 52;
                     pageHandle = new Label();
+                    pageHandle.generateVisualContent += DrawGrip;
                     UpdatePageHandle(WorkspaceTab.Timeline);
                     pageHandle.AddToClassList("page-handle");
                     panel.Add(pageHandle);

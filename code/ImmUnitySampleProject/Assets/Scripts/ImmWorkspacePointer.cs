@@ -100,6 +100,7 @@ namespace ImmPlayer
 
         internal void SuspendForPlayback()
         {
+            ClearProximity();
             SetToolHand(toolHand);
             controllers.Track(toolHand, false, Pose.identity);
             controllers.Track(panelHand, false, Pose.identity);
@@ -194,35 +195,91 @@ namespace ImmPlayer
                 return true;
             }
             if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured) return false;
-            // Only a highlighted title accepts a distant grip. A ray crossing the
-            // body of a panel must not hijack a scene grab.
-            if (!supportGrip && hovered != null && hovered == active.GripHandle)
-                return BeginPanelMove(active, grip, true);
+            var target = NearbyPanel(tip, supportGrip, out var projected);
+            if (target == null) return false;
+            if (supportGrip)
+            {
+                Focus(target);
+                PointAt(projected, false, default);
+                if (RouteControlGrip(true)) return true;
+            }
+            return BeginPanelMove(target, grip, OverTitle(target, projected));
+        }
 
+        // The hover cue and physical grab use the same controller-tip projection.
+        private Surface NearbyPanel(Vector3 tip, bool support, out Vector3 projected)
+        {
             float best = 0.065f;
-            grabbed = null;
-            Vector3 projected = default;
+            Surface closest = null;
+            projected = default;
             foreach (var item in surfaces)
             {
-                if (item == main && supportGrip && !Pinned) continue;
+                if (item == main && support && !Pinned) continue;
                 if (item.Panel.style.display.value == DisplayStyle.None || !item.Panel.visible) continue;
                 var plane = item.Pose;
                 float depth = Vector3.Dot(tip - plane.position, plane.forward);
                 if (Mathf.Abs(depth) > best) continue;
                 var point = plane.InverseTransformPoint(tip - depth * plane.forward);
                 if (!Inside(item.Panel, point)) continue;
-                grabbed = item;
+                closest = item;
                 projected = point;
                 best = Mathf.Abs(depth);
             }
-            if (grabbed == null) return false;
-            if (supportGrip)
+            return closest;
+        }
+
+        private sealed class Proximity
+        {
+            internal Surface surface;
+            internal Vector3 point;
+            private readonly VisualElement dot = new() { pickingMode = PickingMode.Ignore };
+            private readonly VisualElement shadow = new() { pickingMode = PickingMode.Ignore };
+            private readonly string readyClass;
+            private VisualElement title;
+
+            internal Proximity(string readyClass)
             {
-                Focus(grabbed);
-                PointAt(projected, false, default);
-                if (RouteControlGrip(true)) return true;
+                this.readyClass = readyClass;
+                dot.AddToClassList("touch-dot");
+                shadow.AddToClassList("touch-shadow");
             }
-            return BeginPanelMove(grabbed, grip, OverTitle(grabbed, projected));
+
+            internal void Show(Surface next, Vector3 position, Vector3 tip, InputDevice hand, bool haptics)
+            {
+                var handle = next != null && OverTitle(next, position) ? next.GripHandle : null;
+                if (title != handle)
+                {
+                    title?.RemoveFromClassList(readyClass);
+                    title = handle;
+                    title?.AddToClassList(readyClass);
+                    if (title != null && haptics && hand.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
+                        hand.SendHapticImpulse(0, 0.18f, 0.025f);
+                }
+                if (surface != next)
+                {
+                    shadow.RemoveFromHierarchy();
+                    dot.RemoveFromHierarchy();
+                    surface = next;
+                    next?.Panel.Add(shadow);
+                    next?.Panel.Add(dot);
+                }
+                if (next == null) return;
+                point = position;
+                Vector2 local = Local(next.Panel, position);
+                float gap = Mathf.Abs(Vector3.Dot(tip - next.Pose.position, next.Pose.forward));
+                dot.style.left = local.x - 6;
+                dot.style.top = local.y - 6;
+                shadow.style.left = local.x - 7;
+                shadow.style.top = local.y - 5 + gap * 160;
+            }
+        }
+
+        private readonly Proximity toolNear = new("tool-ready"), supportNear = new("support-ready");
+
+        private void ClearProximity()
+        {
+            toolNear.Show(null, default, default, default, false);
+            supportNear.Show(null, default, default, default, false);
         }
 
         private static bool OverTitle(Surface item, Vector3 point) =>
@@ -231,6 +288,7 @@ namespace ImmPlayer
 
         private bool BeginPanelMove(Surface item, Pose grip, bool title)
         {
+            ClearProximity();
             grabbed = item == main && title ? liftPage?.Invoke() ?? main : item;
             Quaternion inverse = Quaternion.Inverse(grip.rotation);
             panelInGrip = new Pose(inverse * (grabbed.Pose.position - grip.position), inverse * grabbed.Pose.rotation);
@@ -299,6 +357,7 @@ namespace ImmPlayer
             ShowHandReadout = mounted && (hidden || Pinned);
             if (!mounted && !pointing)
             {
+                ClearProximity();
                 CancelGesture();
                 foreach (var item in surfaces) item.Panel.style.visibility = Visibility.Hidden;
                 return;
@@ -312,6 +371,18 @@ namespace ImmPlayer
             {
                 HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
                 if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
+            }
+            if (hidden || navigating || movingPanel || drawing || pivotCaptured || GrippingControl)
+                ClearProximity();
+            else
+            {
+                var tip = TipPosition(aim);
+                var other = TipPosition(panelAim);
+                Vector3 local = default, supportLocal = default;
+                var near = pointing ? NearbyPanel(tip, false, out local) : null;
+                var support = mounted ? NearbyPanel(other, true, out supportLocal) : null;
+                toolNear.Show(near, local, tip, device, Haptics);
+                supportNear.Show(support, supportLocal, other, panelDevice, Haptics);
             }
             if (hidden || drawing || pivotCaptured || GrippingControl || toolDown)
                 ResetTouches();
@@ -472,6 +543,11 @@ namespace ImmPlayer
                 distance = t;
                 target = item;
             }
+            if (toolNear.surface != null && drag == null)
+            {
+                target = toolNear.surface;
+                point = toolNear.point;
+            }
             bool hit = target != null;
             if (hit) Focus(target);
             bool overPanel = hit && Inside(panel, point);
@@ -509,7 +585,7 @@ namespace ImmPlayer
                 return;
             }
             if (!hit) { PointerExit(); pressed = trigger; return; }
-            if (overPanel) controllers.Point(ray, distance);
+            if (overPanel && toolNear.surface == null) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick);
         }
@@ -688,12 +764,11 @@ namespace ImmPlayer
                 panel.Add(cursor);
                 cursor.pickingMode = PickingMode.Ignore;
             }
-            cursor.style.display = DisplayStyle.Flex;
+            cursor.style.display = toolNear.surface == active || (contact == panelHand && supportNear.surface == active)
+                ? DisplayStyle.None : DisplayStyle.Flex;
             cursor.style.left = local.x - 6;
             cursor.style.top = local.y - 6;
             VisualElement target = drag ?? Hit(panel, point);
-            // Keep titles out of tap hit testing. Touching one must leave grip available.
-            if (target == null && OverTitle(active, point)) target = active.GripHandle;
             if (Haptics && down && target != null)
             {
                 var device = InputDevices.GetDeviceAtXRNode(contact ?? toolHand);
