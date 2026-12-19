@@ -770,6 +770,16 @@ namespace ImmPlayer.Authoring
             _playingAudio = true;
         }
 
+        /// <summary>Read active source channels in the current document, including
+        /// all presented tracks. Zero is a valid result. An unavailable counter or
+        /// a document being replaced returns false.</summary>
+        public bool TryGetActiveSourceChannels(out int channels)
+        {
+            channels = 0;
+            return !_disposed && _document != null && _presented != null && _presented == _target &&
+                _document.TryGetActiveSourceChannels(out channels);
+        }
+
         /// <summary>Read the same clock that drives the native voices, including timeline loops.</summary>
         public bool TryGetPlaybackFrame(out float frame)
         {
