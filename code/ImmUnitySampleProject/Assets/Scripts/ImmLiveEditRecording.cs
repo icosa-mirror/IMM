@@ -265,7 +265,14 @@ namespace ImmPlayer
             private void SubmitRecording(int layer, KeyChannel track)
             {
                 if (recordedKeys.Count == 0) return;
-                recordedKeys[recordedKeys.Count - 1] = lastRecordSample;
+                var endpoint = lastRecordSample;
+                long last = SequenceTick(endpoint.seconds);
+                // A paused single-key recording uses the same curve choice as
+                // Add key. Never take the choice from another layer or channel.
+                if (recordedKeys.Count == 1 && !Playing && editingKeys && channel == track &&
+                    keyTick == last && keyOrigin == recordOrigin &&
+                    owner.timelineData.TryGetValue(layer, out var data) && keyTrack == data)
+                    endpoint.interpolation = fadeCurve;
                 int property = (int)track;
                 owner.Submit(track == KeyChannel.Transform ? "Record transform" : "Record opacity", () =>
                 {
@@ -280,15 +287,18 @@ namespace ImmPlayer
                     // A dropped sample or a pre-existing subframe key must not
                     // reintroduce the old motion inside this take.
                     long first = SequenceTick(recordedKeys[0].seconds);
-                    long last = SequenceTick(lastRecordSample.seconds);
                     var samples = new HashSet<long>();
                     foreach (var sample in recordedKeys) samples.Add(SequenceTick(sample.seconds));
                     foreach (var old in edit.Before.Keys)
                     {
                         long tick = SequenceTick(old.seconds);
+                        // The outgoing interval belongs to the animation after
+                        // the take. Only samples inside the take need linear keys.
+                        if (tick == last) endpoint.interpolation = old.interpolation;
                         if (tick >= first && tick <= last && !samples.Contains(tick))
                             N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, property, old.seconds));
                     }
+                    recordedKeys[recordedKeys.Count - 1] = endpoint;
                     foreach (var sample in recordedKeys)
                     {
                         var key = sample;
