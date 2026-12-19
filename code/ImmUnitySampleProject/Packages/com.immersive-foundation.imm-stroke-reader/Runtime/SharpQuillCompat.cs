@@ -16,7 +16,8 @@ namespace ImmStrokeReader
     {
         LoadFailed, DiagnosticUnavailable, RootMetadataNotPreserved, FlattenedHierarchy,
         AnimationNotPreserved, LayerOmitted, PictureExcluded, UnsupportedPictureType,
-        ChapterSubset, DataReadFailed, UnsupportedBrush, ConversionFailed, ValueNotRepresentable, StrokeMetadataNotPreserved, SoundMetadataNotPreserved, ResourceLimit, ViewpointMetadataNotPreserved
+        ChapterSubset, DataReadFailed, UnsupportedBrush, ConversionFailed, ValueNotRepresentable, StrokeMetadataNotPreserved, SoundMetadataNotPreserved, ResourceLimit, ViewpointMetadataNotPreserved,
+        CameraTrackNotPreserved
     }
 
     public sealed class SharpQuillConversionIssue
@@ -103,6 +104,39 @@ namespace ImmStrokeReader
             return new SharpQuillReadResult(sequence, issues);
         }
 
+        // The stroke reader exposes layers, but a directed camera track is a
+        // separate top-level chunk. Check only its presence for loss reports.
+        // Skip payloads (including Sequence) and never scan resource data.
+        private static void ReportCameraTrack(string path, List<SharpQuillConversionIssue> issues)
+        {
+            const ulong cameras = 0x20736172656d6143UL; // "Cameras "
+            const ulong resources = 0x656c626174736552UL; // "Restable"
+            try
+            {
+                using var stream = File.OpenRead(path);
+                using var reader = new BinaryReader(stream);
+                while (stream.Length - stream.Position >= 16)
+                {
+                    ulong signature = reader.ReadUInt64();
+                    ulong size = reader.ReadUInt64();
+                    if (signature == resources || size > (ulong)(stream.Length - stream.Position)) return;
+                    if (signature == cameras)
+                    {
+                        issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.CameraTrackNotPreserved,
+                            -1, "", "Converting to editable drawings omits the IMM camera lenses and cuts."));
+                        return;
+                    }
+                    stream.Seek((long)size, SeekOrigin.Current);
+                }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                // A second read for diagnostics must not prevent conversion.
+                issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.DiagnosticUnavailable,
+                    -1, "", "Could not check the IMM file for a directed camera track."));
+            }
+        }
+
         private static Sequence ReadImmAsSequenceCore(string path, bool includePictures, int chapterIndex,
             List<SharpQuillConversionIssue> issues, bool preserveHierarchy = false, int maxDecodedSoundBytes = 0, int maxDecodedPreviewBytes = 0, IReadOnlyDictionary<int, FrameLayerState> frame = null)
         {
@@ -123,6 +157,7 @@ namespace ImmStrokeReader
 
             try
             {
+                if (issues != null) ReportCameraTrack(path, issues);
                 if (chapterIndex >= 0)
                 {
                     int chapterCount = ImmPlayer.ImmStrokeReader.StrokeReader_GetChapterCount(docId);
