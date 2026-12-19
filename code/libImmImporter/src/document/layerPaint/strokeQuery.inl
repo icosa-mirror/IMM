@@ -324,8 +324,7 @@ int DrawingStatic::QueryStrokes(const ImmStrokeQueryV1 &query, float drawTime, i
         stats.built=1;
     }
     stats.indexed=uint32_t(tree.order.size());
-    stats.indexBytes=uint32_t((tree.order.capacity()+tree.leafOf.capacity())*sizeof(uint32_t)+
-        tree.boxes.capacity()*sizeof(bound3));
+    stats.indexBytes=uint32_t(tree.StorageBytes());
     stats.refitLeaves=tree.refits;
     const bool nearest=query.shape==IMM_PICK_NEAREST;
     ImmStrokeHitV1 best{};

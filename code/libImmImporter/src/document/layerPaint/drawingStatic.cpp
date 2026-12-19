@@ -107,7 +107,7 @@ namespace ImmImporter
 
     uint64_t DrawingStatic::GetStrokeStorageBytes() const
     {
-        uint64_t bytes = sizeof(StrokeRange) * mStrokeRanges.capacity();
+        uint64_t bytes = sizeof(StrokeRange) * mStrokeRanges.capacity() + mStrokeTree.StorageBytes();
         if (mSources)
         {
             bytes += sizeof(Sources) + sizeof(Sources::value_type) * mSources->capacity();

@@ -179,6 +179,11 @@ namespace ImmImporter
             std::vector<uint32_t> order, leafOf;
             uint32_t leaves = 0;
             uint32_t refits = 0;
+            uint64_t StorageBytes() const
+            {
+                return uint64_t(order.capacity() + leafOf.capacity()) * sizeof(uint32_t) +
+                    uint64_t(boxes.capacity()) * sizeof(ImmCore::bound3);
+            }
             void Fit(const std::vector<StrokeRange> &ranges, uint32_t node);
             void Build(const std::vector<StrokeRange> &ranges, uint32_t node, uint32_t first, uint32_t end);
         } mStrokeTree;
