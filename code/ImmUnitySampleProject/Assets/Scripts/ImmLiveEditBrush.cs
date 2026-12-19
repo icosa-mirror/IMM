@@ -119,7 +119,9 @@ namespace ImmPlayer
                 if (ColourVisible) RefreshPicker();
                 colorButton.style.backgroundColor = color;
                 opacityRamp.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b);
-                colorButton.style.color = color.grayscale > 0.52f ? Color.black : Color.white;
+                var contrast = color.grayscale > 0.52f ? Color.black : Color.white;
+                colorButton.style.color = contrast;
+                if (colorButton.Q<Image>() is Image drop) drop.tintColor = contrast;
                 if (inkMaterial != null) inkMaterial.color = color;
             }
 
@@ -195,8 +197,8 @@ namespace ImmPlayer
                 brushBar.style.flexShrink = 0;
                 brushBar.style.display = DisplayStyle.None;
                 brushBar.style.flexGrow = 1;
-                brush = Control(header, "Tools", () => ShowTab(WorkspaceTab.Tools));
-                colorButton = Control(header, "Colour", () => ShowTab(WorkspaceTab.Colour));
+                brush = Shortcut(header, "Tools", "pen", () => ShowTab(WorkspaceTab.Tools));
+                colorButton = Shortcut(header, "Colour", "drop", () => ShowTab(WorkspaceTab.Colour));
 
                 var modes = Element(brushBar, "bar");
                 var tools = Element(brushBar, "bar");

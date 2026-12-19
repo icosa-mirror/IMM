@@ -40,7 +40,7 @@
     position: absolute;
     top: 4px;
     left: 202px;
-    right: 244px;
+    right: 264px;
     height: 42px;
     font-size: 21px;
     -unity-text-align: middle-center;
@@ -88,6 +88,29 @@
 .key-tools > .control, .brush-options > .control, .frame-tools > .control { padding-left: 6px; padding-right: 6px; }
 .control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }
 .primary, .control:active { background-color: var(--accent); color: rgb(11, 33, 38); }
+.panel-shortcut {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+.panel-shortcut > .unity-button__image {
+    width: 22px;
+    height: 22px;
+    margin: 0 6px 0 0;
+    --unity-image-tint-color: var(--ink);
+}
+.page-tabs > .panel-shortcut {
+    height: 68px;
+    flex-direction: column;
+}
+.page-tabs .unity-button__image {
+    width: 34px;
+    height: 34px;
+    margin: 0 0 2px 0;
+}
+.panel-shortcut.primary > .unity-button__image, .panel-shortcut:active > .unity-button__image {
+    --unity-image-tint-color: rgb(11, 33, 38);
+}
 .layer { height: 42px; border-bottom-width: 1px; border-bottom-color: var(--edge); }
 .chosen { background-color: rgb(31, 77, 81); }
 .name { background-color: rgba(0,0,0,0); -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0 8px; }

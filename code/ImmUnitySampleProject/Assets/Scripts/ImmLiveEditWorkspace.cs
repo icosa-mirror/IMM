@@ -175,10 +175,10 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     if (owner.floorGridVisible) ToggleGrid();
-                    timelineTab = Control(header, "Timeline", () => ShowTab(WorkspaceTab.Timeline));
+                    timelineTab = Shortcut(header, "Timeline", "clock", () => ShowTab(WorkspaceTab.Timeline));
                     timelineTab.AddToClassList("primary");
                     BuildBrushBar();
-                    Control(header, "View…", OpenViewPage);
+                    Shortcut(header, "View…", "eye", OpenViewPage);
                     Control(header, "Preview", BeginStoryPreview).tooltip =
                         "Play the story from the beginning with authored viewpoints. B returns to editing.";
                 }
@@ -279,6 +279,8 @@ namespace ImmPlayer
                 {
                     BuildWorkspaceFooter();
                     pageTabs = Element(panel, "bar");
+                    pageTabs.AddToClassList("page-tabs");
+                    pageTabs.style.height = PageTabsHeight;
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
                     foreach (var tab in new[] { brush, colorButton, timelineTab, documentTab })
                     {
@@ -293,7 +295,7 @@ namespace ImmPlayer
                     pointer.LiftPage = LiftPage;
                     pointer.LayoutChanged = SaveLayout;
                     pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
-                    var preferences = Control(panel, "Settings", OpenSettings);
+                    var preferences = Shortcut(panel, "Settings", "settings", OpenSettings);
                     settingsButton = preferences;
                     preferences.style.position = Position.Absolute;
                     preferences.style.top = 4;
@@ -344,6 +346,17 @@ namespace ImmPlayer
                 var button = new Button(invoke) { text = text, userData = invoke };
                 button.AddToClassList("control");
                 parent.Add(button);
+                return button;
+            }
+
+            private Button Shortcut(VisualElement parent, string text, string icon, Action action)
+            {
+                var button = Control(parent, text, action);
+                var image = Resources.Load<VectorImage>($"PanelIcons/{icon}");
+                if (image == null) return button;
+                button.iconImage = Background.FromVectorImage(image);
+                button.AddToClassList("panel-shortcut");
+                foreach (var child in button.Children()) child.pickingMode = PickingMode.Ignore;
                 return button;
             }
 

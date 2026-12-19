@@ -21,7 +21,7 @@ namespace ImmPlayer
 
             private void BuildDocumentPage()
             {
-                documentTab = Control(documentActions, "Document", () => ShowTab(WorkspaceTab.Document));
+                documentTab = Shortcut(documentActions, "Document", "file", () => ShowTab(WorkspaceTab.Document));
                 documentBody = new VisualElement();
                 documentBody.style.display = DisplayStyle.None;
                 documentBody.style.flexGrow = 1;
