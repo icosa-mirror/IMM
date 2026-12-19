@@ -8,15 +8,13 @@ namespace ImmPlayer
         {
             private bool helpOpen;
 
-            private void OpenSettings()
+            private VisualElement settingsBody;
+
+            private void BuildSettingsPage()
             {
-                if (!BeginPage(SettingsSize)) return;
-                var top = Element(page, "bar");
-                var title = new Label("Settings");
-                title.AddToClassList("title");
-                top.Add(title);
-                Control(top, "Done", ClosePage);
-                var hands = Element(page, "bar");
+                settingsBody = Element(panel, "settings-page");
+                settingsBody.style.display = DisplayStyle.None;
+                var hands = Element(settingsBody, "bar");
                 hands.Add(new Label("Drawing hand"));
                 Button left = null, right = null;
                 void RefreshHands()
@@ -35,7 +33,7 @@ namespace ImmPlayer
                 left = Control(hands, "Left", () => SelectHand(true));
                 right = Control(hands, "Right", () => SelectHand(false));
                 RefreshHands();
-                var options = Element(page, "bar");
+                var options = Element(settingsBody, "bar");
                 Button haptics = null;
                 haptics = Control(options, "Button vibration", () =>
                 {

@@ -277,14 +277,24 @@ namespace ImmPlayer
                 BuildRange();
                 if (spatial)
                 {
+                    pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+                    BuildSettingsPage();
+                    BuildTransformPage();
                     BuildWorkspaceFooter();
-                    pageTabs = Element(panel, "bar");
+                    pageTabs = Element(panel, "page-tabs");
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
-                    foreach (var tab in new[] { brush, colorButton, timelineTab, documentTab })
+                    var upper = Element(pageTabs, "bar");
+                    var lower = Element(pageTabs, "bar");
+                    AddShortcut(upper, WorkspaceTab.Document, documentTab);
+                    AddShortcut(upper, WorkspaceTab.Settings, Shortcut(upper, "Settings", "settings", () => ShowTab(WorkspaceTab.Settings)));
+                    AddShortcut(lower, WorkspaceTab.Tools, brush);
+                    AddShortcut(lower, WorkspaceTab.Colour, colorButton);
+                    AddShortcut(lower, WorkspaceTab.Transform, Shortcut(lower, "Transform", "transform", () => ShowTab(WorkspaceTab.Transform)));
+                    AddShortcut(lower, WorkspaceTab.Timeline, timelineTab);
+                    void AddShortcut(VisualElement row, WorkspaceTab tab, Button button)
                     {
-                        pageTabs.Add(tab);
-                        tab.style.flexGrow = 1;
-                        tab.style.flexBasis = 0;
+                        if (button.parent != row) row.Add(button);
+                        shortcuts.Add(tab, button);
                     }
                     panel.style.paddingTop = 52;
                     pageHandle = new Label();
@@ -294,13 +304,6 @@ namespace ImmPlayer
                     panel.Add(pageHandle);
                     pointer.SetPageHandle(pageHandle, LiftPage);
                     pointer.LayoutChanged = SaveLayout;
-                    pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
-                    var preferences = Shortcut(panel, "Settings", "settings", OpenSettings);
-                    settingsButton = preferences;
-                    preferences.style.position = Position.Absolute;
-                    preferences.style.top = 4;
-                    preferences.style.right = 128;
-                    preferences.tooltip = "Drawing hand, button feedback and panel layout";
                     pinButton = Control(panel, "Pin", () =>
                     {
                         pointer.SetPinned(!pointer.Pinned);
@@ -423,7 +426,8 @@ namespace ImmPlayer
                 }
                 if (documentBody?.parent == panel) documentBody.style.display = DisplayStyle.None;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.None;
-                if (settingsButton != null) settingsButton.style.display = DisplayStyle.None;
+                if (settingsBody?.parent == panel) settingsBody.style.display = DisplayStyle.None;
+                if (transformBody?.parent == panel) transformBody.style.display = DisplayStyle.None;
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.None;
                 if (pageTabs != null) pageTabs.style.display = DisplayStyle.None;
                 if (picker != null && picker.parent == panel) picker.style.display = DisplayStyle.None;
@@ -477,7 +481,6 @@ namespace ImmPlayer
                 }
                 if (pageHandle != null) pageHandle.style.display = DisplayStyle.Flex;
                 if (IsSpatial) documentActions.style.display = DisplayStyle.Flex;
-                if (settingsButton != null) settingsButton.style.display = DisplayStyle.Flex;
                 fileList = null;
                 rates = null;
                 keyboard = null;
@@ -1177,6 +1180,8 @@ namespace ImmPlayer
                 }
                 if (IsSpatial) RestoreLayout();
                 if (IsSpatial && DocumentVisible) UpdateDocumentPage();
+                if (IsSpatial && page == null && (activeTab == WorkspaceTab.Transform || floating.ContainsKey(WorkspaceTab.Transform)))
+                    refreshTransform();
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (story != null) return;
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();

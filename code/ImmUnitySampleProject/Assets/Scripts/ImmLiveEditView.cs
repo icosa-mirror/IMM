@@ -292,11 +292,6 @@ namespace ImmPlayer
                 if (selected != null) title.text = $"View    /    {selected.Info.Name}";
                 title.AddToClassList("file-path");
 
-                Control(actions, "Transform…", () =>
-                {
-                    ClosePage();
-                    OpenTransformPage();
-                });
                 var guides = Element(page, "bar");
                 AddFloorGridButton(guides);
                 const string gridHint = "10 cm squares    /    Red X axis    /    Blue Z axis";

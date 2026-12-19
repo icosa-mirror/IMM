@@ -119,10 +119,14 @@ namespace ImmPlayer
                 Notice(showGimbal ? "Gimbal on" : "Gimbal off");
             }
 
-            private void OpenTransformPage()
+            private VisualElement transformBody;
+            private Action refreshTransform;
+
+            private void BuildTransformPage()
             {
-                if (!BeginPage()) return;
-                var header = Element(page, "bar");
+                transformBody = Element(panel, "transform-page");
+                transformBody.style.display = DisplayStyle.None;
+                var header = Element(transformBody, "bar");
                 var title = new Label { enableRichText = false };
                 title.AddToClassList("file-path");
                 header.Add(title);
@@ -131,6 +135,8 @@ namespace ImmPlayer
                 Button flipX = null, flipY = null, flipZ = null, reset = null, resetPivot = null;
                 Button automatic = null, origin = null;
                 VisualElement pivots = null;
+                string previousTarget = null;
+                AutoTarget? previousAuto = null;
                 automatic = Control(header, "", () =>
                 {
                     autoTransform = autoTransform switch
@@ -143,12 +149,13 @@ namespace ImmPlayer
                     RefreshTarget();
                     RefreshActions();
                 });
-                RefreshTarget();
-
                 void RefreshTarget()
                 {
                     string target = selection.Count > 0 ? "Selection" :
                         owner.treeNodes.TryGetValue(transformLayer, out var node) ? node.Info.Name : "Camera";
+                    if (target == previousTarget && previousAuto == autoTransform) return;
+                    previousTarget = target;
+                    previousAuto = autoTransform;
                     title.text = $"Transform    /    {target}";
                     automatic.text = $"Auto select · {autoTransform}";
                     automatic.EnableInClassList("primary", autoTransform != AutoTarget.None);
@@ -159,14 +166,13 @@ namespace ImmPlayer
                         _ => "Use the four arrows beside a layer to transform it."
                     };
                 }
-                Control(header, "Done", ClosePage);
-                if (IsSpatial) BuildGimbalSettings(page);
-                var actions = Element(page, "bar");
+                var refreshGimbal = BuildGimbalSettings(transformBody);
+                var actions = Element(transformBody, "bar");
                 flipX = Control(actions, "Flip X", () => Apply(0));
                 flipY = Control(actions, "Flip Y", () => Apply(1));
                 flipZ = Control(actions, "Flip Z", () => Apply(2));
                 reset = Control(actions, "Reset transform", () => Apply(-1));
-                pivots = Element(page, "bar");
+                pivots = Element(transformBody, "bar");
                 resetPivot = Control(pivots, "Reset pivot", () =>
                 {
                     if (!CanResetPivot()) return;
@@ -176,19 +182,22 @@ namespace ImmPlayer
                         detail.text = "No layer bounds available at this frame.";
                         return;
                     }
-                    ClosePage();
                     CommitPivot(transformLayer, new Pose(bounds.center, Quaternion.identity), "Reset pivot");
                 });
                 resetPivot.tooltip = "Centre the pivot on the layer without moving the artwork";
                 origin = Control(pivots, "Make pivot origin", () =>
                 {
                     if (!CanMakeOrigin()) return;
-                    ClosePage();
                     MakePivotOrigin(transformLayer);
                 });
                 origin.tooltip = "Use the pivot as the local origin without moving the artwork. Requires a paused paint layer without transform keys.";
-                RefreshActions();
-                page.Add(detail);
+                transformBody.Add(detail);
+                refreshTransform = () =>
+                {
+                    RefreshTarget();
+                    RefreshActions();
+                    refreshGimbal();
+                };
 
                 bool CanResetPivot() => Ready && transformLayer >= 0 && owner.selected == transformLayer &&
                     owner.pivotSupported && !Playing && selection.Count == 0 && !SelectionLocked &&
@@ -218,12 +227,11 @@ namespace ImmPlayer
 
                 void Apply(int axis)
                 {
-                    ClosePage();
                     owner.Run(() => ChangeTransform(axis));
                 }
             }
 
-            private void BuildGimbalSettings(VisualElement parent)
+            private Action BuildGimbalSettings(VisualElement parent)
             {
                 var constraints = Element(parent, "bar");
                 constraints.Add(new Label("Free transform    "));
@@ -261,11 +269,7 @@ namespace ImmPlayer
                 });
                 animate.tooltip = "ALT grip or Transform again adds a frame for a single drawing. Multiple drawings copy in place.";
                 animate.EnableInClassList("primary", animateDuplicates);
-                Control(bar, "Transform again", () =>
-                {
-                    ClosePage();
-                    RepeatTransform();
-                }).SetEnabled(CanRepeatTransform());
+                var again = Control(bar, "Transform again", RepeatTransform);
 
                 var snap = Element(parent, "bar");
                 snap.Add(new Label("Rotation snapping steps    "));
@@ -277,6 +281,11 @@ namespace ImmPlayer
                 foreach (int preset in new[] { 4, 8, 12, 24, 72, 360 })
                     Control(snap, $"{preset}", () => SetSteps(preset));
                 SetSteps(snapSteps);
+                return () =>
+                {
+                    toggle.EnableInClassList("primary", showGimbal);
+                    again.SetEnabled(CanRepeatTransform());
+                };
 
                 void SetSteps(int steps)
                 {

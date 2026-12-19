@@ -79,7 +79,7 @@ controls and artwork. Keep items open until the interaction is verified.
    when the panel is hidden or pinned. Animated drawings also show their
    current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
-    Tools, Colour, Timeline and Document can each be lifted by the centre of the
+    Tools, Colour, Transform, Timeline, Document and Settings can each be lifted by the centre of the
     title bar. The main surface shows another available page. Detached
     Timeline retains its layer list, playback, frame and timing controls.
     Detached pages can be repositioned by grip and retain their state.
@@ -139,10 +139,12 @@ controls and artwork. Keep items open until the interaction is verified.
     Timeline stays at 46 × 28 cm. Tools uses 43 × 34 cm with taller
     buttons and sliders, and Colour uses 43 × 37 cm with a square tone pad.
     These sizes follow each page when detached. The hand mount keeps the
-    lower edge above the controller. Document, Open and Save use 37 × 26 cm, and
-    Settings and Quit use 30 × 15 cm.
-16. [ ] Review page grouping and action placement, including the separate
-    Tools, Colour, Timeline and Document pages already present.
+    lower edge above the controller. Document, Open and Save use 37 × 26 cm.
+    Transform uses 43 × 25 cm, Settings 37 × 15 cm and Quit 30 × 15 cm.
+    The main panel adds 4.4 cm for the two shortcut rows.
+16. [ ] Review page grouping and action placement in the headset.
+    Document and Settings sit above Tools, Colour, Transform and Timeline.
+    A dim shortcut returns its detached page to the main panel.
     Colour leaves the Selection shortcut, gimbal and grip transform
     targets available whether the picker is attached or floating.
 17. [ ] Give the colour picker a square saturation/value area without
@@ -151,6 +153,15 @@ controls and artwork. Keep items open until the interaction is verified.
     width beside hue and colour details. The controls are centred together.
 18. [ ] Refine timeline spacing and frame, loop and playback controls for
     use alongside detached tool pages.
+
+#### Workspace page roadmap
+
+1. [x] Make Transform and Settings independent pages with saved positions.
+   Keep Transform in sync with the current selection and layer while painting.
+2. [ ] Add authored camera layers and a detachable Monitor with camera selection,
+   framing guides and output dimensions. Keep viewer entry points separate.
+3. [ ] Add a Performance page with current and peak scene costs and guidance.
+4. [ ] Defer a dedicated Export page until the creation workflows are covered.
 
 The static paint renderer supports transient per-drawing stroke masks.
 It skips selected index ranges during a grip without changing saved strokes.

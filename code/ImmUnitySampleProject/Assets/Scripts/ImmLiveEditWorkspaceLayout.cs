@@ -10,7 +10,9 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
-            private enum WorkspaceTab { Timeline, Tools, Colour, Document, Empty }
+            private enum WorkspaceTab { Timeline, Tools, Colour, Document, Transform, Settings, Empty }
+            private static readonly WorkspaceTab[] PageOrder = { WorkspaceTab.Timeline, WorkspaceTab.Tools,
+                WorkspaceTab.Colour, WorkspaceTab.Document, WorkspaceTab.Transform, WorkspaceTab.Settings };
             // UI Toolkit points at the shared 0.5 mm per point. Keep button sizes
             // consistent and give each page the space its controls need.
             private static readonly Vector2 TimelineSize = new Vector2(920, 560);
@@ -22,10 +24,12 @@ namespace ImmPlayer
                 WorkspaceTab.Tools => new Vector2(860, 680),
                 WorkspaceTab.Colour => new Vector2(860, 740),
                 WorkspaceTab.Document => FilesSize,
+                WorkspaceTab.Transform => new Vector2(860, 500),
+                WorkspaceTab.Settings => new Vector2(740, 300),
                 _ => TimelineSize
             };
 
-            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
+            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 88);
             private void UpdatePageHandle(WorkspaceTab tab)
             {
                 pageHandle.text = tab == WorkspaceTab.Empty ? "Pages" : tab.ToString();
@@ -64,6 +68,8 @@ namespace ImmPlayer
                 WorkspaceTab.Colour => picker,
                 WorkspaceTab.Timeline => timelineBody,
                 WorkspaceTab.Document => documentBody,
+                WorkspaceTab.Transform => transformBody,
+                WorkspaceTab.Settings => settingsBody,
                 _ => throw new ArgumentOutOfRangeException(nameof(tab))
             };
             private Label pageHandle;
@@ -73,7 +79,7 @@ namespace ImmPlayer
             [Serializable]
             private sealed class Layout
             {
-                public Pose main, tools, colour, timeline, document;
+                public Pose main, tools, colour, timeline, document, transformPage, settings;
             }
             private const string LayoutKey = "Imm.Editor.Workspace.v1";
             private bool layoutRestored;
@@ -97,6 +103,8 @@ namespace ImmPlayer
                     tools = Page(WorkspaceTab.Tools),
                     timeline = Page(WorkspaceTab.Timeline),
                     document = Page(WorkspaceTab.Document),
+                    transformPage = Page(WorkspaceTab.Transform),
+                    settings = Page(WorkspaceTab.Settings),
                     colour = Page(WorkspaceTab.Colour)
                 }));
             }
@@ -138,6 +146,8 @@ namespace ImmPlayer
                 RestorePage(WorkspaceTab.Colour, layout.colour);
                 RestorePage(WorkspaceTab.Timeline, layout.timeline);
                 RestorePage(WorkspaceTab.Document, layout.document);
+                RestorePage(WorkspaceTab.Transform, layout.transformPage);
+                RestorePage(WorkspaceTab.Settings, layout.settings);
             }
 
             private void ResetPanels()
@@ -146,7 +156,8 @@ namespace ImmPlayer
                 beforeHelp = null;
                 pointer.SetPinned(false);
                 PlayerPrefs.DeleteKey(LayoutKey);
-                ClosePage();
+                if (page != null) ClosePage();
+                else ShowTab(WorkspaceTab.Settings);
             }
 
             private ImmWorkspacePointer.Surface LiftPage()
@@ -182,10 +193,10 @@ namespace ImmPlayer
                 var item = pointer.Register(document.transform, window);
                 item.GripHandle = label;
                 floating.Add(tab, item);
-                ShowTab(!floating.ContainsKey(WorkspaceTab.Timeline) ? WorkspaceTab.Timeline :
-                    !floating.ContainsKey(WorkspaceTab.Tools) ? WorkspaceTab.Tools :
-                    !floating.ContainsKey(WorkspaceTab.Colour) ? WorkspaceTab.Colour :
-                    !floating.ContainsKey(WorkspaceTab.Document) ? WorkspaceTab.Document : WorkspaceTab.Empty);
+                var next = WorkspaceTab.Empty;
+                foreach (var candidate in PageOrder)
+                    if (!floating.ContainsKey(candidate)) { next = candidate; break; }
+                ShowTab(next);
                 return item;
             }
 
@@ -218,15 +229,16 @@ namespace ImmPlayer
                 if (pageTabs != null) pageTabs.style.display = DisplayStyle.Flex;
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;
-                bool tools = tab == WorkspaceTab.Tools;
-                timelineTab.EnableInClassList("primary", timeline);
-                brush.EnableInClassList("primary", tools);
-                colorButton.EnableInClassList("primary", pickerOpen);
-                documentTab.EnableInClassList("primary", tab == WorkspaceTab.Document);
-                documentBody.style.display = DocumentVisible ? DisplayStyle.Flex : DisplayStyle.None;
-                brushBar.style.display = tools || floating.ContainsKey(WorkspaceTab.Tools) ? DisplayStyle.Flex : DisplayStyle.None;
                 if (pickerOpen && picker == null) BuildPicker();
-                if (picker != null) picker.style.display = ColourVisible ? DisplayStyle.Flex : DisplayStyle.None;
+                foreach (var candidate in PageOrder)
+                {
+                    bool detached = floating.ContainsKey(candidate);
+                    var shortcut = shortcuts[candidate];
+                    shortcut.EnableInClassList("primary", candidate == tab);
+                    shortcut.EnableInClassList("detached", detached);
+                    var body = TabContent(candidate);
+                    if (body != null) body.style.display = candidate == tab || detached ? DisplayStyle.Flex : DisplayStyle.None;
+                }
                 if (ColourVisible)
                 {
                     RefreshPicker();
@@ -236,7 +248,6 @@ namespace ImmPlayer
                 workspaceFooter.style.display = DisplayStyle.Flex;
                 toolLayer.style.display = timeline ? DisplayStyle.None : DisplayStyle.Flex;
                 timelineOptions.style.display = TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
-                timelineBody.style.display = TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
                 mode.style.display = layerBar.style.display = list.style.display =
                     TimelineVisible ? DisplayStyle.Flex : DisplayStyle.None;
                 if (TimelineVisible) LayoutTimeline();
@@ -248,7 +259,8 @@ namespace ImmPlayer
                 }
             }
 
-            private Button pinButton, settingsButton;
+            private Button pinButton;
+            private readonly Dictionary<WorkspaceTab, Button> shortcuts = new();
 
             private static void DrawMountIcon(MeshGenerationContext context)
             {
