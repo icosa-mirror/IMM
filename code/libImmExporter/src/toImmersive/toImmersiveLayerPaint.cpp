@@ -216,8 +216,8 @@ namespace ImmExporter
                     uint16_t verticesToExport[8192];
                     uint32_t numPointsToExport = 0;
 #if 1
-                    // prevent consecutive identical vertices
-                    // always first and last
+                    // A flat cap and its full-width rim share a position. Preserve
+                    // width and opacity changes even when positions quantize alike.
                     {
                         ivec3 prev = ivec3(-1, -1, -1);
                         for (uint32_t i = 0; i < numPoints; i++)
@@ -229,7 +229,8 @@ namespace ImmExporter
 #else
                             const ivec3 qpos = piQuantize::bits12(fpos);
 #endif
-                            if (i==0 || qpos != prev || i==(numPoints-1) )
+                            if (i == 0 || i == numPoints - 1 || qpos != prev ||
+                                ptr[i].mWid != ptr[i - 1].mWid || ptr[i].mTra != ptr[i - 1].mTra)
                             {
                                 verticesToExport[numPointsToExport++] = static_cast<uint16_t>(i);
                             }

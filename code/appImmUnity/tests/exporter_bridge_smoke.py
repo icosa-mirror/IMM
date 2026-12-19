@@ -188,6 +188,13 @@ def runtime_dependencies(repo_root: Path) -> tuple[Path, ...]:
         ),
     )
 
+class StrokeInfo(ctypes.Structure):
+    _fields_ = [
+        ("brush", ctypes.c_int), ("visibility", ctypes.c_int),
+        ("point_count", ctypes.c_int), ("bounds", ctypes.c_float * 6),
+    ]
+
+
 def export_smoke_file(library: ctypes.CDLL, output_path: Path) -> None:
     create_sequence = bind(
         library,
@@ -504,9 +511,12 @@ def export_smoke_file(library: ctypes.CDLL, output_path: Path) -> None:
         element = require(
             drawing_get_element(drawing, 0), "ImmExporter_DrawingGetElement"
         )
-        require(element_init(element, 2, 2, 1), "ImmExporter_ElementInit")
-        points = (Point * 2)(
+        require(element_init(element, 4, 2, 1), "ImmExporter_ElementInit")
+        # A cap centre, its rim and an opacity transition occupy the same position.
+        points = (Point * 4)(
+            Point(0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0),
             Point(0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0.03, 0, 0),
+            Point(0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0.5, 0.03, 0, 0),
             Point(
                 1,
                 0.25,
@@ -606,6 +616,10 @@ def _verify_export_round_trip(reader: ctypes.CDLL, staging: Path, output_path: P
         ctypes.c_int,
         ctypes.c_int,
     )
+    get_stroke = bind(
+        reader, "StrokeReader_GetAuthoringStrokeInfo", ctypes.c_bool,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(StrokeInfo),
+    )
     unload = bind(reader, "StrokeReader_Unload", None, ctypes.c_int)
     end = bind(reader, "StrokeReader_End", None)
 
@@ -632,6 +646,9 @@ def _verify_export_round_trip(reader: ctypes.CDLL, staging: Path, output_path: P
 
         require(paint_layer is not None, "authored paint layer read-back")
         index, info = paint_layer
+        stroke = StrokeInfo()
+        require(get_stroke(document_id, index, 0, 0, ctypes.byref(stroke)), "read cap stroke")
+        require(stroke.point_count == 4, f"cap and opacity round trip ({stroke.point_count} != 4)")
         require(
             info.maxRepeatCount == TIMELINE_REPEAT_COUNT,
             f"round-trip timeline repeats ({info.maxRepeatCount} != {TIMELINE_REPEAT_COUNT})",
