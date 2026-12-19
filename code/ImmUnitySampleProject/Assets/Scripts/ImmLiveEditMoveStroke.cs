@@ -190,11 +190,31 @@ namespace ImmPlayer
 
             private bool NearSelection(Pose hand)
             {
-                var origin = selectionInverse.MultiplyPoint3x4(hand.position);
-                var tip = selectionInverse.MultiplyPoint3x4(TipPosition(hand));
-                float radius = owner.brushWidth * selectionInverse.MultiplyVector(Vector3.right).magnitude;
-                foreach (var stroke in selection.Values)
-                    if (TouchesPath(stroke, origin, tip, radius)) return true;
+                var sweep = new ImmLiveDrawingEdits.StrokeQuery
+                {
+                    Shape = ImmLiveDrawingEdits.QueryShape.SweptSphere,
+                    Flags = ImmLiveDrawingEdits.QueryFlags.CurrentExposure | ImmLiveDrawingEdits.QueryFlags.Eye,
+                    From = hand.position, To = TipPosition(hand), Radius = owner.brushWidth,
+                    Eye = owner.view.transform.position
+                };
+                foreach (var pair in selectedDrawings)
+                {
+                    var hits = pair.Value;
+                    if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
+                    // Placement maps this drawing into the shared selection preview.
+                    var inverse = acrossLayers ? hits.Placement.inverse * selectionInverse : selectionInverse;
+                    var local = sweep.ToDrawingSpace(inverse);
+                    int count = QueryHits(hits.Layer, pair.Key, selectionRevision, local);
+                    if (count < 0)
+                    {
+                        foreach (var stroke in hits.Values)
+                            if (TouchesPath(stroke, local.From, local.To, local.Radius)) return true;
+                        continue;
+                    }
+                    // A closer unselected stroke must not obscure a selected one.
+                    for (int i = 0; i < count; ++i)
+                        if (hits.ContainsKey((int)queryHits[i].Ordinal)) return true;
+                }
                 return false;
             }
 
