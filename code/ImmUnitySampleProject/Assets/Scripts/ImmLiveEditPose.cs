@@ -120,8 +120,8 @@ namespace ImmPlayer
                     try
                     {
                         var hand = left ? a : b;
-                        var hit = PickPaint(TipPosition(hand));
-                        if (!hit.Found) hit = PickPaint(hand.position);
+                        var hit = PickPaint(TipPosition(hand), autoTransform);
+                        if (!hit.Found) hit = PickPaint(hand.position, autoTransform);
                         if (!hit.Found || !owner.treeNodes.TryGetValue(hit.Layer, out var node) ||
                             node.Parent == null || Locked(node)) return false;
                         if (autoTransform == AutoTarget.Group)

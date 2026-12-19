@@ -57,6 +57,7 @@ namespace ImmPlayer
                 }
                 N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out drawing));
                 FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), ref hit);
+                ReadPickedStroke(ref hit);
                 if (!hit.Found) Notice("No stroke near tip");
                 return hit.Found;
             }
@@ -85,9 +86,23 @@ namespace ImmPlayer
                 internal bool Found;
                 internal float DistanceSquared;
                 internal int Layer, Index;
+                internal ulong Revision;
+                internal ImmLiveDrawingEdits.StrokeHit? Pending;
                 internal Stroke Stroke;
                 internal ImmLiveDrawingEdits.StrokeInfo Source;
                 internal Color Color;
+            }
+
+            // A layer grab needs only identity. Read points only after a paint
+            // hit wins against all other drawings and picture layers.
+            private void ReadPickedStroke(ref StrokeHit hit)
+            {
+                if (hit.Pending is not ImmLiveDrawingEdits.StrokeHit match) return;
+                N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, hit.Layer, match.Drawing, hit.Revision,
+                    hit.Index, out hit.Stroke, out hit.Source));
+                int j = (int)match.Segment;
+                hit.Color = Color.Lerp(hit.Stroke.Points[j].Color, hit.Stroke.Points[j + 1].Color, match.Fraction);
+                hit.Pending = null;
             }
 
             private void PickColour(Pose aim)
@@ -99,6 +114,7 @@ namespace ImmPlayer
                     var hit = PickPaint(point);
                     if (hit.DistanceSquared > 0) PickPicture(point, ref hit);
                     if (!hit.Found) { Notice("No paint or picture near tip"); return; }
+                    ReadPickedStroke(ref hit);
                     var color = hit.Color.gamma;
                     color.a = 1;
                     SetInk(color);
@@ -126,7 +142,7 @@ namespace ImmPlayer
                 }
             }
 
-            private StrokeHit PickPaint(Vector3 point)
+            private StrokeHit PickPaint(Vector3 point, AutoTarget target = AutoTarget.None)
             {
                 var hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
                 long time = SequenceTick(owner.timelinePlayTime);
@@ -137,6 +153,8 @@ namespace ImmPlayer
                     var data = pair.Value;
                     if (data.Drawings.Length == 0 ||
                         !owner.treeNodes.TryGetValue(layer, out var node) || Hidden(node) ||
+                        (target != AutoTarget.None && (Locked(node) || node.Parent == null)) ||
+                        (target == AutoTarget.Group && node.Parent?.Parent == null) ||
                         !owner.TrySampleSequence(node, data, time, out int slot, out _, out _)) continue;
                     var state = owner.document.GetLayerDiagnostics(layer);
                     if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
@@ -166,14 +184,10 @@ namespace ImmPlayer
                     var match = queryHits[0];
                     float distance = match.DistanceSquared / scaleSquared;
                     if (distance >= hit.DistanceSquared) return;
-                    N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
-                        (int)match.Ordinal, out var stroke, out var metadata));
-                    int j = (int)match.Segment;
                     hit = new StrokeHit
                     {
-                        Found = true, Layer = layer, Index = (int)match.Ordinal, Stroke = stroke,
-                        Source = metadata, DistanceSquared = distance,
-                        Color = Color.Lerp(stroke.Points[j].Color, stroke.Points[j+1].Color, match.Fraction)
+                        Found = true, Layer = layer, Index = (int)match.Ordinal,
+                        Revision = revision, Pending = match, DistanceSquared = distance
                     };
                     return;
                 }
@@ -195,6 +209,7 @@ namespace ImmPlayer
                             var ray = Vector3.Lerp(a.Position, b.Position, t) - eye;
                             if (Vector3.Dot(Vector3.Lerp(a.Direction, b.Direction, t), ray) <= 0) continue;
                         }
+                        hit.Pending = null;
                         hit.Found = true;
                         hit.Layer = layer;
                         hit.Index = i;
