@@ -210,6 +210,53 @@ namespace ImmPlayer.Authoring
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
 
+        /// <summary>Values match ImmAuthoring_PaintLayerHistory in imm_authoring.h.</summary>
+        public enum PaintHistoryAction
+        {
+            /// <summary>Check only that the plugin exposes the operation.</summary>
+            Probe = 0,
+            /// <summary>Queue removal while retaining layer IDs, order and drawing handles.</summary>
+            Suspend = 1,
+            /// <summary>Queue restoration of the hidden ID, exchanging the pair after Flatten.</summary>
+            Restore = 2,
+            /// <summary>Release a suspended history entry without another commit.</summary>
+            Discard = 3,
+            /// <summary>After queuing baked geometry on the preceding blank paint sibling,
+            /// replace the group and retain it for Undo.</summary>
+            Flatten = 4
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetPaintLayerHistoryBytes(int document, int layer, out ulong bytes);
+
+        /// <summary>Check whether this paint subtree can be retained and estimate its CPU payload.
+        /// Budget the editor's own undo data separately. A failed estimate returns zero bytes.</summary>
+        public static int GetPaintLayerHistoryBytes(int document, int layer, out ulong bytes)
+        {
+            bytes = 0;
+            if (layer < 0) return InvalidArgument;
+            try
+            {
+                int result = ImmAuthoring_GetPaintLayerHistoryBytes(document, layer, out ulong estimate);
+                if (result == 0) bytes = estimate;
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_PaintLayerHistory(int document, int layer, PaintHistoryAction action);
+
+        /// <summary>Check subtree support with GetPaintLayerHistoryBytes before suspension.
+        /// Commit Suspend, Restore and Flatten and wait for presentation before changing history.
+        /// Probe and Discard do not require a commit.</summary>
+        public static int PaintLayerHistory(int document, int layer, PaintHistoryAction action)
+        {
+            if (layer < 0 || (uint)action > (uint)PaintHistoryAction.Flatten) return InvalidArgument;
+            try { return ImmAuthoring_PaintLayerHistory(document, layer, action); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
