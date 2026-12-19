@@ -148,7 +148,7 @@ namespace ImmPlayer
                 allKeys = Control(keyTools, "All keys", SelectAllKeys);
                 allKeys.tooltip = "Select all keys on this track and go to the first";
                 reverseKeys = Control(keyTools, "Reverse", ReverseSelectedKeys);
-                reverseKeys.tooltip = "Reverse selected values and interpolation at the same times";
+                reverseKeys.tooltip = "Reverse selected values and easing between adjacent keys";
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
                 keyTools.Add(poseHint);
@@ -372,13 +372,31 @@ namespace ImmPlayer
                 list.RefreshItems();
             }
 
+            private static N.Key ReversedKey(N.Key[] keys, List<int> selected, int i)
+            {
+                int source = selected.Count - 1 - i;
+                var destination = keys[selected[i]];
+                var key = keys[selected[source]];
+                key.seconds = destination.seconds;
+                // Interpolation belongs to the outgoing interval. Leave the
+                // curve after the selection and gaps containing unselected keys alone.
+                key.interpolation = destination.interpolation;
+                if (source > 0 && selected[i + 1] == selected[i] + 1 &&
+                    selected[source] == selected[source - 1] + 1)
+                {
+                    int curve = keys[selected[source - 1]].interpolation;
+                    key.interpolation = curve switch { 3 => 4, 4 => 3, _ => curve };
+                }
+                return key;
+            }
+
             private void ReverseSelectedKeys()
             {
                 if (!editingKeys || !CanWriteKey() || keyTrack != selectedKeyData ||
                     !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
-                var items = new List<N.Key>();
-                foreach (var key in keys)
-                    if (selectedKeyTicks.Contains(SequenceTick(key.seconds))) items.Add(key);
+                var items = new List<int>();
+                for (int i = 0; i < keys.Length; ++i)
+                    if (selectedKeyTicks.Contains(SequenceTick(keys[i].seconds))) items.Add(i);
                 if (items.Count < 2 || items.Count != selectedKeyTicks.Count) return;
                 int layer = owner.selected;
                 owner.Submit("Reverse selected keys", () =>
@@ -387,10 +405,7 @@ namespace ImmPlayer
                     RetainKeySelection();
                     for (int i = 0; i < items.Count; ++i)
                     {
-                        int source = items.Count - 1 - i;
-                        if (source == i) continue;
-                        var key = items[source];
-                        key.seconds = items[i].seconds;
+                        var key = ReversedKey(keys, items, i);
                         N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
                     }
                     return 0;
