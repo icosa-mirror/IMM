@@ -251,7 +251,8 @@ namespace ImmPlayer
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == edit.Layer)
                 PauseAndSeekTimeline(time.Value);
-            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor);
+            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor,
+                previousCount: (undo ? edit.After : edit.Before)?.Frames.Length ?? 0);
         }
 
         private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null, DrawingPass[] passes = null)

@@ -17,7 +17,8 @@ namespace ImmPlayer
             return -1;
         }
 
-        private void FocusEditedSlot(int layer, int slot, int? activeRow = null, bool seekStart = false)
+        private void FocusEditedSlot(int layer, int slot, int? activeRow = null, bool seekStart = false,
+            int previousCount = 0)
         {
             if (slot < 0 || artistPanel == null || selected != (activeRow ?? layer) ||
                 !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
@@ -25,15 +26,19 @@ namespace ImmPlayer
             if (selected == layer) frame = slot.ToString(CultureInfo.InvariantCulture);
             long now = SequenceTick(timelinePlayTime);
             // A hold split can keep the same frame, including in a later loop.
-            if (!seekStart && TrySampleSequence(node, data, now, out int active, out _, out _) && active == slot) return;
+            if (previousCount <= 0) previousCount = data.Drawings.Length;
+            if (!seekStart && SampleExposure(node, data, now, out int active, out _, out _, out var phase) &&
+                active == slot && (previousCount == data.Drawings.Length || phase == ExposurePhase.Tail)) return;
             if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
                 SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
                 long offset = SequenceKeyAt(data, 8, localNow, out var key, out _) ? key.ticks : 0;
                 long step = SequenceTicksPerSecond / data.FrameRate;
-                long period = step * data.Drawings.Length;
-                long target = now - localNow + SequenceTick(start.seconds) + (slot * step + period - offset % period) % period;
-                if (TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
+                uint repeat = SequenceKeyAt(data, 7, localNow, out var loop, out _)
+                    ? (loop.boolean != 0 ? 0u : 1u) : data.Repeat;
+                if (TryFocusDrawingTick(now, localNow, SequenceTick(start.seconds), offset,
+                        step, data.Drawings.Length, previousCount, repeat, slot, out long target) &&
+                    TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
                 {
                     if (now != target) PauseAndSeekTimeline(target / (double)SequenceTicksPerSecond);
                     return;

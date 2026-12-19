@@ -141,6 +141,27 @@ namespace ImmPlayer
             return Math.Max(index, (int)slot);
         }
 
+        // Resolve a drawing key within the pass under the playhead. A finite
+        // sequence holds its final drawing after its last complete pass.
+        private static bool TryFocusDrawingTick(long now, long localNow, long start, long offset,
+            long step, int count, int previousCount, uint repeat, int slot, out long target)
+        {
+            target = 0;
+            if (count == 1) offset = 0; // Single drawings hold from the visibility key.
+            if (offset < 0 || start > localNow || localNow - start > long.MaxValue - offset) return false;
+            long elapsed = localNow - start + offset;
+            long period = step * count;
+            // Inserting or removing frames changes the period. Locate the pass
+            // with the old table, then seek within the new one (also on undo).
+            long cycle = count == 1 || previousCount == 1 ? 0 : elapsed / (step * previousCount);
+            if (repeat != 0 && cycle >= repeat) cycle = repeat - 1;
+            if (cycle > (long.MaxValue - slot * step) / period) return false;
+            long delta = cycle * period + slot * step - elapsed;
+            if (delta < start - localNow || delta < -now || delta > long.MaxValue - now) return false;
+            target = now + delta;
+            return true;
+        }
+
         private static bool SampleDrawing(TimelineData data, long tick, out int slot, out bool held,
             out long nextChange, out ExposurePhase phase)
         {
