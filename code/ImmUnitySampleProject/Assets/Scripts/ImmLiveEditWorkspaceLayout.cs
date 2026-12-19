@@ -32,7 +32,7 @@ namespace ImmPlayer
                 _ => TimelineSize
             };
 
-            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 88);
+            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
             private void UpdatePageHandle(WorkspaceTab tab)
             {
                 pageHandle.text = tab == WorkspaceTab.Empty ? "Pages" : tab.ToString();

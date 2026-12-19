@@ -96,7 +96,7 @@
 .settings-page, .transform-page { flex-grow: 1; }
 .page-tabs { flex-shrink: 0; }
 .page-tabs .bar { justify-content: center; }
-.page-tabs .panel-shortcut { width: 142px; flex-shrink: 1; padding-left: 4px; padding-right: 4px; }
+.page-tabs .panel-shortcut { flex-shrink: 0; margin-left: 2px; margin-right: 2px; padding-left: 4px; padding-right: 4px; }
 .page-tabs .detached { opacity: 0.55; }
 .panel-shortcut {
     flex-direction: row;

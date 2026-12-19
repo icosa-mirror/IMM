@@ -285,17 +285,18 @@ namespace ImmPlayer
                     BuildWorkspaceFooter();
                     pageTabs = Element(panel, "page-tabs");
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
-                    var upper = Element(pageTabs, "bar");
-                    var lower = Element(pageTabs, "bar");
-                    AddShortcut(upper, WorkspaceTab.Document, documentTab);
-                    AddShortcut(upper, WorkspaceTab.Settings, Shortcut(upper, "Settings", "settings", () => ShowTab(WorkspaceTab.Settings)));
-                    AddShortcut(upper, WorkspaceTab.Performance, Shortcut(upper, "Performance", "performance", () => ShowTab(WorkspaceTab.Performance)));
-                    AddShortcut(lower, WorkspaceTab.Tools, brush);
-                    AddShortcut(lower, WorkspaceTab.Colour, colorButton);
-                    AddShortcut(lower, WorkspaceTab.Transform, Shortcut(lower, "Transform", "transform", () => ShowTab(WorkspaceTab.Transform)));
-                    AddShortcut(lower, WorkspaceTab.Monitor, Shortcut(lower, "Monitor", "monitor", () => ShowTab(WorkspaceTab.Monitor)));
-                    AddShortcut(lower, WorkspaceTab.Timeline, timelineTab);
-                    void AddShortcut(VisualElement row, WorkspaceTab tab, Button button)
+                    var row = Element(pageTabs, "bar");
+                    AddShortcut(WorkspaceTab.Document, documentTab);
+                    AddShortcut(WorkspaceTab.Settings, Shortcut(row, "Settings", "settings", () => ShowTab(WorkspaceTab.Settings)));
+                    var performance = Shortcut(row, "Perf.", "performance", () => ShowTab(WorkspaceTab.Performance));
+                    performance.tooltip = "Performance";
+                    AddShortcut(WorkspaceTab.Performance, performance);
+                    AddShortcut(WorkspaceTab.Tools, brush);
+                    AddShortcut(WorkspaceTab.Colour, colorButton);
+                    AddShortcut(WorkspaceTab.Transform, Shortcut(row, "Transform", "transform", () => ShowTab(WorkspaceTab.Transform)));
+                    AddShortcut(WorkspaceTab.Monitor, Shortcut(row, "Monitor", "monitor", () => ShowTab(WorkspaceTab.Monitor)));
+                    AddShortcut(WorkspaceTab.Timeline, timelineTab);
+                    void AddShortcut(WorkspaceTab tab, Button button)
                     {
                         if (button.parent != row) row.Add(button);
                         shortcuts.Add(tab, button);

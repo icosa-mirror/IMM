@@ -141,9 +141,10 @@ controls and artwork. Keep items open until the interaction is verified.
     These sizes follow each page when detached. The hand mount keeps the
     lower edge above the controller. Document, Open and Save use 37 × 26 cm.
     Transform uses 43 × 25 cm, Settings 37 × 15 cm and Quit 30 × 15 cm.
-    The main panel adds 4.4 cm for the two shortcut rows.
+    The main panel adds 2.2 cm for one centred row of shortcuts.
 16. [ ] Review page grouping and action placement in the headset.
-    Document and Settings sit above Tools, Colour, Transform and Timeline.
+    The row keeps icons and labels for Document, Settings, Perf., Tools,
+    Colour, Transform, Monitor and Timeline.
     A dim shortcut returns its detached page to the main panel.
     Colour leaves the Selection shortcut, gimbal and grip transform
     targets available whether the picker is attached or floating.
