@@ -1274,7 +1274,7 @@ namespace ImmPlayer
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
                 ClearPointSweep();
-                selectionGhost?.Dispose();
+                ReleaseSelectionPreviews(0);
                 previousPass?.Dispose();
                 gimbal.Dispose();
                 DisposePicker();

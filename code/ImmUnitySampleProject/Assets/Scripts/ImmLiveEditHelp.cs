@@ -65,7 +65,7 @@ namespace ImmPlayer
                 var hands = Element(page, "guide-hands");
                 bool left = owner.leftHanded;
                 var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
-                bool posing = transformLayer >= 0 && transformLayer == owner.selected && selection.Count == 0;
+                bool posing = transformLayer >= 0 && transformLayer == owner.selected && visibleSelectionCount == 0;
                 var (action, modifier) = owner.paintTool switch
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
@@ -84,7 +84,7 @@ namespace ImmPlayer
                 Row(tool, "Trigger", action);
                 Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour from paint or a 2D picture");
-                if (posing || selection.Count > 0)
+                if (posing || visibleSelectionCount > 0)
                 {
                     Row(tool, "Stick click", "Show / hide gimbal");
                     Row(tool, "Grip", posing ? "Move layer / constrain on handle" :
@@ -102,7 +102,7 @@ namespace ImmPlayer
                 });
                 Row(tool, "Stick ↑ ↓", posing ? "Brush size / grip to scale layer" : "Brush size");
                 Row(tool, "Stick ← →", "Undo / Redo or Transform again");
-                if (!posing && selection.Count == 0)
+                if (!posing && visibleSelectionCount == 0)
                 {
                     Row(tool, "Timeline key", "Trigger selects / grip moves");
                     Row(tool, "Stick over UI", "Adjust FPS, colour or scroll");

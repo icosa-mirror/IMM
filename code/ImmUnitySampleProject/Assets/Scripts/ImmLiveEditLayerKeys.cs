@@ -21,7 +21,7 @@ namespace ImmPlayer
             private int KeyProperty => RootActions ? (int)KeyChannel.Action : (int)channel;
             private bool LayerTargetActive => transformLayer >= 0 && transformLayer == owner.selected &&
                 page == null;
-            private bool Posing => LayerTargetActive && selection.Count == 0;
+            private bool Posing => LayerTargetActive && visibleSelectionCount == 0;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
             private readonly Button[] curves = new Button[CurveNames.Length];

@@ -16,13 +16,15 @@ namespace ImmPlayer
             private sealed class DrawingHits : SortedList<int, Stroke>
             {
                 internal int Layer;
-                internal bool Visible;
+                internal bool Visible, Dirty = true;
                 internal Matrix4x4 Placement;
             }
             private readonly Dictionary<ulong, DrawingHits> selectedDrawings = new();
             private bool allLayers, allFrames, acrossLayers;
             private Button scopeButton, frameScope;
-            private SortedList<int, Stroke> selection = new();
+            private int visibleSelectionCount;
+            private readonly List<(ulong drawing, DrawingHits source, StrokeGhost ghost)> selectionPreviews = new();
+            private readonly Dictionary<int, (bool visible, ulong drawing, Matrix4x4 placement)> selectionExposures = new();
             private bool sweeping;
             private int selectedCount;
             private int selectionLayer, selectionSlot;
@@ -326,6 +328,7 @@ namespace ImmPlayer
                     if (scan && !selectAll && (!bounds.Intersects(path) ||
                         !TouchesPath(stroke, target.Previous, tip, radius))) continue;
                     hits ??= selectedDrawings[drawing] = new DrawingHits { Layer = layer };
+                    hits.Dirty = true;
                     if (remove) hits.Remove(i);
                     else hits.Add(i, stroke);
                     changed = true;
@@ -382,32 +385,62 @@ namespace ImmPlayer
                 return reference * inverse.inverse;
             }
 
+            // Keep geometry in drawing coordinates. Animated poses then change only
+            // the render matrix, and a held exposure keeps its mesh.
+            private void BindSelectionPreview(int slot, ulong drawing, DrawingHits hits)
+            {
+                if (slot == selectionPreviews.Count) selectionPreviews.Add((0, null, new StrokeGhost()));
+                var preview = selectionPreviews[slot];
+                if (preview.source != hits || hits.Dirty)
+                {
+                    preview.ghost.SetSelection(hits.Values);
+                    selectionPreviews[slot] = (drawing, hits, preview.ghost);
+                    hits.Dirty = false;
+                }
+                visibleSelectionCount += hits.Count;
+            }
+
+            private void ReleaseSelectionPreviews(int keep)
+            {
+                while (selectionPreviews.Count > keep)
+                {
+                    int last = selectionPreviews.Count - 1;
+                    selectionPreviews[last].ghost.Dispose();
+                    selectionPreviews.RemoveAt(last);
+                }
+            }
+
+            private void RenderSelectionPreviews(Matrix4x4 placement, bool moving)
+            {
+                foreach (var preview in selectionPreviews)
+                    preview.ghost.RenderSelection(placement * preview.source.Placement, owner.view, moving);
+            }
+
             private bool SyncSelectionDrawing(bool force = false)
             {
+                int used = 0;
                 if (acrossLayers)
                 {
-                    // Combined preview uses document coordinates. Preserve layer-local
-                    // stroke data and original indices for the actual edit.
                     SelectionInverse(out var reference);
+                    visibleSelectionCount = 0;
+                    selectionExposures.Clear();
                     foreach (var pair in selectedDrawings)
                     {
                         var hits = pair.Value;
-                        bool visible = VisibleDrawing(hits.Layer, out ulong drawing, out var inverse) &&
-                            drawing == pair.Key;
-                        var placement = visible ? reference * inverse.inverse : default;
-                        force |= hits.Visible != visible || (visible && hits.Placement != placement);
+                        if (!selectionExposures.TryGetValue(hits.Layer, out var exposure))
+                        {
+                            bool shown = VisibleDrawing(hits.Layer, out ulong drawing, out var inverse);
+                            exposure = (shown, drawing, shown ? reference * inverse.inverse : default);
+                            selectionExposures.Add(hits.Layer, exposure);
+                        }
+                        bool visible = exposure.visible && exposure.drawing == pair.Key;
+                        force |= hits.Visible != visible;
                         hits.Visible = visible;
-                        hits.Placement = placement;
+                        if (!visible) continue;
+                        hits.Placement = exposure.placement;
+                        BindSelectionPreview(used++, pair.Key, hits);
                     }
-                    if (!force) return selection.Count > 0;
-                    selection = new();
-                    foreach (var hits in selectedDrawings.Values)
-                    {
-                        if (!hits.Visible) continue;
-                        float scale = hits.Placement.MultiplyVector(Vector3.right).magnitude;
-                        foreach (var stroke in hits.Values)
-                            selection.Add(selection.Count, TransformStroke(stroke, hits.Placement, scale));
-                    }
+                    if (!force) return visibleSelectionCount > 0;
                 }
                 else
                 {
@@ -416,7 +449,8 @@ namespace ImmPlayer
                     {
                         if (selectionSlot < 0 && !force) return false;
                         selectionSlot = -1;
-                        selection = new();
+                        visibleSelectionCount = 0;
+                        ReleaseSelectionPreviews(0);
                         repeatCopy.SetEnabled(false);
                         copySelection.SetEnabled(false);
                         return false;
@@ -426,12 +460,16 @@ namespace ImmPlayer
                     selectionSlot = slot;
                     if (!force && drawing == selectionDrawing) return true;
                     selectionDrawing = drawing;
-                    selection = selectedDrawings.TryGetValue(drawing, out var hits) ? hits : new SortedList<int, Stroke>();
+                    visibleSelectionCount = 0;
+                    if (selectedDrawings.TryGetValue(drawing, out var hits))
+                    {
+                        hits.Placement = Matrix4x4.identity;
+                        BindSelectionPreview(used++, drawing, hits);
+                    }
                 }
-                repeatCopy.SetEnabled(copyTransform.HasValue && selection.Count > 0);
-                bool single = !acrossLayers && selectedDrawings.Count == 1 && selection.Count > 0;
-                copySelection.SetEnabled(single);
-                if (selection.Count > 0) selectionGhost.SetSelection(selection.Values);
+                ReleaseSelectionPreviews(used);
+                repeatCopy.SetEnabled(copyTransform.HasValue && visibleSelectionCount > 0);
+                copySelection.SetEnabled(!acrossLayers && selectedDrawings.Count == 1 && visibleSelectionCount > 0);
                 return true;
             }
 
@@ -439,7 +477,8 @@ namespace ImmPlayer
             {
                 selectedDrawings.Clear();
                 selectedCount = 0;
-                selection = new();
+                visibleSelectionCount = 0;
+                ReleaseSelectionPreviews(0);
                 clearSelection.text = "Clear";
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
@@ -457,7 +496,6 @@ namespace ImmPlayer
                 if (selectedCount == 0) { ClearSelection(); return; }
                 copyTransform = null;
                 repeatCopy.SetEnabled(false);
-                selectionGhost ??= new StrokeGhost();
                 SyncSelectionDrawing(true);
                 CentreSelectionPivot();
                 clearSelection.text = $"Clear ({selectedCount})";
@@ -492,7 +530,7 @@ namespace ImmPlayer
                     if (edit.CopyTransform is Matrix4x4 transform)
                     {
                         copyTransform = transform;
-                        repeatCopy.SetEnabled(selection.Count > 0);
+                        repeatCopy.SetEnabled(visibleSelectionCount > 0);
                     }
                     return;
                 }
@@ -506,10 +544,9 @@ namespace ImmPlayer
                 selectionRevision = revision ?? edit.After.Revision;
                 selectionDrawing = edit.Drawing;
                 acrossLayers = false;
-                selection = selectedDrawings[edit.Drawing] = new DrawingHits { Layer = edit.Layer };
+                var selection = selectedDrawings[edit.Drawing] = new DrawingHits { Layer = edit.Layer };
                 for (int i = 0; i < strokes.Length; ++i)
                     selection.Add(edit.StrokeIndices[i], strokes[i]);
-                selectionGhost ??= new StrokeGhost();
                 UpdateSelectionMesh();
                 if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot)
                     selectionPivot = pivot;
@@ -531,9 +568,9 @@ namespace ImmPlayer
                     ClearSelection();
                     return;
                 }
-                if (!Ready || !SyncSelectionDrawing() || selection.Count == 0) return;
+                if (!Ready || !SyncSelectionDrawing() || visibleSelectionCount == 0) return;
                 if (page == null && SelectionInverse(out var inverse))
-                    selectionGhost.RenderSelection(inverse.inverse, owner.view, moving: false);
+                    RenderSelectionPreviews(inverse.inverse, moving: false);
             }
 
             private Button copySelection, pasteSelection, repeatCopy, copyToLayer, moveToLayer;
@@ -542,7 +579,7 @@ namespace ImmPlayer
 
             private void RepeatCopy()
             {
-                if (!copyTransform.HasValue || !Ready || !SelectionCurrent() || selection.Count == 0 ||
+                if (!copyTransform.HasValue || !Ready || !SelectionCurrent() || visibleSelectionCount == 0 ||
                     (!acrossLayers && !ResolvePaintTarget())) return;
                 if (Playing) owner.document.Pause();
                 MoveSelection(copyTransform.Value, true);
@@ -554,9 +591,10 @@ namespace ImmPlayer
 
             private void CopySelection()
             {
-                if (!Ready || !SelectionCurrent() || selection.Count == 0 ||
+                if (!Ready || !SelectionCurrent() || visibleSelectionCount == 0 ||
+                    acrossLayers || !selectedDrawings.TryGetValue(selectionDrawing, out var selection) ||
                     !TryWorldToInk(selectionLayer, out var inverse)) return;
-                clipboard = new Stroke[selection.Count];
+                clipboard = new Stroke[visibleSelectionCount];
                 selection.Values.CopyTo(clipboard, 0);
                 clipboardLayer = selectionLayer;
                 clipboardDrawing = selectionDrawing;
@@ -803,7 +841,7 @@ namespace ImmPlayer
 
             private void MoveSelection(Matrix4x4 local, bool copyStroke)
             {
-                if (!SelectionCurrent() || selection.Count == 0) return;
+                if (!SelectionCurrent() || visibleSelectionCount == 0) return;
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) return;
                 // A single drawing can advance on its own timeline. A broader

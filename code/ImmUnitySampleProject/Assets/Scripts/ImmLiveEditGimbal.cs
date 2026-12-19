@@ -80,9 +80,9 @@ namespace ImmPlayer
                 inverse = default;
                 if (!showGimbal || !IsSpatial || page != null || !owner.visible ||
                     !Ready || (Playing && (!recordArmed || !Posing)) || !owner.timelineClockValid ||
-                    (!(acrossLayers && selection.Count > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
+                    (!(acrossLayers && visibleSelectionCount > 0) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
                     return false;
-                if (selection.Count != 0)
+                if (visibleSelectionCount != 0)
                 {
                     if (sweeping || !SelectionCurrent() || !SelectionInverse(out inverse)) return false;
                     frame = PlacePivot(inverse.inverse, selectionPivot);
@@ -151,7 +151,7 @@ namespace ImmPlayer
                 });
                 void RefreshTarget()
                 {
-                    string target = selection.Count > 0 ? "Selection" :
+                    string target = visibleSelectionCount > 0 ? "Selection" :
                         owner.treeNodes.TryGetValue(transformLayer, out var node) ? node.Info.Name : "Camera";
                     if (target == previousTarget && previousAuto == autoTransform) return;
                     previousTarget = target;
@@ -200,7 +200,7 @@ namespace ImmPlayer
                 };
 
                 bool CanResetPivot() => Ready && transformLayer >= 0 && owner.selected == transformLayer &&
-                    owner.pivotSupported && !Playing && selection.Count == 0 && !SelectionLocked &&
+                    owner.pivotSupported && !Playing && visibleSelectionCount == 0 && !SelectionLocked &&
                     !movingPivot && !recordingPose && !posePending;
 
                 bool CanMakeOrigin()
@@ -219,7 +219,7 @@ namespace ImmPlayer
                     flipY.SetEnabled(layer);
                     flipZ.SetEnabled(layer);
                     reset.SetEnabled(layer || (Ready && transformLayer < 0));
-                    pivots.style.display = transformLayer >= 0 && selection.Count == 0 ?
+                    pivots.style.display = transformLayer >= 0 && visibleSelectionCount == 0 ?
                         DisplayStyle.Flex : DisplayStyle.None;
                     resetPivot.SetEnabled(CanResetPivot());
                     origin.SetEnabled(CanMakeOrigin());
@@ -310,14 +310,14 @@ namespace ImmPlayer
                         return false;
                     var handle = ImmTransformGimbal.Pick(frame, tip.position);
                     if (handle == Handle.None || ImmTransformGimbal.Rotates(handle)) return false;
-                    pivotForSelection = selection.Count > 0;
+                    pivotForSelection = visibleSelectionCount > 0;
                     if (!pivotForSelection && !owner.pivotSupported) return false;
                     pivotLayer = owner.selected;
                     gimbal.Begin(handle, frame, tip);
                     gimbalMotion = Matrix4x4.identity;
                     movingPivot = true;
                 }
-                if (pivotLayer != owner.selected || pivotForSelection != (selection.Count > 0) ||
+                if (pivotLayer != owner.selected || pivotForSelection != (visibleSelectionCount > 0) ||
                     !GetGimbalFrame(out _, out _))
                 {
                     CancelPivot();

@@ -69,7 +69,6 @@ namespace ImmPlayer
 
         private sealed partial class TimelinePanel
         {
-            private StrokeGhost selectionGhost;
             private ImmWorkspaceNavigation selectionGrip;
             private Matrix4x4 selectionInverse;
             private bool copyStroke;
@@ -91,11 +90,10 @@ namespace ImmPlayer
             private void MaskGripSources()
             {
                 if (copyStroke || Playing || owner.TimelinePreviewActive || poseLayer >= 0) return;
-                foreach (var pair in selectedDrawings)
+                foreach (var preview in selectionPreviews)
                 {
-                    var hits = pair.Value;
-                    if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
-                    if (!MaskPreviewInk(hits.Layer, pair.Key, selectionRevision, hits.Keys))
+                    var hits = preview.source;
+                    if (!MaskPreviewInk(hits.Layer, preview.drawing, selectionRevision, hits.Keys))
                     {
                         ClearGripMask();
                         return;
@@ -123,7 +121,7 @@ namespace ImmPlayer
                 // grip. The committed edit still changes only the selected ink.
                 if (copyStroke || acrossLayers || owner.TimelinePreviewActive || selectionSlot != CurrentSlot() ||
                     ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, selectionLayer, selectionDrawing,
-                        selectionRevision, out var info) != 0 || info.StrokeCount != selection.Count) return;
+                        selectionRevision, out var info) != 0 || info.StrokeCount != visibleSelectionCount) return;
                 var parent = owner.treeNodes[selectionLayer].Parent;
                 if (parent == null || !TryWorldToInk(parent.Info.Id, out worldToParent)) return;
                 startWorld = selectionInverse.inverse;
@@ -144,7 +142,7 @@ namespace ImmPlayer
             {
                 if (selectionGrip == null)
                 {
-                    if ((!left && !right) || sweeping || poseLayer >= 0 || selection.Count == 0 || !Ready || page != null ||
+                    if ((!left && !right) || sweeping || poseLayer >= 0 || visibleSelectionCount == 0 || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (gimbal.Active == ImmTransformGimbal.Handle.None && !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
@@ -178,7 +176,7 @@ namespace ImmPlayer
                         if ((!poseChanged && preview == Matrix4x4.identity) || TryPreviewPose(preview)) return true;
                         ClearPosePreview();
                     }
-                    selectionGhost.RenderSelection(preview * selectionInverse.inverse, owner.view, moving: true);
+                    RenderSelectionPreviews(preview * selectionInverse.inverse, moving: true);
                     return true;
                 }
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
@@ -197,14 +195,13 @@ namespace ImmPlayer
                     From = hand.position, To = TipPosition(hand), Radius = owner.brushWidth,
                     Eye = owner.view.transform.position
                 };
-                foreach (var pair in selectedDrawings)
+                foreach (var preview in selectionPreviews)
                 {
-                    var hits = pair.Value;
-                    if (hits.Count == 0 || !(acrossLayers ? hits.Visible : pair.Key == selectionDrawing)) continue;
+                    var hits = preview.source;
                     // Placement maps this drawing into the shared selection preview.
                     var inverse = acrossLayers ? hits.Placement.inverse * selectionInverse : selectionInverse;
                     var local = sweep.ToDrawingSpace(inverse);
-                    int count = QueryHits(hits.Layer, pair.Key, selectionRevision, local);
+                    int count = QueryHits(hits.Layer, preview.drawing, selectionRevision, local);
                     if (count < 0)
                     {
                         foreach (var stroke in hits.Values)

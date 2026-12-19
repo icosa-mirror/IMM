@@ -69,12 +69,12 @@ namespace ImmPlayer
                 if (node.Info.Id == transformLayer)
                 {
                     SetTransformTarget(-1);
-                    Notice(selection.Count > 0 ? "Grip away from the selection to navigate." : "Grips navigate the scene");
+                    Notice(visibleSelectionCount > 0 ? "Grip away from the selection to navigate." : "Grips navigate the scene");
                     return;
                 }
                 Select(node);
                 SetTransformTarget(owner.selected);
-                Notice(selection.Count > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
+                Notice(visibleSelectionCount > 0 ? $"Grip away from the selection to move {node.Info.Name}" : $"Grip to transform {node.Info.Name}");
             }
 
             private bool HasPoseKeys() => owner.timelineData.TryGetValue(owner.selected, out var data) &&
@@ -116,7 +116,7 @@ namespace ImmPlayer
                 {
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||
                         !owner.timelineClockValid || ink.Count != 0 || pointTargets.Count != 0 ||
-                        selection.Count > 0) return false;
+                        visibleSelectionCount > 0) return false;
                     try
                     {
                         var hand = left ? a : b;
@@ -220,7 +220,7 @@ namespace ImmPlayer
 
             private bool CanChangeTransform() =>
                 Ready && transformLayer >= 0 && transformLayer == owner.selected &&
-                selection.Count == 0 && !SelectionLocked && !recordingPose && !posePending &&
+                visibleSelectionCount == 0 && !SelectionLocked && !recordingPose && !posePending &&
                 (recordArmed ? CanRecord(KeyChannel.Transform) : CanPoseLayer());
 
             private bool CanPoseLayer() => !HasPoseKeys() ||
