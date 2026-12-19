@@ -64,6 +64,7 @@ namespace ImmPlayer
 
         private void LateUpdate()
         {
+            if (artistPanel?.UpdateStoryPreview() == true) return;
             if (attached && XRSettings.isDeviceActive)
             {
                 // A small document can attach before the OpenXR session starts.
@@ -178,6 +179,8 @@ namespace ImmPlayer
                     timelineTab.AddToClassList("primary");
                     BuildBrushBar();
                     Control(header, "View…", OpenViewPage);
+                    Control(header, "Preview", BeginStoryPreview).tooltip =
+                        "Play the story from the beginning with authored viewpoints. B returns to editing.";
                 }
                 documentActions = spatial ? Element(panel, "bar") : header;
                 if (spatial)
@@ -1162,6 +1165,7 @@ namespace ImmPlayer
                 if (IsSpatial) RestoreLayout();
                 if (IsSpatial && DocumentVisible) UpdateDocumentPage();
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
+                if (story != null) return;
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();
                 if (pointer != null) UpdateHandReadout();
                 if (pointer != null) ShowTip(page == null ? pointer.BrushPose : null);
@@ -1216,6 +1220,7 @@ namespace ImmPlayer
 
             public void Dispose()
             {
+                EndStoryPreview();
                 CloseSound();
                 owner.CancelImport();
                 folderRequest++;

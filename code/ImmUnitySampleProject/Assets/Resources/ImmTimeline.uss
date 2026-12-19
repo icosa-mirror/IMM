@@ -1,3 +1,11 @@
+.story-prompt {
+    flex-grow: 1;
+    background-color: rgba(15, 24, 33, 0.88);
+    color: rgb(233, 246, 249);
+    font-size: 29px;
+    -unity-text-align: middle-center;
+    border-radius: 24px;
+}
 .workspace {
     --ink: rgb(223, 233, 237);
     --accent: rgb(101, 225, 196);

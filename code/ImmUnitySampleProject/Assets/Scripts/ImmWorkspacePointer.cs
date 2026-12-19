@@ -93,6 +93,14 @@ namespace ImmPlayer
 
         internal void Dispose() => controllers.Dispose();
 
+        internal void SuspendForPlayback()
+        {
+            SetToolHand(toolHand);
+            controllers.Track(toolHand, false, Pose.identity);
+            controllers.Track(panelHand, false, Pose.identity);
+            foreach (var item in surfaces) item.Panel.style.display = DisplayStyle.None;
+        }
+
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
         internal Action<Pose> Erase;

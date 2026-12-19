@@ -352,6 +352,20 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    The outer transport arrows jump between Start markers or to the end
    or beginning of the active range. Stop and Loop do not intercept jumps.
    With panels hidden, the offhand displays the layer and local frame.
+
+   **Review the story in VR.** From the root timeline, turn off Rec and
+   choose Preview. Playback starts at the beginning of the live document.
+   The editor hides its panels, guides and controllers and temporarily
+   removes the work range and layer visibility overrides. The authored
+   default viewpoint follows its animation and updates at viewpoint changes.
+   Without a visible viewpoint, playback uses the editing view.
+
+   1. Press A to pause or resume. At an authored Stop, use A to continue
+      the story. At a finite end, A replays from the beginning.
+   2. Press Y to cycle visible viewpoints. Move the left stick horizontally
+      to change chapter. Press X to show the controls again.
+   3. Press B to return to the paused editing playhead, workspace placement,
+      range and layer visibility. Preview does not export or reload the file.
 3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
    action To frame copies the full selection into the current drawing,
    including selected strokes already there. Other layers use their current
