@@ -380,6 +380,33 @@ namespace ImmPlayer
                 }
             }
 
+            private readonly List<int> candidates = new();
+
+            // Point tools apply their own falloff, even on transparent ink. Only prune by bounds.
+            private List<int> SweepCandidates(PointTarget target, Vector3 from, Vector3 tip, float radius)
+            {
+                var source = target.Source;
+                candidates.Clear();
+                int count = QueryHits(target.Layer, source.Drawing, source.Revision, new ImmLiveDrawingEdits.StrokeQuery
+                {
+                    Shape = ImmLiveDrawingEdits.QueryShape.SweptSphere,
+                    From = from, To = tip, Radius = radius, Flags = ImmLiveDrawingEdits.QueryFlags.BoundsOnly
+                });
+                bool scan = count < 0;
+                if (scan) count = StrokeCount(source);
+                bool moving = !scan && sweepTool is PaintTool.Nudge or PaintTool.Thickness or PaintTool.Grab;
+                for (int k = 0; k < count; ++k)
+                {
+                    int index = scan ? k : (int)queryHits[k].Ordinal;
+                    if (target.Mask != null && !target.Mask.ContainsKey(index)) continue;
+                    if (!moving || !target.Changes.ContainsKey(index)) candidates.Add(index);
+                }
+                // In-progress edits can leave the indexed bounds before the gesture commits.
+                if (moving)
+                    for (int k = 0; k < target.Changes.Count; ++k) candidates.Add(target.Changes.Keys[k]);
+                return candidates;
+            }
+
             private void SweepColour(PointTarget target, Vector3 tip, float pressure, bool preview = true,
                 float exposureFraction = 1)
             {
@@ -397,9 +424,9 @@ namespace ImmPlayer
                 path.Encapsulate(tip);
                 path.Expand(2 * radius);
                 bool changed = false;
-                for (int index = 0; index < source.Strokes.Length; index++)
+                foreach (int index in SweepCandidates(target, from, tip, radius))
                 {
-                    var (stroke, bounds) = source.Strokes[index];
+                    var (stroke, bounds) = SweepStroke(source, index);
                     if (!bounds.Intersects(path) || (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
                     target.Strength.TryGetValue(index, out var weights);
                     for (int i = 0; i < stroke.Points.Length; i++)
@@ -445,6 +472,9 @@ namespace ImmPlayer
                 {
                     target.Preview ??= new StrokeGhost();
                     bool masked = MaskSweepInk(target);
+                    if (erasing && !masked)
+                        for (int k = 0; k < target.Changes.Count; ++k)
+                            SweepStroke(source, target.Changes.Keys[k]);
                     target.Preview.SetSweep(target.Changes, erasing && !masked ? source.Strokes : null);
                 }
                 target.Preview?.Render(target.Inverse.inverse, owner.view);

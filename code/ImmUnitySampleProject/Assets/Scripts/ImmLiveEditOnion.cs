@@ -282,7 +282,7 @@ namespace ImmPlayer
             }
 
             internal void SetSweep(SortedList<int, ImmLiveDrawingEdits.Stroke> changes,
-                (ImmLiveDrawingEdits.Stroke stroke, Bounds bounds)[] erasedFrom)
+                Dictionary<int, (ImmLiveDrawingEdits.Stroke stroke, Bounds bounds)> erasedFrom)
             {
                 previewGeometry.Clear();
                 foreach (var pair in changes)

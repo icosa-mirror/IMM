@@ -92,9 +92,9 @@ namespace ImmPlayer
                 path.Encapsulate(tip);
                 path.Expand(2 * radius);
                 bool removed = false;
-                for (int index = 0; index < source.Strokes.Length; index++)
+                foreach (int index in SweepCandidates(target, from, tip, radius))
                 {
-                    var (stroke, bounds) = source.Strokes[index];
+                    var (stroke, bounds) = SweepStroke(source, index);
                     if (!bounds.Intersects(path) || (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
                     target.Strength.TryGetValue(index, out var touched);
                     bool changed = false;

@@ -123,7 +123,9 @@ namespace ImmPlayer
                 internal ulong Drawing;
                 internal long? SelectionTick;
                 internal Vector3 Previous;
-                internal (Stroke stroke, Bounds bounds)[] Strokes;
+                internal int Layer;
+                internal ulong Revision;
+                internal Dictionary<int, (Stroke stroke, Bounds bounds)> Strokes = new();
             }
             private readonly Dictionary<int, List<SweepTarget>> sweepTargets = new();
 
@@ -216,26 +218,39 @@ namespace ImmPlayer
             private SweepTarget ReadSweepTarget(int layer, ulong drawing, ulong revision, Vector3 tip,
                 SortedList<int, Stroke> edits = null)
             {
-                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, layer, drawing,
-                    revision, out var info));
-                var target = new SweepTarget { Drawing = drawing, Previous = tip,
-                    Strokes = new (Stroke, Bounds)[info.StrokeCount] };
-                for (int i = 0; i < target.Strokes.Length; ++i)
-                {
-                    if (edits == null || !edits.TryGetValue(i, out var stroke))
-                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, layer, drawing,
-                            revision, i, out stroke, out _));
-                    var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
-                    float width = 0;
-                    foreach (var point in stroke.Points)
-                    {
-                        bounds.Encapsulate(point.Position);
-                        width = Mathf.Max(width, point.Width);
-                    }
-                    bounds.Expand(2 * 1.415f * width);
-                    target.Strokes[i] = (stroke, bounds);
-                }
+                var target = new SweepTarget { Drawing = drawing, Previous = tip, Layer = layer, Revision = revision };
+                if (edits != null)
+                    foreach (var pair in edits) CacheStroke(target, pair.Key, pair.Value);
                 return target;
+            }
+
+            private static void CacheStroke(SweepTarget target, int index, Stroke stroke)
+            {
+                var bounds = new Bounds(stroke.Points[0].Position, Vector3.zero);
+                float width = 0;
+                foreach (var point in stroke.Points)
+                {
+                    bounds.Encapsulate(point.Position);
+                    width = Mathf.Max(width, point.Width);
+                }
+                bounds.Expand(2 * 1.415f * width);
+                target.Strokes[index] = (stroke, bounds);
+            }
+
+            private (Stroke stroke, Bounds bounds) SweepStroke(SweepTarget target, int index)
+            {
+                if (target.Strokes.TryGetValue(index, out var cached)) return cached;
+                ImmLiveEditNative.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, target.Layer, target.Drawing,
+                    target.Revision, index, out var stroke, out _));
+                CacheStroke(target, index, stroke);
+                return target.Strokes[index];
+            }
+
+            private int StrokeCount(SweepTarget target)
+            {
+                ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, target.Layer, target.Drawing,
+                    target.Revision, out var info));
+                return checked((int)info.StrokeCount);
             }
 
             private bool CollectLayer(int layer, Vector3 worldTip, bool selectAll)
@@ -291,11 +306,24 @@ namespace ImmPlayer
                 bool changed = false;
                 selectedDrawings.TryGetValue(drawing, out var hits);
                 bool remove = !selectAll && subtractSweep;
-                for (int i = 0; i < target.Strokes.Length; ++i)
+                // VisitExposures already resolved the drawing, including crossed and held frames.
+                int count = -1;
+                if (!selectAll && TryWorldToInk(layer, out var inverse))
+                    count = QueryHits(layer, drawing, target.Revision, new ImmLiveDrawingEdits.StrokeQuery
+                    {
+                        Shape = ImmLiveDrawingEdits.QueryShape.SweptSphere,
+                        From = target.Previous, To = tip, Radius = radius,
+                        Flags = ImmLiveDrawingEdits.QueryFlags.Eye,
+                        Eye = inverse.MultiplyPoint3x4(owner.view.transform.position)
+                    });
+                bool scan = count < 0;
+                if (scan) count = StrokeCount(target);
+                for (int k = 0; k < count; ++k)
                 {
-                    var (stroke, bounds) = target.Strokes[i];
+                    int i = scan ? k : (int)queryHits[k].Ordinal;
                     if ((hits?.ContainsKey(i) == true) != remove) continue;
-                    if (!selectAll && (!bounds.Intersects(path) ||
+                    var (stroke, bounds) = remove && !scan ? default : SweepStroke(target, i);
+                    if (scan && !selectAll && (!bounds.Intersects(path) ||
                         !TouchesPath(stroke, target.Previous, tip, radius))) continue;
                     hits ??= selectedDrawings[drawing] = new DrawingHits { Layer = layer };
                     if (remove) hits.Remove(i);

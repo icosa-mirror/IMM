@@ -105,9 +105,9 @@ namespace ImmPlayer
                 // to one short step so a stalled frame cannot inflate the drawing.
                 float step = radius * 0.35f * pressure * Mathf.Min(Time.unscaledDeltaTime, 0.05f);
                 if (pointer.Alternate) step = -step;
-                for (int index = 0; index < source.Strokes.Length; index++)
+                foreach (int index in SweepCandidates(target, from, tip, radius))
                 {
-                    var (stroke, bounds) = source.Strokes[index];
+                    var (stroke, bounds) = SweepStroke(source, index);
                     if (!bounds.Intersects(path) || (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
                     var points = target.Changes.TryGetValue(index, out var changed) ? changed.Points : stroke.Points;
                     for (int i = 0; i < points.Length; i++)
@@ -137,7 +137,7 @@ namespace ImmPlayer
                         points = EditablePoints(target, index);
                         points[i].Width = width;
                     }
-                    if (nudge) source.Strokes[index].bounds = bounds;
+                    if (nudge) source.Strokes[index] = (stroke, bounds);
                 }
                 if (preview) PreviewSculpt(target, owner.view);
             }
@@ -149,9 +149,9 @@ namespace ImmPlayer
                 var source = target.Source;
                 float radius = owner.brushWidth * target.Inverse.MultiplyVector(Vector3.right).magnitude;
                 float inner = radius * grabCore;
-                for (int index = 0; index < source.Strokes.Length; index++)
+                foreach (int index in SweepCandidates(target, source.Previous, source.Previous, radius))
                 {
-                    var (stroke, bounds) = source.Strokes[index];
+                    var (stroke, bounds) = SweepStroke(source, index);
                     if (bounds.SqrDistance(source.Previous) > radius * radius ||
                         (target.Mask != null && !target.Mask.ContainsKey(index))) continue;
                     float[] weights = null;

@@ -62,6 +62,23 @@ namespace ImmPlayer
             }
 
             private const float PickRadius = 0.01f;
+            private ImmLiveDrawingEdits.StrokeHit[] queryHits = new ImmLiveDrawingEdits.StrokeHit[32];
+            private bool useLegacyPicking;
+
+            // -1 keeps older native plugins usable. Never retry a stale revision as a different query.
+            private int QueryHits(int layer, ulong drawing, ulong revision, ImmLiveDrawingEdits.StrokeQuery query)
+            {
+                if (useLegacyPicking) return -1;
+                while (true)
+                {
+                    int result = ImmLiveDrawingEdits.QueryStrokes(owner.Doc, layer, drawing, revision,
+                        query, queryHits, out var stats);
+                    if (result == -3) { useLegacyPicking = true; return -1; }
+                    N.Check(result);
+                    if (stats.Count <= queryHits.Length) return (int)stats.Count;
+                    queryHits = new ImmLiveDrawingEdits.StrokeHit[Mathf.NextPowerOfTwo(checked((int)stats.Count))];
+                }
+            }
 
             private struct StrokeHit
             {
@@ -134,9 +151,33 @@ namespace ImmPlayer
                 Vector3 position, ref StrokeHit hit)
             {
                 int doc = owner.Doc;
-                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
                 Vector3 tip = inverse.MultiplyPoint3x4(position);
                 float scaleSquared = inverse.MultiplyVector(Vector3.right).sqrMagnitude;
+                int count = QueryHits(layer, drawing, revision, new ImmLiveDrawingEdits.StrokeQuery
+                {
+                    Shape = ImmLiveDrawingEdits.QueryShape.Nearest,
+                    Flags = ImmLiveDrawingEdits.QueryFlags.CurrentExposure | ImmLiveDrawingEdits.QueryFlags.Eye,
+                    From = tip, Radius = Mathf.Sqrt(hit.DistanceSquared * scaleSquared),
+                    Eye = inverse.MultiplyPoint3x4(owner.view.transform.position)
+                });
+                if (count == 0) return;
+                if (count > 0)
+                {
+                    var match = queryHits[0];
+                    float distance = match.DistanceSquared / scaleSquared;
+                    if (distance >= hit.DistanceSquared) return;
+                    N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision,
+                        (int)match.Ordinal, out var stroke, out var metadata));
+                    int j = (int)match.Segment;
+                    hit = new StrokeHit
+                    {
+                        Found = true, Layer = layer, Index = (int)match.Ordinal, Stroke = stroke,
+                        Source = metadata, DistanceSquared = distance,
+                        Color = Color.Lerp(stroke.Points[j].Color, stroke.Points[j+1].Color, match.Fraction)
+                    };
+                    return;
+                }
+                N.Check(ImmLiveDrawingEdits.GetDrawingInfo(doc, layer, drawing, revision, out var info));
                 // Compare in metres across layers. Prefer newer strokes within a layer on a tie.
                 for (int i = (int)info.StrokeCount - 1; i >= 0 && hit.DistanceSquared > 0; i--)
                 {
