@@ -726,6 +726,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
             bgR == 0.125f && bgG == 0.25f && bgB == 0.5f;
     };
     requireRepeat(checkBackground(doc), "publish document background");
+    requireRepeat(ImmGetActiveSourceChannels(doc) == 0 && ImmGetActiveSourceChannels(-1) < 0,
+        "distinguish a silent scene from an unavailable source count");
     ImmCameraLensV1 lenses[] = {{group, 52, 1.5f}, {sceneRoot, 75, 2}, {removed, 30, 1}};
     ImmCameraCutV1 cuts[] = {{100, sceneRoot, 0}, {200, removed, 0}};
     requireRepeat(ImmAuthoring_SetCameraTrackV1(doc, child, lenses, 3, cuts, 2) == IMM_AUTHORING_INVALID_ARGUMENT,

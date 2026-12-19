@@ -14,6 +14,7 @@
 
 
 #include "player.h"
+#include "libImmImporter/src/document/layerSound.h"
 #include "libImmImporter/src/document/layer.h"
 #include "libImmImporter/src/document/layerEffect.h"
 #include "libImmImporter/src/document/layerInstance.h"
@@ -3114,6 +3115,32 @@ namespace ImmPlayer
             return 0;
         }
         return doc->GetCurrentChapter();
+    }
+
+    // Count source channels requested by the current document, independent
+    // of device speaker layout and backend voice allocation.
+    int32_t Player::GetActiveSourceChannels(int docId)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto *doc = (Document *)mDocuments.GetAddress(docId);
+        if (doc->GetLoadingState() != Document::LoadingState::Loaded) return -4;
+        auto *sequence = doc->GetSequence();
+        if (IsLoadingAsync(sequence)) return -7;
+        const auto *context = doc->GetTimelinePreviewContext();
+        if (context && !doc->GetTimelinePreviewAudioEnabled()) return 0;
+        int32_t channels = 0;
+        sequence->Recurse([&](Layer *layer, int, int, bool) {
+            if (layer->GetType() != Layer::Type::Sound || !layer->GetLoaded() ||
+                (context && !context->Contains(layer)) || !layer->GetWorldVisible(context)) return true;
+            auto *sound = static_cast<LayerSound*>(layer->GetImplementation());
+            if (!sound || !sound->GetPlaying() || sound->GetPaused() || sound->MonitorGain() <= 0) return true;
+            const uint32_t count = sound->GetCompressed() ? sound->GetEncodedChannels() : sound->GetSound()->mNumChannels;
+            if (!count || count > uint32_t(INT32_MAX - channels)) { channels = -3; return false; }
+            channels += static_cast<int32_t>(count);
+            return true;
+        }, false, false, false, false);
+        return channels;
     }
 
     bool Player::GetHasAudio(int id)

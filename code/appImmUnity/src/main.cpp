@@ -4036,6 +4036,12 @@ extern "C" void UNITY_INTERFACE_EXPORT SetSound(int id, float volume)
     iPlayer().SetDocumentVolume(id, volume);
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmGetActiveSourceChannels(int32_t docId)
+{
+    try { return iPlayer().GetActiveSourceChannels(docId); }
+    catch (...) { return -5; }
+}
+
 extern "C" bool UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API GetDocumentHasAudio(int id)
 {
     return iPlayer().GetHasAudio(id);

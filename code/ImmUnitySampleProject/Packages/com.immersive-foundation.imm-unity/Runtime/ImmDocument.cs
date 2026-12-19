@@ -1058,6 +1058,21 @@ namespace ImmPlayer
 
         #endregion
 
+        /// <summary>Count source channels on visible, playing, unmuted sounds.</summary>
+        public bool TryGetActiveSourceChannels(out int channels)
+        {
+            channels = 0;
+            if (!IsLoaded) return false;
+            try
+            {
+                int result = ImmNativePlugin.ImmGetActiveSourceChannels(DocumentId);
+                if (result < 0) return false;
+                channels = result;
+                return true;
+            }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
         #region Layer Editing
 
         public bool SetLayerVisible(int layerId, bool visible)

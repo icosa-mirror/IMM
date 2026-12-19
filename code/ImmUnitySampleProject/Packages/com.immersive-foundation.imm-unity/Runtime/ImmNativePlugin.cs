@@ -342,6 +342,10 @@ namespace ImmPlayer
         [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool GetDocumentHasAudio(int id);
 
+        // Active source channels in the evaluated scene, not the device output layout.
+        [DllImport(DllName)]
+        internal static extern int ImmGetActiveSourceChannels(int docId);
+
         /// <summary>
         /// Abandon an in-flight document load instead of waiting for it or unloading the document.
         /// </summary>

@@ -125,6 +125,7 @@ namespace ImmPlayer {
         void Continue(int id);       // continue from a stop
 
         bool GetHasAudio(int id);
+        int32_t GetActiveSourceChannels(int docId);
         float GetDocumentVolume(int id) const ; // get master volume in [0.0f, 1.0f]
         void SetDocumentVolume(int id, float volume); // set master volume in [0.0f, 1.0f]
 
