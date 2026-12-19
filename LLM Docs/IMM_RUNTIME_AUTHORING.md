@@ -534,13 +534,20 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    markers are references. A key at the loop endpoint remains visible and
    editable from either side of the marker. Later authored keys are retained.
    Transform and opacity recording use the parent sequence's authored time.
-   A take ends when the parent clip ends or its time offset changes. Undo
-   and redo seek to the take in scene time.
+   A take starts at the playhead, even between frames. During playback it
+   samples once per frame and ends at the work range boundary, a parent
+   clip cut or a change to the parent clock. A paused take updates one key.
+   Recording over an existing end key preserves its outgoing easing.
+   Undo and redo seek to the take in scene time.
    Range key moves, copies and draw-in endpoints use the same conversion
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
-   and their interpolation without changing key times or unselected keys.
+   at fixed times. It reverses easing between adjacent selected keys,
+   swapping Ease in and Ease out. Gaps containing unselected keys and the
+   curve after the final selected key retain their interpolation.
+   Grip moves, ALT copies and range edits check that each destination
+   stays in the same parent clip clock.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
    Outside Keys mode, touch a clip and use Delete clip to remove that span

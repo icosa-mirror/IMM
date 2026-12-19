@@ -13,7 +13,7 @@ namespace ImmPlayer
             private Button recordButton;
             private bool recordArmed, recordingPose;
             private bool waitForGripRelease, waitForOpacityRelease;
-            private long lastRecordTick;
+            private long firstRecordTick, lastRecordTick;
             private long recordOrigin;
             private ulong recordRevision;
             private readonly List<N.Key> recordedKeys = new();
@@ -99,12 +99,13 @@ namespace ImmPlayer
                     return false;
                 }
                 recordRevision = owner.revisions.Presented;
-                lastRecordTick = owner.timelineClock.local;
+                firstRecordTick = lastRecordTick = owner.timelineClock.local;
                 recordedKeys.Clear();
                 return true;
             }
 
             private bool TakeEnded() => owner.timelineClock.local < lastRecordTick ||
+                (loopRange && (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut)) ||
                 CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
 
             private void BeginPoseRecording(Matrix4x4 local)
@@ -128,7 +129,11 @@ namespace ImmPlayer
             {
                 long local = owner.timelineClock.local - recordOrigin;
                 double seconds = local / (double)SequenceTicksPerSecond;
-                return Playing ? FrameAt(seconds) / (double)owner.timelineFrameRate : seconds;
+                if (!Playing) return seconds;
+                // A take can start between frames, including at a trimmed clip
+                // or range boundary. Never replace a key before the grip began.
+                double start = (firstRecordTick - recordOrigin) / (double)SequenceTicksPerSecond;
+                return Math.Max(start, FrameAt(seconds) / (double)owner.timelineFrameRate);
             }
 
             private void SamplePose(Matrix4x4 local)
