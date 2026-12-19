@@ -25,8 +25,7 @@ namespace ImmPlayer
                 _ => TimelineSize
             };
 
-            private const int PageTabsHeight = 76;
-            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, PageTabsHeight);
+            private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
             private static string PageTitle(WorkspaceTab tab) =>
                 tab == WorkspaceTab.Empty ? "Pages detached" : $"{tab} · Grip to detach";
 

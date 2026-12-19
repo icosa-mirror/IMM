@@ -279,8 +279,6 @@ namespace ImmPlayer
                 {
                     BuildWorkspaceFooter();
                     pageTabs = Element(panel, "bar");
-                    pageTabs.AddToClassList("page-tabs");
-                    pageTabs.style.height = PageTabsHeight;
                     pageTabs.style.marginTop = new StyleLength(StyleKeyword.Auto);
                     foreach (var tab in new[] { brush, colorButton, timelineTab, documentTab })
                     {
