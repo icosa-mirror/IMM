@@ -115,7 +115,9 @@ controls and artwork. Keep items open until the interaction is verified.
 
 #### Second headset review
 
-1. [x] Label the grip area for detaching multiple pages and keep page shortcuts along the bottom.
+1. [x] Keep page shortcuts along the bottom. Aim the drawing hand at a title
+   until it highlights, hold grip, move the controller and release to place
+   the page. The same gesture moves a floating page. Near grabs still work.
 2. [x] Keep labels alongside CC0 vector icons on Tools, Colour, Timeline,
    Document, View and Settings. Source [CC0 Icons](https://cc0-icons.jonh.eu/).
 3. [x] View → Wireframe shows the active layer's paused drawing with stroke and

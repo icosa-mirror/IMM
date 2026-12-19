@@ -26,8 +26,13 @@ namespace ImmPlayer
             };
 
             private static Vector2 MainSize(WorkspaceTab tab) => PageSize(tab) + new Vector2(0, 44);
-            private static string PageTitle(WorkspaceTab tab) =>
-                tab == WorkspaceTab.Empty ? "Pages detached" : $"{tab} · Grip to detach";
+            private void UpdatePageHandle(WorkspaceTab tab)
+            {
+                bool empty = tab == WorkspaceTab.Empty;
+                pageHandle.text = empty ? "Pages detached" : $"{tab} · Grip & drag";
+                pageHandle.tooltip = empty ? "Hold grip to move the workspace" :
+                    "Hold grip and move to detach this page. Release to place it.";
+            }
 
             private void ResizeWorkspace(Vector2 size)
             {
@@ -132,9 +137,9 @@ namespace ImmPlayer
                 ClosePage();
             }
 
-            private ImmWorkspacePointer.Surface LiftPage(Vector2 point)
+            private ImmWorkspacePointer.Surface LiftPage()
             {
-                if (page != null || activeTab == WorkspaceTab.Empty || !pageHandle.layout.Contains(point))
+                if (page != null || activeTab == WorkspaceTab.Empty)
                     return null;
                 return DetachPage(activeTab);
             }
@@ -147,8 +152,9 @@ namespace ImmPlayer
                 window.style.width = document.worldSpaceSize.x;
                 window.style.height = document.worldSpaceSize.y;
                 var top = Element(window, "bar");
-                var label = new Label(tab.ToString());
+                var label = new Label(tab.ToString()) { tooltip = "Hold grip and move this panel" };
                 label.AddToClassList("title");
+                label.AddToClassList("floating-title");
                 top.Add(label);
                 if (tab == WorkspaceTab.Timeline)
                 {
@@ -161,6 +167,7 @@ namespace ImmPlayer
                 window.Add(content);
                 if (tab == WorkspaceTab.Timeline) window.Add(timelineOptions);
                 var item = pointer.Register(document.transform, window);
+                item.GripHandle = label;
                 floating.Add(tab, item);
                 ShowTab(!floating.ContainsKey(WorkspaceTab.Timeline) ? WorkspaceTab.Timeline :
                     !floating.ContainsKey(WorkspaceTab.Tools) ? WorkspaceTab.Tools :
@@ -194,7 +201,7 @@ namespace ImmPlayer
                 if (floating.ContainsKey(tab)) { DockPage(tab); return; }
                 activeTab = tab;
                 ResizeWorkspace(MainSize(tab));
-                if (pageHandle != null) pageHandle.text = PageTitle(tab);
+                if (pageHandle != null) UpdatePageHandle(tab);
                 if (pageTabs != null) pageTabs.style.display = DisplayStyle.Flex;
                 RefreshHeading();
                 bool timeline = tab == WorkspaceTab.Timeline;

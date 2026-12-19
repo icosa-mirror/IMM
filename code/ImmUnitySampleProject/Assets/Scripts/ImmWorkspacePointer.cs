@@ -13,14 +13,19 @@ namespace ImmPlayer
         internal sealed class Surface
         {
             internal Transform Pose;
-            internal VisualElement Panel;
+            internal VisualElement Panel, GripHandle;
             internal bool ToolReady, SupportReady;
         }
         private readonly System.Collections.Generic.List<Surface> surfaces = new();
         private readonly Surface main;
         private Surface active, grabbed;
         private VisualElement panel => active.Panel;
-        internal Func<Vector2, Surface> LiftPage;
+        private Func<Surface> liftPage;
+        internal void SetPageHandle(VisualElement handle, Func<Surface> detach)
+        {
+            main.GripHandle = handle;
+            liftPage = detach;
+        }
         internal Action LayoutChanged;
 
         internal Surface Register(Transform pose, VisualElement root)
@@ -189,10 +194,13 @@ namespace ImmPlayer
                 return true;
             }
             if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured) return false;
-            // A distant ray crossing the panel must not hijack a scene grab.
+            // Only a highlighted title accepts a distant grip. A ray crossing the
+            // body of a panel must not hijack a scene grab.
+            if (!supportGrip && hovered != null && hovered == active.GripHandle)
+                return BeginPanelMove(active, grip, true);
+
             float best = 0.065f;
             grabbed = null;
-            Vector2 local = default;
             Vector3 projected = default;
             foreach (var item in surfaces)
             {
@@ -206,7 +214,6 @@ namespace ImmPlayer
                 grabbed = item;
                 projected = point;
                 best = Mathf.Abs(depth);
-                local = Local(item.Panel, point);
             }
             if (grabbed == null) return false;
             if (supportGrip)
@@ -215,7 +222,16 @@ namespace ImmPlayer
                 PointAt(projected, false, default);
                 if (RouteControlGrip(true)) return true;
             }
-            if (grabbed == main) grabbed = LiftPage?.Invoke(local) ?? main;
+            return BeginPanelMove(grabbed, grip, OverTitle(grabbed, projected));
+        }
+
+        private static bool OverTitle(Surface item, Vector3 point) =>
+            item.GripHandle != null && item.GripHandle.resolvedStyle.display != DisplayStyle.None &&
+            item.GripHandle.visible && Inside(item.GripHandle, point);
+
+        private bool BeginPanelMove(Surface item, Pose grip, bool title)
+        {
+            grabbed = item == main && title ? liftPage?.Invoke() ?? main : item;
             Quaternion inverse = Quaternion.Inverse(grip.rotation);
             panelInGrip = new Pose(inverse * (grabbed.Pose.position - grip.position), inverse * grabbed.Pose.rotation);
             if (grabbed == main) SetPinned(true);
@@ -676,6 +692,8 @@ namespace ImmPlayer
             cursor.style.left = local.x - 6;
             cursor.style.top = local.y - 6;
             VisualElement target = drag ?? Hit(panel, point);
+            // Keep titles out of tap hit testing. Touching one must leave grip available.
+            if (target == null && OverTitle(active, point)) target = active.GripHandle;
             if (Haptics && down && target != null)
             {
                 var device = InputDevices.GetDeviceAtXRNode(contact ?? toolHand);

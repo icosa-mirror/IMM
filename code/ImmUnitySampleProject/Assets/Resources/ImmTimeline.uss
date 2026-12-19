@@ -87,6 +87,8 @@
 .control.delete-layer { background-color: rgb(154, 46, 49); color: white; }
 .key-tools > .control, .brush-options > .control, .frame-tools > .control { padding-left: 6px; padding-right: 6px; }
 .control:hover, .layer:hover, .aim { background-color: rgb(55, 76, 92); }
+.floating-title { height: 40px; -unity-text-align: middle-left; border-radius: 6px; }
+.page-handle.aim, .floating-title.aim { background-color: var(--accent); color: rgb(11, 33, 38); }
 .primary, .control:active { background-color: var(--accent); color: rgb(11, 33, 38); }
 .panel-shortcut {
     flex-direction: row;

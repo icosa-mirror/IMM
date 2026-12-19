@@ -287,10 +287,11 @@ namespace ImmPlayer
                         tab.style.flexBasis = 0;
                     }
                     panel.style.paddingTop = 52;
-                    pageHandle = new Label(PageTitle(WorkspaceTab.Timeline));
+                    pageHandle = new Label();
+                    UpdatePageHandle(WorkspaceTab.Timeline);
                     pageHandle.AddToClassList("page-handle");
                     panel.Add(pageHandle);
-                    pointer.LiftPage = LiftPage;
+                    pointer.SetPageHandle(pageHandle, LiftPage);
                     pointer.LayoutChanged = SaveLayout;
                     pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
                     var preferences = Shortcut(panel, "Settings", "settings", OpenSettings);
