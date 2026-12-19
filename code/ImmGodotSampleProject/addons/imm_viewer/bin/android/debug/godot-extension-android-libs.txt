@@ -2,7 +2,7 @@ Configuration=Debug
 OutputDir=code/ImmGodotSampleProject/addons/imm_viewer/bin/android/debug
 ExpectedLibraryCount=2
 GodotCppLib=thirdparty/godot-cpp/bin/libgodot-cpp.android.template_debug.arm64.a
-GeneratedUtc=2026-12-19T13:02:39.0665227Z
+GeneratedUtc=2026-12-19T13:32:31.0781798Z
 Libraries:
-FOUND	libimm_godot_extension.arm64.so	6278816	2026-12-19T13:02:37.9591888Z
-FOUND	libImmGodotPlugin.so	24001896	2026-12-19T13:02:37.4321792Z
+FOUND	libimm_godot_extension.arm64.so	6278816	2026-12-19T13:32:29.9378688Z
+FOUND	libImmGodotPlugin.so	24001896	2026-12-19T13:32:29.6448661Z
