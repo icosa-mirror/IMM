@@ -294,6 +294,16 @@ namespace ImmPlayer
                 return KeyTime(node, SequenceTick(owner.timelinePlayTime), out long tick, out origin) ? tick : -1;
             }
 
+            private string KeyDestinationError(LayerNode node, long tick, long origin)
+            {
+                if (tick < 0 || tick + origin < 0) return "Before the start of the timeline";
+                if (owner.timelineClock.duration > 0 && tick + origin >= owner.timelineClock.duration)
+                    return "Past the end of the timeline";
+                if (!KeyTime(node, tick + origin, out _, out long destinationOrigin) || destinationOrigin != origin)
+                    return "Outside the parent clip";
+                return null;
+            }
+
             private long keyOrigin;
             private double RulerTime(double seconds) => seconds + keyOrigin / (double)SequenceTicksPerSecond;
 
@@ -577,9 +587,8 @@ namespace ImmPlayer
                 foreach (var source in movingKeys)
                 {
                     long destination = SequenceTick(source.seconds) + shift;
-                    if (!owner.CanEditTimelineKey(node.Info.Id, source) || destination < 0 ||
-                        destination + grabbedOriginTick < 0 ||
-                        (owner.timelineClock.duration > 0 && destination + grabbedOriginTick >= owner.timelineClock.duration) ||
+                    if (!owner.CanEditTimelineKey(node.Info.Id, source) ||
+                        KeyDestinationError(node, destination, grabbedOriginTick) != null ||
                         (shift != 0 && (duplicateKey || !selectedKeyTicks.Contains(destination)) &&
                          SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
                          SequenceTick(existing.seconds) == destination))

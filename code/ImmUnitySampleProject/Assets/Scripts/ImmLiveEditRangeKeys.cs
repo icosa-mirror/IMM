@@ -175,11 +175,8 @@ namespace ImmPlayer
                     foreach (var key in selectedKeys)
                     {
                         long tick = SequenceTick(key.seconds) + delta;
-                        if (tick < 0 || tick + origin < 0) return "Before the start of the timeline";
-                        if (owner.timelineClock.duration > 0 && tick + origin >= owner.timelineClock.duration)
-                            return "Past the end of the timeline";
-                        if (!KeyTime(node, tick + origin, out _, out long targetOrigin) || targetOrigin != origin)
-                            return "Outside the parent clip";
+                        var error = KeyDestinationError(node, tick, origin);
+                        if (error != null) return error;
                         if (occupiedTimes.Contains(tick)) return "A key already occupies that time";
                     }
                     return "";
