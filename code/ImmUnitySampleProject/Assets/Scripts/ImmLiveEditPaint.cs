@@ -105,7 +105,10 @@ namespace ImmPlayer
             private bool tapCandidate;
             private bool lineGrip, liveLine;
             private Vector3 lastLineTip;
-            private Material inkMaterial;
+            private ImmStrokePreview stamp;
+            private readonly List<PaintPoint> stampPoints = new(2 * CapSteps + 1);
+            private (BrushSectionType shape, bool rounded, Color color, float opacity)? stampStyle;
+            private Pose tapPose;
             private Matrix4x4 worldToInk;
             private int inkLayer, inkSlot;
             private ulong inkRevision;
@@ -114,13 +117,9 @@ namespace ImmPlayer
 
             private VisualElement brushBar;
             private GameObject tipObject;
-            private MeshFilter tipFilter;
-            private MeshRenderer tipRenderer;
             private Mesh outlineMesh;
             private Material outlineMaterial;
             private Transform coreTip;
-            private bool outlineShown;
-            private bool boxShown;
 
             private void CreateOutline()
             {
@@ -139,7 +138,7 @@ namespace ImmPlayer
                 }
                 outlineMesh = new Mesh { name = "Stroke tool radius", vertices = points };
                 outlineMesh.SetIndices(lines, MeshTopology.Lines, 0);
-                outlineMaterial = new Material(InkMaterial) { color = new Color(0.28f, 1, 0.87f) };
+                outlineMaterial = new Material(Resources.Load<Material>("ImmToolUnlit")) { color = new Color(0.28f, 1, 0.87f) };
                 coreTip = new GameObject("Tool inner radius").transform;
                 coreTip.SetParent(tipObject.transform, false);
                 coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
@@ -150,44 +149,44 @@ namespace ImmPlayer
 
             private void ShowTip(Pose? aim)
             {
-                if (!aim.HasValue || ink.Count >= 2 || poseLayer >= 0)
+                bool show = aim.HasValue && ink.Count < 2 && poseLayer < 0;
+                bool outline = show && owner.TargetsStroke;
+                if (tipObject != null) tipObject.SetActive(outline);
+                if (!show || outline) stamp?.Hide();
+                if (!show) return;
+
+                var pose = new Pose(TipPosition(aim.Value), aim.Value.rotation);
+                if (outline)
                 {
-                    if (tipObject != null) tipObject.SetActive(false);
+                    if (tipObject == null)
+                    {
+                        tipObject = new GameObject("Stroke tool radius");
+                        CreateOutline();
+                        tipObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
+                        tipObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
+                    }
+                    tipObject.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                    tipObject.transform.localScale = Vector3.one * (2 * owner.brushWidth);
+                    coreTip.gameObject.SetActive(InnerRadius > 0);
+                    if (InnerRadius > 0) coreTip.localScale = Vector3.one * InnerRadius;
                     return;
                 }
-                if (tipObject == null)
-                {
-                    tipObject = new GameObject("Brush tip");
-                    tipFilter = tipObject.AddComponent<MeshFilter>();
-                    tipRenderer = tipObject.AddComponent<MeshRenderer>();
-                }
-                tipObject.SetActive(true);
-                tipObject.transform.position = TipPosition(aim.Value);
-                tipObject.transform.rotation = aim.Value.rotation;
-                var shape = owner.TargetsStroke ? BrushSectionType.Circle : owner.brushShape;
-                bool outline = owner.TargetsStroke;
-                if (outline && outlineMesh == null) CreateOutline();
-                bool box = shape == BrushSectionType.Square ||
-                    (shape == BrushSectionType.Segment && !owner.roundedEnds);
-                if (tipFilter.sharedMesh == null || box != boxShown || outline != outlineShown)
-                {
-                    tipFilter.sharedMesh = outline ? outlineMesh : Resources.GetBuiltinResource<Mesh>(box ? "Cube.fbx" : "Sphere.fbx");
-                    tipRenderer.sharedMaterial = outline ? outlineMaterial : InkMaterial;
-                    boxShown = box;
-                    outlineShown = outline;
-                }
-                if (coreTip != null)
-                {
-                    bool core = InnerRadius > 0;
-                    coreTip.gameObject.SetActive(core);
-                    if (core) coreTip.localScale = Vector3.one * InnerRadius;
-                }
-                float height = shape == BrushSectionType.Segment ? 0.05f : shape == BrushSectionType.Ellipse ? 0.3f : 1;
-                tipObject.transform.localScale = new Vector3(1, height, 1) * (2 * owner.brushWidth);
-            }
 
-            private Material InkMaterial => inkMaterial ??= new Material(
-                Resources.Load<Material>("ImmToolUnlit")) { color = owner.brushColor };
+                // Build the same rings as a committed tap, in unit coordinates.
+                // Moving or resizing the tool only changes its transform.
+                var style = (owner.brushShape, owner.roundedEnds, owner.brushColor, owner.brushOpacity);
+                if (!stampStyle.HasValue || !stampStyle.Value.Equals(style))
+                {
+                    stamp ??= new ImmStrokePreview(2 * CapSteps + 1);
+                    stamp.Begin(owner.brushShape, Matrix4x4.identity);
+                    FillStamp(stampPoints, new PaintPoint { Normal = Vector3.up, Color = owner.brushColor.linear },
+                        Vector3.forward, 1, false);
+                    stamp.Append(stampPoints, false, 0);
+                    stampStyle = style;
+                }
+                bool pendingTap = ink.Count == 1 && pass == null && tapCandidate;
+                stamp.PlaceStamp(pendingTap ? tapPose : pose, owner.brushWidth);
+            }
 
             private void CancelPaint()
             {
@@ -471,16 +470,21 @@ namespace ImmPlayer
             {
                 // A tap spans one brush diameter, centred on the press. Use ordinary
                 // stroke points so the result remains selectable and editable.
-                var centre = ink[0];
                 var points = EndPoints > 0 ? cappedInk : ink;
+                FillStamp(points, ink[0], tapAxis, inkWidth, owner.viewFade);
+                preview.Append(points, owner.viewFade, 0);
+            }
+
+            private void FillStamp(List<PaintPoint> points, PaintPoint centre, Vector3 axis, float width, bool directional)
+            {
                 points.Clear();
                 void Add(float offset, float radius)
                 {
                     var point = centre;
-                    point.Position += tapAxis * (offset * inkWidth);
-                    point.Width = radius * inkWidth;
+                    point.Position += axis * (offset * width);
+                    point.Width = radius * width;
                     point.Alpha = owner.brushOpacity;
-                    if (owner.viewFade) point.Direction = ViewDirection(point.Position);
+                    if (directional) point.Direction = ViewDirection(point.Position);
                     points.Add(point);
                 }
                 if (owner.roundedEnds)
@@ -500,7 +504,6 @@ namespace ImmPlayer
                     Add(1, 1);
                     if (EndPoints > 0) Add(1, 0);
                 }
-                preview.Append(points, owner.viewFade, 0);
             }
 
             private Stroke FinishInk()
@@ -533,6 +536,7 @@ namespace ImmPlayer
                     {
                         CancelPaint();
                         if (!BeginPaint()) return;
+                        tapPose = new Pose(TipPosition(aim), aim.rotation);
                         tapAxis = worldToInk.MultiplyVector(aim.forward).normalized;
                         tapCandidate = true;
                     }

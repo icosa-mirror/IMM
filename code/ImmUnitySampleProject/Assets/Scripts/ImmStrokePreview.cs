@@ -28,8 +28,11 @@ namespace ImmPlayer
         private const MeshUpdateFlags Flags = MeshUpdateFlags.DontRecalculateBounds |
             MeshUpdateFlags.DontValidateIndices;
 
-        internal ImmStrokePreview()
+        private readonly int capacity;
+
+        internal ImmStrokePreview(int capacity = MaxPoints)
         {
+            this.capacity = capacity;
             mesh.MarkDynamic();
             var obj = new GameObject("Stroke preview");
             obj.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -50,11 +53,11 @@ namespace ImmPlayer
             sides = FillSection(brush, section);
             indicesPerStep = (flat ? 1 : sides) * 6;
             mesh.Clear();
-            mesh.SetVertexBufferParams(MaxPoints * sides,
+            mesh.SetVertexBufferParams(capacity * sides,
                 new VertexAttributeDescriptor(VertexAttribute.Position),
                 new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
-            var indices = new ushort[(MaxPoints - 1) * indicesPerStep];
-            for (int i = 0, k = 0; i < MaxPoints - 1; i++)
+            var indices = new ushort[(capacity - 1) * indicesPerStep];
+            for (int i = 0, k = 0; i < capacity - 1; i++)
             for (int j = 0; j < indicesPerStep / 6; j++)
             {
                 int a = i * sides + j, b = i * sides + (j + 1) % sides;
@@ -138,6 +141,14 @@ namespace ImmPlayer
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, (count - 1) * indicesPerStep)
                 { bounds = bounds, vertexCount = count * sides }, Flags);
             mesh.bounds = bounds;
+            renderer.enabled = true;
+        }
+
+        internal void PlaceStamp(Pose pose, float radius)
+        {
+            var transform = renderer.transform;
+            transform.SetPositionAndRotation(pose.position, pose.rotation);
+            transform.localScale = Vector3.one * radius;
             renderer.enabled = true;
         }
 

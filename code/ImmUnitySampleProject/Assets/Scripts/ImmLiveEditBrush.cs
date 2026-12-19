@@ -122,7 +122,6 @@ namespace ImmPlayer
                 var contrast = color.grayscale > 0.52f ? Color.black : Color.white;
                 colorButton.style.color = contrast;
                 if (colorButton.Q<Image>() is Image drop) drop.tintColor = contrast;
-                if (inkMaterial != null) inkMaterial.color = color;
             }
 
             private static void BrushSlider(VisualElement row, System.Action<float> change,

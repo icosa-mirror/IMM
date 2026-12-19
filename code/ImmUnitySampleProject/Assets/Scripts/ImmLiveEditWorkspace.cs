@@ -1281,7 +1281,7 @@ namespace ImmPlayer
                 ReleaseOnion();
                 if (outlineMesh != null) UnityEngine.Object.Destroy(outlineMesh);
                 if (outlineMaterial != null) UnityEngine.Object.Destroy(outlineMaterial);
-                if (inkMaterial != null) UnityEngine.Object.Destroy(inkMaterial);
+                stamp?.Dispose();
                 if (surface != null)
                 {
                     surface.SetActive(false);
