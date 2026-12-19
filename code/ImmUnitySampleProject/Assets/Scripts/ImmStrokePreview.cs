@@ -90,22 +90,53 @@ namespace ImmPlayer
         internal static void Basis(IReadOnlyList<PaintPoint> points, int i,
             out Vector3 tangent, out Vector3 u, out Vector3 v)
         {
-            int count = points.Count;
+            // Match PaintGeometry::ComputeTangent. Unity's Vector3.normalized
+            // drops short but valid segments when the workspace is enlarged.
+            const float epsilon = 1e-7f;
             var point = points[i];
-            Vector3 back = i == 0 ? Vector3.zero : (point.Position - points[i - 1].Position).normalized;
-            Vector3 forward = i == count - 1 ? Vector3.zero : (points[i + 1].Position - point.Position).normalized;
-            // A flat cap shares its centre with the adjacent full-width ring.
-            // Use the next distinct sample for the normal stored on the tip.
-            if (i == 0 && forward == Vector3.zero && count > 2)
-                forward = (points[2].Position - point.Position).normalized;
-            if (i == count - 1 && back == Vector3.zero && count > 2)
-                back = (point.Position - points[i - 2].Position).normalized;
-            tangent = (back + forward).normalized;
-            if (tangent == Vector3.zero) tangent = back;
-            u = Vector3.Cross(point.Normal, tangent).normalized;
-            if (u == Vector3.zero)
+            Vector3 back = default, forward = default;
+            for (int j = i - 1; j >= 0; --j)
+            {
+                var delta = point.Position - points[j].Position;
+                float length = delta.magnitude;
+                if (length < epsilon) continue;
+                back = delta / length;
+                break;
+            }
+            for (int j = i + 1; j < points.Count; ++j)
+            {
+                var delta = points[j].Position - point.Position;
+                float length = delta.magnitude;
+                if (length < epsilon) continue;
+                forward = delta / length;
+                break;
+            }
+            tangent = back + forward;
+            float magnitude = tangent.magnitude;
+            if (magnitude <= epsilon)
+            {
+                tangent = points[points.Count - 1].Position - points[0].Position +
+                    new Vector3(1e-6f, 2e-6f, 3e-6f);
+                magnitude = tangent.magnitude;
+            }
+            tangent = magnitude > 0 ? tangent / magnitude : Vector3.forward;
+            u = Vector3.Cross(point.Normal, tangent);
+            float width = u.magnitude;
+            if (width >= epsilon) u /= width;
+            else
                 u = Vector3.Cross(Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right, tangent).normalized;
             v = Vector3.Cross(tangent, u).normalized;
+        }
+
+        // The native packer separates coincident cap centres from their rims.
+        // Offset the rendered vertex only, preserving the authored path.
+        internal static Vector3 RingCentre(IReadOnlyList<PaintPoint> points, int i, Vector3 tangent)
+        {
+            var centre = points[i].Position;
+            if (points.Count < 2) return centre;
+            if (i == 0 && centre.Equals(points[1].Position)) return centre - tangent * 0.0001f;
+            if (i == points.Count - 1 && centre.Equals(points[i - 1].Position)) return centre + tangent * 0.0001f;
+            return centre;
         }
 
         internal const int MaxPoints = 8192;
@@ -127,12 +158,13 @@ namespace ImmPlayer
                 // Keep the controller normal until the final tangent is known.
                 if (i < count - 1) point.Normal = v;
                 points[i] = point;
+                var centre = RingCentre(points, i, tangent);
                 Color color = point.Color;
                 color.a = point.Alpha;
                 for (int j = 0; j < sides; j++)
                 {
                     Vector2 offset = section[j] * point.Width;
-                    Vector3 pos = placement.MultiplyPoint3x4(point.Position + u * offset.x + v * offset.y);
+                    Vector3 pos = placement.MultiplyPoint3x4(centre + u * offset.x + v * offset.y);
                     bounds.Encapsulate(pos);
                     tail[(i - first) * sides + j] = new Vertex { position = pos, color = color };
                 }

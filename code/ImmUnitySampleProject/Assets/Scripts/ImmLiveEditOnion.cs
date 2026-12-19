@@ -325,7 +325,8 @@ namespace ImmPlayer
                     for (int j = 0; j < points.Length; j++)
                     {
                         var point = points[j];
-                        ImmStrokePreview.Basis(points, j, out _, out var u, out var v);
+                        ImmStrokePreview.Basis(points, j, out var tangent, out var u, out var v);
+                        var centre = ImmStrokePreview.RingCentre(points, j, tangent);
                         if (pointColors) tint = point.Color;
                         tint.a = point.Alpha * (alpha ?? (sides == 2 ? 0.32f : 0.18f));
                         if (erasedFrom != null)
@@ -334,7 +335,7 @@ namespace ImmPlayer
                         for (int k = 0; k < sides; k++)
                         {
                             var offset = section[k] * point.Width;
-                            vertices.Add(point.Position + u * offset.x + v * offset.y);
+                            vertices.Add(centre + u * offset.x + v * offset.y);
                             colors.Add(tint);
                             if (j == 0 || (sides == 2 && k > 0)) continue;
                             int a = start + k, b = start + (k + 1) % sides;
