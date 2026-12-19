@@ -431,6 +431,27 @@ namespace ImmPlayer.Authoring
             Error = null;
         }
 
+        /// <summary>Query a prepared paint exposure using the exact Layer supplied to SetTracks.
+        /// Supply drawing-local coordinates. Returns -4 while the presentation is changing,
+        /// -1 for an unknown layer or drawing, otherwise the shared QueryStrokes status.
+        /// Consume ordinals against that same layer snapshot only.</summary>
+        public int QueryStrokes(int frame, Layer layer, ImmLiveDrawingEdits.StrokeQuery query,
+            ImmLiveDrawingEdits.StrokeHit[] hits, out ImmLiveDrawingEdits.StrokeQueryStats stats)
+        {
+            stats = default;
+            if (_disposed || _document == null || _presented == null || _presented != _target ||
+                _playingAudio || _seek != 0 || _commit != 0 || _loopCommit != 0 || _pendingLoops.Count != 0 ||
+                (uint)frame >= (uint)_presented[0].Frames.Length ||
+                (_hasAudio ? _evaluatedFrame != frame : !SameExposure(_presented, _evaluatedFrame, frame)))
+                return -4;
+
+            int index = Array.IndexOf(_presented, layer);
+            if (index < 0 || !_bindings[index].Handles.TryGetValue(layer.Frames[frame], out ulong handle))
+                return -1;
+            return ImmLiveDrawingEdits.QueryStrokes(_document.DocumentId, _bindings[index].NativeId,
+                handle, _nativePresented, query, hits, out stats);
+        }
+
         /// <summary>After PrepareFrame succeeds, hide selected strokes while the host
         /// draws a grip preview. Supply each original layer once, with increasing stroke
         /// ordinals. Call only when selection changes. On failure use the host canvas.</summary>
