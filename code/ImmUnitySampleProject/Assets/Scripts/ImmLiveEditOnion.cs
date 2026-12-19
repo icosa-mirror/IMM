@@ -146,7 +146,7 @@ namespace ImmPlayer
         {
             private readonly Mesh mesh = new Mesh { name = "Stroke ghost" };
             private readonly Material material;
-            private int cachedLayer = -1, cachedSlot = -1;
+            private int cachedLayer = -1, cachedSlot = -1, cachedDocument = -1;
             private ulong cachedRevision;
 
             private readonly int beforeCount, afterCount;
@@ -167,14 +167,27 @@ namespace ImmPlayer
             internal void Draw(int doc, int layer, ulong[] frames, int slot, ulong revision,
                 Matrix4x4 placement, Camera view)
             {
-                if (cachedLayer != layer || cachedSlot != slot || cachedRevision != revision)
+                if (cachedDocument != doc || cachedLayer != layer || cachedRevision != revision ||
+                    !SameOnionExposure(frames, cachedSlot, slot, allDrawings))
                 {
                     Rebuild(doc, layer, frames, slot, revision);
+                    cachedDocument = doc;
                     cachedLayer = layer;
-                    cachedSlot = slot;
                     cachedRevision = revision;
                 }
+                cachedSlot = slot;
                 Render(placement, view);
+            }
+
+            private static bool SameOnionExposure(ulong[] frames, int previous, int slot, bool all)
+            {
+                if ((uint)previous >= (uint)frames.Length || frames[previous] != frames[slot]) return false;
+                // In All mode only the excluded drawing matters. In a numbered
+                // range a linked drawing can have different neighbours elsewhere.
+                if (all) return true;
+                for (int i = Math.Min(previous, slot) + 1; i < Math.Max(previous, slot); ++i)
+                    if (frames[i] != frames[slot]) return false;
+                return true;
             }
 
             private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
