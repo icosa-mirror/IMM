@@ -381,8 +381,6 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    same copy gesture as other keys. Delete key removes the current marker.
    The outer transport arrows jump between Start markers or to the end
    or beginning of the active range. Stop and Loop do not intercept jumps.
-   Range → Rewind pauses at the exact in point, even between frames,
-   skipping Start markers whether or not range looping is enabled.
    With panels hidden, the offhand displays the layer and local frame.
 
    **Review the story in VR.** From the root timeline, turn off Rec and
