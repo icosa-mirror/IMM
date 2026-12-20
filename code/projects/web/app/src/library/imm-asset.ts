@@ -54,6 +54,8 @@ export class IMMAsset {
     #audio: ImmWebAudio | null;
     #previousAnimationTime: number | null = null;
     #cameraActivationKey = "";
+    #activeViewpoint?: number;
+    get activeViewpoint() { return this.#activeViewpoint; }
     #disposed = false;
 
     constructor(
@@ -100,13 +102,7 @@ export class IMMAsset {
     /** Authored screenshots in viewpoint order, independent of playback and camera selection. */
     async getViewpointThumbnails(): Promise<IMMViewpointThumbnail[]> {
         this.#throwIfDisposed();
-        const thumbnails: IMMViewpointThumbnail[] = [];
-        for (const { id, name, screenshot } of this.viewpoints) {
-            if (!screenshot) continue;
-            const blob = screenshot.swapRB ? await correctLegacyScreenshot(screenshot.blob) : screenshot.blob;
-            if (blob) thumbnails.push({ layerId: id, name, blob });
-        }
-        return thumbnails;
+        return viewpointThumbnails(this.viewpoints);
     }
 
     play(): void {
@@ -152,7 +148,7 @@ export class IMMAsset {
         if (state === undefined || state.layer.type !== 8) throw new RangeError(`IMM viewpoint ${layerId} does not exist`);
         const pose = viewpointPose(state.layer.id, state.layer.name, state.layer.spawnTracking, state.worldTransform,
             `selected:${state.layer.id}:${this.playback.chapterIndex}`);
-        this.#cameraActivationKey = pose.activationKey;
+        this.#activeViewpoint = layerId;
         return pose;
     }
 
@@ -208,6 +204,7 @@ export class IMMAsset {
         const activationKey = spawnActivationKey(active, this.playback.chapterIndex);
         if (!force && activationKey === this.#cameraActivationKey) return undefined;
         this.#cameraActivationKey = activationKey;
+        this.#activeViewpoint = active.state.layer.id;
         return viewpointPose(
             active.state.layer.id,
             active.state.layer.name,
@@ -220,6 +217,16 @@ export class IMMAsset {
     #throwIfDisposed(): void {
         if (this.#disposed) throw new Error("IMMAsset is disposed");
     }
+}
+
+export async function viewpointThumbnails(viewpoints: ImmDocument["layers"]): Promise<IMMViewpointThumbnail[]> {
+    const thumbnails: IMMViewpointThumbnail[] = [];
+    for (const { id, name, screenshot } of viewpoints) {
+        if (!screenshot) continue;
+        const blob = screenshot.swapRB ? await correctLegacyScreenshot(screenshot.blob) : screenshot.blob;
+        if (blob) thumbnails.push({ layerId: id, name, blob });
+    }
+    return thumbnails;
 }
 
 async function correctLegacyScreenshot(source: Blob): Promise<Blob | null> {

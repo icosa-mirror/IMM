@@ -89,6 +89,33 @@ loader package. On direct pushes to `main` and `develop`, the existing binary-sy
 job replaces that tracked directory from the validated CI artifact and commits
 any generated changes alongside the Unity and Godot runtime binaries.
 
+## Optional playback panel
+
+The standalone player uses the same panel exported by the loader. Hosts can
+mount it after loading an asset and applying its initial authored camera.
+
+```js
+import { assetControls, mountIMMControls } from "@immersive-foundation/three-imm-loader";
+
+const controls = assetControls(asset, pose => {
+    if (pose) applyAuthoredCamera(pose);
+});
+const unmount = mountIMMControls(controls, renderer, xrRig, panelContainer);
+// Call unmount() before replacing the asset or disposing the viewer.
+```
+
+Use the group that parents the XR camera as `xrRig`. Keep applying authored
+camera changes from the normal asset update loop. The host controls audio
+permission, rendering and entry into immersive VR.
+
+1. Select a viewpoint tile to move there. The selection persists until an
+   authored viewpoint change or a seek. More than six views use pages.
+2. Use the chapter arrows, rewind and the central Play, Pause, Continue or
+   Replay button. Drag the progress strip on desktop to seek.
+3. In VR, the panel sits above the left controller. Aim and trigger with the
+   right controller or touch a button with the controller tip. On Touch-style
+   controllers, A operates the central button, Y toggles the panel and B exits VR.
+
 ## Choose a gallery thumbnail
 
 Call `getViewpointThumbnails()` on the `IMMAsset` returned by `loadAsync` or

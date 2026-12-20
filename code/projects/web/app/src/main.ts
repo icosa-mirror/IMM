@@ -1,3 +1,5 @@
+import { mountIMMControls } from "./library/imm-controls";
+import { viewpointThumbnails } from "./library/imm-asset";
 import { ImmFrameEvaluator } from "./runtime/imm-playback";
 import { stagedDelivery, createDeliveryMetrics, type StagedDeliveryMode } from "./staged-delivery";
 import * as THREE from "three";
@@ -27,13 +29,7 @@ const pasteUrl = requiredElement<HTMLButtonElement>("paste-url");
 const status = requiredElement<HTMLParagraphElement>("status");
 const summary = requiredElement<HTMLPreElement>("summary");
 const playbackControls = requiredElement<HTMLElement>("playback-controls");
-const playPause = requiredElement<HTMLButtonElement>("play-pause");
-const continueButton = requiredElement<HTMLButtonElement>("continue");
-const restartButton = requiredElement<HTMLButtonElement>("restart");
-const skipBack = requiredElement<HTMLButtonElement>("skip-back");
-const skipForward = requiredElement<HTMLButtonElement>("skip-forward");
 const audioToggle = requiredElement<HTMLButtonElement>("audio-toggle");
-const timeline = requiredElement<HTMLInputElement>("timeline");
 const playbackTime = requiredElement<HTMLOutputElement>("playback-time");
 const chapter = requiredElement<HTMLSelectElement>("chapter");
 const viewpoint = requiredElement<HTMLSelectElement>("viewpoint");
@@ -99,6 +95,7 @@ scene.add(grid);
 const decoder = new ImmDecoderClient();
 let immView: ImmThreeView | null = null;
 let playback: ImmPlaybackController | null = null;
+let removePlaybackPanel: (() => void) | undefined;
 let immAudio: ImmWebAudio | null = null;
 let lastMetrics: Record<string, unknown> | null = null;
 let loadTelemetry = {
@@ -272,41 +269,6 @@ window.__immPlayback = {
     }),
 };
 
-playPause.addEventListener("click", () => {
-    if (playback === null) return;
-    if (playback.playing) playback.pause(); else playback.play();
-    syncAudio(false);
-    updatePlaybackControls();
-});
-continueButton.addEventListener("click", () => {
-    playback?.continue();
-    syncAudio(false);
-    updatePlaybackControls();
-});
-restartButton.addEventListener("click", () => {
-    playback?.restart();
-    applyAuthoredSpawn(true);
-    syncAudio(true);
-    updatePlaybackControls();
-});
-skipBack.addEventListener("click", () => {
-    playback?.skipBack();
-    applyAuthoredSpawn(true);
-    syncAudio(true);
-    updatePlaybackControls();
-});
-skipForward.addEventListener("click", () => {
-    playback?.skipForward();
-    applyAuthoredSpawn(true);
-    syncAudio(true);
-    updatePlaybackControls();
-});
-timeline.addEventListener("input", () => {
-    playback?.seekTicks(Number(timeline.value));
-    applyAuthoredSpawn(true);
-    syncAudio(true);
-    updatePlaybackControls();
-});
 chapter.addEventListener("change", () => {
     playback?.selectChapter(Number(chapter.value));
     applyAuthoredSpawn(true);
@@ -366,6 +328,7 @@ if (initialSource !== "") void loadUrl(initialSource).catch(() => undefined);
 
 window.addEventListener("resize", resize);
 window.addEventListener("beforeunload", () => {
+    removePlaybackPanel?.();
     immView?.dispose();
     void immAudio?.dispose();
     controls.dispose();
@@ -519,6 +482,7 @@ async function loadDocument(name: string, source: ArrayBuffer, requestId: number
         configurePlaybackControls(document);
         measureNextRender = true;
         configureViewpoints(document);
+        connectPlaybackPanel(nextPlayback);
         applyAuthoredSpawn(true);
         grid.visible = false;
         renderer.setClearColor(new THREE.Color().fromArray(document.backgroundColor), 1);
@@ -636,16 +600,12 @@ function resetDocumentState(): void {
     gpuFrameMs = null;
     summary.textContent = "";
     summary.hidden = true;
-    timeline.value = "0";
-    timeline.max = "1";
     chapter.replaceChildren();
     viewpoint.replaceChildren();
     playbackTime.value = "0:00 / 0:00";
-    playPause.textContent = "Play";
     audioToggle.hidden = true;
     audioToggle.disabled = true;
     audioToggle.textContent = "Enable audio";
-    continueButton.disabled = true;
     camera.position.copy(idleCameraPosition);
     camera.quaternion.identity();
     camera.scale.set(1, 1, 1);
@@ -661,7 +621,36 @@ function configureViewpoints(document: ImmDocument): void {
     viewpoint.disabled = spawnAreas.length === 0;
 }
 
+function connectPlaybackPanel(clock: ImmPlaybackController): void {
+    const viewpoints = clock.document.layers.filter(layer => layer.type === 8);
+    function sync(seek: boolean) {
+        if (seek) applyAuthoredSpawn(true);
+        syncAudio(seek);
+        updatePlaybackControls();
+    }
+    removePlaybackPanel = mountIMMControls({
+        playback: clock, viewpoints,
+        get activeViewpoint() { return viewpoint.value ? Number(viewpoint.value) : undefined; },
+        getViewpointThumbnails: () => viewpointThumbnails(viewpoints),
+        toggle() {
+            if (clock.waiting) clock.continue();
+            else if (clock.playing) clock.pause();
+            else clock.play();
+            sync(false);
+        },
+        restart() { clock.restart(); sync(true); },
+        selectChapter(index) { clock.selectChapter(index); sync(true); },
+        selectViewpoint(id) {
+            viewpoint.value = String(id);
+            viewpoint.dispatchEvent(new Event("change"));
+        },
+        seek(seconds) { clock.seekSeconds(seconds); sync(true); },
+    }, renderer, xrRig, requiredElement("story-controls"));
+}
+
 function disposeView(): void {
+    removePlaybackPanel?.();
+    removePlaybackPanel = undefined;
     immView?.dispose();
     immView = null;
     void immAudio?.dispose();
@@ -673,7 +662,6 @@ function disposeView(): void {
 
 function configurePlaybackControls(document: ImmDocument): void {
     playbackControls.hidden = false;
-    timeline.max = String(document.durationTicks);
     chapter.replaceChildren(...document.chapters.map((_, index) => {
         const option = new Option(`Chapter ${index + 1}`, String(index));
         return option;
@@ -703,10 +691,7 @@ function syncAudio(restart: boolean, snapshot?: ImmPlaybackSnapshot): void {
 
 function updatePlaybackControls(): void {
     if (playback === null) return;
-    timeline.value = String(playback.timeTicks);
     chapter.value = String(playback.chapterIndex);
-    playPause.textContent = playback.playing ? "Pause" : "Play";
-    continueButton.disabled = !playback.waiting;
     playbackTime.value = `${formatTime(playback.timeTicks)} / ${formatTime(playback.durationTicks)}`;
 }
 

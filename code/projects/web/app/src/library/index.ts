@@ -1,3 +1,4 @@
+export { mountIMMControls, assetControls, type IMMControlSource } from "./imm-controls";
 export { IMMLoader, type IMMLoaderOptions } from "./imm-loader";
 export {
     IMMAsset,

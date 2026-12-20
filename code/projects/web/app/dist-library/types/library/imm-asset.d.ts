@@ -35,6 +35,7 @@ export declare class IMMAsset {
     readonly view: ImmThreeView;
     readonly backgroundComplete: Promise<void>;
     readonly loadTelemetry: IMMLoadTelemetry;
+    get activeViewpoint(): number | undefined;
     constructor(document: ImmDocument, session: IMMLoadSession, remainingWork: readonly StagedLoadWork[], loadTelemetry: IMMLoadTelemetry, options: IMMAssetOptions);
     get playing(): boolean;
     get waiting(): boolean;
@@ -58,5 +59,6 @@ export declare class IMMAsset {
     enableAudio(): Promise<void>;
     dispose(): Promise<void>;
 }
+export declare function viewpointThumbnails(viewpoints: ImmDocument["layers"]): Promise<IMMViewpointThumbnail[]>;
 export declare function desktopIMMViewpoint(pose: IMMViewpointPose): IMMViewpointPose;
 //# sourceMappingURL=imm-asset.d.ts.map
