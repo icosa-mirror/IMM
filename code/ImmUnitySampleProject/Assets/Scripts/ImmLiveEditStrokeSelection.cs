@@ -18,6 +18,28 @@ namespace ImmPlayer
                 internal int Layer;
                 internal bool Visible, Dirty = true;
                 internal Matrix4x4 Placement;
+                private Matrix4x4 boundsPlacement;
+                private Bounds? pivotBounds;
+
+                internal void MarkChanged()
+                {
+                    Dirty = true;
+                    pivotBounds = null;
+                }
+
+                // Transform the actual points, not the corners of a local box.
+                // A rotated asymmetric drawing can otherwise shift the pivot.
+                internal Bounds PivotBounds(Matrix4x4 placement)
+                {
+                    if (pivotBounds.HasValue && boundsPlacement.Equals(placement)) return pivotBounds.Value;
+                    var bounds = new Bounds(placement.MultiplyPoint3x4(Values[0].Points[0].Position), Vector3.zero);
+                    for (int i = 0; i < Count; ++i)
+                        foreach (var point in Values[i].Points)
+                            bounds.Encapsulate(placement.MultiplyPoint3x4(point.Position));
+                    boundsPlacement = placement;
+                    pivotBounds = bounds;
+                    return bounds;
+                }
             }
             private readonly Dictionary<ulong, DrawingHits> selectedDrawings = new();
             private bool allLayers, allFrames, acrossLayers;
@@ -328,7 +350,7 @@ namespace ImmPlayer
                     if (scan && !selectAll && (!bounds.Intersects(path) ||
                         !TouchesPath(stroke, target.Previous, tip, radius))) continue;
                     hits ??= selectedDrawings[drawing] = new DrawingHits { Layer = layer };
-                    hits.Dirty = true;
+                    hits.MarkChanged();
                     if (remove) hits.Remove(i);
                     else hits.Add(i, stroke);
                     changed = true;
@@ -363,8 +385,8 @@ namespace ImmPlayer
             private bool SelectionCurrent()
             {
                 if (owner.selected != selectionLayer || owner.revisions.Presented != selectionRevision) return false;
-                foreach (var hits in selectedDrawings.Values)
-                    if (!owner.treeNodes.TryGetValue(hits.Layer, out var node) ||
+                foreach (int layer in selectedLayers)
+                    if (!owner.treeNodes.TryGetValue(layer, out var node) ||
                         Hidden(node) || Locked(node)) return false;
                 return true;
             }
@@ -476,6 +498,7 @@ namespace ImmPlayer
             private void ClearSelection()
             {
                 selectedDrawings.Clear();
+                selectedLayers.Clear();
                 selectedCount = 0;
                 visibleSelectionCount = 0;
                 ReleaseSelectionPreviews(0);
@@ -489,10 +512,17 @@ namespace ImmPlayer
                 repeatCopy?.SetEnabled(false);
             }
 
+            private readonly HashSet<int> selectedLayers = new();
+
             private void UpdateSelectionMesh()
             {
                 selectedCount = 0;
-                foreach (var hits in selectedDrawings.Values) selectedCount += hits.Count;
+                selectedLayers.Clear();
+                foreach (var hits in selectedDrawings.Values)
+                {
+                    selectedCount += hits.Count;
+                    selectedLayers.Add(hits.Layer);
+                }
                 if (selectedCount == 0) { ClearSelection(); return; }
                 copyTransform = null;
                 repeatCopy.SetEnabled(false);
@@ -869,13 +899,14 @@ namespace ImmPlayer
                 owner.Submit($"{(copyStroke ? "Copy" : "Move")} {selectedCount} strokes", () =>
                 {
                     var edit = RecordSelectedDrawings(copyStroke ? AnimatedPaintProperty : MoveStrokeProperty);
+                    ReadSelectionPlacements();
                     if (copyStroke)
                     {
                         RememberCopySource(edit);
                         foreach (var pass in edit.Passes)
                         {
                             pass.Indices = null; // QueuePass allocates the append indices per drawing.
-                            var placement = ToSelection(pass.Layer);
+                            var placement = selectionPlacements[pass.Layer];
                             var motion = placement.inverse * local * placement;
                             pass.Strokes = Array.ConvertAll(pass.Strokes, stroke => TransformStroke(stroke, motion, scale));
                             foreach (var stroke in pass.Strokes)
@@ -896,7 +927,7 @@ namespace ImmPlayer
                     int offset = 0;
                     foreach (var pass in edit.Passes)
                     {
-                        var placement = ToSelection(pass.Layer);
+                        var placement = selectionPlacements[pass.Layer];
                         var motion = placement.inverse * local * placement;
                         foreach (int index in pass.Indices)
                         {

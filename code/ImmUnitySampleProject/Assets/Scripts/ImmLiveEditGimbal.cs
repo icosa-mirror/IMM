@@ -45,21 +45,27 @@ namespace ImmPlayer
 
             private static Pose TipPose(Pose aim) => new Pose(TipPosition(aim), aim.rotation);
 
+            private readonly Dictionary<int, Matrix4x4> selectionPlacements = new();
+
+            private void ReadSelectionPlacements()
+            {
+                // All selected frames of a layer share the current layer pose.
+                selectionPlacements.Clear();
+                foreach (int layer in selectedLayers) selectionPlacements.Add(layer, ToSelection(layer));
+            }
+
             private void CentreSelectionPivot()
             {
+                ReadSelectionPlacements();
                 var bounds = new Bounds();
                 bool first = true;
                 foreach (var hits in selectedDrawings.Values)
                 {
-                    var placement = ToSelection(hits.Layer);
-                    foreach (var stroke in hits.Values)
-                    foreach (var point in stroke.Points)
-                    {
-                        var position = placement.MultiplyPoint3x4(point.Position);
-                        if (first) bounds = new Bounds(position, Vector3.zero);
-                        else bounds.Encapsulate(position);
-                        first = false;
-                    }
+                    if (hits.Count == 0) continue;
+                    var drawingBounds = hits.PivotBounds(selectionPlacements[hits.Layer]);
+                    if (first) bounds = drawingBounds;
+                    else bounds.Encapsulate(drawingBounds);
+                    first = false;
                 }
                 selectionPivot = new Pose(bounds.center, Quaternion.identity);
             }
