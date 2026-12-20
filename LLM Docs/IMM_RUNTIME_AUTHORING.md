@@ -262,6 +262,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    visible members of a selection. Keep surviving strokes selected for the
    next pass. Preserve pressure, opacity restoration, removal of fully erased
    strokes and one undo per gesture. Grab binds points at trigger-down.
+   At full Strength, points in the inner sphere follow the hand directly.
+   Strength and distance from the centre scale displacement. Easing off
+   the trigger keeps the same grip until release, including during playback.
    Thickness affects strokes throughout the sweep and builds while held.
    Paint and Line share size, colour and brush shape but keep separate
    opacity settings. Other tools remember their own size for the session.
@@ -269,7 +272,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Auto and Press + Auto. Combined taper uses the pressure at each sample
    and fades over up to five brush diameters per end. The two ramps meet
    in the middle of shorter strokes. Straight lines bypass taper.
-   In the drawing space, Paint and Line start on a fresh pull above 15%
+   In the drawing space, Paint, Line and Grab start on a fresh pull above 15%
    when analog pressure is available. Pressure strokes keep the light
    release tail down to 1%. Panel clicks use the digital button.
    The seven brush buttons pair the live stroke cross-section with a side

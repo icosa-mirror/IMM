@@ -167,7 +167,7 @@ namespace ImmPlayer
                 }
             }
 
-            private void PullGrab(PointTarget target, Vector3 tip, float pressure, bool preview = true)
+            private void PullGrab(PointTarget target, Vector3 tip, bool preview = true)
             {
                 Vector3 delta = tip - target.Source.Previous;
                 target.Source.Previous = tip;
@@ -177,7 +177,9 @@ namespace ImmPlayer
                     {
                         var points = EditablePoints(target, pair.Key);
                         for (int i = 0; i < points.Length; i++)
-                            points[i].Position += delta * (pressure * pair.Value[i]);
+                            // The trigger holds the grab. Only strength and spatial
+                            // falloff scale motion, even while easing off the trigger.
+                            points[i].Position += delta * (sweepStrength * pair.Value[i]);
                     }
                 }
                 if (preview) PreviewSculpt(target, owner.view);

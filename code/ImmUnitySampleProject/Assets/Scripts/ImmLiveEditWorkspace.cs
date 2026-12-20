@@ -269,7 +269,7 @@ namespace ImmPlayer
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping,
-                          DrawingTool = () => owner.paintTool is PaintTool.Brush or PaintTool.Line,
+                          DrawingTool = () => owner.paintTool is PaintTool.Brush or PaintTool.Line or PaintTool.Grab,
                           PressurePainting = () => owner.paintTool == PaintTool.Brush &&
                               (ink.Count == 0 ? !pointer.Alternate : !straight) &&
                               ((owner.widthTaper | owner.opacityTaper) & Taper.Pressure) != 0,

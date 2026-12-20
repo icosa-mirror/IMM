@@ -245,7 +245,7 @@ namespace ImmPlayer
                     if (pressure <= 0 || sweepStrength <= 0) continue;
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
                     float influence = pressure * sweepStrength;
-                    if (tool == PaintTool.Grab) PullGrab(target, local, influence);
+                    if (tool == PaintTool.Grab) PullGrab(target, local);
                     else if (tool == PaintTool.Optimize) SweepOptimize(target, local);
                     else if (tool is PaintTool.Thickness or PaintTool.Nudge) SweepSculpt(target, local, influence);
                     else SweepColour(target, local, influence);
@@ -350,7 +350,7 @@ namespace ImmPlayer
                         liveTarget.Source.Previous = point;
                         return;
                     }
-                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, influence, preview);
+                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, preview);
                     else if (sweepTool is PaintTool.Nudge or PaintTool.Thickness)
                     {
                         // Thickness accumulates with elapsed time. Nudge already
