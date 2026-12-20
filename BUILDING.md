@@ -396,6 +396,18 @@ Put `[CI BUILD EDITOR]` in the tip commit message or select `editor` in the
 Build and Validation Pipeline dispatch menu for the Quest editor alone.
 The job builds or repacks ImmUnityEditor.apk with the Android Unity plugin
 and verifies its signature, package, VR metadata and storage permission.
+
+Quest editor builds use the same signing identity across previews and releases.
+GitHub Actions needs `IMM_QUEST_EDITOR_KEYSTORE` (base64 PKCS12, alias
+`imm-editor`) and `IMM_QUEST_EDITOR_PASSWORD` (store and key password).
+Keep a secure backup outside Git. Restore the same key if secrets are lost.
+CI verifies its public certificate fingerprint and stamps the cached shell with
+`versionCode = 100 × workflow run number + run attempt` before signing.
+Pull-request test builds use a separate temporary debug key.
+
+When moving from the old debug-signed APK, back up local work before
+uninstalling it once. Later builds signed with the same key install in place.
+
 Editor previews reuse the arm64 plugin only on an exact match of the native
 source trees, third-party dependencies, Android project and build workflow.
 General builds, validation and releases continue to compile the plugin.

@@ -2394,6 +2394,11 @@ jobs:
           work_dir="${RUNNER_TEMP}/unity-android-openxr-quest-repack"
           repack_player() {
             local player="$1"
+            local args=()
+            if [[ "$player" == ImmUnityEditor ]]; then
+              # Stamp after the shell cache, including on a cache hit.
+              args+=(--version-code "$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))")
+            fi
             shell_apk=".ci-cache/unity-android-openxr-quest-shell/${player}.apk"
             unsigned_apk="$work_dir/${player}-unsigned.apk"
             aligned_apk="$work_dir/${player}-aligned.apk"
@@ -2408,8 +2413,11 @@ jobs:
               --input-apk "$shell_apk" \
               --library "$plugin" \
               --entry lib/arm64-v8a/libImmUnityPlugin.so \
-              --output-apk "$unsigned_apk"
+              --output-apk "$unsigned_apk" "${args[@]}"
             "$build_tools/zipalign" -P 16 -f 4 "$unsigned_apk" "$aligned_apk"
+            if [[ "$player" == ImmUnityEditor && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+              return
+            fi
             if [ ! -f "$work_dir/debug.keystore" ]; then
               keytool -genkeypair \
                 -keystore "$work_dir/debug.keystore" \
@@ -2434,6 +2442,31 @@ jobs:
             repack_player ImmUnityQuestVulkan artifacts/unity-android-vulkan
           fi
           repack_player ImmUnityEditor artifacts/unity-quest-editor
+
+      - name: Sign Quest editor with its permanent update key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          EDITOR_KEYSTORE: ${{ secrets.IMM_QUEST_EDITOR_KEYSTORE }}
+          EDITOR_PASSWORD: ${{ secrets.IMM_QUEST_EDITOR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${EDITOR_KEYSTORE:?Missing IMM_QUEST_EDITOR_KEYSTORE}"
+          : "${EDITOR_PASSWORD:?Missing IMM_QUEST_EDITOR_PASSWORD}"
+          build_tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          keystore="$(mktemp "$RUNNER_TEMP/editor.XXXXXXXX")"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$EDITOR_KEYSTORE" | base64 --decode > "$keystore"
+          unset EDITOR_KEYSTORE
+          apk=artifacts/unity-quest-editor/ImmUnityEditor.apk
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias imm-editor \
+            --ks-pass env:EDITOR_PASSWORD --key-pass env:EDITOR_PASSWORD --out "$apk" \
+            "$RUNNER_TEMP/unity-android-openxr-quest-repack/ImmUnityEditor-aligned.apk"
+          unset EDITOR_PASSWORD
+          "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/editor-cert.txt"
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: 9211a0c4cb89bd029071fe34da2fa92a278ae0cb6343511107f7425c79a25610' "$RUNNER_TEMP/editor-cert.txt"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/editor-badging.txt"
+          grep -Fq "package: name='org.icosa.imm.editor' versionCode='$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))'" "$RUNNER_TEMP/editor-badging.txt"
 
       - name: Verify Unity Android OpenXR Quest APK contract
         shell: bash
