@@ -150,7 +150,6 @@ namespace ImmPlayer
             {
                 const float shortest = 0.04f, longest = 1.01f;
                 durationRow = Element(parent, "bar");
-                durationRow.style.flexGrow = 1;
                 durationRow.Add(new Label("Animated brush duration"));
                 BrushSlider(durationRow, SetDuration, out durationFill, out durationLabel);
                 SetDuration(Mathf.InverseLerp(shortest, longest, owner.animatedDuration));

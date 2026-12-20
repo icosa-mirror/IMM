@@ -54,7 +54,7 @@ namespace ImmPlayer
             private float InnerRadius => owner.paintTool == PaintTool.Grab ? grabCore :
                 owner.paintTool == PaintTool.Recolour ? colourCore : 0;
             private void UpdateCoreCaption() =>
-                toolCaption.text = $"Inner radius {InnerRadius * 100:0}% / Panel trigger + stick ↑ ↓";
+                toolCaption.text = $"Inner radius {InnerRadius:P0}";
 
             private void SetWidth(float width)
             {
@@ -67,11 +67,30 @@ namespace ImmPlayer
                 if (activeTab != WorkspaceTab.Timeline) RefreshHeading();
             }
 
-            private void SetOpacity(float value)
+            private void SetToolAmount(float value)
             {
-                owner.brushOpacity = Mathf.Clamp(value, 0.01f, 1);
-                opacityFill.style.left = Length.Percent(owner.brushOpacity * 100);
-                opacityLabel.text = $"{owner.brushOpacity:P0}";
+                if (UsesPointSweep(owner.paintTool)) strengths[owner.paintTool] = value;
+                else if (!owner.TargetsStroke) owner.brushOpacity = Mathf.Clamp(value, 0.01f, 1);
+                RefreshToolAmount();
+            }
+
+            private void RefreshToolAmount()
+            {
+                var tool = owner.paintTool;
+                float value = UsesPointSweep(tool) ? Strength(tool) : owner.brushOpacity;
+                string label = tool == PaintTool.Optimize ? "Threshold" : UsesPointSweep(tool) ? "Strength" : "Opacity";
+                opacityFill.parent.tooltip = label;
+                opacityFill.style.left = Length.Percent(value * 100);
+                opacityLabel.text = $"{label} {value:P0}";
+                TintToolAmount();
+            }
+
+            private void TintToolAmount()
+            {
+                var color = owner.brushColor;
+                opacityRamp.style.unityBackgroundImageTintColor =
+                    owner.paintTool is PaintTool.Brush or PaintTool.Line or PaintTool.Recolour
+                        ? new Color(color.r, color.g, color.b) : Color.white;
             }
 
             private void BuildOpacityPreview()
@@ -118,7 +137,7 @@ namespace ImmPlayer
                 owner.brushColor = color;
                 if (ColourVisible) RefreshPicker();
                 colorButton.style.backgroundColor = color;
-                opacityRamp.style.unityBackgroundImageTintColor = new Color(color.r, color.g, color.b);
+                TintToolAmount();
                 var contrast = color.grayscale > 0.52f ? Color.black : Color.white;
                 colorButton.style.color = contrast;
                 if (colorButton.Q<Image>() is Image drop) drop.tintColor = contrast;
@@ -298,26 +317,14 @@ namespace ImmPlayer
                 Choose(owner.brushShape, owner.roundedEnds);
                 BrushSlider(tools, t => SetWidth(MinBrush * Mathf.Pow(MaxBrush / MinBrush, t)),
                     out sizeFill, out sizeLabel);
-                BrushSlider(tools, SetOpacity, out opacityFill, out opacityLabel);
+                BrushSlider(tools, SetToolAmount, out opacityFill, out opacityLabel);
                 BuildOpacityPreview();
-                VisualElement strengthFill = null;
-                Label strengthLabel = null;
-                BrushSlider(tools, SetStrength, out strengthFill, out strengthLabel);
-                void SetStrength(float value)
-                {
-                    strengths[owner.paintTool] = value;
-                    strengthFill.style.width = Length.Percent(value * 100);
-                    strengthLabel.text = owner.paintTool == PaintTool.Optimize ? $"Threshold {value:P0}" : $"Strength {value:P0}";
-                }
-
-                var optimize = Element(tools, "bar");
+                var optimize = Element(brushBar, "bar");
                 Control(optimize, "Optimize current layer", () => OptimizeLayers(false));
                 Control(optimize, "Optimize all layers", () => OptimizeLayers(true));
-                var guides = Element(brushBar, "bar");
-                BuildAnimatedDuration(guides);
-                var lineHint = new Label();
-                lineHint.style.flexGrow = 1;
-                guides.Add(lineHint);
+                BuildAnimatedDuration(brushBar);
+                var guides = new VisualElement();
+                guides.AddToClassList("bar");
                 floorGridShortcut = AddFloorGridButton(guides);
                 Button gridGuide = null;
                 gridGuide = Control(guides, "Brush grid", () =>
@@ -330,10 +337,11 @@ namespace ImmPlayer
                 BuildSwatches(Element(colors, "bar"), quickSwatches);
                 RefreshSwatches();
                 SetInk(owner.brushColor);
-                caption.style.flexGrow = 1;
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
                 caption.style.height = 44;
                 brushBar.Add(caption);
+                brushBar.Add(new VisualElement { style = { flexGrow = 1 } });
+                brushBar.Add(guides);
                 Button width = null, opacity = null, fade = null;
                 fade = Control(colors, "View fade", () =>
                 {
@@ -398,33 +406,22 @@ namespace ImmPlayer
                     // Keep the selected tool unchanged for snap and previous-tool routing.
                     showingAltLine = UsingAltLine;
                     var tool = showingAltLine ? PaintTool.Line : owner.paintTool;
-                    lineHint.text = showingAltLine ? "ALT · Paint settings    /    Grip moves the start" :
-                        "Panel trigger snaps to an axis    /    Grip moves the line start";
                     for (int i = 0; i < modes.childCount; i++)
                         modes[i].EnableInClassList("primary", (PaintTool)i == tool);
                     durationRow.style.display = tool == PaintTool.Brush ? DisplayStyle.Flex : DisplayStyle.None;
-                    lineHint.style.display = tool == PaintTool.Line ? DisplayStyle.Flex : DisplayStyle.None;
                     width.style.display = opacity.style.display = durationRow.style.display;
                     optimize.style.display = tool == PaintTool.Optimize ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
-                    shapes.style.display = opacityFill.parent.style.display =
-                        fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
-                    caption.style.display = stroke ? DisplayStyle.Flex : DisplayStyle.None;
-                    caption.text = tool == PaintTool.Thickness ? "Sweep or hold to thicken / Panel trigger to thin" :
-                        tool == PaintTool.Optimize ? "Sweep to simplify · Layer actions skip locked layers" :
-                        tool == PaintTool.Nudge ? "Sweep to push points in the direction of motion" :
-                        "Tap a stroke on the selected layer";
+                    shapes.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                    caption.style.display = tool is PaintTool.Grab or PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     bool selecting = tool == PaintTool.Selection;
                     selectionActions.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
                     colors.style.display = !stroke || tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (selecting) caption.style.display = DisplayStyle.None;
+                    opacityFill.parent.style.display = selecting ? DisplayStyle.None : DisplayStyle.Flex;
+                    if (!selecting) RefreshToolAmount();
                     if (tool == PaintTool.Grab) UpdateCoreCaption();
-                    strengthFill.parent.style.display = UsesPointSweep(tool) ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (UsesPointSweep(tool)) SetStrength(Strength(tool));
                     colourModes.style.display = tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     if (tool == PaintTool.Recolour) SetColourMode(colourMode);
-                    if (tool == PaintTool.Erase) caption.text = "Erase points / Colorize › Opacity to restore";
-                    if (!stroke) SetOpacity(owner.brushOpacity);
                     SetWidth(owner.brushWidth);
                 }
             }

@@ -249,8 +249,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    In VR switch between Timeline, Tools and Colour in the header. Tools
    and Colour each use the whole panel and show the active layer and frame
    below. Returning to Timeline keeps the selected track and zoom.
-   Paint and Line preview the active colour over a checkerboard on the
-   opacity slider. Each tool keeps its own opacity and width.
+   Paint, Line and Colorize preview the active colour on a checkerboard.
+   The same slider controls opacity, tool strength or optimization threshold
+   according to the active tool. Changing tools restores the stored value.
+   Selection shows a stroke count, selection scope, new-layer transfers
+   and clipboard controls. Guides stay at the bottom of Tools.
    Short rounded Paint gestures grow from small dots to full brush width.
    Stationary presses add no geometry. Flat ends, straight lines and automatic
    width taper retain their own profiles.
@@ -260,8 +263,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    next pass. Preserve pressure, opacity restoration, removal of fully erased
    strokes and one undo per gesture. Grab binds points at trigger-down.
    Thickness affects strokes throughout the sweep and builds while held.
-   Each tool remembers its size for the session. Paint and Line share colour
-   and brush shape but keep separate opacity settings.
+   Paint and Line share size, colour and brush shape but keep separate
+   opacity settings. Other tools remember their own size for the session.
    The seven brush buttons pair the live stroke cross-section with a side
    view of the ends. Hover to read the shape name.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's
