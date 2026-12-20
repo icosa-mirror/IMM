@@ -249,7 +249,7 @@ namespace ImmPlayer
             if (edit.RetainedKeyTicks != null && selected == edit.Layer)
                 artistPanel?.RestoreKeySelection(edit, undo);
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
-            if (time.HasValue && artistPanel != null && selected == edit.Layer)
+            if (time.HasValue && artistPanel != null && selected == (edit.SelectionAnchor ?? edit.Layer))
                 PauseAndSeekTimeline(time.Value);
             else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor,
                 previousCount: (undo ? edit.After : edit.Before)?.Frames.Length ?? 0);

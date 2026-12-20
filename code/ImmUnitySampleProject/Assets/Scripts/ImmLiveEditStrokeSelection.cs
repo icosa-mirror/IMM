@@ -788,6 +788,19 @@ namespace ImmPlayer
                 });
             }
 
+            private static ulong[] InsertAnimatedFrame(ulong[] frames, int destination, ulong drawing)
+            {
+                var result = new ulong[Math.Max(frames.Length, destination) + 1];
+                Array.Copy(frames, result, Math.Min(destination, frames.Length));
+                // Materialise an open hold through the playhead. Within the
+                // stored sequence, shift all later exposures without relinking.
+                for (int i = frames.Length; i < destination; ++i) result[i] = frames[frames.Length - 1];
+                result[destination] = drawing;
+                if (destination < frames.Length)
+                    Array.Copy(frames, destination, result, destination + 1, frames.Length - destination);
+                return result;
+            }
+
             private void AnimateDuplicate(Matrix4x4 local, float scale, DrawingHits hits)
             {
                 int source = hits.Layer;
@@ -809,7 +822,10 @@ namespace ImmPlayer
                     RememberCopySource(edit);
                     var frames = edit.Before.Frames;
                     // Each animated copy advances one frame, even within a hold.
-                    int destination = slot + 1;
+                    int destination = owner.InsertionSlot(source, data, slot) + 1;
+                    if (Math.Max(frames.Length, destination) >= 1_000_000)
+                        throw new InvalidOperationException("The copy would exceed the one-million-frame sequence limit.");
+                    if (destination > frames.Length) edit.OriginalKeyTime = owner.timelinePlayTime;
                     var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];
@@ -825,8 +841,7 @@ namespace ImmPlayer
                     ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, source,
                         frames[slot], selectionRevision, out var info));
                     ulong drawing = owner.CreatePaintDrawing(source, strokes, width, info.ColorSpace != 0, info.Flipped != 0);
-                    var result = new List<ulong>(frames);
-                    result.Insert(destination, drawing);
+                    var result = InsertAnimatedFrame(frames, destination, drawing);
                     edit.OriginalSlot = slot;
                     edit.ResultSlot = destination;
                     edit.SelectionSlot = destination;
@@ -835,7 +850,7 @@ namespace ImmPlayer
                     edit.SelectionPivot = PlacePivot(local, selectionPivot);
                     edit.Passes = new[] { new DrawingPass
                         { Layer = source, Drawing = drawing, Strokes = strokes, Indices = indices } };
-                    return ImmLiveDrawingEdits.SetFrameSequence(owner.Doc, source, result.ToArray());
+                    return ImmLiveDrawingEdits.SetFrameSequence(owner.Doc, source, result);
                 });
             }
 
