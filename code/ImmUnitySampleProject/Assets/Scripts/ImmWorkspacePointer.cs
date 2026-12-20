@@ -114,7 +114,7 @@ namespace ImmPlayer
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
         internal Func<bool> Selecting;
-        internal Func<bool> PressurePainting;
+        internal Func<bool> DrawingTool, PressurePainting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
@@ -335,10 +335,16 @@ namespace ImmPlayer
                 ? pressure : Alternate ? 1f : 0f;
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
-            device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            bool hasButton = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            // Sample even during UI drags and navigation. Leaving a panel with
+            // the trigger held must not start a stroke in empty space.
+            bool analog = device.TryGetFeatureValue(CommonUsages.trigger, out float toolPressure);
+            bool strokeDown = analog && toolPressure > 0.15f;
+            bool strokeStart = strokeDown && !strokeHeld;
+            strokeHeld = strokeDown;
             if (waitForNeutral)
             {
-                if (toolDown || alternate) return;
+                if (toolDown || strokeDown || alternate) return;
                 waitForNeutral = false;
                 pressed = false;
                 hideHeld = selectHeld = helpHeld = gimbalClick = true;
@@ -407,12 +413,12 @@ namespace ImmPlayer
                 pressed = toolDown;
                 return;
             }
-            if (contact.HasValue || navigating || movingPanel || !pointing)
+            if (contact.HasValue || navigating || movingPanel || !pointing || !hasButton)
             {
                 CancelGesture();
-                device.TryGetFeatureValue(CommonUsages.triggerButton, out pressed);
+                pressed = !hasButton || toolDown;
             }
-            else UpdatePointer(device, aim, show);
+            else UpdatePointer(device, aim, show, toolDown, analog, toolPressure, strokeStart);
         }
 
         private bool TouchPanels(bool mounted, Pose panelAim, bool pointing, Pose aim)
@@ -508,31 +514,15 @@ namespace ImmPlayer
             drag = hovered;
             return true;
         }
-        private bool pressed;
+        private bool pressed, strokeHeld;
 
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer(InputDevice device, Pose aim, bool mounted)
+        private void UpdatePointer(InputDevice device, Pose aim, bool mounted, bool trigger,
+            bool analog, float pressure, bool strokeStart)
         {
-            if (!device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger))
-            {
-                CancelGesture();
-                pressed = true;
-                return;
-            }
-
-            bool analog = device.TryGetFeatureValue(CommonUsages.trigger, out float pressure);
             bool pressureBrush = analog && PressurePainting?.Invoke() == true;
-            // Keep the normal button edge for UI, pivot grabs and starting a stroke.
-            // A controller can release its digital button well before the end of
-            // the analog travel. Keep that light tail on an active pressure stroke.
-            if (drawing && pressureBrush && pressure > 0.01f) trigger = true;
             float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
-            RouteTrigger(aim, mounted, trigger, strength, device);
-        }
-
-        private void RouteTrigger(Pose aim, bool mounted, bool trigger, float pressure, InputDevice device)
-        {
             Vector3 origin = aim.position;
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
@@ -558,6 +548,13 @@ namespace ImmPlayer
             bool hit = target != null;
             if (hit) Focus(target);
             bool overPanel = hit && Inside(panel, point);
+            if (analog && DrawingTool?.Invoke() == true)
+            {
+                if (drawing || pivotCaptured)
+                    trigger = pressure > (pressureBrush && drawing ? 0.01f : 0.1f);
+                else if (!overPanel && !pressed)
+                    trigger = strokeStart;
+            }
             device.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
             bool available = !GrippingControl && !overPanel && !trigger && !pressed && !drawing;
@@ -588,7 +585,7 @@ namespace ImmPlayer
             {
                 PointerExit();
                 pressed = drawing = trigger;
-                Paint?.Invoke(aim, trigger ? pressure : 0f, start);
+                Paint?.Invoke(aim, trigger ? strength : 0f, start);
                 return;
             }
             if (!hit) { PointerExit(); pressed = trigger; return; }
