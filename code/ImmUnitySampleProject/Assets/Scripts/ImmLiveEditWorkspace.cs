@@ -215,6 +215,9 @@ namespace ImmPlayer
                 recordButton.SetEnabled(false);
                 Control(transport, "+1f", () => Step(1));
                 Control(transport, "»", () => JumpToStartMarker(true)).tooltip = "Next Start or end";
+                playbackMute = Control(transport, "Mute", TogglePlaybackMute);
+                playbackMute.tooltip = "Mute all document sounds during playback";
+                playbackMute.SetEnabled(false);
                 clock = Control(transport, "", ToggleClock);
                 clock.AddToClassList("title");
                 clock.tooltip = "Show frame numbers on the clock and ruler";
@@ -1169,6 +1172,13 @@ namespace ImmPlayer
 
             internal void Update(bool visible)
             {
+                var loaded = owner.document != null && owner.document.IsLoaded ? owner.document : null;
+                if (volumeDocument != loaded)
+                {
+                    volumeDocument = loaded;
+                    playbackMute.SetEnabled(loaded != null);
+                    playbackMute.EnableInClassList("primary", loaded != null && loaded.GetVolume() == 0);
+                }
                 if (selectionGrip != null && (!visible || !XRSettings.isDeviceActive || owner.view == null))
                 {
                     EndSelectionGrip();

@@ -226,6 +226,18 @@ namespace ImmPlayer
             }
 
             private float unmutedVolume = 1;
+            private ImmDocument volumeDocument;
+            private Button playbackMute;
+
+            private void TogglePlaybackMute()
+            {
+                var document = owner.document;
+                if (document == null || !document.IsLoaded) return;
+                float volume = document.GetVolume();
+                if (volume > 0) unmutedVolume = volume;
+                document.SetVolume(volume > 0 ? 0 : unmutedVolume);
+                playbackMute.EnableInClassList("primary", document.GetVolume() == 0);
+            }
 
             private void BuildPlaybackVolume()
             {
@@ -237,9 +249,7 @@ namespace ImmPlayer
                 Button mute = null, quieter = null, louder = null;
                 mute = Control(row, "Mute", () =>
                 {
-                    float volume = document.GetVolume();
-                    if (volume > 0) unmutedVolume = volume;
-                    document.SetVolume(volume > 0 ? 0 : unmutedVolume);
+                    TogglePlaybackMute();
                     RefreshVolume();
                 });
                 quieter = Control(row, "−10%", () => Adjust(-0.1f));
@@ -262,6 +272,7 @@ namespace ImmPlayer
                     label.text = $"Playback volume    {volume * 100:0}%    ";
                     mute.text = volume > 0 ? "Mute" : "Unmute";
                     mute.EnableInClassList("primary", volume == 0);
+                    playbackMute.EnableInClassList("primary", volume == 0);
                     quieter.SetEnabled(volume > 0);
                     louder.SetEnabled(volume < 1);
                 }
