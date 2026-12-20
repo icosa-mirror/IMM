@@ -400,6 +400,8 @@ namespace ImmPlayer
             private ClipSpan originalClip, proposedClip;
             private ClipHandle clipHandle;
             private long clipGrabTick, clipOrigin;
+            private bool snapToClips;
+            private readonly List<long> clipEdges = new();
             private long earliestClipStart, latestClipStart;
             private ulong clipRevision;
             private TimelineData clipData;
@@ -466,7 +468,67 @@ namespace ImmPlayer
                 clipTrack = track;
                 clipGrabTick = root;
                 clipData = data;
+                clipEdges.Clear();
+                if (snapToClips) CollectClipEdges();
                 return true;
+            }
+
+            // Project only the displayed rows once per grip. A child can have
+            // several occurrences in the viewport when its parent loops.
+            private void CollectClipEdges()
+            {
+                long first = TrackTime(0), last = TrackTime(1);
+                long stride = Math.Max(1, (long)((last - first) / Math.Max(1, clipTrack.layout.width)));
+                list.Query<VisualElement>(className: "layer").ForEach(row =>
+                {
+                    if (row.userData is not LayerNode node || node.Info.Id == clipLayer ||
+                        node.Info.Id == owner.timelineScope || !row.worldBound.Overlaps(list.worldBound) ||
+                        !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return;
+                    for (long root = first; root <= last;)
+                    {
+                        bool visible = owner.MapToParentTime(node.Parent, root, out long local,
+                            out long change, out bool frozen);
+                        if (visible && !frozen)
+                        {
+                            bool active = ActiveClip(data, local, out var span, out long next);
+                            long boundary = ProjectChange(root, local, next);
+                            if (active)
+                            {
+                                long start = root - (local - span.Start);
+                                if (start >= first && start >= clipOrigin) clipEdges.Add(start - clipOrigin);
+                                if (boundary <= change && boundary <= last && boundary >= clipOrigin)
+                                    clipEdges.Add(boundary - clipOrigin);
+                            }
+                            change = Math.Min(change, boundary);
+                        }
+                        if (change > last) break;
+                        root = Math.Max(root + stride, change);
+                    }
+                });
+                clipEdges.Sort();
+            }
+
+            private long SnapClipEdge(long raw, long duration, long tolerance, long fallback)
+            {
+                long best = tolerance + 1;
+                Match(raw, 0);
+                if (duration > 0 && raw <= long.MaxValue - duration) Match(raw + duration, duration);
+                return fallback;
+
+                void Match(long edge, long offset)
+                {
+                    int index = clipEdges.BinarySearch(edge);
+                    if (index < 0) index = ~index;
+                    for (int i = Math.Max(0, index - 1); i <= index && i < clipEdges.Count; i++)
+                    {
+                        long candidate = clipEdges[i] - offset;
+                        if (candidate < 0) continue;
+                        long distance = Math.Abs(candidate - raw);
+                        if (distance >= best) continue;
+                        best = distance;
+                        fallback = candidate;
+                    }
+                }
             }
 
             private void DragClip(float fraction)
@@ -477,6 +539,14 @@ namespace ImmPlayer
                     (span.End == long.MaxValue ? clipGrabTick - clipOrigin : span.End) : span.Start;
                 double time = owner.SnapTime(Math.Max(0, (anchor + (double)delta) / SequenceTicksPerSecond));
                 long tick = SequenceTick(time);
+                if (clipEdges.Count > 0)
+                {
+                    long duration = clipHandle == ClipHandle.Body && span.End != long.MaxValue
+                        ? span.End - span.Start : 0;
+                    long tolerance = (long)(owner.timelineRange * SequenceTicksPerSecond * 6 /
+                        Math.Max(1, clipTrack.layout.width));
+                    tick = SnapClipEdge(Math.Max(0, anchor + delta), duration, tolerance, tick);
+                }
                 long min = owner.snapKeys ? Math.Max(1, SequenceTicksPerSecond / owner.timelineFrameRate) : 1;
                 // Ignore sub-pixel hand jitter, particularly on an open end.
                 if (Math.Abs(delta) * clipTrack.layout.width < 2 * owner.timelineRange * SequenceTicksPerSecond)

@@ -398,7 +398,13 @@ namespace ImmPlayer
                 timelineOptions.Add(onion);
                 timelineOptions.Add(onionRange);
                 timelineOptions.Add(rangeButton);
-                Button snap = null, start = null;
+                Button clipSnap = null, snap = null, start = null;
+                clipSnap = Control(timelineOptions, "Snap to clips", () =>
+                {
+                    snapToClips = !snapToClips;
+                    clipSnap.EnableInClassList("primary", snapToClips);
+                });
+                clipSnap.tooltip = "Align moved and trimmed clips with visible clip edges";
                 snap = Control(timelineOptions, "Snap to frames", () =>
                 {
                     owner.snapKeys = !owner.snapKeys;
