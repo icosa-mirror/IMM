@@ -15,6 +15,7 @@ namespace ImmPlayer
             private bool rangeOpen, loopRange;
             private Button rangeButton, rangeLoop;
             private Label rangeLabel;
+            private Button rangeRewind;
             private VisualElement rangeBar, rangeBand;
             private Label inHandle, outHandle;
             private int rangeEdge;
@@ -39,6 +40,9 @@ namespace ImmPlayer
                 rangeLabel = new Label();
                 rangeLabel.AddToClassList("title");
                 rangeBar.Add(rangeLabel);
+                rangeRewind = Control(rangeBar, "Rewind", RewindRange);
+                rangeRewind.tooltip = "Pause at the work range start";
+                rangeRewind.SetEnabled(false);
                 Control(rangeBar, "Set in", () => SetRange(owner.timelineClock.local, rangeOut));
                 Control(rangeBar, "Set out", () => SetRange(rangeIn, owner.timelineClock.local));
                 Control(rangeBar, "Current span", UseClipRange).tooltip = "Set the range to the clip at the playhead";
@@ -98,6 +102,13 @@ namespace ImmPlayer
                     rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
                 if (rangeOpen && rangeOut == 0) UseViewRange();
                 else RefreshRange();
+            }
+
+            private void RewindRange()
+            {
+                if (!Ready || !owner.IsRootScope || rangeEdge != 0 || rangeOut <= rangeIn) return;
+                // Clip boundaries can fall between frames. Ignore intervening Start markers.
+                Seek(rangeIn / (double)SequenceTicksPerSecond, snap: false);
             }
 
             private void UseViewRange() =>
@@ -161,10 +172,13 @@ namespace ImmPlayer
                 long start = rangeEdge == 0 ? rangeIn : previewIn;
                 long end = rangeEdge == 0 ? rangeOut : previewOut;
                 double rate = owner.timelineFrameRate / (double)SequenceTicksPerSecond;
-                rangeLabel.text = $"Work range    F{Math.Floor(start * rate)} – F{Math.Floor((end - 1) * rate)}";
+                rangeLabel.text = end > start
+                    ? $"F{Math.Floor(start * rate)} – F{Math.Floor((end - 1) * rate)}"
+                    : "No range";
                 double left = (start / (double)SequenceTicksPerSecond - shownStart) / shownRange;
                 double right = (end / (double)SequenceTicksPerSecond - shownStart) / shownRange;
                 bool visible = owner.IsRootScope && end > start;
+                rangeRewind.SetEnabled(visible && rangeEdge == 0);
                 Position(inHandle, left, rangeEdge < 0);
                 Position(outHandle, right, rangeEdge > 0);
                 rangeBand.style.display = visible && left < 1 && right > 0
