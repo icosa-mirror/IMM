@@ -1,9 +1,9 @@
 {
   "format": 1,
   "sha256": {
-    "imm-web-decoder-worker.mjs": "cbe131fc7f6900d2c8da71045ec1a187517a9c228db9b5f9bc1f870101508165",
-    "imm-web-decoder.mjs": "b7649e85bd054e9bafcb71a3760c87c32b4584b2ce8999d76797e4c6aa208402",
-    "imm-web-decoder.wasm": "0d84e14eaf46f3ed2b14b6394fc8dbfa4c90e681b929055045144b82c1231c52",
+    "imm-web-decoder-worker.mjs": "635d7bee60a784a095cab677bf74c55eb603692c8bb31f7c9ece155790b2e7a2",
+    "imm-web-decoder.mjs": "794af51950b6c3bcd6fbc97f3af60dd329f8563213f639d3c57bd32655e3a890",
+    "imm-web-decoder.wasm": "d4992496805b33b8f867c4dfbdc41df42588d526fadbe8a259c7ed904b70d60e",
     "imm-web-paint-packet.mjs": "ca3fbf455aa77d74bc9456ddd597d33c1a039c3edaa0c2afad4b0db17aaa1fff"
   }
 }

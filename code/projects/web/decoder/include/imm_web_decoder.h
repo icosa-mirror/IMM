@@ -149,7 +149,7 @@ typedef struct ImmWebTimelineLayerInfo
     uint32_t id;
     int32_t parent_id;
     uint32_t type;
-    uint32_t flags;
+    uint32_t flags; /* 1 visible, 2 timeline, 4 floor, 8 screenshot needs R/B swap */
     float opacity;
     uint32_t max_repeat_count;
     int64_t duration_ticks;
@@ -279,6 +279,8 @@ uint32_t imm_web_get_sound_info(uint32_t timeline_layer_index, ImmWebSoundInfo* 
 uint32_t imm_web_get_sound_bytes(uint32_t timeline_layer_index, uint8_t* out_bytes, uint32_t byte_capacity);
 uint32_t imm_web_get_playback_info(ImmWebPlaybackInfo* out_info);
 uint32_t imm_web_get_timeline_layer_info(uint32_t layer_index, ImmWebTimelineLayerInfo* out_info);
+/* Resource table index, or UINT32_MAX if the layer has no authored screenshot. */
+uint32_t imm_web_get_screenshot_asset(uint32_t layer_index);
 uint32_t imm_web_get_timeline_layer_transforms(
     uint32_t layer_index,
     ImmWebTransform* out_local,

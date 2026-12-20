@@ -5,6 +5,7 @@ export {
     type IMMAssetOptions,
     type IMMFrameResult,
     type IMMViewpointPose,
+    type IMMViewpointThumbnail,
 } from "./imm-asset";
 export {
     IMMLoadSession,

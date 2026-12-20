@@ -27,6 +27,7 @@ const KEEP_ALIVE_INFO_SIZE = 32;
 
 let decoder;
 let stagedSourcePointer = 0;
+let stagedSourceLength = 0;
 let peakWasmHeapBytes = 0;
 let peakPaintPacketBytes = 0;
 let geometryTransferBytes = 0;
@@ -343,6 +344,40 @@ function decodeStagedDelta(message) {
 }
 
 
+// Retain only the compressed screenshots after the worker releases the IMM source.
+function attachScreenshots(pointer, length, targets, errorPointer) {
+    if (!targets.length || !pointer) return;
+    const summary = decoder._malloc(SUMMARY_SIZE);
+    try {
+        // The native inspector validates the resource table and every entry's bounds.
+        if (decoder._imm_web_inspect(pointer, length, summary, errorPointer) !== 0) return;
+        const memory = new DataView(decoder.HEAPU8.buffer);
+        const { resourceTableOffset, assetCount } = readSummary(memory, summary);
+        // Resource layer IDs may differ from runtime IDs. Use the asset index
+        // recorded on the viewpoint, just like the native IMM importer.
+        for (const target of targets) {
+            if (target.index >= assetCount) continue;
+            const entry = pointer + Number(resourceTableOffset) + 4 + target.index * 20;
+            const start = pointer + Number(memory.getBigUint64(entry + 4, true));
+            const size = Number(memory.getBigUint64(entry + 12, true));
+            if (size < 12) continue;
+            const format = memory.getUint32(start, true);
+            // The IMM blob length includes its own eight-byte size field.
+            const bytes = Number(memory.getBigUint64(start + 4, true)) - 8;
+            if (bytes < 4 || bytes > size - 12) continue;
+            const signature = memory.getUint32(start + 12);
+            const type = format === 1 && signature === 0x89504e47 ? "image/png"
+                : format === 2 && (signature >>> 8) === 0xffd8ff ? "image/jpeg" : null;
+            if (!type) continue;
+            // Blob rejects views backed by a growable WebAssembly heap.
+            const data = decoder.HEAPU8.slice(start + 12, start + 12 + bytes);
+            target.layer.screenshot = { blob: new Blob([data], { type }), swapRB: target.swapRB };
+        }
+    } finally {
+        decoder._free(summary);
+    }
+}
+
 function decodeScene(source, operation = { type: "decode" }) {
     const requiresSource = operation.type === "decode" || operation.type === "openMetadata";
     if (requiresSource && !(source instanceof ArrayBuffer)) {
@@ -366,6 +401,7 @@ function decodeScene(source, operation = { type: "decode" }) {
         fallbackReason = operation.fallbackReason ?? "Staged loading failed";
     }
     const sourceLength = requiresSource ? source.byteLength : 0;
+    if (operation.type === "openMetadata") stagedSourceLength = sourceLength;
     if (requiresSource && stagedSourcePointer !== 0) {
         decoder._imm_web_release_scene();
         decoder._free(stagedSourcePointer);
@@ -512,6 +548,7 @@ function decodeScene(source, operation = { type: "decode" }) {
             const chapterCount = memory.getUint32(playbackInfoPointer + 12, true);
             const durationTicks = Number(memory.getBigInt64(playbackInfoPointer + 16, true));
             const layers = [];
+            const screenshots = [];
             const claimedContentLayers = new Set();
             for (let layerIndex = 0; layerIndex < timelineLayerCount; layerIndex++) {
                 if (decoder._imm_web_get_timeline_layer_info(layerIndex, timelineLayerPointer) === 0) {
@@ -622,6 +659,12 @@ function decodeScene(source, operation = { type: "decode" }) {
                     keepAlive,
                     sound,
                 });
+                if (layerType === 8) {
+                    const index = decoder._imm_web_get_screenshot_asset(layerIndex) >>> 0;
+                    if (index !== 0xffffffff) {
+                        screenshots.push({ index, layer: layers[layers.length - 1], swapRB: (flags & 8) !== 0 });
+                    }
+                }
             }
             for (let contentIndex = 0; contentIndex < contentLayers.length; contentIndex++) {
                 if (!claimedContentLayers.has(contentIndex)) {
@@ -646,6 +689,8 @@ function decodeScene(source, operation = { type: "decode" }) {
                     markerAction: memory.getUint32(chapterPointer + 16, true),
                 });
             }
+            attachScreenshots(sourcePointer || stagedSourcePointer, sourceLength || stagedSourceLength,
+                screenshots, errorPointer);
             const marshalledAt = performance.now();
             return {
                 ok: true,
@@ -748,7 +793,7 @@ async function handleMessage(message, send) {
                     || !["drawing", "asset"].includes(item.type)
                     || !Number.isInteger(item.layerId)
                     || (item.type === "drawing" && !Number.isInteger(item.drawingId)))) {
-                throw new TypeError("decodeBatch requires 1–8 valid staged items");
+                throw new TypeError("decodeBatch requires 1-8 valid staged items");
             }
             const deltas = [];
             const transfers = [];

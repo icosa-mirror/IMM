@@ -91,6 +91,8 @@ export interface ImmLayer {
     defaultSpawn: boolean;
     /** Native spawn tracking origin. Null for non-spawn layers. */
     spawnTracking?: "eye" | "floor" | null;
+    /** Embedded viewpoint image. Version 1 stores red and blue reversed. */
+    screenshot?: { blob: Blob; swapRB: boolean };
     localTransform: ImmTransform;
     worldTransform: ImmTransform;
     pivotTransform: ImmTransform;

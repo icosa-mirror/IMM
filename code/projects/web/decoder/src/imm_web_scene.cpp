@@ -46,6 +46,8 @@ namespace
         bool visible;
         bool timeline;
         bool spawnFloorLevel;
+        uint32_t screenshotAsset = UINT32_MAX;
+        bool swapScreenshotRB = false;
         float opacity;
         uint32_t maxRepeatCount;
         int64_t durationTicks;
@@ -625,6 +627,11 @@ namespace
                     const auto* spawn = static_cast<const ImmImporter::LayerSpawnArea*>(layer->GetImplementation());
                     stored.spawnFloorLevel = spawn != nullptr &&
                         spawn->GetTracking() == ImmImporter::LayerSpawnArea::TrackingLevel::Floor;
+                    // A missing screenshot may still have a placeholder JPEG resource.
+                    if (spawn && spawn->HasDeclaredScreenshot()) {
+                        stored.screenshotAsset = layer->GetAssetID();
+                        stored.swapScreenshotRB = spawn->GetVersion() == 1;
+                    }
                 }
                 stored.opacity = layer->GetOpacity();
                 stored.maxRepeatCount = layer->GetMaxRepeatCount();
@@ -1315,6 +1322,11 @@ extern "C" uint32_t imm_web_get_playback_info(ImmWebPlaybackInfo* outInfo)
     return 1u;
 }
 
+extern "C" uint32_t imm_web_get_screenshot_asset(uint32_t layerIndex)
+{
+    return layerIndex < gTimelineLayers.size() ? gTimelineLayers[layerIndex].screenshotAsset : UINT32_MAX;
+}
+
 extern "C" uint32_t imm_web_get_timeline_layer_info(uint32_t layerIndex, ImmWebTimelineLayerInfo* outInfo)
 {
     if (outInfo == nullptr || layerIndex >= gTimelineLayers.size())
@@ -1327,7 +1339,7 @@ extern "C" uint32_t imm_web_get_timeline_layer_info(uint32_t layerIndex, ImmWebT
     outInfo->parent_id = source.parentId;
     outInfo->type = source.type;
     outInfo->flags = (source.visible ? 1u : 0u) | (source.timeline ? 2u : 0u) |
-        (source.spawnFloorLevel ? 4u : 0u);
+        (source.spawnFloorLevel ? 4u : 0u) | (source.swapScreenshotRB ? 8u : 0u);
     outInfo->opacity = source.opacity;
     outInfo->max_repeat_count = source.maxRepeatCount;
     outInfo->duration_ticks = source.durationTicks;

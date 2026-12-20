@@ -3,6 +3,16 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { isDeepStrictEqual } from "node:util";
 
+function checkSampleScreenshots(document) {
+    // The last two table entries identify layers 67 and 70, but the runtime
+    // viewpoints are 66 and 69. Check the actual association in both load modes.
+    const images = document.layers.filter(layer => layer.screenshot).map(layer =>
+        [layer.id, layer.screenshot.blob.type, layer.screenshot.blob.size]);
+    if (!isDeepStrictEqual(images, [
+        [59, "image/png", 166570], [60, "image/png", 146154],
+        [66, "image/png", 103313], [69, "image/png", 79430],
+    ])) throw new Error(`Unexpected sample viewpoint screenshots: ${JSON.stringify(images)}`);
+}
 
 if (process.argv.length !== 4) {
     throw new Error("Expected worker module and sample IMM paths");
@@ -160,6 +170,7 @@ try {
     if (defaultSpawns.length !== 1) {
         throw new Error(`Expected one default spawn area, found ${defaultSpawns.length}`);
     }
+    checkSampleScreenshots(decoded.document);
     const spawnAreas = decoded.document.layers.filter((layer) => layer.type === 8);
     if (spawnAreas.some((layer) => layer.spawnTracking !== "eye")) {
         throw new Error(`Expected sample1 spawn areas to be eye-level: ${JSON.stringify(spawnAreas)}`);
@@ -201,6 +212,7 @@ try {
     if (staged.document.layers.some((layer) => layer.picture?.pixels.length > 0 || layer.sound?.bytes.length > 0)) {
         throw new Error("Staged metadata eagerly decoded a picture or sound payload");
     }
+    checkSampleScreenshots(staged.document);
 
     let eagerDrawing;
     let eagerPaintLayer;

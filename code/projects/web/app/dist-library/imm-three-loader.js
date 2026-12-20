@@ -16,19 +16,19 @@ class ne {
   #s;
   #i = /* @__PURE__ */ new Map();
   #e = /* @__PURE__ */ new Map();
-  #r = /* @__PURE__ */ new Map();
+  #o = /* @__PURE__ */ new Map();
   #a = [];
   #n = 0;
   #c = /* @__PURE__ */ new Map();
-  #o = /* @__PURE__ */ new Map();
+  #r = /* @__PURE__ */ new Map();
   #u = /* @__PURE__ */ new Map();
   #h = 0;
   #d = 0;
   #f = null;
   #l = !1;
-  #g = !1;
-  #m = !0;
   #y = !1;
+  #m = !0;
+  #g = !1;
   #p = !1;
   #M = null;
   #A = null;
@@ -42,7 +42,7 @@ class ne {
       available: this.#t !== null,
       contextState: this.#t?.state ?? "unavailable",
       userEnabled: this.#m,
-      muted: this.#y,
+      muted: this.#g,
       soundLayers: this.document.layers.filter((t) => t.type === Ot).length,
       decodedSounds: this.#i.size,
       playingSounds: this.#e.size,
@@ -64,7 +64,7 @@ class ne {
         contextStartSeconds: i.contextStartSeconds,
         contextTimeSeconds: this.#t?.currentTime ?? 0,
         actualSeconds: i.offsetSeconds + (this.#t?.currentTime ?? 0) - i.contextStartSeconds,
-        expectedSeconds: this.#o.get(t) ?? null,
+        expectedSeconds: this.#r.get(t) ?? null,
         durationSeconds: i.durationSeconds
       })),
       decodeFailures: [...this.#a],
@@ -76,8 +76,8 @@ class ne {
     };
   }
   async prepare() {
-    if (!(this.#g || this.#l || this.#t === null)) {
-      this.#g = !0;
+    if (!(this.#y || this.#l || this.#t === null)) {
+      this.#y = !0;
       for (const t of this.document.layers) {
         if (this.#l) return;
         const i = t.sound;
@@ -93,7 +93,7 @@ class ne {
   #S(t, i, s) {
     if (this.#l || this.#t === null || this.#i.get(t)?.sound === s)
       return Promise.resolve();
-    const n = this.#r.get(t);
+    const n = this.#o.get(t);
     if (n?.sound === s) return n.promise;
     const r = this.#t, o = (async () => {
       try {
@@ -113,19 +113,19 @@ class ne {
         });
       }
     })();
-    return this.#r.set(t, { sound: s, promise: o }), o.then(() => {
-      this.#r.get(t)?.promise === o && this.#r.delete(t);
+    return this.#o.set(t, { sound: s, promise: o }), o.then(() => {
+      this.#o.get(t)?.promise === o && this.#o.delete(t);
     }), o;
   }
   async enable() {
     if (this.#l || this.#t === null) return;
     const t = this.#t;
-    this.#m = !0, this.#y = !1, this.#b(1);
+    this.#m = !0, this.#g = !1, this.#b(1);
     const i = ct(t);
     await this.#w(this.#p && at()), !(this.#l || this.#t !== t) && this.#k(!i && ct(t));
   }
   setMuted(t) {
-    this.#y = t, this.#b(t ? 0 : 1);
+    this.#g = t, this.#b(t ? 0 : 1);
   }
   async setPageVisible(t) {
     this.#l || this.#t === null || !this.#m || await this.#w(t && this.#p);
@@ -164,9 +164,9 @@ class ne {
         }
         if (r === void 0 && (r = this.#C(i, s, n.localTimeTicks / this.document.ticksPerSecond), r === void 0))
           continue;
-        this.#M.waiting ? (this.#o.delete(i), this.#u.delete(i)) : this.#z(i, r, n.localTimeTicks / this.document.ticksPerSecond);
+        this.#M.waiting ? (this.#r.delete(i), this.#u.delete(i)) : this.#z(i, r, n.localTimeTicks / this.document.ticksPerSecond);
         const o = s.sound.type === st ? le(s.sound, n.worldTransform, this.#A?.translation ?? [0, 0, 0]) : 1;
-        g(r.gain.gain, s.sound.gain * n.opacity * o, this.#t.currentTime), r.panner !== void 0 && me(r.panner, n.worldTransform, this.#t.currentTime);
+        y(r.gain.gain, s.sound.gain * n.opacity * o, this.#t.currentTime), r.panner !== void 0 && me(r.panner, n.worldTransform, this.#t.currentTime);
       }
     }
   }
@@ -192,23 +192,23 @@ class ne {
     }, { once: !0 }), o.start(0, r), l;
   }
   #T(t, i) {
-    this.#e.delete(t), this.#o.delete(t), this.#u.delete(t), i.source.stop(), i.source.disconnect(), i.panner?.disconnect(), i.gain.disconnect();
+    this.#e.delete(t), this.#r.delete(t), this.#u.delete(t), i.source.stop(), i.source.disconnect(), i.panner?.disconnect(), i.gain.disconnect();
   }
   #x() {
     for (const [t, i] of this.#e) this.#T(t, i);
   }
   #b(t) {
-    this.#t !== null && this.#s !== null && g(this.#s.gain, t, this.#t.currentTime);
+    this.#t !== null && this.#s !== null && y(this.#s.gain, t, this.#t.currentTime);
   }
   #P(t) {
     if (this.#t === null) return;
     T.fromArray(t.translation), k.copy(Tt).applyQuaternion(new u.Quaternion().fromArray(t.rotation)).normalize(), b.copy(xt).applyQuaternion(new u.Quaternion().fromArray(t.rotation)).normalize();
     const i = this.#t.listener, s = this.#t.currentTime;
-    D(i.positionX, i.positionY, i.positionZ) ? (g(i.positionX, T.x, s), g(i.positionY, T.y, s), g(i.positionZ, T.z, s)) : i.setPosition?.(
+    D(i.positionX, i.positionY, i.positionZ) ? (y(i.positionX, T.x, s), y(i.positionY, T.y, s), y(i.positionZ, T.z, s)) : i.setPosition?.(
       T.x,
       T.y,
       T.z
-    ), D(i.forwardX, i.forwardY, i.forwardZ) && D(i.upX, i.upY, i.upZ) ? (g(i.forwardX, k.x, s), g(i.forwardY, k.y, s), g(i.forwardZ, k.z, s), g(i.upX, b.x, s), g(i.upY, b.y, s), g(i.upZ, b.z, s)) : i.setOrientation?.(
+    ), D(i.forwardX, i.forwardY, i.forwardZ) && D(i.upX, i.upY, i.upZ) ? (y(i.forwardX, k.x, s), y(i.forwardY, k.y, s), y(i.forwardZ, k.z, s), y(i.upX, b.x, s), y(i.upY, b.y, s), y(i.upZ, b.z, s)) : i.setOrientation?.(
       k.x,
       k.y,
       k.z,
@@ -222,8 +222,8 @@ class ne {
   }
   #z(t, i, s) {
     if (this.#t === null || !this.#v()) return;
-    const n = this.#o.get(t);
-    if (this.#o.set(t, s), n === void 0 || ae(n, s)) return;
+    const n = this.#r.get(t);
+    if (this.#r.set(t, s), n === void 0 || ae(n, s)) return;
     const r = i.offsetSeconds + this.#t.currentTime - i.contextStartSeconds, o = oe(
       r,
       s,
@@ -290,9 +290,9 @@ function de(e, t, i) {
 }
 function me(e, t, i) {
   const s = new u.Quaternion().fromArray(t.rotation);
-  x.fromArray(t.translation), w.copy(Tt), L.copy(xt), t.flip === 3 && (w.z *= -1), t.flip === 2 && (L.y *= -1), w.applyQuaternion(s).normalize(), L.applyQuaternion(s).normalize(), D(e.positionX, e.positionY, e.positionZ) ? (g(e.positionX, x.x, i), g(e.positionY, x.y, i), g(e.positionZ, x.z, i)) : e.setPosition?.(x.x, x.y, x.z), D(e.orientationX, e.orientationY, e.orientationZ) ? (g(e.orientationX, w.x, i), g(e.orientationY, w.y, i), g(e.orientationZ, w.z, i)) : e.setOrientation?.(w.x, w.y, w.z);
+  x.fromArray(t.translation), w.copy(Tt), L.copy(xt), t.flip === 3 && (w.z *= -1), t.flip === 2 && (L.y *= -1), w.applyQuaternion(s).normalize(), L.applyQuaternion(s).normalize(), D(e.positionX, e.positionY, e.positionZ) ? (y(e.positionX, x.x, i), y(e.positionY, x.y, i), y(e.positionZ, x.z, i)) : e.setPosition?.(x.x, x.y, x.z), D(e.orientationX, e.orientationY, e.orientationZ) ? (y(e.orientationX, w.x, i), y(e.orientationY, w.y, i), y(e.orientationZ, w.z, i)) : e.setOrientation?.(w.x, w.y, w.z);
 }
-function g(e, t, i) {
+function y(e, t, i) {
   e.cancelScheduledValues(i), e.setValueAtTime(Number.isFinite(t) ? t : 0, i);
 }
 function D(...e) {
@@ -323,7 +323,7 @@ function he(e) {
 const fe = 1.6;
 function pe(e, t) {
   if (t !== "floor") return e;
-  const i = ye([0, fe, 0], e.flip).map((n) => n * e.scale), s = ge(i, e.rotation);
+  const i = ge([0, fe, 0], e.flip).map((n) => n * e.scale), s = ye(i, e.rotation);
   return {
     ...e,
     rotation: [...e.rotation],
@@ -332,14 +332,14 @@ function pe(e, t) {
     )
   };
 }
-function ye(e, t) {
+function ge(e, t) {
   return [
     t === 1 ? -e[0] : e[0],
     t === 2 ? -e[1] : e[1],
     t === 3 ? -e[2] : e[2]
   ];
 }
-function ge(e, t) {
+function ye(e, t) {
   const [i, s, n] = e, [r, o, a, c] = t, l = c * i + o * n - a * s, d = c * s + a * i - r * n, m = c * n + r * s - o * i, h = -r * i - o * s - a * n;
   return [
     l * c + h * -r + d * -a - m * -o,
@@ -549,7 +549,7 @@ function Se(e, t, i, s) {
   const [r, o, a] = n;
   if (o === void 0) return Z(r.transformValue);
   const c = G(r.transformValue, s), l = G(o.transformValue, s);
-  return G(ze(c, l, a), Re(s));
+  return G(ze(c, l, a), Ie(s));
 }
 function ke(e, t, i, s) {
   return K(e, t)?.[i] ?? s;
@@ -624,8 +624,8 @@ function G(e, t) {
     translation: s
   } : { rotation: F(e.rotation, t.rotation), scale: e.scale * t.scale, flip: 0, translation: s };
 }
-function Re(e) {
-  const t = Ie(e.rotation), i = 1 / e.scale, s = Ct(
+function Ie(e) {
+  const t = Re(e.rotation), i = 1 / e.scale, s = Ct(
     Pt(e.translation.map((n) => -n), t).map((n) => n * i),
     e.flip
   );
@@ -639,7 +639,7 @@ function F(e, t) {
     e[3] * t[3] - e[0] * t[0] - e[1] * t[1] - e[2] * t[2]
   ]);
 }
-function Ie(e) {
+function Re(e) {
   const t = bt(e, e);
   return [-e[0] / t, -e[1] / t, -e[2] / t, e[3] / t];
 }
@@ -672,11 +672,11 @@ class Ye {
   #s = /* @__PURE__ */ new Map();
   #i = /* @__PURE__ */ new Map();
   #e = /* @__PURE__ */ new Map();
-  #r = /* @__PURE__ */ new Map();
+  #o = /* @__PURE__ */ new Map();
   #a = [];
   #n;
   #c;
-  #o;
+  #r;
   #u;
   #h = 0;
   #d = 0;
@@ -685,7 +685,7 @@ class Ye {
     const s = i.renderer?.getContext(), n = s === void 0 ? null : Number(s.getParameter(s.SAMPLES));
     this.#c = n;
     const r = s !== void 0 && s.getExtension("OES_sample_variables") !== null;
-    this.#o = {
+    this.#r = {
       depthBits: s === void 0 ? null : Number(s.getParameter(s.DEPTH_BITS)),
       logarithmicDepthBuffer: i.renderer?.capabilities.logarithmicDepthBuffer ?? !1,
       reversedDepthBuffer: i.renderer?.capabilities.reversedDepthBuffer ?? !1
@@ -712,10 +712,10 @@ class Ye {
           a++, d += A.meshes, m += A.triangles;
         } else if (h.type === et && h.model !== void 0) {
           const f = this.#m(h, p);
-          this.#e.set(h.id, f), c++, d++, m += I(f.mesh.geometry);
+          this.#e.set(h.id, f), c++, d++, m += R(f.mesh.geometry);
         } else if (h.type === it && h.picture !== void 0) {
-          const f = this.#y(h, p);
-          f !== null && (this.#r.set(h.id, f), l++, d++, m += I(f.mesh.geometry));
+          const f = this.#g(h, p);
+          f !== null && (this.#o.set(h.id, f), l++, d++, m += R(f.mesh.geometry));
         }
       }
     }
@@ -727,7 +727,7 @@ class Ye {
       triangleCount: m,
       geometryBuildMs: performance.now() - o,
       alphaMode: this.#n,
-      depthBits: this.#o.depthBits,
+      depthBits: this.#r.depthBits,
       stencilBits: s === void 0 ? null : Number(s.getParameter(s.STENCIL_BITS)),
       sampleCount: n,
       maxSamples: s === void 0 ? null : Number(s.getParameter(
@@ -737,7 +737,7 @@ class Ye {
       maxTextureSize: i.renderer?.capabilities.maxTextureSize ?? null,
       colorMode: "srgb-output-no-tone-mapping",
       activeDrawingCount: this.#i.size,
-      hostCompatibilityWarnings: mt(void 0, this.#o)
+      hostCompatibilityWarnings: mt(void 0, this.#r)
     }, this.setTimeTicks(0), i.parent?.add(this.object3d);
   }
   get timeTicks() {
@@ -753,14 +753,14 @@ class Ye {
   applySnapshot(t, i) {
     this.#h = t.timeTicks, this.#d = Math.floor(t.timeTicks * 60 / this.#t.ticksPerSecond) & 63;
     for (const s of t.layers.values()) this.#f(s);
-    i !== void 0 && (this.#p(i), this.diagnostics.hostCompatibilityWarnings = mt(i, this.#o)), this.object3d.updateMatrixWorld();
+    i !== void 0 && (this.#p(i), this.diagnostics.hostCompatibilityWarnings = mt(i, this.#r)), this.object3d.updateMatrixWorld();
   }
   /** Pins stochastic coverage for deterministic captures and host-controlled render sequencing. */
   setCoverageFrame(t) {
     this.#d = Math.max(0, Math.trunc(t)) & 63;
     for (const i of this.#i.values())
       for (const s of i.materials) s.uniforms.immFrame.value = this.#d;
-    for (const i of this.#r.values()) i.material.uniforms.immFrame.value = this.#d;
+    for (const i of this.#o.values()) i.material.uniforms.immFrame.value = this.#d;
     for (const i of this.#e.values()) i.material.uniforms.immFrame.value = this.#d;
   }
   /** The host owns the renderer and clock; time is an explicit document-relative value. */
@@ -779,20 +779,20 @@ class Ye {
       c.activeDrawing = -1;
       const m = B(this.#t, this.#h).layers.get(t);
       m !== void 0 && this.#f(m), this.diagnostics.meshCount += c.node.children.length - l, this.diagnostics.triangleCount += dt(c.node) - d, a = !0;
-    } else if (n.type === it && n.picture !== void 0 && !this.#r.has(t)) {
-      const l = this.#y(n, r);
-      l !== null && (this.#r.set(t, l), this.diagnostics.pictureLayerCount++, this.diagnostics.meshCount++, this.diagnostics.triangleCount += I(l.mesh.geometry), a = !0);
+    } else if (n.type === it && n.picture !== void 0 && !this.#o.has(t)) {
+      const l = this.#g(n, r);
+      l !== null && (this.#o.set(t, l), this.diagnostics.pictureLayerCount++, this.diagnostics.meshCount++, this.diagnostics.triangleCount += R(l.mesh.geometry), a = !0);
     } else if (n.type === et && n.model !== void 0 && !this.#e.has(t)) {
       const l = this.#m(n, r);
-      this.#e.set(t, l), this.diagnostics.modelLayerCount++, this.diagnostics.meshCount++, this.diagnostics.triangleCount += I(l.mesh.geometry), a = !0;
+      this.#e.set(t, l), this.diagnostics.modelLayerCount++, this.diagnostics.meshCount++, this.diagnostics.triangleCount += R(l.mesh.geometry), a = !0;
     }
     return this.diagnostics.geometryBuildMs += performance.now() - o, a ? (this.setTimeTicks(this.#h, s), !0) : !1;
   }
   dispose() {
     this.object3d.removeFromParent();
-    for (const t of this.#i.values()) this.#g(t);
+    for (const t of this.#i.values()) this.#y(t);
     for (const t of this.#a) t.dispose();
-    this.#a.length = 0, this.#i.clear(), this.#e.clear(), this.#r.clear(), this.#s.clear(), this.object3d.clear();
+    this.#a.length = 0, this.#i.clear(), this.#e.clear(), this.#o.clear(), this.#s.clear(), this.object3d.clear();
   }
   #f(t) {
     const i = this.#s.get(t.layer.id);
@@ -805,13 +805,13 @@ class Ye {
       for (const a of s.materials)
         a.uniforms.immOpacity.value = t.opacity, a.uniforms.immDrawIn.value = o ? t.drawInTime : 1, a.uniforms.immTime.value = this.#h / this.#t.ticksPerSecond, a.uniforms.immFrame.value = this.#d;
     }
-    const n = this.#r.get(t.layer.id);
+    const n = this.#o.get(t.layer.id);
     n !== void 0 && (n.material.uniforms.immOpacity.value = t.opacity, n.material.uniforms.immFrame.value = this.#d);
     const r = this.#e.get(t.layer.id);
     r !== void 0 && (r.material.uniforms.immOpacity.value = t.opacity, r.material.uniforms.immFrame.value = this.#d);
   }
   #l(t, i) {
-    this.#g(t), t.node.clear(), t.activeDrawing = i;
+    this.#y(t), t.node.clear(), t.activeDrawing = i;
     const s = t.layer.drawings[i];
     if (s === void 0) return { meshes: 0, triangles: 0 };
     let n = 0, r = 0;
@@ -827,7 +827,7 @@ class Ye {
     }
     return { meshes: n, triangles: r };
   }
-  #g(t) {
+  #y(t) {
     for (const i of t.resources) i.dispose();
     t.resources.length = 0, t.materials.length = 0;
   }
@@ -843,7 +843,7 @@ class Ye {
     ), o = new u.Mesh(n, r);
     return o.name = t.name, o.userData.immLayerType = "model", i.add(o), this.#a.push(n, r), { layer: t, node: i, mesh: o, material: r };
   }
-  #y(t, i) {
+  #g(t, i) {
     const s = t.picture;
     if (s === void 0) return null;
     const n = new u.DataTexture(
@@ -893,7 +893,7 @@ class Ye {
   #p(t) {
     t.updateMatrixWorld();
     const i = new u.Vector3().setFromMatrixPosition(t.matrixWorld), s = new u.Quaternion().setFromRotationMatrix(t.matrixWorld);
-    for (const n of this.#r.values()) {
+    for (const n of this.#o.values()) {
       if (!n.viewerLocked) continue;
       const r = n.node.parent, a = n.layer.picture?.contentType === V ? n.node.position.clone().applyQuaternion(s).add(i) : i.clone(), c = s.clone().multiply(n.node.quaternion);
       if (r === null)
@@ -909,7 +909,7 @@ class Ye {
 function dt(e) {
   let t = 0;
   return e.traverse((i) => {
-    i instanceof u.Mesh && (t += I(i.geometry));
+    i instanceof u.Mesh && (t += R(i.geometry));
   }), t;
 }
 function mt(e, t) {
@@ -1142,7 +1142,7 @@ function Ne(e, t, i, s, n) {
 const zt = `
     precision highp float; precision highp int;
     uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix; in vec3 position;
-`, Rt = `${zt}
+`, It = `${zt}
     out vec3 immDirection;
     void main(){ immDirection=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }
 `;
@@ -1153,7 +1153,7 @@ function He(e, t, i, s, n, r) {
     coverageMode: s,
     blueNoise: n,
     sampleCount: r,
-    vertexShader: Rt,
+    vertexShader: It,
     extraUniforms: { immEye: { value: 0 } },
     fragmentBody: `
             uniform float immEye; in vec3 immDirection; const float IMM_PI=3.1415927;
@@ -1173,7 +1173,7 @@ function Le(e, t, i, s, n, r) {
     coverageMode: s,
     blueNoise: n,
     sampleCount: r,
-    vertexShader: Rt,
+    vertexShader: It,
     fragmentBody: `
             in vec3 immDirection;
             vec3 faceUv(vec3 d){
@@ -1263,7 +1263,7 @@ const je = `
         #endif
     }
 `;
-function I(e) {
+function R(e) {
   return e.index?.count !== void 0 ? e.index.count / 3 : e.getAttribute("position").count / 3;
 }
 function Fe(e, t) {
@@ -1280,7 +1280,7 @@ class We {
   #s;
   #i;
   #e = null;
-  #r = "";
+  #o = "";
   #a = !1;
   constructor(t, i, s, n, r) {
     this.document = t, this.loadTelemetry = n, this.#s = i, this.view = new Ye(t, { renderer: r.renderer }), this.scene = this.view.object3d, this.scene.name = "IMM content", this.playback = new Me(t), this.#t = new ve(t), this.playback.play(), this.#i = r.audio === !1 ? null : new ne(t, { context: r.audioContext }), this.#i?.prepare(), this.backgroundComplete = s.length === 0 ? Promise.resolve() : i.continue(t, s, (a, c) => this.#n(a, c)).catch((a) => {
@@ -1309,26 +1309,37 @@ class We {
   get viewpoints() {
     return this.document.layers.filter((t) => t.type === 8);
   }
+  /** Authored screenshots in viewpoint order, independent of playback and camera selection. */
+  async getViewpointThumbnails() {
+    this.#r();
+    const t = [];
+    for (const { id: i, name: s, screenshot: n } of this.viewpoints) {
+      if (!n) continue;
+      const r = n.swapRB ? await Ke(n.blob) : n.blob;
+      r && t.push({ layerId: i, name: s, blob: r });
+    }
+    return t;
+  }
   play() {
-    this.#o(), this.playback.play(), this.#i?.setTransportPlaying(!0);
+    this.#r(), this.playback.play(), this.#i?.setTransportPlaying(!0);
   }
   pause() {
-    this.#o(), this.playback.pause(), this.#i?.setTransportPlaying(!1);
+    this.#r(), this.playback.pause(), this.#i?.setTransportPlaying(!1);
   }
   continue() {
-    this.#o(), this.playback.continue(), this.#i?.setTransportPlaying(!0);
+    this.#r(), this.playback.continue(), this.#i?.setTransportPlaying(!0);
   }
   restart() {
-    return this.#o(), this.playback.restart(), this.#e = null, this.#c(!0);
+    return this.#r(), this.playback.restart(), this.#e = null, this.#c(!0);
   }
   seek(t) {
-    return this.#o(), this.playback.seekSeconds(t), this.#c(!0);
+    return this.#r(), this.playback.seekSeconds(t), this.#c(!0);
   }
   selectChapter(t) {
-    return this.#o(), this.playback.selectChapter(t), this.#c(!0);
+    return this.#r(), this.playback.selectChapter(t), this.#c(!0);
   }
   selectViewpoint(t) {
-    this.#o();
+    this.#r();
     const i = this.playback.evaluate().layers.get(t);
     if (i === void 0 || i.layer.type !== 8) throw new RangeError(`IMM viewpoint ${t} does not exist`);
     const s = ft(
@@ -1338,14 +1349,14 @@ class We {
       i.worldTransform,
       `selected:${i.layer.id}:${this.playback.chapterIndex}`
     );
-    return this.#r = s.activationKey, s;
+    return this.#o = s.activationKey, s;
   }
   initialAuthoredCamera() {
-    return this.#o(), this.#c(!0);
+    return this.#r(), this.#c(!0);
   }
   /** Evaluate and render using reusable state. Consume the snapshot before the next update(). */
   update(t, i) {
-    this.#o();
+    this.#r();
     const s = this.#e === null ? 0 : (t - this.#e) / 1e3;
     this.#e = t;
     const n = this.#i?.timelineDeltaSeconds(u.MathUtils.clamp(s, 0, 0.1)) ?? u.MathUtils.clamp(s, 0, 0.1), r = this.playback.advanceFrame(n, this.#t);
@@ -1368,9 +1379,9 @@ class We {
   #c(t, i = this.playback.evaluate()) {
     const s = xe(this.document, this.playback.timeTicks, i);
     if (s === void 0) return;
-    const n = Ke(s, this.playback.chapterIndex);
-    if (!(!t && n === this.#r))
-      return this.#r = n, ft(
+    const n = Qe(s, this.playback.chapterIndex);
+    if (!(!t && n === this.#o))
+      return this.#o = n, ft(
         s.state.layer.id,
         s.state.layer.name,
         s.state.layer.spawnTracking,
@@ -1378,14 +1389,31 @@ class We {
         n
       );
   }
-  #o() {
+  #r() {
     if (this.#a) throw new Error("IMMAsset is disposed");
   }
 }
-function li(e) {
+async function Ke(e) {
+  const t = await createImageBitmap(e).catch(() => null);
+  if (!t) return null;
+  try {
+    const { width: i, height: s } = t, n = new OffscreenCanvas(i, s), r = n.getContext("2d");
+    if (!r) throw new Error("Cannot convert legacy IMM screenshot without a 2D canvas");
+    r.drawImage(t, 0, 0);
+    const o = r.getImageData(0, 0, i, s), a = o.data;
+    for (let c = 0; c < a.length; c += 4) {
+      const l = a[c];
+      a[c] = a[c + 2], a[c + 2] = l;
+    }
+    return r.putImageData(o, 0, 0), n.convertToBlob({ type: "image/png" });
+  } finally {
+    t.close();
+  }
+}
+function ui(e) {
   return { ...e, transform: pe(e.transform, e.tracking) };
 }
-function Ke(e, t) {
+function Qe(e, t) {
   return `${e.state.layer.id}:${e.actionTimeTicks ?? "initial"}:${t}`;
 }
 function ft(e, t, i, s, n) {
@@ -1402,15 +1430,15 @@ function ft(e, t, i, s, n) {
     activationKey: n
   };
 }
-function Qe(e) {
+function Ze(e) {
   Dt(e.schemaVersion, "summary");
 }
-function Ze(e) {
-  Dt(e.schemaVersion, "document"), Array.isArray(e.layers) || y("document.layers must be an array");
+function Ue(e) {
+  Dt(e.schemaVersion, "document"), Array.isArray(e.layers) || g("document.layers must be an array");
   for (const t of e.layers)
-    Array.isArray(t.drawings) || y(`layer ${t.id} drawings must be an array`), t.drawings.forEach((i, s) => Et(i, `layer ${t.id} drawing ${s}`));
+    Array.isArray(t.drawings) || g(`layer ${t.id} drawings must be an array`), t.drawings.forEach((i, s) => Et(i, `layer ${t.id} drawing ${s}`));
 }
-function It(e) {
+function Rt(e) {
   if (e.type === "drawing") {
     E(e.layerId, "drawing delta layerId"), E(e.drawingId, "drawing delta drawingId"), pt(e.metrics, "drawing", e.layerId, e.drawingId), Et(e.drawing, `layer ${e.layerId} drawing ${e.drawingId}`);
     return;
@@ -1419,10 +1447,10 @@ function It(e) {
     E(e.layerId, "asset delta layerId"), pt(e.metrics, "asset", e.layerId);
     return;
   }
-  y("staged delta has an unsupported type");
+  g("staged delta has an unsupported type");
 }
 function pt(e, t, i, s) {
-  (e === void 0 || e.type !== t || e.layerId !== i || e.drawingId !== s) && y(`${t} delta metrics identity does not match the request`);
+  (e === void 0 || e.type !== t || e.layerId !== i || e.drawingId !== s) && g(`${t} delta metrics identity does not match the request`);
   for (const n of [
     "decodeMs",
     "nativeBuildMs",
@@ -1433,38 +1461,38 @@ function pt(e, t, i, s) {
     "lookupMs",
     "packetBytes"
   ])
-    (!Number.isFinite(e[n]) || e[n] < 0) && y(`${t} delta metrics ${n} must be a finite non-negative number`);
+    (!Number.isFinite(e[n]) || e[n] < 0) && g(`${t} delta metrics ${n} must be a finite non-negative number`);
 }
 function Dt(e, t) {
-  e !== tt && y(`${t} schema ${e} is unsupported; expected ${tt}`);
+  e !== tt && g(`${t} schema ${e} is unsupported; expected ${tt}`);
 }
 function Et(e, t) {
-  E(e.strokeCount, `${t} strokeCount`), E(e.pointCount, `${t} pointCount`), (!Number.isFinite(e.biggestStroke) || e.biggestStroke < 0) && y(`${t} biggestStroke must be a finite non-negative number`), Array.isArray(e.geometries) || y(`${t} geometries must be an array`);
+  E(e.strokeCount, `${t} strokeCount`), E(e.pointCount, `${t} pointCount`), (!Number.isFinite(e.biggestStroke) || e.biggestStroke < 0) && g(`${t} biggestStroke must be a finite non-negative number`), Array.isArray(e.geometries) || g(`${t} geometries must be an array`);
   const i = /* @__PURE__ */ new Set();
   e.geometries.forEach((s, n) => {
-    Ue(s, `${t} geometry ${n}`), i.has(s.brushType) && y(`${t} repeats brush type ${s.brushType}`), i.add(s.brushType);
+    Xe(s, `${t} geometry ${n}`), i.has(s.brushType) && g(`${t} repeats brush type ${s.brushType}`), i.add(s.brushType);
   });
 }
-function Ue(e, t) {
-  (!Number.isInteger(e.brushType) || e.brushType < 0 || e.brushType > 4) && y(`${t} brushType must be an integer from 0 through 4`), z(e.positions, Float32Array, `${t} positions`), z(e.colors, Float32Array, `${t} colors`), z(e.directions, Float32Array, `${t} directions`), z(e.visibility, Uint8Array, `${t} visibility`), z(e.masks, Uint8Array, `${t} masks`), z(e.progress, Float32Array, `${t} progress`), !(e.indices instanceof Uint16Array) && !(e.indices instanceof Uint32Array) && y(`${t} indices must be Uint16Array or Uint32Array`), (e.positions.length === 0 || e.positions.length % 3 !== 0) && y(`${t} positions must contain one or more vec3 values`);
+function Xe(e, t) {
+  (!Number.isInteger(e.brushType) || e.brushType < 0 || e.brushType > 4) && g(`${t} brushType must be an integer from 0 through 4`), z(e.positions, Float32Array, `${t} positions`), z(e.colors, Float32Array, `${t} colors`), z(e.directions, Float32Array, `${t} directions`), z(e.visibility, Uint8Array, `${t} visibility`), z(e.masks, Uint8Array, `${t} masks`), z(e.progress, Float32Array, `${t} progress`), !(e.indices instanceof Uint16Array) && !(e.indices instanceof Uint32Array) && g(`${t} indices must be Uint16Array or Uint32Array`), (e.positions.length === 0 || e.positions.length % 3 !== 0) && g(`${t} positions must contain one or more vec3 values`);
   const i = e.positions.length / 3;
-  R(e.colors, i * 4, `${t} colors`), R(e.directions, i * 3, `${t} directions`), R(e.visibility, i, `${t} visibility`), R(e.masks, i, `${t} masks`), R(e.progress, i, `${t} progress`), (e.indices.length === 0 || e.indices.length % 3 !== 0) && y(`${t} indices must contain complete triangles`), (!Number.isInteger(e.triangleCount) || e.triangleCount !== e.indices.length / 3) && y(`${t} triangleCount does not match the index buffer`);
+  I(e.colors, i * 4, `${t} colors`), I(e.directions, i * 3, `${t} directions`), I(e.visibility, i, `${t} visibility`), I(e.masks, i, `${t} masks`), I(e.progress, i, `${t} progress`), (e.indices.length === 0 || e.indices.length % 3 !== 0) && g(`${t} indices must contain complete triangles`), (!Number.isInteger(e.triangleCount) || e.triangleCount !== e.indices.length / 3) && g(`${t} triangleCount does not match the index buffer`);
   for (const s of e.indices)
-    s >= i && y(`${t} index ${s} exceeds vertex count ${i}`);
+    s >= i && g(`${t} index ${s} exceeds vertex count ${i}`);
 }
 function z(e, t, i) {
-  e instanceof t || y(`${i} has the wrong typed-array representation`);
+  e instanceof t || g(`${i} has the wrong typed-array representation`);
 }
-function R(e, t, i) {
-  e.length !== t && y(`${i} length ${e.length} does not match expected length ${t}`);
+function I(e, t, i) {
+  e.length !== t && g(`${i} length ${e.length} does not match expected length ${t}`);
 }
 function E(e, t) {
-  (!Number.isInteger(e) || e < 0) && y(`${t} must be a non-negative integer`);
+  (!Number.isInteger(e) || e < 0) && g(`${t} must be a non-negative integer`);
 }
-function y(e) {
+function g(e) {
   throw new Error(`Invalid IMM decoder packet: ${e}`);
 }
-async function* Xe(e, t, i, s = {}) {
+async function* Je(e, t, i, s = {}) {
   const n = s.mode ?? "batch-paced", r = s.metrics, o = (l, d) => {
     const m = performance.now();
     return s.trace && (performance.measure(`IMM_REBALANCE:${l}`, { start: d, end: m }), performance.clearMeasures(`IMM_REBALANCE:${l}`)), m - d;
@@ -1485,7 +1513,7 @@ async function* Xe(e, t, i, s = {}) {
         c = performance.now();
       }
       const A = performance.now();
-      n === "batch-paced" && It(f);
+      n === "batch-paced" && Rt(f);
       const Y = n === "batch-paced" ? o("validation", A) : f.metrics.validationMs ?? 0;
       r && (r.validationMs += Y);
       const S = t[a];
@@ -1500,32 +1528,32 @@ async function* Xe(e, t, i, s = {}) {
   }
   r && !i() && (r.completedAt = performance.now());
 }
-const yt = "".trim();
-function Je(e, t) {
-  const i = yt === "" ? "" : `${encodeURIComponent(yt)}/`;
+const gt = "".trim();
+function _e(e, t) {
+  const i = gt === "" ? "" : `${encodeURIComponent(gt)}/`;
   return `/${e}/${i}${t}`;
 }
-class _e {
+class $e {
   #t;
   #s = /* @__PURE__ */ new Map();
   #i = 1;
   #e = !1;
-  #r = [];
-  constructor(t = Je("decoder", "imm-web-decoder-worker.mjs")) {
+  #o = [];
+  constructor(t = _e("decoder", "imm-web-decoder-worker.mjs")) {
     this.#t = new Worker(t, { type: "module", name: "imm-decoder" }), this.#t.addEventListener("message", (i) => {
       this.#c(i.data);
     }), this.#t.addEventListener("error", (i) => {
-      this.#o(new Error(`IMM decoder worker failed: ${i.message}`));
+      this.#r(new Error(`IMM decoder worker failed: ${i.message}`));
     });
   }
   inspect(t) {
     return this.#n("inspect", { source: t }, [t]);
   }
   decode(t) {
-    return this.#r = [], this.#a("decode", { source: t }, [t]);
+    return this.#o = [], this.#a("decode", { source: t }, [t]);
   }
   openMetadata(t) {
-    return this.#r = [], this.#a("openMetadata", { source: t }, [t]);
+    return this.#o = [], this.#a("openMetadata", { source: t }, [t]);
   }
   decodeDrawing(t, i) {
     return this.#n("decodeDrawing", { layerId: t, drawingId: i });
@@ -1561,7 +1589,7 @@ class _e {
     return this.#t.postMessage({ requestId: r, type: t, ...i }, s), o;
   }
   dispose() {
-    this.#e || (this.#e = !0, this.#t.terminate(), this.#o(new Error("IMM decoder client was disposed")));
+    this.#e || (this.#e = !0, this.#t.terminate(), this.#r(new Error("IMM decoder client was disposed")));
   }
   #c(t) {
     const i = this.#s.get(t.requestId);
@@ -1570,18 +1598,18 @@ class _e {
     if (this.#s.delete(t.requestId), t.delta?.metrics !== void 0 && t.sentAtEpochMs !== void 0 && (t.delta.metrics.transferMs = Math.max(
       0,
       performance.timeOrigin + performance.now() - t.sentAtEpochMs
-    ), this.#r.push(t.delta.metrics)), Array.isArray(t.deltas) && t.sentAtEpochMs !== void 0) {
+    ), this.#o.push(t.delta.metrics)), Array.isArray(t.deltas) && t.sentAtEpochMs !== void 0) {
       const o = Math.max(0, performance.timeOrigin + performance.now() - t.sentAtEpochMs);
       for (const a of t.deltas)
-        a?.metrics !== void 0 && (a.metrics.transferMs = a === t.deltas[0] ? o : 0, this.#r.push(a.metrics));
+        a?.metrics !== void 0 && (a.metrics.transferMs = a === t.deltas[0] ? o : 0, this.#o.push(a.metrics));
     }
-    t.diagnostics !== void 0 && (t.diagnostics.stagedRequests = this.#r.map((o) => ({ ...o })));
+    t.diagnostics !== void 0 && (t.diagnostics.stagedRequests = this.#o.map((o) => ({ ...o })));
     const s = t.summary ?? t.document ?? t.delta ?? t.deltas ?? t.diagnostics;
     if (t.ok && (s !== void 0 || i.allowEmpty)) {
       try {
-        if (t.summary !== void 0 && Qe(t.summary), t.document !== void 0 && Ze(t.document), t.delta !== void 0) {
+        if (t.summary !== void 0 && Ze(t.summary), t.document !== void 0 && Ue(t.document), t.delta !== void 0) {
           const o = performance.now();
-          It(t.delta), t.delta.metrics.validationMs = performance.now() - o;
+          Rt(t.delta), t.delta.metrics.validationMs = performance.now() - o;
         }
         i.resolve(s);
       } catch (o) {
@@ -1592,22 +1620,22 @@ class _e {
     const n = t.error, r = n === void 0 ? "Decoder returned an invalid response" : `${n.message} (status ${n.status}, byte ${n.byteOffset})`;
     i.reject(new Error(r));
   }
-  #o(t) {
+  #r(t) {
     for (const i of this.#s.values())
       i.reject(t);
     this.#s.clear();
   }
 }
-const $e = 3, ti = 4, ei = 5, Yt = 8, ii = /* @__PURE__ */ new Set([
-  $e,
+const ti = 3, ei = 4, ii = 5, Yt = 8, si = /* @__PURE__ */ new Set([
   ti,
   ei,
+  ii,
   Yt
 ]);
-function si(e) {
+function ni(e) {
   return e.keys.find((t) => t.property === J)?.timeTicks ?? 0;
 }
-function ni(e, t, i) {
+function ri(e, t, i) {
   let s = e;
   const n = /* @__PURE__ */ new Set();
   for (; s.parentId !== i && s.parentId >= 0 && !n.has(s.id); ) {
@@ -1618,11 +1646,11 @@ function ni(e, t, i) {
   }
   return s;
 }
-function ri(e, t = 5) {
+function oi(e, t = 5) {
   const i = new Map(e.layers.map((c) => [c.id, c])), n = e.layers.find((c) => c.parentId < 0)?.id ?? -1, r = Math.max(0, t) * e.ticksPerSecond, o = [];
   let a = 0;
   for (const c of e.layers) {
-    const l = si(ni(c, i, n));
+    const l = ni(ri(c, i, n));
     if (c.type === Mt)
       for (let d = 0; d < c.drawings.length; d++) {
         const m = c.frameBuffer.findIndex((p) => p === d), h = m < 0 || c.frameRate <= 0 ? 0 : m * e.ticksPerSecond / c.frameRate;
@@ -1634,23 +1662,23 @@ function ri(e, t = 5) {
           order: a++
         });
       }
-    else ii.has(c.type) && o.push({ type: "asset", layerId: c.id, neededTicks: l, order: a++ });
+    else si.has(c.type) && o.push({ type: "asset", layerId: c.id, neededTicks: l, order: a++ });
   }
   return o.sort((c, l) => c.neededTicks - l.neededTicks || c.order - l.order), o.map(({ order: c, ...l }) => ({
     ...l,
     initial: l.neededTicks <= r || l.type === "asset" && i.get(l.layerId)?.type === Yt
   }));
 }
-class oi {
+class ai {
   #t;
   #s;
   #i;
   #e;
-  #r = !1;
+  #o = !1;
   #a = !1;
   #n;
   constructor(t) {
-    this.#t = new _e(String(t.decoderWorkerURL)), this.#s = t.initialBufferSeconds ?? 5, this.#i = t.stagedLoading ?? !0, this.#e = t.onProgress, this.#n = {
+    this.#t = new $e(String(t.decoderWorkerURL)), this.#s = t.initialBufferSeconds ?? 5, this.#i = t.stagedLoading ?? !0, this.#e = t.onProgress, this.#n = {
       requestedMode: this.#i ? "staged" : "eager",
       effectiveMode: this.#i ? "staged" : "eager",
       fallbackReason: null,
@@ -1662,21 +1690,21 @@ class oi {
     };
   }
   async load(t) {
-    if (this.#o(), this.#e?.({ stage: "metadata", loaded: 0, total: 1 }), !this.#i) {
+    if (this.#r(), this.#e?.({ stage: "metadata", loaded: 0, total: 1 }), !this.#i) {
       const s = await this.#t.decode(t);
-      return this.#o(), this.#e?.({ stage: "complete", loaded: 1, total: 1 }), await this.release(), { document: s, remainingWork: [], telemetry: this.#n };
+      return this.#r(), this.#e?.({ stage: "complete", loaded: 1, total: 1 }), await this.release(), { document: s, remainingWork: [], telemetry: this.#n };
     }
     let i;
     try {
-      i = await this.#t.openMetadata(t), this.#o();
-      const s = ri(i, this.#s), n = s.filter((o) => o.initial), r = s.filter((o) => !o.initial);
+      i = await this.#t.openMetadata(t), this.#r();
+      const s = oi(i, this.#s), n = s.filter((o) => o.initial), r = s.filter((o) => !o.initial);
       this.#n.requestedItems = s.length, this.#n.deferredItems = r.length;
       for (let o = 0; o < n.length; o++) {
-        this.#o();
+        this.#r();
         const a = n[o];
         this.#e?.({ stage: "initial", loaded: o, total: n.length, item: a });
         const c = await this.#c(a);
-        gt(i, c), this.#n.requests.push(c.metrics), this.#n.initiallyLoadedItems++;
+        yt(i, c), this.#n.requests.push(c.metrics), this.#n.initiallyLoadedItems++;
       }
       return this.#e?.({
         stage: r.length === 0 ? "complete" : "initial",
@@ -1684,40 +1712,40 @@ class oi {
         total: n.length
       }), r.length === 0 && await this.release(), { document: i, remainingWork: r, telemetry: this.#n };
     } catch (s) {
-      this.#o(), this.#e?.({ stage: "fallback", loaded: 0, total: 1 });
+      this.#r(), this.#e?.({ stage: "fallback", loaded: 0, total: 1 });
       const n = s instanceof Error ? s.message : String(s);
       return this.#n.effectiveMode = "eager", this.#n.fallbackReason = n, i = await this.#t.fallbackEager(n).catch(() => {
         throw s;
-      }), this.#o(), this.#e?.({ stage: "complete", loaded: 1, total: 1 }), await this.release(), { document: i, remainingWork: [], telemetry: this.#n };
+      }), this.#r(), this.#e?.({ stage: "complete", loaded: 1, total: 1 }), await this.release(), { document: i, remainingWork: [], telemetry: this.#n };
     }
   }
   async continue(t, i, s, n = {}) {
     try {
-      for await (const { delta: r, item: o, index: a } of Xe(this.#t, i, () => this.#r, n)) {
-        this.#e?.({ stage: "background", loaded: a, total: i.length, item: o }), this.#o(), gt(t, r), this.#n.requests.push(r.metrics), this.#n.backgroundCompletedItems++;
+      for await (const { delta: r, item: o, index: a } of Je(this.#t, i, () => this.#o, n)) {
+        this.#e?.({ stage: "background", loaded: a, total: i.length, item: o }), this.#r(), yt(t, r), this.#n.requests.push(r.metrics), this.#n.backgroundCompletedItems++;
         const c = performance.now();
         await s(r, o), r.metrics.adapterMs += performance.now() - c;
       }
-      this.#o(), this.#e?.({ stage: "complete", loaded: i.length, total: i.length }), await this.release();
+      this.#r(), this.#e?.({ stage: "complete", loaded: i.length, total: i.length }), await this.release();
     } catch (r) {
-      if (this.#r) return;
+      if (this.#o) return;
       throw r;
     }
   }
   async release() {
-    this.#a || this.#r || (this.#a = !0, await this.#t.release());
+    this.#a || this.#o || (this.#a = !0, await this.#t.release());
   }
   dispose() {
-    this.#r || (this.#r = !0, this.#t.dispose());
+    this.#o || (this.#o = !0, this.#t.dispose());
   }
   #c(t) {
     return t.type === "drawing" ? this.#t.decodeDrawing(t.layerId, t.drawingId) : this.#t.decodeLayerAsset(t.layerId);
   }
-  #o() {
-    if (this.#r) throw new DOMException("IMM load was aborted", "AbortError");
+  #r() {
+    if (this.#o) throw new DOMException("IMM load was aborted", "AbortError");
   }
 }
-function gt(e, t) {
+function yt(e, t) {
   const i = performance.now(), s = e.layers.find((n) => n.id === t.layerId);
   if (s === void 0) throw new Error(`Staged decoder returned unknown layer ${t.layerId}`);
   if (t.type === "drawing") {
@@ -1728,12 +1756,12 @@ function gt(e, t) {
   }
   t.picture !== void 0 && (s.picture = t.picture), t.sound !== void 0 && (s.sound = t.sound), t.metrics.adapterMs += performance.now() - i;
 }
-class ui extends u.Loader {
+class di extends u.Loader {
   #t;
   #s;
   #i = 5;
   #e = !0;
-  #r = !0;
+  #o = !0;
   setRenderer(t) {
     return this.#t = t, this;
   }
@@ -1747,7 +1775,7 @@ class ui extends u.Loader {
     return this.#e = t, this;
   }
   setAudio(t) {
-    return this.#r = t, this;
+    return this.#o = t, this;
   }
   load(t, i, s, n) {
     this.loadAsync(t, s).then(i, n);
@@ -1765,7 +1793,7 @@ class ui extends u.Loader {
         credentials: this.withCredentials ? "include" : "same-origin"
       });
       if (!r.ok) throw new Error(`IMM fetch failed: HTTP ${r.status} for ${n}`);
-      const o = Number(r.headers.get("content-length")) || 0, a = await ai(r, o, s);
+      const o = Number(r.headers.get("content-length")) || 0, a = await ci(r, o, s);
       return await this.parseAsync(a, i, s);
     } catch (r) {
       throw this.manager.itemError(n), r;
@@ -1782,17 +1810,17 @@ class ui extends u.Loader {
     const r = this.#s;
     if (r === void 0) throw new Error("IMMLoader requires setDecoderWorkerURL(url) before loading");
     if (i.signal?.aborted) throw new DOMException("IMM load was aborted", "AbortError");
-    const o = new oi({
+    const o = new ai({
       decoderWorkerURL: r,
       initialBufferSeconds: i.initialBufferSeconds ?? this.#i,
       stagedLoading: i.stagedLoading ?? this.#e,
-      onProgress: (c) => s?.(ci(c))
+      onProgress: (c) => s?.(li(c))
     }), a = () => o.dispose();
     i.signal?.addEventListener("abort", a, { once: !0 });
     try {
       const c = t instanceof ArrayBuffer ? t : t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength), l = await o.load(c), d = {
         renderer: n,
-        audio: i.audio ?? this.#r,
+        audio: i.audio ?? this.#o,
         audioContext: i.audioContext,
         onBackgroundError: i.onBackgroundError
       };
@@ -1810,7 +1838,7 @@ class ui extends u.Loader {
     }
   }
 }
-async function ai(e, t, i) {
+async function ci(e, t, i) {
   if (e.body === null || i === void 0) return e.arrayBuffer();
   const s = e.body.getReader(), n = [];
   let r = 0;
@@ -1825,7 +1853,7 @@ async function ai(e, t, i) {
     o.set(c, a), a += c.byteLength;
   return o.buffer;
 }
-function ci(e) {
+function li(e) {
   return new ProgressEvent("progress", {
     lengthComputable: e.total > 0,
     loaded: e.loaded,
@@ -1834,9 +1862,9 @@ function ci(e) {
 }
 export {
   We as IMMAsset,
-  oi as IMMLoadSession,
-  ui as IMMLoader,
+  ai as IMMLoadSession,
+  di as IMMLoader,
   ve as ImmFrameEvaluator,
-  li as desktopIMMViewpoint
+  ui as desktopIMMViewpoint
 };
 //# sourceMappingURL=imm-three-loader.js.map

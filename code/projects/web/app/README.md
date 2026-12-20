@@ -89,6 +89,31 @@ loader package. On direct pushes to `main` and `develop`, the existing binary-sy
 job replaces that tracked directory from the validated CI artifact and commits
 any generated changes alongside the Unity and Godot runtime binaries.
 
+## Choose a gallery thumbnail
+
+Call `getViewpointThumbnails()` on the `IMMAsset` returned by `loadAsync` or
+`parseAsync`. It returns the embedded screenshots in viewpoint order, omitting
+viewpoints without a screenshot. An empty array means there is nothing to pick.
+The call works after background loading finishes and does not change the camera
+or playback. The gallery handles the picker and upload.
+
+```js
+const choices = await asset.getViewpointThumbnails();
+// Each choice has layerId (the selectViewpoint ID), name and blob.
+const selected = choices.find(choice => choice.layerId === selectedLayerId);
+if (selected) {
+    const form = new FormData();
+    const extension = selected.blob.type === "image/jpeg" ? "jpg" : "png";
+    form.append("thumbnail", selected.blob, `view-${selected.layerId}.${extension}`);
+    await fetch(thumbnailUploadURL, { method: "POST", body: form });
+}
+```
+
+Use `URL.createObjectURL(choice.blob)` for each picker image and revoke those
+URLs when closing the picker. Modern JPEG and PNG images retain their original
+bytes. Legacy version 1 screenshots use browser image decoding and a 2D
+OffscreenCanvas to correct red and blue channels and return PNG.
+
 ## Run the application
 
 ```bash

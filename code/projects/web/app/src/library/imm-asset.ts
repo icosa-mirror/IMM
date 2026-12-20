@@ -14,6 +14,12 @@ import type { StagedLoadWork } from "../staged-loading";
 import type { ImmStagedDelta } from "../decoder-client";
 import { IMMLoadSession, type IMMLoadTelemetry } from "./imm-load-session";
 
+export interface IMMViewpointThumbnail {
+    layerId: number;
+    name: string;
+    blob: Blob;
+}
+
 export interface IMMViewpointPose {
     layerId: number;
     name: string;
@@ -90,6 +96,18 @@ export class IMMAsset {
     get durationSeconds(): number { return this.playback.durationTicks / this.document.ticksPerSecond; }
     get chapters() { return this.document.chapters; }
     get viewpoints() { return this.document.layers.filter((layer) => layer.type === 8); }
+
+    /** Authored screenshots in viewpoint order, independent of playback and camera selection. */
+    async getViewpointThumbnails(): Promise<IMMViewpointThumbnail[]> {
+        this.#throwIfDisposed();
+        const thumbnails: IMMViewpointThumbnail[] = [];
+        for (const { id, name, screenshot } of this.viewpoints) {
+            if (!screenshot) continue;
+            const blob = screenshot.swapRB ? await correctLegacyScreenshot(screenshot.blob) : screenshot.blob;
+            if (blob) thumbnails.push({ layerId: id, name, blob });
+        }
+        return thumbnails;
+    }
 
     play(): void {
         this.#throwIfDisposed();
@@ -201,6 +219,29 @@ export class IMMAsset {
 
     #throwIfDisposed(): void {
         if (this.#disposed) throw new Error("IMMAsset is disposed");
+    }
+}
+
+async function correctLegacyScreenshot(source: Blob): Promise<Blob | null> {
+    const bitmap = await createImageBitmap(source).catch(() => null);
+    if (!bitmap) return null;
+    try {
+        const { width, height } = bitmap;
+        const canvas = new OffscreenCanvas(width, height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Cannot convert legacy IMM screenshot without a 2D canvas");
+        context.drawImage(bitmap, 0, 0);
+        const pixels = context.getImageData(0, 0, width, height);
+        const data = pixels.data;
+        for (let i = 0; i < data.length; i += 4) {
+            const red = data[i]!;
+            data[i] = data[i + 2]!;
+            data[i + 2] = red;
+        }
+        context.putImageData(pixels, 0, 0);
+        return canvas.convertToBlob({ type: "image/png" });
+    } finally {
+        bitmap.close();
     }
 }
 

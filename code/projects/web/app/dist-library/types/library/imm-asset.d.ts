@@ -4,6 +4,11 @@ import { ImmThreeView } from "../render-three/imm-three-view";
 import { ImmPlaybackController, type ImmPlaybackSnapshot } from "../runtime/imm-playback";
 import type { StagedLoadWork } from "../staged-loading";
 import { IMMLoadSession, type IMMLoadTelemetry } from "./imm-load-session";
+export interface IMMViewpointThumbnail {
+    layerId: number;
+    name: string;
+    blob: Blob;
+}
 export interface IMMViewpointPose {
     layerId: number;
     name: string;
@@ -37,6 +42,8 @@ export declare class IMMAsset {
     get durationSeconds(): number;
     get chapters(): import("../format/imm-document").ImmChapter[];
     get viewpoints(): import("../format/imm-document").ImmLayer[];
+    /** Authored screenshots in viewpoint order, independent of playback and camera selection. */
+    getViewpointThumbnails(): Promise<IMMViewpointThumbnail[]>;
     play(): void;
     pause(): void;
     continue(): void;
