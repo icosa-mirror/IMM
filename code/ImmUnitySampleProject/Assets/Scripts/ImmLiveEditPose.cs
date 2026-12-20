@@ -106,12 +106,12 @@ namespace ImmPlayer
                 key.flip = local.determinant < 0 ? 1 : 0;
             }
 
-            private bool RouteObjectGrip(bool left, Pose a, bool right, Pose b, float stick)
+            private bool RouteObjectGrip(bool left, Pose a, bool right, Pose b, float stick, bool centreGrip)
             {
                 if (temporaryTarget && layerGrip == null && !left && !right) SetTransformTarget(-1);
                 // The initial hit owns the grip until release, even when the
                 // controller then passes through the selected strokes.
-                if (layerGrip == null && RouteSelectionGrip(left, a, right, b, stick)) return true;
+                if (layerGrip == null && RouteSelectionGrip(left, a, right, b, stick, centreGrip)) return true;
                 if (!LayerTargetActive && layerGrip == null)
                 {
                     if (autoTransform == AutoTarget.None || (!left && !right) || !owner.visible || !Ready || page != null ||

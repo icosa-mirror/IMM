@@ -406,6 +406,7 @@ namespace ImmPlayer
                 if (layerGrip == null && selectionGrip == null && gimbal.Active == Handle.None && pointer != null &&
                     pointer.RouteWorkspaceGrip(tool, owner.leftHanded ? a : b,
                         owner.leftHanded ? right : left, owner.leftHanded ? b : a)) return true;
+                bool centreGrip = false;
                 if (tool && pointer?.ToolAim is Pose aim)
                 {
                     var tip = TipPose(aim);
@@ -413,7 +414,9 @@ namespace ImmPlayer
                         GetGimbalFrame(out var frame, out _))
                     {
                         var handle = ImmTransformGimbal.Pick(frame, tip.position);
-                        if (handle != Handle.None)
+                        // The centre starts a free grip even when the pivot is off the artwork.
+                        centreGrip = handle == Handle.Centre;
+                        if (!centreGrip && handle != Handle.None)
                         {
                             gimbal.Begin(handle, frame, tip);
                             selectionHandleScale = 1f;
@@ -438,7 +441,7 @@ namespace ImmPlayer
                     left = owner.leftHanded && tool;
                     right = !owner.leftHanded && tool;
                 }
-                try { return RouteObjectGrip(left, a, right, b, stick); }
+                try { return RouteObjectGrip(left, a, right, b, stick, centreGrip); }
                 finally { if (layerGrip == null && selectionGrip == null) gimbal.End(); }
             }
         }

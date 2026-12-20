@@ -514,7 +514,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    keeps the stroke selection. Grip the selected strokes or their gimbal
    to move them. Grip elsewhere to move the target layer or, without a
    target, navigate the view. Free grips hide the gimbal during the drag.
-   A handle drag keeps the constrained gimbal visible.
+   Grip the centre sphere for a free transform, even with a repositioned
+   pivot. The same Translate, Rotate and Scale settings apply. Resize with
+   the gripping hand's stick or by moving both hands together or apart.
+   Dragging an axis, plane or ring keeps the constrained gimbal visible.
    Targeting a layer keeps the current track open. With playback paused and recording off, grip
    at a transform key to edit just that pose. Between keys, the same motion
    offsets every transform key together in one undo step, preserving timing
