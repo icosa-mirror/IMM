@@ -663,11 +663,49 @@ namespace ImmPlayer
             internal Action<bool> Finish;
         }
 
+        private VisualElement scrollTrack;
+        private float scrollStart, scrollValue, scrollTravel;
+
+        private void ScrollAt(Scroller bar, Vector3 point, bool down)
+        {
+            bool vertical = bar.direction == SliderDirection.Vertical;
+            float Axis(Vector2 v) => vertical ? v.y : v.x;
+            if (down)
+            {
+                if (Inside(bar.lowButton, point)) { bar.ScrollPageUp(); return; }
+                if (Inside(bar.highButton, point)) { bar.ScrollPageDown(); return; }
+                var track = bar.slider.Q(className: BaseSlider<float>.dragContainerUssClassName);
+                var thumb = bar.slider.Q(className: BaseSlider<float>.draggerUssClassName);
+                if (track == null || thumb == null || !Inside(track, point)) return;
+                float length = Axis(thumb.layout.size);
+                float travel = Axis(track.contentRect.size) - length;
+                if (!(travel > 0) || bar.highValue <= bar.lowValue) return;
+                float offset = Axis(Local(thumb, point));
+                if (offset < 0 || offset > length)
+                {
+                    var view = bar.GetFirstAncestorOfType<ScrollView>();
+                    float page = view == null ? bar.slider.pageSize : Axis(view.contentViewport.layout.size);
+                    bar.value += offset < 0 ? -page : page;
+                    return;
+                }
+                // Capture at the exact point grabbed so the thumb never snaps to its centre.
+                scrollTrack = track;
+                scrollStart = Axis(Local(track, point));
+                scrollValue = bar.value;
+                scrollTravel = travel;
+                drag = bar;
+            }
+            if (drag != bar) return;
+            float delta = Axis(Local(scrollTrack, point)) - scrollStart;
+            bar.value = scrollValue + delta / scrollTravel * (bar.highValue - bar.lowValue);
+        }
+
         private void EndDrag(bool commit)
         {
             GrippingControl = false;
             var slider = drag?.userData as Slider;
             drag = null;
+            scrollTrack = null;
             slider?.Finish?.Invoke(commit);
         }
 
@@ -729,7 +767,7 @@ namespace ImmPlayer
         {
             if (!element.visible || element.resolvedStyle.display == DisplayStyle.None ||
                 !element.enabledInHierarchy || !Inside(element, point)) return null;
-            if (element.userData is Action || element.userData is Slider || element is Pad) return element;
+            if (element is Scroller || element.userData is Action || element.userData is Slider || element is Pad) return element;
             for (int i = 0; i < element.hierarchy.childCount; i++)
             {
                 var hit = Hit(element.hierarchy[i], point);
@@ -844,6 +882,11 @@ namespace ImmPlayer
             {
                 if (trigger || GrippingControl) stepper.Enter(stick.y);
                 else stepper.Stick(stick.y);
+                return;
+            }
+            if (target is Scroller bar && (down || drag == bar))
+            {
+                ScrollAt(bar, point, down);
                 return;
             }
             if (down && (target?.userData is Slider || target is Pad)) drag = target;
