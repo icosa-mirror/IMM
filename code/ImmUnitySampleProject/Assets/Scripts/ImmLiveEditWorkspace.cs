@@ -399,13 +399,13 @@ namespace ImmPlayer
                 timelineOptions.Add(onionRange);
                 timelineOptions.Add(rangeButton);
                 Button clipSnap = null, snap = null, start = null;
-                clipSnap = Control(timelineOptions, "Snap to clips", () =>
+                clipSnap = Control(timelineOptions, "Snap clips/keys", () =>
                 {
-                    snapToClips = !snapToClips;
-                    clipSnap.EnableInClassList("primary", snapToClips);
+                    snapToItems = !snapToItems;
+                    clipSnap.EnableInClassList("primary", snapToItems);
                 });
-                clipSnap.tooltip = "Align moved and trimmed clips with visible clip edges";
-                snap = Control(timelineOptions, "Snap to frames", () =>
+                clipSnap.tooltip = "Snap to clip edges and keys";
+                snap = Control(timelineOptions, "Snap frames", () =>
                 {
                     owner.snapKeys = !owner.snapKeys;
                     snap.EnableInClassList("primary", owner.snapKeys);
@@ -796,7 +796,7 @@ namespace ImmPlayer
                 pen.MoveTo(new Vector2(0, 21));
                 pen.LineTo(new Vector2(width, 21));
                 pen.Stroke();
-                PaintLayerKeys(pen, node, data, start, end, pixels, channel);
+                ProjectLayerKeys(pen, node, data, start, end, pixels, channel);
             }
 
             private void PaintExposures(Painter2D painter, LayerNode node, TimelineData data,

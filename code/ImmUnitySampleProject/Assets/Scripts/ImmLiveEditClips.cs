@@ -400,8 +400,8 @@ namespace ImmPlayer
             private ClipSpan originalClip, proposedClip;
             private ClipHandle clipHandle;
             private long clipGrabTick, clipOrigin;
-            private bool snapToClips;
-            private readonly List<long> clipEdges = new();
+            private bool snapToItems;
+            private readonly List<long> snapTargets = new();
             private long earliestClipStart, latestClipStart;
             private ulong clipRevision;
             private TimelineData clipData;
@@ -468,22 +468,29 @@ namespace ImmPlayer
                 clipTrack = track;
                 clipGrabTick = root;
                 clipData = data;
-                clipEdges.Clear();
-                if (snapToClips) CollectClipEdges();
+                CollectSnapTargets(track, node, clipOrigin, false);
                 return true;
             }
 
             // Project only the displayed rows once per grip. A child can have
             // several occurrences in the viewport when its parent loops.
-            private void CollectClipEdges()
+            private void CollectSnapTargets(VisualElement track, LayerNode moving, long origin, bool movingKey)
             {
+                snapTargets.Clear();
+                if (!snapToItems || !(track.layout.width > 0)) return;
                 long first = TrackTime(0), last = TrackTime(1);
-                long stride = Math.Max(1, (long)((last - first) / Math.Max(1, clipTrack.layout.width)));
+                if (last <= first) return;
+                float pixels = track.layout.width / (last - first);
+                long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 list.Query<VisualElement>(className: "layer").ForEach(row =>
                 {
-                    if (row.userData is not LayerNode node || node.Info.Id == clipLayer ||
-                        node.Info.Id == owner.timelineScope || !row.worldBound.Overlaps(list.worldBound) ||
+                    if (row.userData is not LayerNode node || !row.worldBound.Overlaps(list.worldBound) ||
                         !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return;
+                    // Keys on the moving channel are occupied destinations.
+                    if ((!movingKey || node != moving) && (editingKeys || node == owner.ScopeNode && owner.IsRootScope))
+                        ProjectLayerKeys(null, node, data, first, last, pixels,
+                            editingKeys ? channel : KeyChannel.Action, origin);
+                    if (node == owner.ScopeNode || (!movingKey && node == moving)) return;
                     for (long root = first; root <= last;)
                     {
                         bool visible = owner.MapToParentTime(node.Parent, root, out long local,
@@ -495,9 +502,9 @@ namespace ImmPlayer
                             if (active)
                             {
                                 long start = root - (local - span.Start);
-                                if (start >= first && start >= clipOrigin) clipEdges.Add(start - clipOrigin);
-                                if (boundary <= change && boundary <= last && boundary >= clipOrigin)
-                                    clipEdges.Add(boundary - clipOrigin);
+                                if (start >= first && start >= origin) snapTargets.Add(start - origin);
+                                if (boundary <= change && boundary <= last && boundary >= origin)
+                                    snapTargets.Add(boundary - origin);
                             }
                             change = Math.Min(change, boundary);
                         }
@@ -505,10 +512,10 @@ namespace ImmPlayer
                         root = Math.Max(root + stride, change);
                     }
                 });
-                clipEdges.Sort();
+                snapTargets.Sort();
             }
 
-            private long SnapClipEdge(long raw, long duration, long tolerance, long fallback)
+            private long SnapTimelineTick(long raw, long duration, long tolerance, long fallback)
             {
                 long best = tolerance + 1;
                 Match(raw, 0);
@@ -517,11 +524,11 @@ namespace ImmPlayer
 
                 void Match(long edge, long offset)
                 {
-                    int index = clipEdges.BinarySearch(edge);
+                    int index = snapTargets.BinarySearch(edge);
                     if (index < 0) index = ~index;
-                    for (int i = Math.Max(0, index - 1); i <= index && i < clipEdges.Count; i++)
+                    for (int i = Math.Max(0, index - 1); i <= index && i < snapTargets.Count; i++)
                     {
-                        long candidate = clipEdges[i] - offset;
+                        long candidate = snapTargets[i] - offset;
                         if (candidate < 0) continue;
                         long distance = Math.Abs(candidate - raw);
                         if (distance >= best) continue;
@@ -539,13 +546,13 @@ namespace ImmPlayer
                     (span.End == long.MaxValue ? clipGrabTick - clipOrigin : span.End) : span.Start;
                 double time = owner.SnapTime(Math.Max(0, (anchor + (double)delta) / SequenceTicksPerSecond));
                 long tick = SequenceTick(time);
-                if (clipEdges.Count > 0)
+                if (snapTargets.Count > 0)
                 {
                     long duration = clipHandle == ClipHandle.Body && span.End != long.MaxValue
                         ? span.End - span.Start : 0;
                     long tolerance = (long)(owner.timelineRange * SequenceTicksPerSecond * 6 /
                         Math.Max(1, clipTrack.layout.width));
-                    tick = SnapClipEdge(Math.Max(0, anchor + delta), duration, tolerance, tick);
+                    tick = SnapTimelineTick(Math.Max(0, anchor + delta), duration, tolerance, tick);
                 }
                 long min = owner.snapKeys ? Math.Max(1, SequenceTicksPerSecond / owner.timelineFrameRate) : 1;
                 // Ignore sub-pixel hand jitter, particularly on an open end.

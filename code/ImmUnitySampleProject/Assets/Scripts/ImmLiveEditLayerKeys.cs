@@ -112,7 +112,7 @@ namespace ImmPlayer
                     pen.Stroke();
                 }
                 if (node == owner.ScopeNode)
-                    PaintLayerKeys(pen, node, root, start, end, pixels, KeyChannel.Action);
+                    ProjectLayerKeys(pen, node, root, start, end, pixels, KeyChannel.Action);
             }
 
             private void ToggleKeys()
@@ -569,6 +569,7 @@ namespace ImmPlayer
                     grabbedFraction = fraction;
                     grabbedKey = key;
                     duplicateKey = grip && pointer?.Alternate == true;
+                    if (grip) CollectSnapTargets(track, node, origin, true);
                     proposedTime = key.seconds;
                     occupied = false;
                     track.MarkDirtyRepaint();
@@ -578,8 +579,18 @@ namespace ImmPlayer
                 if (IsSpatial && pointer?.GrippingControl != true) return true;
                 if (Locked(node) || !owner.CanEditTimelineKey(node.Info.Id, grabbedKey)) return true;
                 double delta = fraction - grabbedFraction;
-                double target = System.Math.Abs(delta) * track.layout.width < 6 ? grabbedKey.seconds :
-                    owner.SnapTime(System.Math.Clamp(grabbedOrigin + grabbedKey.seconds + delta * shownRange, 0, fullRange)) - grabbedOrigin;
+                double target = grabbedKey.seconds;
+                if (System.Math.Abs(delta) * track.layout.width >= 6)
+                {
+                    double raw = System.Math.Clamp(grabbedOrigin + grabbedKey.seconds + delta * shownRange, 0, fullRange);
+                    target = owner.SnapTime(raw) - grabbedOrigin;
+                    if (snapTargets.Count > 0 && raw >= grabbedOrigin)
+                    {
+                        long tolerance = (long)(shownRange * SequenceTicksPerSecond * 6 / track.layout.width);
+                        long snapped = SnapTimelineTick(SequenceTick(raw) - grabbedOriginTick, 0, tolerance, -1);
+                        if (snapped >= 0) target = snapped / (double)SequenceTicksPerSecond;
+                    }
+                }
                 if (target == proposedTime) return true;
                 proposedTime = target;
                 long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
@@ -632,8 +643,8 @@ namespace ImmPlayer
                 return 31 - 20 * Mathf.Clamp01(level);
             }
 
-            private void PaintLayerKeys(Painter2D pen, LayerNode node, TimelineData data, long start, long end,
-                float pixels, KeyChannel track)
+            private void ProjectLayerKeys(Painter2D pen, LayerNode node, TimelineData data, long start, long end,
+                float pixels, KeyChannel track, long? snapOrigin = null)
             {
                 if (!data.Keys.TryGetValue((int)track, out var keys) || keys.Length == 0) return;
                 long stride = System.Math.Max(1, (long)System.Math.Ceiling(1 / pixels));
@@ -654,7 +665,12 @@ namespace ImmPlayer
                             long tick = SequenceTick(keys[i].seconds);
                             if (origin + tick > end || origin + tick > next) break;
                             if (origin + tick == next && !WrapsAt(node, next, repeatOffset)) break;
-                            DrawKey(keys[i], tick, origin, repeatOffset != 0);
+                            if (snapOrigin.HasValue)
+                            {
+                                long destination = origin + tick - snapOrigin.Value;
+                                if (destination >= 0) snapTargets.Add(destination);
+                            }
+                            else DrawKey(keys[i], tick, origin, repeatOffset != 0);
                         }
                     }
                     root = System.Math.Max(root + stride, next);
