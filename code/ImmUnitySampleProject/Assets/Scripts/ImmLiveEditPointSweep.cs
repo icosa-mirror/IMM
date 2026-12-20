@@ -223,12 +223,13 @@ namespace ImmPlayer
                 // meaningful target and a light press can still reach it.
                 if (opacitySweep) return 1f;
                 if (sweepTool == PaintTool.Grab) return sweepStrength;
-                if (sweepTool == PaintTool.Thickness)
+                if (sweepTool is PaintTool.Thickness or PaintTool.Erase or PaintTool.Recolour)
                 {
-                    // Give light pulls fine control. Apply Strength and exposure
-                    // time after the curve so both remain linear.
+                    // Only travel beyond the activation threshold applies ink.
+                    // Colour and erase apply their own curves after falloff.
                     float pull = Mathf.InverseLerp(ImmWorkspacePointer.StrokeThreshold, 1f, pressure);
-                    return pull * pull * sweepStrength;
+                    if (sweepTool == PaintTool.Thickness) pull *= pull;
+                    return pull * sweepStrength;
                 }
                 return pressure * sweepStrength;
             }
@@ -249,6 +250,7 @@ namespace ImmPlayer
                     SampleLiveSweep(tip, pressure);
                     return;
                 }
+                float influence = pressure > 0 ? SweepInfluence(pressure) : 0;
                 foreach (var target in pointTargets)
                 {
                     // Playback is paused during a static sweep. Recheck the frame before publishing.
@@ -258,9 +260,14 @@ namespace ImmPlayer
                         ClearPointSweep();
                         return;
                     }
-                    if (pressure <= 0 || (!opacitySweep && sweepStrength <= 0)) continue;
+                    if (pressure <= 0) continue;
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
-                    float influence = SweepInfluence(pressure);
+                    if (influence <= 0)
+                    {
+                        // Do not bridge an inactive portion of the path on the next pull.
+                        target.Source.Previous = local;
+                        continue;
+                    }
                     if (tool == PaintTool.Grab) PullGrab(target, local, influence);
                     else if (tool == PaintTool.Optimize) SweepOptimize(target, local);
                     else if (tool is PaintTool.Thickness or PaintTool.Nudge) SweepSculpt(target, local, influence);
@@ -359,8 +366,7 @@ namespace ImmPlayer
 
                 void Apply(Vector3 point, bool preview, float fraction)
                 {
-                    if (influence <= 0) return;
-                    if (maskedSweep && liveTarget.Mask == null)
+                    if (influence <= 0 || (maskedSweep && liveTarget.Mask == null))
                     {
                         consumed = fraction;
                         liveTarget.Source.Previous = point;
