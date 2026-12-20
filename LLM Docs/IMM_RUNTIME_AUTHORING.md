@@ -265,6 +265,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Thickness affects strokes throughout the sweep and builds while held.
    Paint and Line share size, colour and brush shape but keep separate
    opacity settings. Other tools remember their own size for the session.
+   Paint cycles size and opacity independently through Fixed, Pressure,
+   Auto and Press + Auto. Combined taper uses the pressure at each sample
+   and fades over up to five brush diameters per end. The two ramps meet
+   in the middle of shorter strokes. Straight lines bypass taper.
    The seven brush buttons pair the live stroke cross-section with a side
    view of the ends. Hover to read the shape name.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's

@@ -438,7 +438,8 @@ namespace ImmPlayer
                 }
                 float gap = Vector3.Distance(previous.Position, sample.Position);
                 float length = previous.Length + gap;
-                float reach = 3 * inkWidth;
+                // About five brush diameters per end, capped at half the stroke.
+                float reach = 10 * inkWidth;
                 // A single long input step still needs a full-strength centre.
                 if (first == 0 || gap > reach)
                 {
