@@ -169,9 +169,7 @@ namespace ImmPlayer
                     inkLayer = selectionLayer;
                     if (live)
                     {
-                        var layers = new HashSet<int>();
-                        foreach (var hits in selectedDrawings.Values) layers.Add(hits.Layer);
-                        foreach (int layer in layers)
+                        foreach (int layer in selectedLayers)
                         {
                             if (!VisibleDrawing(layer, out ulong handle, out var placement)) continue;
                             if (!CanFollow(layer)) continue;
@@ -181,11 +179,13 @@ namespace ImmPlayer
                     if (!live)
                     {
                         if (Playing) owner.document.Pause();
+                        ReadSelectionExposures();
                         foreach (var pair in selectedDrawings)
                         {
                             int layer = pair.Value.Layer;
-                            if (VisibleDrawing(layer, out ulong visible, out var inverse) && (allFrames || visible == pair.Key))
-                                AddTarget(layer, pair.Key, visible, inverse, pair.Value);
+                            if (selectionExposures.TryGetValue(layer, out var exposure) &&
+                                (allFrames || exposure.drawing == pair.Key))
+                                AddTarget(layer, pair.Key, exposure.drawing, exposure.worldToDrawing, pair.Value);
                         }
                     }
                     if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");

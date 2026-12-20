@@ -46,7 +46,7 @@ namespace ImmPlayer
             private Button scopeButton, frameScope;
             private int visibleSelectionCount;
             private readonly List<(ulong drawing, DrawingHits source, StrokeGhost ghost)> selectionPreviews = new();
-            private readonly Dictionary<int, (bool visible, ulong drawing, Matrix4x4 placement)> selectionExposures = new();
+            private readonly Dictionary<int, (ulong drawing, Matrix4x4 worldToDrawing)> selectionExposures = new();
             private bool sweeping;
             private int selectedCount;
             private int selectionLayer, selectionSlot;
@@ -438,6 +438,14 @@ namespace ImmPlayer
                     preview.ghost.RenderSelection(placement * preview.source.Placement, owner.view, moving);
             }
 
+            private void ReadSelectionExposures()
+            {
+                selectionExposures.Clear();
+                foreach (int layer in selectedLayers)
+                    if (VisibleDrawing(layer, out ulong drawing, out var inverse))
+                        selectionExposures.Add(layer, (drawing, inverse));
+            }
+
             private bool SyncSelectionDrawing(bool force = false)
             {
                 int used = 0;
@@ -445,21 +453,16 @@ namespace ImmPlayer
                 {
                     SelectionInverse(out var reference);
                     visibleSelectionCount = 0;
-                    selectionExposures.Clear();
+                    ReadSelectionExposures();
                     foreach (var pair in selectedDrawings)
                     {
                         var hits = pair.Value;
-                        if (!selectionExposures.TryGetValue(hits.Layer, out var exposure))
-                        {
-                            bool shown = VisibleDrawing(hits.Layer, out ulong drawing, out var inverse);
-                            exposure = (shown, drawing, shown ? reference * inverse.inverse : default);
-                            selectionExposures.Add(hits.Layer, exposure);
-                        }
-                        bool visible = exposure.visible && exposure.drawing == pair.Key;
+                        bool visible = selectionExposures.TryGetValue(hits.Layer, out var exposure) &&
+                            exposure.drawing == pair.Key;
                         force |= hits.Visible != visible;
                         hits.Visible = visible;
                         if (!visible) continue;
-                        hits.Placement = exposure.placement;
+                        hits.Placement = reference * exposure.worldToDrawing.inverse;
                         BindSelectionPreview(used++, pair.Key, hits);
                     }
                     if (!force) return visibleSelectionCount > 0;
