@@ -10,28 +10,27 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             [Flags]
-            private enum ViewerButtons { None = 0, Play = 1, Exit = 2, Help = 4, View = 8 }
+            private enum ViewerButtons { None = 0, Play = 1, Exit = 2, Toggle = 4, Rewind = 8, Previous = 16, Next = 32 }
 
             // Keep the edit camera, navigation, pinned panels and tracked head untouched.
             // Only the document's presentation transform changes during a review.
-            private sealed class Story
+            private sealed partial class Story
             {
                 internal long returnTick;
                 internal int returnView;
                 internal bool restoreLoop, returning, restoring, starting = true, held;
                 internal ulong request;
-                internal float deadline, hintUntil;
+                internal float deadline;
                 internal Vector3 eye;
                 internal float floor;
                 internal Quaternion heading;
                 internal UIDocument display;
-                internal Label prompt;
-                internal ViewerButtons buttons;
-                internal int chapterDirection;
+                internal ViewerButtons buttons, command;
+                internal bool hidden;
+                internal int requestedView = -1;
                 internal int[] views = Array.Empty<int>();
                 internal int current = -1;
                 internal Matrix4x4 placement;
-                internal (string action, int chapter, int chapters, int view, int count) controls;
             }
 
             private Story story;
@@ -60,8 +59,7 @@ namespace ImmPlayer
                     eye = head.position,
                     floor = head.parent != null ? head.parent.position.y : 0,
                     heading = Quaternion.Euler(0, head.eulerAngles.y, 0),
-                    buttons = ReadStoryButtons(out _, out int initialDirection),
-                    chapterDirection = initialDirection
+                    buttons = ReadStoryButtons(out _)
                 };
                 if (loopRange && !ApplyLoop(false, 0, 0)) return;
                 story = session;
@@ -72,10 +70,7 @@ namespace ImmPlayer
                     ShowTip(null);
                     brushGrid?.UpdateTip(null, Matrix4x4.identity);
                     foreach (int id in owner.workspaceHidden) owner.document.ClearLayerVisibilityOverride(id);
-                    session.display = CreateSurface("Story controls", new Vector2(1060, 128));
-                    session.prompt = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
-                    session.prompt.AddToClassList("story-prompt");
-                    session.display.rootVisualElement.Add(session.prompt);
+                    CreateStoryPanel(session);
                     owner.document.Pause();
                     RestartStory(session);
                 }
@@ -108,6 +103,8 @@ namespace ImmPlayer
                 var session = story;
                 if (session == null) return;
                 story = null;
+                if (session.surface != null) pointer.Unregister(session.surface);
+                session.ReleaseThumbnails();
                 if (session.display != null)
                 {
                     session.display.gameObject.SetActive(false);
@@ -131,33 +128,35 @@ namespace ImmPlayer
                 session.deadline = Time.unscaledTime + 5;
             }
 
-            private static ViewerButtons ReadStoryButtons(out InputDevice right, out int chapterDirection)
+            private ViewerButtons ReadStoryButtons(out InputDevice tool)
             {
-                right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-                var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-                right.TryGetFeatureValue(CommonUsages.primaryButton, out bool a);
-                right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool b);
-                left.TryGetFeatureValue(CommonUsages.primaryButton, out bool x);
-                left.TryGetFeatureValue(CommonUsages.secondaryButton, out bool y);
-                left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 stick);
-                chapterDirection = Mathf.Abs(stick.x) > 0.7f ? Math.Sign(stick.x) : 0;
-                return (a ? ViewerButtons.Play : 0) | (b ? ViewerButtons.Exit : 0) |
-                    (x ? ViewerButtons.Help : 0) | (y ? ViewerButtons.View : 0);
+                tool = InputDevices.GetDeviceAtXRNode(owner.ToolHand);
+                var support = InputDevices.GetDeviceAtXRNode(owner.ToolHand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand);
+                tool.TryGetFeatureValue(CommonUsages.primaryButton, out bool play);
+                tool.TryGetFeatureValue(CommonUsages.secondaryButton, out bool exit);
+                support.TryGetFeatureValue(CommonUsages.secondaryButton, out bool toggle);
+                return (play ? ViewerButtons.Play : 0) | (exit ? ViewerButtons.Exit : 0) |
+                    (toggle ? ViewerButtons.Toggle : 0);
             }
 
             private void UpdateStory(Story session)
             {
                 var doc = owner.document;
-                var down = ReadStoryButtons(out var right, out int direction);
+                var down = ReadStoryButtons(out var tool);
                 var pressed = down & ~session.buttons;
                 session.buttons = down;
-                int step = session.chapterDirection == 0 ? direction : 0;
-                session.chapterDirection = direction;
+                if ((pressed & ViewerButtons.Toggle) != 0) session.hidden = !session.hidden;
+                pointer.UpdatePlayback(session.surface, session.display.worldSpaceSize.y, !session.hidden,
+                    session.request == 0 && !session.returning);
+                pressed |= session.command;
+                session.command = ViewerButtons.None;
+                int chosen = session.requestedView;
+                session.requestedView = -1;
                 if ((pressed & ViewerButtons.Exit) != 0 && !session.returning)
                 {
                     session.returning = true;
                     session.deadline = Time.unscaledTime + 5;
-                    owner.PlayUiSound(true);
+                    if ((down & ViewerButtons.Exit) != 0) owner.PlayUiSound(true);
                     doc.Pause();
                 }
                 if (!doc.TryGetSpawnAreaSnapshot(session.views, out var state))
@@ -176,7 +175,7 @@ namespace ImmPlayer
                     {
                         if (Time.unscaledTime > session.deadline || state.commandStatus == PlaybackRequestStatus.Rejected)
                             throw new InvalidOperationException("The player could not complete the seek.");
-                        ShowStoryPrompt(session, session.returning ? "Returning to editor…" : "Loading…     B  Return to editor");
+                        session.SetBusy(true);
                         return;
                     }
                     session.request = 0;
@@ -189,32 +188,37 @@ namespace ImmPlayer
                     session.request = doc.RequestSetTime(session.returnTick, 0);
                     if (session.request == 0 && Time.unscaledTime > session.deadline)
                         throw new InvalidOperationException("Could not restore the playhead.");
-                    ShowStoryPrompt(session, "Returning to editor…");
+                    session.SetBusy(true);
                     return;
                 }
 
-                int chapters = doc.GetChapterCount();
-                if (step != 0 && chapters > 1)
+                session.SetBusy(false);
+                if ((pressed & ViewerButtons.Rewind) != 0)
                 {
-                    int target = (Math.Max(0, state.chapter) + step + chapters) % chapters;
+                    RestartStory(session);
+                    return;
+                }
+                int step = (pressed & ViewerButtons.Next) != 0 ? 1 : (pressed & ViewerButtons.Previous) != 0 ? -1 : 0;
+                int target = state.chapter + step;
+                if (step != 0 && target >= 0 && target < session.chapters)
+                {
                     session.request = doc.RequestSetChapter(target);
                     session.deadline = Time.unscaledTime + 5;
                     if (session.request != 0) return;
                 }
-                FollowStoryView(session, state, (pressed & ViewerButtons.View) != 0);
+                FollowStoryView(session, state, chosen);
                 if (session.starting)
                 {
                     session.starting = false;
                     session.held = false;
-                    session.hintUntil = Time.unscaledTime + 4;
                     doc.Resume();
                 }
                 bool held = (owner.timelineClock.flags & ClockActionHeld) != 0;
                 bool ended = !held && (owner.timelineClock.flags & ClockClamped) != 0;
                 if (held && !session.held && pointer.Haptics)
                 {
-                    if (right.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
-                        right.SendHapticImpulse(0, 0.35f, 0.08f);
+                    if (tool.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
+                        tool.SendHapticImpulse(0, 0.35f, 0.08f);
                 }
                 session.held = held;
                 if ((pressed & ViewerButtons.Play) != 0)
@@ -224,26 +228,10 @@ namespace ImmPlayer
                     else if (Playing) doc.Pause();
                     else doc.Resume();
                 }
-                if ((pressed & (ViewerButtons.Help | ViewerButtons.View)) != 0) session.hintUntil = Time.unscaledTime + 4;
-                if (ended || !Playing || Time.unscaledTime < session.hintUntil)
-                {
-                    string action = held ? "Continue" : ended ? "Replay" : Playing ? "Pause" : "Resume";
-                    int index = Array.IndexOf(session.views, session.current, 0, state.availableCount);
-                    var controls = (action, state.chapter, chapters, index, state.availableCount);
-                    if (controls != session.controls)
-                    {
-                        session.controls = controls;
-                        string chapter = chapters > 1 ? $"Left stick ← →  Chapter {state.chapter + 1}/{chapters}     " : "";
-                        string views = state.availableCount > 1 && index >= 0
-                            ? $"Y  View {index + 1}/{state.availableCount}     " : "";
-                        session.prompt.text = $"A  {action}     {views}B  Return to editor\n{chapter}X  Show controls";
-                    }
-                    ShowStoryPrompt(session);
-                }
-                else session.prompt.style.display = DisplayStyle.None;
+                RefreshStoryPanel(session, state, held, ended);
             }
 
-            private void FollowStoryView(Story session, SpawnAreaSnapshot state, bool cycle)
+            private void FollowStoryView(Story session, SpawnAreaSnapshot state, int chosen)
             {
                 var doc = owner.document;
                 int count = state.availableCount;
@@ -256,7 +244,8 @@ namespace ImmPlayer
                 int id = state.activeId;
                 if (session.starting || session.current < 0 || state.needsUpdate != 0 || state.activeAvailable == 0)
                     id = state.preferredAvailable != 0 ? state.preferredId : session.views[0];
-                if (cycle) id = session.views[(Array.IndexOf(session.views, id, 0, count) + 1) % count];
+                // The available list can change between drawing a tile and pressing it.
+                if (chosen >= 0 && Array.IndexOf(session.views, chosen, 0, count) >= 0) id = chosen;
 
                 var pose = state.activePose;
                 if (id != state.activeId && !doc.TrySetActiveSpawnAreaId(id, out pose, state.evaluationRevision))
@@ -275,17 +264,6 @@ namespace ImmPlayer
                     doc.SetTransform(placement);
                 session.placement = placement;
                 session.current = id;
-            }
-
-            private void ShowStoryPrompt(Story session, string message = null)
-            {
-                var head = owner.view.transform;
-                session.display.transform.SetPositionAndRotation(
-                    head.position + head.rotation * new Vector3(0, -0.22f, 0.85f), head.rotation);
-                session.prompt.style.display = DisplayStyle.Flex;
-                if (message == null) return;
-                session.controls = default;
-                if (session.prompt.text != message) session.prompt.text = message;
             }
         }
     }

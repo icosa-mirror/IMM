@@ -90,10 +90,15 @@ namespace ImmPlayer
 
         internal void SetMountHeight(float height)
         {
+            mount = HandMount(height, surface.localScale.y);
+        }
+
+        private static Pose HandMount(float height, float scale)
+        {
             // Position the lower edge above the thumb, regardless of panel height.
             Quaternion tilt = Quaternion.Euler(10, 0, 0);
-            float halfHeight = height * surface.localScale.y / 200f;
-            mount = new Pose(new Vector3(0, 0.075f, 0.01f) + tilt * (Vector3.up * halfHeight), tilt);
+            float halfHeight = height * scale / 200f;
+            return new Pose(new Vector3(0, 0.075f, 0.01f) + tilt * (Vector3.up * halfHeight), tilt);
         }
 
         internal void Dispose() => controllers.Dispose();
@@ -105,6 +110,50 @@ namespace ImmPlayer
             controllers.Track(toolHand, false, Pose.identity);
             controllers.Track(panelHand, false, Pose.identity);
             foreach (var item in surfaces) item.Panel.style.display = DisplayStyle.None;
+        }
+
+        // Only the review panel can receive input. Keep editor panels, drawing,
+        // panel detachment and workspace navigation out of the playback path.
+        internal void UpdatePlayback(Surface item, float height, bool show, bool interactive)
+        {
+            var device = InputDevices.GetDeviceAtXRNode(toolHand);
+            bool mounted = Track(panelHand, InputDevices.GetDeviceAtXRNode(panelHand), out var hand, out var panelAim);
+            bool pointing = Track(toolHand, device, out _, out var aim);
+            bool visible = show && mounted;
+            item.Panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (visible)
+            {
+                var pose = HandMount(height, item.Pose.localScale.y).GetTransformedBy(new Pose(hand.position, panelAim.rotation));
+                item.Pose.SetPositionAndRotation(pose.position, pose.rotation);
+            }
+
+            device.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);
+            if (!visible || !interactive || !pointing || (waitForNeutral && trigger))
+            {
+                contact = null;
+                item.ToolReady = false;
+                pressed = trigger;
+                PointerExit();
+                return;
+            }
+            waitForNeutral = false;
+            Focus(item);
+            if (Touch(item, toolHand, true, aim, ref item.ToolReady)) return;
+
+            var ray = new Ray(aim.position, aim.forward);
+            var plane = new Plane(item.Pose.forward, item.Pose.position);
+            if (plane.Raycast(ray, out float distance))
+            {
+                var point = item.Pose.InverseTransformPoint(ray.GetPoint(distance));
+                if (Inside(item.Panel, point))
+                {
+                    controllers.Point(ray, distance);
+                    PointAt(point, trigger, default);
+                    return;
+                }
+            }
+            pressed = trigger;
+            PointerExit();
         }
 
         internal System.Action<Pose, float, bool> Paint;

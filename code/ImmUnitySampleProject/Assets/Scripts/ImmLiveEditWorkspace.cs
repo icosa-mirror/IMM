@@ -180,7 +180,7 @@ namespace ImmPlayer
                     BuildBrushBar();
                     Shortcut(header, "View…", "eye", OpenViewPage);
                     Control(header, "Preview", BeginStoryPreview).tooltip =
-                        "Play the story from the beginning with authored viewpoints. B returns to editing.";
+                        "Review from the beginning with viewpoint and chapter controls on your panel hand.";
                 }
                 documentActions = spatial ? Element(panel, "bar") : header;
                 if (spatial)
