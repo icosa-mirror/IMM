@@ -57,13 +57,82 @@ namespace ImmPlayer
             {
                 internal readonly string Name, Path;
                 internal readonly bool IsFolder;
+                internal readonly DateTime Modified;
+                internal readonly long Bytes;
 
-                internal FileEntry(string path, string name, bool folder = true)
+                internal FileEntry(string path, string name, bool folder = true, FileSystemInfo info = null)
                 {
                     Path = path;
                     Name = name;
                     IsFolder = folder;
+                    Modified = DateTime.MinValue;
+                    Bytes = -1;
+                    if (info == null) return;
+                    try
+                    {
+                        Modified = info.LastWriteTimeUtc;
+                        if (info is FileInfo file)
+                        {
+                            Bytes = file.Length;
+                            if (IsQuill(path))
+                            {
+                                var binary = new FileInfo(System.IO.Path.ChangeExtension(path, ".qbin"));
+                                if (binary.Exists)
+                                {
+                                    Bytes += binary.Length;
+                                    if (binary.LastWriteTimeUtc > Modified) Modified = binary.LastWriteTimeUtc;
+                                }
+                            }
+                        }
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
                 }
+            }
+
+            private enum FileSort { Name, Date, Size }
+            private const string FileSortKey = "IMM.FileBrowser.Sort";
+            private FileSort fileSort;
+            private bool descendingFiles;
+            private VisualElement sortBar;
+            private readonly Button[] sortButtons = new Button[3];
+
+            private void ShowFileSort()
+            {
+                for (int i = 0; i < sortButtons.Length; i++)
+                {
+                    bool active = i == (int)fileSort;
+                    sortButtons[i].text = $"{(FileSort)i}{(active ? descendingFiles ? " ↓" : " ↑" : "")}";
+                    sortButtons[i].EnableInClassList("primary", active);
+                }
+            }
+
+            private void ChooseFileSort(FileSort column)
+            {
+                descendingFiles = column == fileSort ? !descendingFiles : column != FileSort.Name;
+                fileSort = column;
+                PlayerPrefs.SetInt(FileSortKey, (int)column + (descendingFiles ? 3 : 0));
+                ShowFileSort();
+                if (fileList.itemsSource is not List<FileEntry> entries) return;
+                SortFiles(entries, column, descendingFiles);
+                fileList.RefreshItems();
+                fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
+            }
+
+            private static void SortFiles(List<FileEntry> entries, FileSort column, bool descending)
+            {
+                entries.Sort((a, b) =>
+                {
+                    if (a.IsFolder != b.IsFolder) return a.IsFolder ? -1 : 1;
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+                    int order = column switch
+                    {
+                        FileSort.Date => a.Modified.CompareTo(b.Modified),
+                        FileSort.Size => a.Bytes.CompareTo(b.Bytes),
+                        _ => byName
+                    };
+                    return order == 0 ? byName : descending ? -order : order;
+                });
             }
 
             private ListView fileList;
@@ -128,6 +197,17 @@ namespace ImmPlayer
                 if (Application.platform == RuntimePlatform.Android && !HasAllFilesAccess())
                     ShowStorageRequest();
 
+                sortBar = Element(page, "bar");
+                int saved = Mathf.Clamp(PlayerPrefs.GetInt(FileSortKey, 0), 0, 5);
+                fileSort = (FileSort)(saved % 3);
+                descendingFiles = saved >= 3;
+                for (int i = 0; i < sortButtons.Length; i++)
+                {
+                    var column = (FileSort)i;
+                    sortButtons[i] = Control(sortBar, "", () => ChooseFileSort(column));
+                    sortButtons[i].style.minWidth = 100;
+                }
+                ShowFileSort();
                 fileList = new ListView(null, 44, MakeFileRow, BindFileRow) { selectionType = SelectionType.None };
                 fileList.style.flexGrow = 1;
                 page.Add(fileList);
@@ -193,8 +273,30 @@ namespace ImmPlayer
                 button.enableRichText = false;
                 button.AddToClassList("name");
                 button.style.flexGrow = 1;
+                var detail = new Label { pickingMode = PickingMode.Ignore };
+                detail.AddToClassList("file-detail");
+                button.Add(detail);
+                button.RegisterCallback<GeometryChangedEvent>(_ => FitFileDetail(button, detail));
                 return row;
             }
+
+            private static void FitFileDetail(Button button, Label detail)
+            {
+                float Width(string text) => button.MeasureTextSize(text, 0, VisualElement.MeasureMode.Undefined,
+                    0, VisualElement.MeasureMode.Undefined).x;
+                detail.style.display = detail.text.Length > 0 && button.contentRect.width > 0 &&
+                    Width(button.text) + Width(detail.text) + 32 <= button.contentRect.width
+                    ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
+            private static string FileSizeLabel(long bytes) => bytes switch
+            {
+                < 0 => "",
+                < 1024 => $"{bytes} B",
+                < 1048576 => $"{bytes / 1024d:0.#} KiB",
+                < 1073741824 => $"{bytes / 1048576d:0.#} MiB",
+                _ => $"{bytes / 1073741824d:0.#} GiB"
+            };
 
             private void BindFileRow(VisualElement row, int index)
             {
@@ -205,6 +307,14 @@ namespace ImmPlayer
                 var button = (Button)row[0];
                 button.text = $"{type}     {entry.Name}";
                 button.tooltip = entry.Name;
+                var detail = (Label)button[0];
+                detail.text = fileSort switch
+                {
+                    FileSort.Date when entry.Modified != DateTime.MinValue => $"{entry.Modified.ToLocalTime():yyyy-MM-dd HH:mm}",
+                    FileSort.Size => FileSizeLabel(entry.Bytes),
+                    _ => ""
+                };
+                FitFileDetail(button, detail);
             }
 
             private void Choose(FileEntry entry)
@@ -345,6 +455,7 @@ namespace ImmPlayer
                 if (savingCopy) renameCopy.SetEnabled(false);
                 int request = ++folderRequest;
                 folder = path;
+                sortBar.style.display = path == null ? DisplayStyle.None : DisplayStyle.Flex;
                 selectedFile = null;
                 if (rates != null) rates.style.display = DisplayStyle.None;
                 location.text = path ?? (savingCopy ? "Save IMM copy" : importParent.HasValue ? ImportLabel : "Open IMM or Quill");
@@ -362,8 +473,17 @@ namespace ImmPlayer
                     bool picture = importingPicture;
                     bool audio = importParent.HasValue && !picture;
                     bool importing = !savingCopy && !importParent.HasValue;
-                    var entries = await Task.Run(() => Entries(path, current, local, android, importing, audio, picture));
+                    var column = fileSort;
+                    bool descending = descendingFiles;
+                    var entries = await Task.Run(() =>
+                    {
+                        var result = Entries(path, current, local, android, importing, audio, picture);
+                        if (path != null) SortFiles(result, column, descending);
+                        return result;
+                    });
                     if (request != folderRequest) return;
+                    if (path != null && (column != fileSort || descending != descendingFiles))
+                        SortFiles(entries, fileSort, descendingFiles);
                     if (importing) owner.lastFolder = path;
                     fileList.itemsSource = entries;
                     fileList.Q<ScrollView>().scrollOffset = Vector2.zero;
@@ -414,14 +534,12 @@ namespace ImmPlayer
                     bool directory = item is DirectoryInfo;
                     string manifest = directory ? Path.Combine(item.FullName, "Quill.json") : item.FullName;
                     if (importing && IsQuill(manifest) && File.Exists(manifest))
-                        entries.Add(new FileEntry(manifest, DocumentStem(manifest), false));
+                        entries.Add(new FileEntry(manifest, DocumentStem(manifest), false, new FileInfo(manifest)));
                     else if (directory || (picture
                         ? item.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg"
                         : string.Equals(item.Extension, audio ? ".wav" : ".imm", StringComparison.OrdinalIgnoreCase)))
-                        entries.Add(new FileEntry(item.FullName, item.Name, directory));
+                        entries.Add(new FileEntry(item.FullName, item.Name, directory, item));
                 }
-                entries.Sort((a, b) => a.IsFolder != b.IsFolder ? b.IsFolder.CompareTo(a.IsFolder)
-                    : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
                 return entries;
             }
         }

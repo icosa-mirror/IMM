@@ -173,6 +173,7 @@
 .file-path { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px; }
 .file-browser .bar > .control { flex-shrink: 0; }
 .file-browser .file-path, .file-browser .name { flex-basis: 0; min-width: 0; }
+.file-browser .file-detail { position: absolute; right: 8px; top: 0; bottom: 0; -unity-text-align: middle-right; color: rgb(174, 191, 204); }
 .track { flex-grow: 1; height: 100%; overflow: hidden; }
 .timeline-scale { flex-direction: row; flex-shrink: 0; }
 .zoom { height: 36px; }
