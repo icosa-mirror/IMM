@@ -114,6 +114,7 @@ namespace ImmPlayer
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
         internal Func<bool> Selecting;
+        internal const float StrokeThreshold = 0.15f;
         internal Func<bool> DrawingTool, PressurePainting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
@@ -339,7 +340,7 @@ namespace ImmPlayer
             // Sample even during UI drags and navigation. Leaving a panel with
             // the trigger held must not start a stroke in empty space.
             bool analog = device.TryGetFeatureValue(CommonUsages.trigger, out float toolPressure);
-            bool strokeDown = analog && toolPressure > 0.15f;
+            bool strokeDown = analog && toolPressure > StrokeThreshold;
             bool strokeStart = strokeDown && !strokeHeld;
             strokeHeld = strokeDown;
             if (waitForNeutral)

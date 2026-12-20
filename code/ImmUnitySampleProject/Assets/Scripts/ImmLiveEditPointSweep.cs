@@ -217,6 +217,19 @@ namespace ImmPlayer
                 }
             }
 
+            private float SweepInfluence(float pressure)
+            {
+                if (sweepTool == PaintTool.Grab) return sweepStrength;
+                if (sweepTool == PaintTool.Thickness)
+                {
+                    // Give light pulls fine control. Apply Strength and exposure
+                    // time after the curve so both remain linear.
+                    float pull = Mathf.InverseLerp(ImmWorkspacePointer.StrokeThreshold, 1f, pressure);
+                    return pull * pull * sweepStrength;
+                }
+                return pressure * sweepStrength;
+            }
+
             private void PointToolInput(Pose hand, float pressure, bool start, PaintTool tool)
             {
                 Vector3 tip = TipPosition(hand);
@@ -244,8 +257,8 @@ namespace ImmPlayer
                     }
                     if (pressure <= 0 || sweepStrength <= 0) continue;
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
-                    float influence = pressure * sweepStrength;
-                    if (tool == PaintTool.Grab) PullGrab(target, local);
+                    float influence = SweepInfluence(pressure);
+                    if (tool == PaintTool.Grab) PullGrab(target, local, influence);
                     else if (tool == PaintTool.Optimize) SweepOptimize(target, local);
                     else if (tool is PaintTool.Thickness or PaintTool.Nudge) SweepSculpt(target, local, influence);
                     else SweepColour(target, local, influence);
@@ -334,7 +347,7 @@ namespace ImmPlayer
                 liveTarget.Source.Previous = from;
                 liveTarget.Inverse = inverse;
                 Vector3 local = inverse.MultiplyPoint3x4(tip);
-                float influence = pressure * sweepStrength;
+                float influence = SweepInfluence(pressure);
                 float consumed = 0;
                 if (!VisitExposures(node, data, sweepTick, now, ChangeDrawing)) return null;
                 ChangeDrawing(slot, now);
@@ -350,7 +363,7 @@ namespace ImmPlayer
                         liveTarget.Source.Previous = point;
                         return;
                     }
-                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, preview);
+                    if (sweepTool == PaintTool.Grab) PullGrab(liveTarget, point, influence, preview);
                     else if (sweepTool is PaintTool.Nudge or PaintTool.Thickness)
                     {
                         // Thickness accumulates with elapsed time. Nudge already
