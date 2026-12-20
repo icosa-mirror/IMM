@@ -99,12 +99,22 @@
     border-width: 3px;
     border-color: var(--edge);
     border-radius: 10px;
-    background-size: cover;
     white-space: normal;
     overflow: hidden;
     font-size: 18px;
 }
 .story .selected-view { border-color: var(--accent); }
+.story-thumbnail {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: 7px;
+    background-size: cover;
+    /* IMM screenshots start at the top row. Flip only the texture, never the fallback label. */
+    scale: 1 -1;
+}
 .story .story-view.aim { border-color: white; }
 .story-pages, .story-transport {
     flex-direction: row;

@@ -16,6 +16,7 @@ namespace ImmPlayer
                 internal VisualElement grid, progress, transport;
                 internal Label busy;
                 internal readonly Button[] tiles = new Button[PageSize];
+                internal readonly VisualElement[] pictures = new VisualElement[PageSize];
                 internal readonly Texture2D[] thumbnails = new Texture2D[PageSize];
                 internal readonly int[] tileIds = new int[PageSize];
                 internal int pageIndex, chapters, chapter = -1;
@@ -100,6 +101,9 @@ namespace ImmPlayer
                     var tile = Control(session.grid, "", () => session.requestedView = session.tileIds[slot]);
                     tile.AddToClassList("story-view");
                     tile.enableRichText = false;
+                    var picture = Element(tile, "story-thumbnail");
+                    picture.pickingMode = PickingMode.Ignore;
+                    session.pictures[i] = picture;
                     session.tiles[i] = tile;
                 }
                 if (count > Story.PageSize)
@@ -162,7 +166,7 @@ namespace ImmPlayer
                     session.tileIds[i] = id;
                     if (session.thumbnails[i] != null) UnityEngine.Object.Destroy(session.thumbnails[i]);
                     session.thumbnails[i] = null;
-                    tile.style.backgroundImage = StyleKeyword.None;
+                    session.pictures[i].style.backgroundImage = StyleKeyword.None;
                     if (id < 0) continue;
 
                     var name = owner.document.GetSpawnAreaInfoManaged(id)?.Name;
@@ -170,7 +174,7 @@ namespace ImmPlayer
                     if (owner.document.TryGetSpawnAreaThumbnail(id, out var texture))
                     {
                         session.thumbnails[i] = texture;
-                        tile.style.backgroundImage = new StyleBackground(texture);
+                        session.pictures[i].style.backgroundImage = new StyleBackground(texture);
                         tile.text = "";
                     }
                     else tile.text = tile.tooltip;
