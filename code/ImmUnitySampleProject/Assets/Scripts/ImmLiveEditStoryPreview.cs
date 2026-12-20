@@ -20,6 +20,7 @@ namespace ImmPlayer
                 internal int returnView;
                 internal bool restoreLoop, returning, restoring, starting = true, held;
                 internal ulong request;
+                internal bool rewindPending;
                 internal float deadline;
                 internal Vector3 eye;
                 internal float floor;
@@ -123,8 +124,10 @@ namespace ImmPlayer
 
             private void RestartStory(Story session)
             {
-                session.request = owner.document.RequestSetTime(0, 0);
-                if (session.request == 0) throw new InvalidOperationException("Player busy. Try Preview again.");
+                // Pause and seek share one native command slot. Submit the rewind
+                // once the player has consumed Pause, even if that takes several frames.
+                session.rewindPending = true;
+                session.SetBusy(true);
                 session.deadline = Time.unscaledTime + 5;
             }
 
@@ -147,7 +150,7 @@ namespace ImmPlayer
                 session.buttons = down;
                 if ((pressed & ViewerButtons.Toggle) != 0) session.hidden = !session.hidden;
                 pointer.UpdatePlayback(session.surface, session.display.worldSpaceSize.y, !session.hidden,
-                    session.request == 0 && !session.returning);
+                    session.request == 0 && !session.rewindPending && !session.returning);
                 pressed |= session.command;
                 session.command = ViewerButtons.None;
                 int chosen = session.requestedView;
@@ -157,7 +160,8 @@ namespace ImmPlayer
                     session.returning = true;
                     session.deadline = Time.unscaledTime + 5;
                     if ((down & ViewerButtons.Exit) != 0) owner.PlayUiSound(true);
-                    doc.Pause();
+                    // Do not overwrite an accepted seek before its evaluation.
+                    if (session.request == 0) doc.Pause();
                 }
                 if (!doc.TryGetSpawnAreaSnapshot(session.views, out var state))
                 {
@@ -192,6 +196,14 @@ namespace ImmPlayer
                     return;
                 }
 
+                if (session.rewindPending)
+                {
+                    session.request = doc.RequestSetTime(0, 0);
+                    if (session.request != 0) session.rewindPending = false;
+                    else if (Time.unscaledTime > session.deadline)
+                        throw new InvalidOperationException("Could not rewind the story.");
+                    return;
+                }
                 session.SetBusy(false);
                 if ((pressed & ViewerButtons.Rewind) != 0)
                 {
