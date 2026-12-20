@@ -977,7 +977,17 @@ namespace ImmPlayer
                     owner.frame = slot.ToString(CultureInfo.InvariantCulture);
             }
 
-            private void Step(int delta) => Seek(owner.timelinePlayTime + delta / (double)owner.timelineFrameRate);
+            private void Step(int delta)
+            {
+                double rate = owner.timelineFrameRate;
+                // At an exclusive out point the playhead can be one tick shy of
+                // the next frame. Rounding from there would skip a frame on +1.
+                double target = owner.snapKeys
+                    ? Math.Ceiling((FrameAt(owner.timelinePlayTime) + delta) * (double)SequenceTicksPerSecond / rate)
+                        / SequenceTicksPerSecond
+                    : owner.timelinePlayTime + delta / rate;
+                Seek(target, snap: false);
+            }
 
             private void JumpToStartMarker(bool forward)
             {
