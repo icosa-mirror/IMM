@@ -206,7 +206,6 @@ namespace ImmPlayer
                 transport = Element(timelineBody, "bar");
                 transport.AddToClassList("frame-tools");
                 Control(transport, "«", () => JumpToStartMarker(false)).tooltip = "Previous Start or beginning";
-                previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
                 play.AddToClassList("primary");
@@ -215,7 +214,6 @@ namespace ImmPlayer
                 recordButton.style.display = spatial ? DisplayStyle.Flex : DisplayStyle.None;
                 recordButton.SetEnabled(false);
                 Control(transport, "+1f", () => Step(1));
-                nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
                 Control(transport, "»", () => JumpToStartMarker(true)).tooltip = "Next Start or end";
                 clock = Control(transport, "", ToggleClock);
                 clock.AddToClassList("title");
@@ -223,6 +221,8 @@ namespace ImmPlayer
                 rateLabel = new ImmWorkspacePointer.Stepper(direction => owner.Run(() => ChangeRate(direction)));
                 rateLabel.tooltip = "Global FPS · Stick up/down or scroll to change animation speed";
                 transport.Add(rateLabel);
+                previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
+                nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
                 rangeButton = Control(transport, "Range", ToggleRange);
                 earlier = Control(transport, "‹", () => SetWindow(owner.timelineStart - shownRange, shownRange));
                 later = Control(transport, "›", () => SetWindow(owner.timelineStart + shownRange, shownRange));
@@ -389,11 +389,15 @@ namespace ImmPlayer
                 toolLayer.style.display = DisplayStyle.None;
                 workspaceFooter.Add(toolLayer);
                 timelineOptions = Element(workspaceFooter, "bar");
+                timelineOptions.AddToClassList("frame-tools");
                 timelineOptions.style.height = 38;
                 // Keep history in a stable row when frame tools give way to key controls.
                 timelineOptions.Add(undo);
                 timelineOptions.Add(redo);
                 timelineOptions.Add(fadeFill.parent);
+                timelineOptions.Add(onion);
+                timelineOptions.Add(onionRange);
+                timelineOptions.Add(rangeButton);
                 Button snap = null, start = null;
                 snap = Control(timelineOptions, "Snap to frames", () =>
                 {
@@ -876,7 +880,8 @@ namespace ImmPlayer
                     // The pointer is local to a moving handle. Measure from the laid-out
                     // edge so repeated samples before the next layout do not accumulate.
                     float edge = zoomBar.layout.width + (fraction - anchor) * handle.layout.width;
-                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 336, Mathf.Max(336, (int)panel.contentRect.width - 320)));
+                    // The main panel may be showing a narrower page while Timeline floats.
+                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 336, Mathf.Max(336, (int)timelineBody.contentRect.width - 320)));
                 }, commit => { if (!commit) Resize(original); });
                 ((ImmWorkspacePointer.Slider)handle.userData).Grab = fraction =>
                 {
@@ -1151,7 +1156,7 @@ namespace ImmPlayer
                 mode.text = layersOnly ? "Timeline" : "Layers only";
                 if (IsSpatial)
                     undo.style.display = redo.style.display = layersOnly || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
-                onion.style.display = onionRange.style.display = transport.style.display;
+                onion.style.display = onionRange.style.display = rangeButton.style.display = transport.style.display;
                 if (!IsSpatial) panel.style.width = layersOnly ? 610 : 960;
                 list.RefreshItems();
             }
