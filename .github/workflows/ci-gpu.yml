@@ -136,12 +136,12 @@ jobs:
         id: msys2-standalone-vulkan
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-glslang
-            mingw-w64-x86_64-mesa
-            mingw-w64-x86_64-spirv-tools
+            mingw-w64-ucrt-x86_64-glslang
+            mingw-w64-ucrt-x86_64-mesa
+            mingw-w64-ucrt-x86_64-spirv-tools
 
       - name: Install pinned Mesa lavapipe
         shell: msys2 {0}
@@ -155,12 +155,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts\windows-standalone-vulkan | Out-Null
           $setupLog = "artifacts\windows-standalone-vulkan\vulkan-driver-setup.txt"
           $searchRoots = @($env:MSYS2_LOCATION, "C:\msys64") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-          $mingwBin = Join-Path ($searchRoots | Select-Object -First 1) "mingw64\bin"
-          if (Test-Path $mingwBin) {
-            $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Append
+          $ucrtBin = Join-Path ($searchRoots | Select-Object -First 1) "ucrt64\bin"
+          if (Test-Path $ucrtBin) {
+            $ucrtBin | Out-File -FilePath $env:GITHUB_PATH -Append
           }
           "MSYS2_LOCATION=$env:MSYS2_LOCATION" | Out-File -FilePath $setupLog
-          "MINGW64_BIN=$mingwBin" | Out-File -FilePath $setupLog -Append
+          "UCRT64_BIN=$ucrtBin" | Out-File -FilePath $setupLog -Append
           "Search roots:" | Out-File -FilePath $setupLog -Append
           $searchRoots | Out-File -FilePath $setupLog -Append
           $icds = @($searchRoots | ForEach-Object { Get-ChildItem -Path $_ -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue })
@@ -169,7 +169,7 @@ jobs:
           $icds.FullName | Out-File -FilePath $setupLog -Append
           "DLL candidates:" | Out-File -FilePath $setupLog -Append
           $dlls.FullName | Out-File -FilePath $setupLog -Append
-          $sourceIcd = $icds | Where-Object { $_.FullName -like "*\mingw64\*" } | Select-Object -First 1
+          $sourceIcd = $icds | Where-Object { $_.FullName -like "*\ucrt64\*" } | Select-Object -First 1
           if (-not $sourceIcd) {
             $sourceIcd = $icds | Select-Object -First 1
           }
@@ -487,9 +487,9 @@ jobs:
         id: msys2-standalone-opengl
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-mesa
+          install: mingw-w64-ucrt-x86_64-mesa
 
       - name: Configure Mesa llvmpipe OpenGL
         shell: pwsh
@@ -503,7 +503,7 @@ jobs:
           "Search roots:" | Out-File -FilePath $setupLog -Append
           $searchRoots | Out-File -FilePath $setupLog -Append
           $openglDll = @($searchRoots | ForEach-Object { Get-ChildItem -Path $_ -Recurse -Filter "opengl32.dll" -ErrorAction SilentlyContinue }) |
-            Where-Object { $_.FullName -like "*\mingw64\bin\*" } |
+            Where-Object { $_.FullName -like "*\ucrt64\bin\*" } |
             Select-Object -First 1
           if (-not $openglDll) {
             throw "Mesa opengl32.dll was not found under: $($searchRoots -join ', ')"
@@ -785,12 +785,12 @@ jobs:
         id: msys2-godot-vulkan
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-glslang
-            mingw-w64-x86_64-mesa
-            mingw-w64-x86_64-spirv-tools
+            mingw-w64-ucrt-x86_64-glslang
+            mingw-w64-ucrt-x86_64-mesa
+            mingw-w64-ucrt-x86_64-spirv-tools
 
       - name: Install pinned Mesa lavapipe
         shell: msys2 {0}
@@ -804,12 +804,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts\godot-smoke-windows-vulkan | Out-Null
           $setupLog = "artifacts\godot-smoke-windows-vulkan\vulkan-driver-setup.txt"
           $searchRoots = @($env:MSYS2_LOCATION, "C:\msys64") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-          $mingwBin = Join-Path ($searchRoots | Select-Object -First 1) "mingw64\bin"
-          if (Test-Path $mingwBin) {
-            $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Append
+          $ucrtBin = Join-Path ($searchRoots | Select-Object -First 1) "ucrt64\bin"
+          if (Test-Path $ucrtBin) {
+            $ucrtBin | Out-File -FilePath $env:GITHUB_PATH -Append
           }
           "MSYS2_LOCATION=$env:MSYS2_LOCATION" | Out-File -FilePath $setupLog
-          "MINGW64_BIN=$mingwBin" | Out-File -FilePath $setupLog -Append
+          "UCRT64_BIN=$ucrtBin" | Out-File -FilePath $setupLog -Append
           "Search roots:" | Out-File -FilePath $setupLog -Append
           $searchRoots | Out-File -FilePath $setupLog -Append
           $icds = @($searchRoots | ForEach-Object { Get-ChildItem -Path $_ -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue })
@@ -818,7 +818,7 @@ jobs:
           $icds.FullName | Out-File -FilePath $setupLog -Append
           "DLL candidates:" | Out-File -FilePath $setupLog -Append
           $dlls.FullName | Out-File -FilePath $setupLog -Append
-          $sourceIcd = $icds | Where-Object { $_.FullName -like "*\mingw64\*" } | Select-Object -First 1
+          $sourceIcd = $icds | Where-Object { $_.FullName -like "*\ucrt64\*" } | Select-Object -First 1
           if (-not $sourceIcd) {
             $sourceIcd = $icds | Select-Object -First 1
           }

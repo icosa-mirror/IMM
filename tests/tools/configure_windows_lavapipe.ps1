@@ -11,20 +11,20 @@ $setupLog = Join-Path $ArtifactDirectory "vulkan-driver-setup.txt"
 $searchRoots = @($Msys2Location, "C:\msys64") |
     Where-Object { $_ -and (Test-Path $_) } |
     Select-Object -Unique
-$mingwBin = Join-Path ($searchRoots | Select-Object -First 1) "mingw64\bin"
-if (Test-Path $mingwBin) {
-    $mingwBin | Out-File -FilePath $env:GITHUB_PATH -Append
+$ucrtBin = Join-Path ($searchRoots | Select-Object -First 1) "ucrt64\bin"
+if (Test-Path $ucrtBin) {
+    $ucrtBin | Out-File -FilePath $env:GITHUB_PATH -Append
 }
 
 "MSYS2_LOCATION=$Msys2Location" | Out-File -FilePath $setupLog
-"MINGW64_BIN=$mingwBin" | Out-File -FilePath $setupLog -Append
+"UCRT64_BIN=$ucrtBin" | Out-File -FilePath $setupLog -Append
 $icds = @($searchRoots | ForEach-Object {
     Get-ChildItem -Path $_ -Recurse -Filter "lvp_icd*.json" -ErrorAction SilentlyContinue
 })
 $dlls = @($searchRoots | ForEach-Object {
     Get-ChildItem -Path $_ -Recurse -Filter "vulkan_lvp.dll" -ErrorAction SilentlyContinue
 })
-$sourceIcd = $icds | Where-Object { $_.FullName -like "*\mingw64\*" } | Select-Object -First 1
+$sourceIcd = $icds | Where-Object { $_.FullName -like "*\ucrt64\*" } | Select-Object -First 1
 if (-not $sourceIcd) {
     $sourceIcd = $icds | Select-Object -First 1
 }
