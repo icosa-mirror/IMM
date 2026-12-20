@@ -272,9 +272,12 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Auto and Press + Auto. Combined taper uses the pressure at each sample
    and fades over up to five brush diameters per end. The two ramps meet
    in the middle of shorter strokes. Straight lines bypass taper.
-   Paint, Line, Grab, Thicken/Thin, Colorize and Erase start on a fresh pull above 15%
+   Paint, Line, Selection, Grab, Thicken/Thin, Colorize and Erase start on a fresh pull above 15%
    when analog pressure is available. Pressure strokes keep the light
    release tail down to 1%. Panel clicks use the digital button.
+   Selection samples the offhand trigger at the start of each sweep.
+   Up to 70% replaces the selection, above 70% through 95% adds strokes,
+   and above 95% subtracts them.
    The seven brush buttons pair the live stroke cross-section with a side
    view of the ends. Hover to read the shape name.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's

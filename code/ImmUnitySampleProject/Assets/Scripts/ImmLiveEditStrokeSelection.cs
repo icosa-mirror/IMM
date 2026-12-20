@@ -158,10 +158,13 @@ namespace ImmPlayer
                     CancelPaint();
                     if (!Ready || page != null) return;
                     if (!allLayers && !ResolvePaintTarget(running: true)) return;
-                    if (!SelectionCurrent() || pointer.AlternatePressure < 0.15f)
+                    // Latch the mode once so easing off ALT during a sweep
+                    // cannot turn a subtraction into an addition.
+                    float alt = pointer.AlternatePressure;
+                    if (!SelectionCurrent() || alt <= 0.70f)
                         ClearSelection();
                     StartSelection();
-                    subtractSweep = pointer.AlternatePressure >= 0.85f;
+                    subtractSweep = alt > 0.95f;
                     sweeping = true;
                 }
                 if (!sweeping) return;
