@@ -858,7 +858,9 @@ namespace ImmPlayer
                     int destination = owner.InsertionSlot(source, data, slot) + 1;
                     if (Math.Max(frames.Length, destination) >= 1_000_000)
                         throw new InvalidOperationException("The copy would exceed the one-million-frame sequence limit.");
-                    if (destination > frames.Length) edit.OriginalKeyTime = owner.timelinePlayTime;
+                    // After undo the removed frame can still show the original
+                    // drawing as a hold. Its handle alone cannot restore time.
+                    edit.OriginalKeyTime = owner.timelinePlayTime;
                     var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];

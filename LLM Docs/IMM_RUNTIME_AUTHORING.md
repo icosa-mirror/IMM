@@ -447,7 +447,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    off. Follow the [transform workflow](https://quill.art/tutorials_transform.html)
    for ALT grip. Animate duplicates adds a drawing on the selected
    strokes' source layer, even when a different row is active. Each copy
-   inserts one frame immediately after the playhead. Later holds keep
+   inserts one frame immediately after the playhead. On an open hold,
+   extend the last drawing through the playhead before placing the copy.
+   Undo returns to the exact source time, including when the source
+   layer is different from the active row. Later stored holds keep
    their original drawing and move one frame later. Selections
    spanning several drawings copy in place on each source and keep the
    playhead fixed. Undoing a grip copy, animated duplicate or To frame
