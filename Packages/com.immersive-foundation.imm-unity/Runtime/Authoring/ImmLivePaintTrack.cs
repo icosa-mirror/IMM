@@ -402,7 +402,7 @@ namespace ImmPlayer.Authoring
         // Match DrawingStatic's bounded history of incremental appends.
         private const int MaxAppendUndoDepth = 16;
         private (int Layer, long Drawing, int Count) _tailUndo, _pendingTailUndo;
-        private int _seekFrame = -1, _evaluatedFrame = -1;
+        private int _seekFrame = -1, _evaluatedFrame = -1, _maskedFrame = -1;
         private Matrix4x4 _matrix;
         private bool _visible, _disposed;
         public string Error { get; private set; }
@@ -431,6 +431,70 @@ namespace ImmPlayer.Authoring
             Error = null;
         }
 
+        /// <summary>Query a prepared paint exposure using the exact Layer supplied to SetTracks.
+        /// Supply drawing-local coordinates. Returns -4 while the presentation is changing,
+        /// -1 for an unknown layer or drawing, otherwise the shared QueryStrokes status.
+        /// Consume ordinals against that same layer snapshot only.</summary>
+        public int QueryStrokes(int frame, Layer layer, ImmLiveDrawingEdits.StrokeQuery query,
+            ImmLiveDrawingEdits.StrokeHit[] hits, out ImmLiveDrawingEdits.StrokeQueryStats stats)
+        {
+            stats = default;
+            if (_disposed || _document == null || _presented == null || _presented != _target ||
+                _playingAudio || _seek != 0 || _commit != 0 || _loopCommit != 0 || _pendingLoops.Count != 0 ||
+                (uint)frame >= (uint)_presented[0].Frames.Length ||
+                (_hasAudio ? _evaluatedFrame != frame : !SameExposure(_presented, _evaluatedFrame, frame)))
+                return -4;
+
+            int index = Array.IndexOf(_presented, layer);
+            if (index < 0 || !_bindings[index].Handles.TryGetValue(layer.Frames[frame], out ulong handle))
+                return -1;
+            return ImmLiveDrawingEdits.QueryStrokes(_document.DocumentId, _bindings[index].NativeId,
+                handle, _nativePresented, query, hits, out stats);
+        }
+
+        /// <summary>After PrepareFrame succeeds, hide selected strokes while the host
+        /// draws a grip preview. Supply each original layer once, with increasing stroke
+        /// ordinals. Call only when selection changes. On failure use the host canvas.</summary>
+        public bool TrySetGripMasks(int frame, params (Layer Layer, int[] Strokes)[] masks)
+        {
+            if (!ClearGripMasks() || _disposed || _document == null || _presented == null ||
+                _presented != _target || _playingAudio || _seek != 0 || _commit != 0 ||
+                _loopCommit != 0 || _pendingLoops.Count != 0 || masks == null || masks.Length == 0 ||
+                (uint)frame >= (uint)_presented[0].Frames.Length ||
+                (_hasAudio ? _evaluatedFrame != frame : !SameExposure(_presented, _evaluatedFrame, frame)))
+                return false;
+
+            var seen = new HashSet<Layer>();
+            foreach (var mask in masks)
+            {
+                // An edited/reordered projection can reuse a host ID. Only bind
+                // an exact layer from the currently presented snapshot.
+                int index = Array.IndexOf(_presented, mask.Layer);
+                if (index < 0 || !seen.Add(mask.Layer) ||
+                    !_bindings[index].Handles.TryGetValue(mask.Layer.Frames[frame], out ulong handle) ||
+                    ImmLiveDrawingEdits.SetGripMask(_document.DocumentId, _bindings[index].NativeId,
+                        handle, _nativePresented, mask.Strokes) != 0)
+                {
+                    // One document can span several tracks. Never leave a partial mask.
+                    ClearGripMasks();
+                    return false;
+                }
+                _maskedFrame = frame;
+            }
+            return true;
+        }
+
+        /// <summary>End or cancel the current preview without committing a drawing edit.</summary>
+        public bool ClearGripMasks()
+        {
+            if (_maskedFrame < 0) return true;
+            _maskedFrame = -1;
+            if (ImmLiveDrawingEdits.ClearGripMasks(_document.DocumentId) == 0) return true;
+            // A stale mask would hide real strokes on the next presentation.
+            Fail(new InvalidOperationException("Could not clear IMM grip masks."));
+            return false;
+        }
+
         /// <summary>Update a picture or speaker in the presented track without seeking or
         /// recompiling. Retain the returned layer for subsequent edits and SetTracks calls.
         /// Supports pose, picture opacity, sound gain and looping. Other changes and stale
@@ -439,7 +503,7 @@ namespace ImmPlayer.Authoring
             ImmAuthoringLayerProperties properties, out Layer updated)
         {
             updated = layer;
-            if (_disposed || _document == null || _presented == null || _presented != _target ||
+            if (_disposed || _maskedFrame >= 0 || _document == null || _presented == null || _presented != _target ||
                 _commit != 0 || layer == null || (uint)slot >= (uint)layer.Media.Length ||
                 layer.Media[slot].Drawing != drawing) return false;
 
@@ -622,6 +686,7 @@ namespace ImmPlayer.Authoring
         /// Returns true once its drawing is evaluated at the current track revision.</summary>
         public bool PrepareFrame(int frame)
         {
+            if (_maskedFrame >= 0 && frame != _maskedFrame && !ClearGripMasks()) return false;
             Pump();
             if (_disposed || _target == null || _presented != _target || Error != null ||
                 frame < 0 || frame >= _target[0].Frames.Length || _seek != 0)
@@ -720,9 +785,20 @@ namespace ImmPlayer.Authoring
         public void PlayAudio()
         {
             if (!_hasAudio || _playingAudio || !_visible || _presented != _target) return;
+            if (!ClearGripMasks()) return;
             _document.Resume();
             _document.SetVolume(1f);
             _playingAudio = true;
+        }
+
+        /// <summary>Read active source channels in the current document, including
+        /// all presented tracks. Zero is a valid result. An unavailable counter or
+        /// a document being replaced returns false.</summary>
+        public bool TryGetActiveSourceChannels(out int channels)
+        {
+            channels = 0;
+            return !_disposed && _document != null && _presented != null && _presented == _target &&
+                _document.TryGetActiveSourceChannels(out channels);
         }
 
         /// <summary>Read the same clock that drives the native voices, including timeline loops.</summary>
@@ -737,7 +813,9 @@ namespace ImmPlayer.Authoring
 
         public void Hide()
         {
-            if (!_visible) return;
+            // SetTracks and Unload also come through here. A mask may have been
+            // installed before the first successful TryPresent.
+            if (!ClearGripMasks() || !_visible) return;
             _visible = false;
             try
             {

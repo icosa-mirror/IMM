@@ -25,6 +25,25 @@ namespace ImmPlayer.Authoring
         private const int InvalidArgument = -2;
         private const int Unsupported = -3;
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetCameraTrackV1(int doc, int defaultLayer,
+            [In] ImmCameraLens[] cameras, uint count, [In] ImmCameraCut[] cuts, uint cutCount);
+
+        /// <summary>
+        /// Queue a replacement camera track as a standalone edit, then Commit. Names and animated
+        /// transforms come from the referenced groups. Use -1 and empty arrays to clear the track.
+        /// </summary>
+        public static int SetCameraTrack(int document, int defaultLayer, ImmCameraLens[] cameras, ImmCameraCut[] cuts)
+        {
+            if (cameras == null || cuts == null) return InvalidArgument;
+            try
+            {
+                return ImmAuthoring_SetCameraTrackV1(document, defaultLayer, cameras, (uint)cameras.Length,
+                    cuts, (uint)cuts.Length);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         public readonly struct SoundMix
         {
             public readonly float Gain;
@@ -125,6 +144,27 @@ namespace ImmPlayer.Authoring
         }
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_PictureCreate2D(int document, int parentLayerId, int childIndex,
+            byte[] nameUtf8, uint nameLength, [In] byte[] encoded, uint byteCount, out int layerId);
+
+        /// <summary>Queue a world-space PNG or JPEG. Commit and wait for presentation separately.</summary>
+        public static int CreatePictureLayer(int document, int parentLayerId, string name,
+            byte[] encoded, out int layerId, int childIndex = -1)
+        {
+            layerId = -1;
+            if (string.IsNullOrWhiteSpace(name) || name.IndexOf('\0') >= 0 || childIndex < -1 ||
+                encoded == null || encoded.Length < 8 || encoded.Length > 32 * 1024 * 1024)
+                return InvalidArgument;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+            try
+            {
+                return ImmAuthoring_PictureCreate2D(document, parentLayerId, childIndex, bytes,
+                    (uint)bytes.Length, encoded, (uint)encoded.Length, out layerId);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_SoundCreatePcm16(int document, int parentLayerId,
             byte[] nameUtf8, uint nameLength, uint sampleRate, uint channels,
             [In] byte[] pcm, uint byteCount, out int layerId);
@@ -170,6 +210,53 @@ namespace ImmPlayer.Authoring
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
 
+        /// <summary>Values match ImmAuthoring_PaintLayerHistory in imm_authoring.h.</summary>
+        public enum PaintHistoryAction
+        {
+            /// <summary>Check only that the plugin exposes the operation.</summary>
+            Probe = 0,
+            /// <summary>Queue removal while retaining layer IDs, order and drawing handles.</summary>
+            Suspend = 1,
+            /// <summary>Queue restoration of the hidden ID, exchanging the pair after Flatten.</summary>
+            Restore = 2,
+            /// <summary>Release a suspended history entry without another commit.</summary>
+            Discard = 3,
+            /// <summary>After queuing baked geometry on the preceding blank paint sibling,
+            /// replace the group and retain it for Undo.</summary>
+            Flatten = 4
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetPaintLayerHistoryBytes(int document, int layer, out ulong bytes);
+
+        /// <summary>Check whether this paint subtree can be retained and estimate its CPU payload.
+        /// Budget the editor's own undo data separately. A failed estimate returns zero bytes.</summary>
+        public static int GetPaintLayerHistoryBytes(int document, int layer, out ulong bytes)
+        {
+            bytes = 0;
+            if (layer < 0) return InvalidArgument;
+            try
+            {
+                int result = ImmAuthoring_GetPaintLayerHistoryBytes(document, layer, out ulong estimate);
+                if (result == 0) bytes = estimate;
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_PaintLayerHistory(int document, int layer, PaintHistoryAction action);
+
+        /// <summary>Check subtree support with GetPaintLayerHistoryBytes before suspension.
+        /// Commit Suspend, Restore and Flatten and wait for presentation before changing history.
+        /// Probe and Discard do not require a commit.</summary>
+        public static int PaintLayerHistory(int document, int layer, PaintHistoryAction action)
+        {
+            if (layer < 0 || (uint)action > (uint)PaintHistoryAction.Flatten) return InvalidArgument;
+            try { return ImmAuthoring_PaintLayerHistory(document, layer, action); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         // Limits from imm_authoring.h, checked before allocating point buffers.
         private const int MaxStrokes = 65536;
         private const int MaxStrokePoints = 8192;
@@ -210,6 +297,82 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern int ImmAuthoring_DrawingReadStroke(int document, int layer, ulong drawing,
             ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points);
+
+        public enum QueryShape : uint { Nearest, Sphere, SweptSphere, Box }
+
+        [Flags]
+        public enum QueryFlags : uint
+        {
+            None = 0,
+            CurrentExposure = 1,
+            Eye = 2,
+            BoundsOnly = 4
+        }
+
+        /// <summary>Drawing-local units. Box axes must be orthonormal. Radius is a surface tolerance.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeQuery
+        {
+            public QueryShape Shape;
+            public QueryFlags Flags;
+            public UnityEngine.Vector3 From;
+            public float Radius;
+            public UnityEngine.Vector3 To, Eye, HalfSize, AxisX, AxisY;
+
+            /// <summary>Convert a world query using an IMM placement inverse (uniform scale, optional reflection).</summary>
+            public StrokeQuery ToDrawingSpace(UnityEngine.Matrix4x4 inverse)
+            {
+                var value = this;
+                float scale = inverse.MultiplyVector(UnityEngine.Vector3.right).magnitude;
+                value.From = inverse.MultiplyPoint3x4(From);
+                value.To = inverse.MultiplyPoint3x4(To);
+                value.Eye = inverse.MultiplyPoint3x4(Eye);
+                value.Radius *= scale;
+                value.HalfSize *= scale;
+                if (Shape == QueryShape.Box)
+                {
+                    value.AxisX = inverse.MultiplyVector(AxisX).normalized;
+                    value.AxisY = inverse.MultiplyVector(AxisY).normalized;
+                }
+                return value;
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeHit
+        {
+            public ulong Drawing;
+            public uint Ordinal, Segment;
+            public float Fraction, DistanceSquared;
+            public UnityEngine.Vector3 Position;
+            public int Layer;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct StrokeQueryStats
+        {
+            public uint Count, Candidates, Indexed, IndexBytes, Built, RefitLeaves;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueryStrokesV1(int document, int layer, ulong drawing, ulong revision,
+            ref StrokeQuery query, [Out] StrokeHit[] hits, uint capacity, out StrokeQueryStats stats);
+
+        /// <summary>
+        /// Query one attached drawing without point readback. Use the presented revision.
+        /// Reuse the hits array. If Count exceeds its length, grow and retry at the same revision.
+        /// Nearest returns at most one hit. BoundsOnly returns candidate identities only.
+        /// </summary>
+        public static int QueryStrokes(int document, int layer, ulong drawing, ulong revision,
+            StrokeQuery query, StrokeHit[] hits, out StrokeQueryStats stats)
+        {
+            try
+            {
+                return ImmAuthoring_QueryStrokesV1(document, layer, drawing, revision, ref query, hits,
+                    (uint)(hits?.Length ?? 0), out stats);
+            }
+            catch (EntryPointNotFoundException) { stats = default; return Unsupported; }
+        }
 
         /// <summary>Get the stroke count and packing scale, including for empty drawings.</summary>
         public static int GetDrawingInfo(int document, int layer, ulong drawing, ulong revision, out StrokeInfo info)
@@ -592,6 +755,29 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetGripMask(int document, int layer, ulong drawing,
+            ulong revision, [In] int[] indices, uint count);
+
+        /// <summary>Temporarily hide increasing stroke ordinals in one static drawing.
+        /// Use the presented revision. This does not queue an edit or alter Undo.</summary>
+        public static int SetGripMask(int document, int layer, ulong drawing, ulong revision, int[] indices)
+        {
+            if (!ValidIndices(indices)) return InvalidArgument;
+            try
+            {
+                return ImmAuthoring_SetGripMask(document, layer, drawing, revision, indices, (uint)indices.Length);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Clear every transient stroke mask on this document, including on cancellation.</summary>
+        public static int ClearGripMasks(int document)
+        {
+            try { return ImmAuthoring_SetGripMask(document, 0, 0, 0, null, 0); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         private static bool ValidIndices(int[] indices)
         {
             if (indices == null || indices.Length == 0 || indices.Length > MaxStrokes) return false;
@@ -700,21 +886,28 @@ namespace ImmPlayer.Authoring
         private static bool s_TailEditsUnavailable;
         private static bool s_SectionEditsUnavailable;
 
-        private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
-            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null,
-            int[] replacementIndices = null, int[] insertionIndices = null, int[] removed = null)
+        /// <summary>Check stroke and point counts before allocating a destination drawing.</summary>
+        public static bool FitsDrawingLimits(Stroke[] strokes)
         {
             if (strokes == null || strokes.Length == 0 || strokes.Length > MaxStrokes)
-                return InvalidArgument;
+                return false;
 
             int totalPoints = 0;
             foreach (Stroke stroke in strokes)
             {
                 int count = stroke.Points?.Length ?? 0;
+                if (count < 2 || count > MaxStrokePoints || count > MaxDrawingPoints - totalPoints)
+                    return false;
                 totalPoints += count;
-                if (count < 2 || count > MaxStrokePoints || totalPoints > MaxDrawingPoints)
-                    return InvalidArgument;
             }
+            return true;
+        }
+
+        private static int QueueDrawingGeometry(int document, int layer, ulong drawing, Stroke[] strokes,
+            float biggestStroke, bool gamma, bool flipped, ulong? expectedRevision, int? insertionIndex = null,
+            int[] replacementIndices = null, int[] insertionIndices = null, int[] removed = null)
+        {
+            if (!FitsDrawingLimits(strokes)) return InvalidArgument;
 
             var elements = new Element[strokes.Length];
             var pins = new GCHandle[strokes.Length];
