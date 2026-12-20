@@ -107,7 +107,8 @@ namespace ImmPlayer
             private PaintPoint lineStart;
             private Vector3 tapAxis;
             private bool tapCandidate;
-            private bool lineGrip, liveLine;
+            private bool lineGrip, pendingLineRelease;
+            private bool DrawingLine => straight && ink.Count > 0;
             private Vector3 lastLineTip;
             private ImmStrokePreview stamp;
             private readonly List<PaintPoint> stampPoints = new(2 * CapSteps + 1);
@@ -194,6 +195,7 @@ namespace ImmPlayer
 
             private void CancelPaint()
             {
+                pendingLineRelease = false;
                 ClearPosePreview();
                 sweeping = false;
                 sweepTargets.Clear();
@@ -250,8 +252,7 @@ namespace ImmPlayer
             private bool BeginPaint()
             {
                 straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
-                liveLine = straight && Playing;
-                if (!ResolvePaintTarget(liveLine || StartPass())) { pass = null; return false; }
+                if (!ResolvePaintTarget(straight || StartPass())) { pass = null; return false; }
                 preview ??= new ImmStrokePreview();
                 preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
@@ -532,8 +533,16 @@ namespace ImmPlayer
                 return new Stroke(owner.brushShape, visibility, points);
             }
 
+            internal void CancelLineSeek()
+            {
+                if (!DrawingLine) return;
+                CancelPaint();
+                Notice("Frame unavailable. Line cancelled.");
+            }
+
             private void PaintInput(Pose aim, float pressure, bool start)
             {
+                if (pendingLineRelease) return;
                 try
                 {
                     if (poseLayer >= 0 || posePending || recordingPose) return;
@@ -590,33 +599,51 @@ namespace ImmPlayer
                     }
 
                     if (pass != null) { FinishPass(); return; }
-                    if (ink.Count < 2 && (!tapCandidate || ink.Count == 0)) return;
-                    if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
-                    { Notice("The drawing changed. Stroke cancelled."); return; }
-                    if (ink.Count == 1) BuildTap();
-                    var stroke = FinishInk();
-                    if (liveLine)
+                    // The stick can request a new drawing on the same update as trigger-up.
+                    if (DrawingLine && SeekingFrame)
                     {
-                        // The line preview stays in the space where the drag began.
-                        // Publish it once in the drawing and layer pose visible at release.
-                        inkSlot = CurrentSlot();
-                        if (inkSlot < 0 || SelectionLocked || owner.workspaceHidden.Contains(inkLayer) ||
-                            owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
-                            !TryWorldToInk(inkLayer, out var atRelease))
-                        { Notice("No editable drawing at line release."); return; }
-                        if (atRelease != worldToInk)
-                        {
-                            var placement = atRelease * worldToInk.inverse;
-                            float scale = placement.MultiplyVector(Vector3.right).magnitude;
-                            stroke = TransformStroke(stroke, placement, scale);
-                            inkWidth *= scale;
-                        }
+                        pendingLineRelease = true;
+                        return;
                     }
-                    owner.AddPaintStroke(inkSlot, inkRevision, stroke, inkWidth);
-                    if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
+                    PublishInk();
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }
-                finally { if (pressure == 0 && !posePending) CancelPaint(); }
+                finally { if (pressure == 0 && !posePending && !pendingLineRelease) CancelPaint(); }
+            }
+
+            private void PublishReleasedLine()
+            {
+                try { PublishInk(); }
+                catch (Exception error) { Notice(error.Message); }
+                finally { CancelPaint(); }
+            }
+
+            private void PublishInk()
+            {
+                if (ink.Count < 2 && (!tapCandidate || ink.Count == 0)) return;
+                if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
+                { Notice("The drawing changed. Stroke cancelled."); return; }
+                if (ink.Count == 1) BuildTap();
+                var stroke = FinishInk();
+                if (straight)
+                {
+                    // The line preview stays in the space where the drag began.
+                    // Publish it once in the drawing and layer pose visible at release.
+                    inkSlot = CurrentSlot();
+                    if (inkSlot < 0 || SelectionLocked || owner.workspaceHidden.Contains(inkLayer) ||
+                        owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true ||
+                        !TryWorldToInk(inkLayer, out var atRelease))
+                    { Notice("No editable drawing at line release."); return; }
+                    if (atRelease != worldToInk)
+                    {
+                        var placement = atRelease * worldToInk.inverse;
+                        float scale = placement.MultiplyVector(Vector3.right).magnitude;
+                        stroke = TransformStroke(stroke, placement, scale);
+                        inkWidth *= scale;
+                    }
+                }
+                owner.AddPaintStroke(inkSlot, inkRevision, stroke, inkWidth);
+                if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
             }
         }
     }

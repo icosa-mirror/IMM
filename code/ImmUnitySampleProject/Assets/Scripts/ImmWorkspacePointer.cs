@@ -113,7 +113,7 @@ namespace ImmPlayer
         internal Action<Pose> Pick;
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
-        internal Func<bool> Selecting;
+        internal Func<bool> CanScrubDuringGesture;
         internal const float StrokeThreshold = 0.15f;
         internal Func<bool> DrawingTool, PressurePainting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
@@ -361,7 +361,8 @@ namespace ImmPlayer
             device.TryGetFeatureValue(CommonUsages.menuButton, out bool toolMenu);
             panelDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool select);
             PanelButtons(hide, menu || toolMenu, select, idle, onPage);
-            FrameStick?.Invoke(axis, click, Alternate, (idle || (drawing && mounted && !navigating && Selecting?.Invoke() == true)) && !hide && !menu && !toolMenu);
+            bool scrub = drawing && mounted && !navigating && CanScrubDuringGesture?.Invoke() == true;
+            FrameStick?.Invoke(axis, click, Alternate, (idle || scrub) && !hide && !menu && !toolMenu);
             ShowHandReadout = mounted && (hidden || Pinned);
             if (!mounted && !pointing)
             {

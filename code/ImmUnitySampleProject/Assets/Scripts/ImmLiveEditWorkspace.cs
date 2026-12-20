@@ -268,7 +268,8 @@ namespace ImmPlayer
                     BuildHandReadout(document);
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
-                          Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping,
+                          Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick,
+                          CanScrubDuringGesture = () => sweeping || DrawingLine,
                           DrawingTool = () => owner.paintTool is PaintTool.Brush or PaintTool.Line or
                               PaintTool.Grab or PaintTool.Thickness or PaintTool.Erase or PaintTool.Recolour or
                               PaintTool.Selection,
@@ -1176,6 +1177,8 @@ namespace ImmPlayer
             internal void Update(bool visible)
             {
                 var loaded = owner.document != null && owner.document.IsLoaded ? owner.document : null;
+                if (pendingLineRelease && (!visible || loaded == null))
+                    CancelPaint();
                 if (volumeDocument != loaded)
                 {
                     volumeDocument = loaded;
@@ -1231,6 +1234,7 @@ namespace ImmPlayer
                 if (IsSpatial && DocumentVisible) UpdateDocumentPage();
                 if (IsSpatial && page == null && (activeTab == WorkspaceTab.Transform || floating.ContainsKey(WorkspaceTab.Transform)))
                     refreshTransform();
+                if (pendingLineRelease && !SeekingFrame) PublishReleasedLine();
                 pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
                 if (story != null) return;
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();

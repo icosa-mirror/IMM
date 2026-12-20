@@ -376,12 +376,16 @@ namespace ImmPlayer
                 if (snapshot.IsComplete(timelineSeekRequest))
                 { timelineSeekRequest = 0; revealTimelinePlayhead = true; }
                 else if (snapshot.requestedCommand != timelineSeekRequest || Time.unscaledTime > timelineSeekDeadline)
+                {
                     timelineSeekRequest = 0;
+                    if (!queuedTimelineSeekTicks.HasValue) artistPanel?.CancelLineSeek();
+                }
             }
             if (!queuedTimelineSeekTicks.HasValue || !attached || loading || document == null || pending != 0 || awaitingCommit) return;
             if (Time.unscaledTime > timelineSeekDeadline)
             {
                 queuedTimelineSeekTicks = null; pauseBeforeTimelineSeek = false; timelinePauseRequested = false;
+                artistPanel?.CancelLineSeek();
                 Log("Seek could not be accepted while playback was busy. Retry when ready.");
                 return;
             }

@@ -266,7 +266,7 @@ namespace ImmPlayer
                         return;
                     }
                 }
-                if (!available || page != null || ink.Count > 0 || !owner.timelineClockValid ||
+                if (!available || page != null || pendingLineRelease || (ink.Count > 0 && !DrawingLine) || !owner.timelineClockValid ||
                     owner.loading || owner.awaitingCommit || owner.pending != 0)
                 {
                     frameStickHeld = true;
@@ -308,7 +308,7 @@ namespace ImmPlayer
                     }
                     else
                     {
-                        if (FrameInsertionBlocked) return;
+                        if (DrawingLine || FrameInsertionBlocked) return;
                         if (!Ready || CurrentSlot() < 0) { Notice("Select an active paint frame."); return; }
                         FrameAction action = axis.y > 0
                             ? (alternate ? FrameAction.Duplicate : FrameAction.Blank)
@@ -409,8 +409,9 @@ namespace ImmPlayer
                 return slot;
             }
 
+            private bool SeekingFrame => owner.queuedTimelineSeekTicks.HasValue || owner.timelineSeekRequest != 0;
             private bool Ready => !owner.loading && !owner.awaitingCommit && owner.pending == 0 &&
-                !owner.TimelinePreviewActive && !owner.queuedTimelineSeekTicks.HasValue && owner.timelineSeekRequest == 0;
+                !owner.TimelinePreviewActive && !SeekingFrame;
 
             private void EditFrame(FrameAction action) =>
                 EditFrame(_ => owner.ChangeFrameTable(action, atPlayhead: true));

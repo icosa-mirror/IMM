@@ -284,7 +284,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    width and opacity. A line started this way stays straight through
    release. ALT on the dedicated Line tool snaps to the axes. Both ways
    of drawing lines keep playback running and place one complete line on
-   the drawing visible at release, accounting for the layer pose. Both
+   the drawing visible at release, accounting for the layer pose. While
+   holding a line, step with the panel stick or click it to play or pause.
+   Releasing during a step waits for the destination drawing. Vertical
+   frame edits remain disabled until release. Both ways of drawing lines
    distribute editable points along the full segment,
    so a later sweep can erase, recolour or sculpt the middle. The preview
    and saved stroke share the same points and rounded-end budget.
