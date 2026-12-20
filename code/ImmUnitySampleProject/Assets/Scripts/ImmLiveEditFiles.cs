@@ -113,6 +113,7 @@ namespace ImmPlayer
             internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false)
             {
                 if (!BeginPage(FilesSize, fromDocument)) return;
+                page.AddToClassList("file-browser");
                 savingCopy = save;
                 importParent = importInto;
                 importingPicture = picture;
@@ -201,7 +202,9 @@ namespace ImmPlayer
                 row.userData = entry;
                 row.EnableInClassList("chosen", entry.Path == selectedFile);
                 string type = entry.IsFolder ? "Folder" : importingPicture ? "Picture" : importParent.HasValue ? "WAV" : IsQuill(entry.Path) ? "Quill" : "IMM";
-                ((Button)row[0]).text = $"{type}     {entry.Name}";
+                var button = (Button)row[0];
+                button.text = $"{type}     {entry.Name}";
+                button.tooltip = entry.Name;
             }
 
             private void Choose(FileEntry entry)

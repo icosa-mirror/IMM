@@ -171,6 +171,8 @@
 .feedback { height: 28px; flex-shrink: 0; padding-left: 8px; -unity-text-align: middle-left; color: rgb(174, 191, 204); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .feedback.notice { color: var(--accent); }
 .file-path { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px; }
+.file-browser .bar > .control { flex-shrink: 0; }
+.file-browser .file-path, .file-browser .name { flex-basis: 0; min-width: 0; }
 .track { flex-grow: 1; height: 100%; overflow: hidden; }
 .timeline-scale { flex-direction: row; flex-shrink: 0; }
 .zoom { height: 36px; }
