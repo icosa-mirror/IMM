@@ -124,6 +124,8 @@ static void checkPreparedStrokeAppend()
         auto requireSamePackedDrawing = [](const DrawingStatic &actual, const DrawingStatic &expected)
         {
             requireRepeat(actual.GetNumStrokes() == expected.GetNumStrokes(), "same stroke count after section edit");
+            requireRepeat(std::memcmp(&actual.GetBBox(), &expected.GetBBox(), sizeof(ImmCore::bound3)) == 0,
+                "same drawing bounds after section edit");
             for (uint32_t brush = 0; brush < 5; ++brush)
             {
                 const auto &a = actual.GetGeometry()->mBuffers[brush];
@@ -214,6 +216,23 @@ static void checkPreparedStrokeAppend()
             const auto restoreEnd = Clock::now();
             requireSamePackedDrawing(erased, erasedBaseline);
             requireSamePackedDrawing(restored, appended);
+            if (count == 2 && indices.size() == 1 && indices.front() == 0)
+            {
+                // One splice empties the square buffer and grows the circle buffer.
+                DrawingStatic rebrushed, allCircles;
+                section.front().mBrush = Element::BrushSectionType::Circle;
+                requireRepeat(rebrushed.Init(3) && allCircles.Init(3) && allCircles.StartAdding(widthScale),
+                    "initialize rebrush fixtures");
+                requireRepeat(rebrushed.PrepareStrokeSectionEdit(appended, section, indices, *scratch,
+                    Drawing::ColorSpace::Linear, false, widthScale), "replace the last square with a circle");
+                for (const auto *stroke : { circle.get(), circle.get(), tail.get() })
+                    requireRepeat(allCircles.Add(stroke, Drawing::ColorSpace::Linear, false), "rebuild circle reference");
+                allCircles.StopAdding();
+                requireSamePackedDrawing(rebrushed, allCircles);
+                requireSamePackedDrawing(appended, rebuilt);
+                allCircles.Deinit();
+                rebrushed.Deinit();
+            }
             if (indices.size() == 2)
             {
                 DrawingStatic split, joined;

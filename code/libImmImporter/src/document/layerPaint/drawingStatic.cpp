@@ -637,8 +637,14 @@ namespace ImmImporter
         const auto newCount = static_cast<uint32_t>(finalSize);
         bool affected[kNumBrushTypes]{};
         uint64_t points = 0;
-        for (const auto &buffer : source.mGeometry.mBuffers)
-            points += buffer.mPoints.GetLength();
+        uint64_t pointCounts[kNumBrushTypes], indexCounts[kNumBrushTypes];
+        for (uint32_t type = 0; type < kNumBrushTypes; ++type)
+        {
+            const auto &buffer = source.mGeometry.mBuffers[type];
+            pointCounts[type] = buffer.mPoints.GetLength();
+            indexCounts[type] = buffer.mIndices.GetLength();
+            points += pointCounts[type];
+        }
         for (size_t i = 0; i < removed.size(); ++i)
         {
             const uint32_t index = removed[i];
@@ -646,8 +652,13 @@ namespace ImmImporter
                 return false;
             const auto &stroke = source.mStrokeRanges[index];
             if (stroke.brush <= static_cast<uint32_t>(Element::BrushSectionType::Point) ||
-                stroke.brush >= kNumBrushTypes || stroke.count > points)
+                stroke.brush >= kNumBrushTypes || stroke.count > pointCounts[stroke.brush])
                 return false;
+            const uint32_t indices = buildGeometry_GetIndices(stroke.count, static_cast<Element::BrushSectionType>(stroke.brush));
+            if (indices > indexCounts[stroke.brush])
+                return false;
+            pointCounts[stroke.brush] -= stroke.count;
+            indexCounts[stroke.brush] -= indices;
             affected[stroke.brush] = true;
             points -= stroke.count;
         }
@@ -660,6 +671,8 @@ namespace ImmImporter
                 edit.mPoints.size() < 2 || edit.mPoints.size() * sectionsLUT[brush] > kMaxVertsPerBatch)
                 return false;
             affected[brush] = true;
+            pointCounts[brush] += edit.mPoints.size();
+            indexCounts[brush] += buildGeometry_GetIndices(static_cast<int>(edit.mPoints.size()), edit.mBrush);
             points += edit.mPoints.size();
             if (points > 1048576)
                 return false;
@@ -673,10 +686,17 @@ namespace ImmImporter
 
         for (uint32_t type = 0; type < kNumBrushTypes; ++type)
         {
-            if (affected[type])
-                continue;
-            const auto &old = source.mGeometry.mBuffers[type];
             auto &next = mGeometry.mBuffers[type];
+            if (affected[type])
+            {
+                // Rebuild into the final capacity. Growing these packed buffers stroke by
+                // stroke can copy the retained geometry repeatedly during a small erase.
+                if (!next.mPoints.SetMaxLengthNoShrink(pointCounts[type]) ||
+                    !next.mIndices.SetMaxLengthNoShrink(indexCounts[type]))
+                    return false;
+                continue;
+            }
+            const auto &old = source.mGeometry.mBuffers[type];
             if (!iCopyPackedArray(next.mPoints, old.mPoints, old.mPoints.GetLength()) ||
                 !iCopyPackedArray(next.mIndices, old.mIndices, old.mIndices.GetLength()) ||
                 !iCopyPackedArray(next.mChunks, old.mChunks, old.mChunks.GetLength()))
