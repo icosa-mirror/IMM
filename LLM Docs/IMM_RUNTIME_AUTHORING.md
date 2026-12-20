@@ -366,7 +366,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and the destination using the new count. Undo and redo use the same rule.
    From a finite loop's final hold, navigate within the last completed pass.
    Flick the panel-hand stick left or right to step one frame. Hold it
-   to repeat after half a second. ALT with a horizontal hold shuttles
+   to repeat after half a second. Ease back below 85% deflection to
+   stop repeating and rearm the next flick, or reverse direction to step
+   back immediately. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
    Hold up for successive blank drawings or down to extend a hold.
    Frame shortcuts continue to edit the active drawing with transform

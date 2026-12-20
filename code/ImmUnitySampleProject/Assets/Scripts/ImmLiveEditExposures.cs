@@ -229,6 +229,7 @@ namespace ImmPlayer
                 feedback.text = $"{(dirty ? "Unsaved edits    /    " : "")}Source    {name}";
             }
 
+            private const float FrameStickThreshold = 0.85f;
             private bool frameStickHeld = true, frameClickHeld = true;
             private int shuttleDirection;
             private bool fastShuttle;
@@ -251,7 +252,7 @@ namespace ImmPlayer
                     int sign = repeatAction == FrameAction.Blank ? 1 : -1;
                     if (!available || click || alternate || page != null || FrameInsertionBlocked ||
                         ink.Count > 0 || owner.loading || !owner.timelineClockValid || owner.selected != repeatingFrame.Layer ||
-                        axis.y * sign < 0.6f || Mathf.Abs(axis.x) >= Mathf.Abs(axis.y))
+                        axis.y * sign < FrameStickThreshold || Mathf.Abs(axis.x) >= Mathf.Abs(axis.y))
                         repeatingFrame = null;
                     else
                     {
@@ -279,17 +280,21 @@ namespace ImmPlayer
                     owner.Run(TogglePlayback);
                     return;
                 }
-                if (click || axis.sqrMagnitude < 0.25f * 0.25f)
+                bool horizontal = Mathf.Abs(axis.x) > Mathf.Abs(axis.y);
+                if (click || Mathf.Max(Mathf.Abs(axis.x), Mathf.Abs(axis.y)) < FrameStickThreshold)
                 {
                     frameStickHeld = click;
                     shuttleDirection = 0;
                     return;
                 }
-                if (alternate != fastShuttle || axis.x * shuttleDirection < 0.6f) shuttleDirection = 0;
-                if (!frameStickHeld && Mathf.Max(Mathf.Abs(axis.x), Mathf.Abs(axis.y)) >= 0.75f)
+                // A fast reversal can cross the centre between samples.
+                if (horizontal && axis.x * shuttleDirection < 0 && alternate == fastShuttle)
+                    frameStickHeld = false;
+                if (alternate != fastShuttle || !horizontal) shuttleDirection = 0;
+                if (!frameStickHeld)
                 {
                     frameStickHeld = true;
-                    if (Mathf.Abs(axis.x) > Mathf.Abs(axis.y))
+                    if (horizontal)
                     {
                         shuttleDirection = axis.x > 0 ? 1 : -1;
                         fastShuttle = alternate;
