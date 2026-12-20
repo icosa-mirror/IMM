@@ -272,7 +272,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Auto and Press + Auto. Combined taper uses the pressure at each sample
    and fades over up to five brush diameters per end. The two ramps meet
    in the middle of shorter strokes. Straight lines bypass taper.
-   Paint, Line, Grab and Thicken/Thin start on a fresh pull above 15%
+   Paint, Line, Grab, Thicken/Thin, Colorize and Erase start on a fresh pull above 15%
    when analog pressure is available. Pressure strokes keep the light
    release tail down to 1%. Panel clicks use the digital button.
    The seven brush buttons pair the live stroke cross-section with a side
@@ -285,15 +285,16 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    distribute editable points along the full segment,
    so a later sweep can erase, recolour or sculpt the middle. The preview
    and saved stroke share the same points and rounded-end budget.
-   Colorize has 14 blend modes. Opacity restores points toward fully opaque
-   using pressure and Strength, independent of Paint opacity.
-   Holding Colorize or Erase in place builds up the effect over time.
+   Colorize has 14 blend modes. In Opacity mode Strength sets the target
+   opacity independently of Paint. Use 100% to restore partially erased
+   strokes or a lower value to fade them. The brush centre sets the target
+   directly and the soft edge blends towards it.
    Erase previews the surviving ink before release. Colorize,
    Grab, Nudge and Thickness replace the touched strokes in the preview too.
    During playback, leaving a drawing clears its temporary mask, keeping
    previews on other active layers intact. Older plugins use an overlay.
-   RGB approaches one blend result per gesture. Opacity and Erase can
-   reach the endpoints at partial strength. Playback divides elapsed
+   RGB approaches one blend result per gesture. Erase builds up over
+   time and can remove a stroke at partial strength. Playback divides elapsed
    time between crossed drawings. Strength is independent for Colorize,
    Erase, Grab, Thickness and Nudge. Thicken/Thin squares the remaining
    trigger travel above the threshold for finer adjustments with light pulls.

@@ -155,7 +155,7 @@ namespace ImmPlayer
                 erasing = tool == PaintTool.Erase;
                 sweepMode = colourMode;
                 sweepStrength = Strength(tool);
-                opacitySweep = erasing || sweepMode == BlendMode.Opacity;
+                opacitySweep = tool == PaintTool.Recolour && sweepMode == BlendMode.Opacity;
                 pigment = owner.brushColor.linear;
                 maskedSweep = selectedCount > 0;
                 if (maskedSweep && !SelectionCurrent()) { Notice("Selection changed. Select the strokes again."); return; }
@@ -219,6 +219,9 @@ namespace ImmPlayer
 
             private float SweepInfluence(float pressure)
             {
+                // In Opacity mode Strength is the target alpha. Zero is a
+                // meaningful target and a light press can still reach it.
+                if (opacitySweep) return 1f;
                 if (sweepTool == PaintTool.Grab) return sweepStrength;
                 if (sweepTool == PaintTool.Thickness)
                 {
@@ -255,7 +258,7 @@ namespace ImmPlayer
                         ClearPointSweep();
                         return;
                     }
-                    if (pressure <= 0 || sweepStrength <= 0) continue;
+                    if (pressure <= 0 || (!opacitySweep && sweepStrength <= 0)) continue;
                     Vector3 local = target.Inverse.MultiplyPoint3x4(tip);
                     float influence = SweepInfluence(pressure);
                     if (tool == PaintTool.Grab) PullGrab(target, local, influence);
@@ -452,11 +455,15 @@ namespace ImmPlayer
                         float previous = weights == null ? 0 : weights[i];
                         if (flow <= 0 || previous >= 1) continue;
                         float strength;
-                        if (opacitySweep)
+                        if (erasing || opacitySweep)
                         {
-                            // Restoration is independent of the opacity used to paint new strokes.
-                            strength = Mathf.Min(1, previous + samples * flow * flow);
-                            float alpha = Mathf.MoveTowards(point.Alpha, erasing ? 0f : 1f, strength);
+                            // Erase builds up over time. Opacity paints the chosen
+                            // value once, using the strongest contact in this pass.
+                            strength = erasing ? Mathf.Min(1, previous + samples * flow * flow)
+                                : Mathf.Max(previous, flow);
+                            if (strength == previous) continue;
+                            float alpha = erasing ? Mathf.Max(0, point.Alpha - strength)
+                                : Mathf.Lerp(point.Alpha, sweepStrength, strength);
                             if (alpha == point.Alpha) continue;
                             point.Alpha = alpha;
                         }
