@@ -362,6 +362,7 @@ namespace ImmPlayer
                 });
                 if (owner.pending == 0 && !owner.awaitingCommit) return;
                 clipLayer = layer;
+                clipOccurrence = -1;
                 clipStart = start ? tick : -1;
                 if (!start && ActiveClip(data, tick, out var span, out _)) clipStart = span.Start;
             }
@@ -396,6 +397,7 @@ namespace ImmPlayer
 
             private int clipLayer = -1;
             private long clipStart;
+            private long clipOccurrence = -1;
             private VisualElement clipTrack;
             private ClipSpan originalClip, proposedClip;
             private ClipHandle clipHandle;
@@ -419,6 +421,7 @@ namespace ImmPlayer
                 {
                     clipLayer = node.Info.Id;
                     clipStart = span.Start;
+                    clipOccurrence = owner.IsRootScope ? TrackTime(fraction) : -1;
                 }
                 list.Query<VisualElement>().ForEach(element =>
                 {
@@ -592,7 +595,11 @@ namespace ImmPlayer
                         HasClipPlayback(node, data));
                     return owner.QueueClip(layer, before.Keys, after);
                 });
-                if (owner.pending != 0 || owner.awaitingCommit) clipStart = proposedClip.Start;
+                if (owner.pending != 0 || owner.awaitingCommit)
+                {
+                    clipStart = proposedClip.Start;
+                    clipOccurrence = owner.IsRootScope ? clipOrigin + clipStart : -1;
+                }
             }
 
             private static float PeakBetween(SoundWaveform wave, int channel, double first, double last)

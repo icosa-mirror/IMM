@@ -34,6 +34,7 @@ namespace ImmPlayer
                     return handle;
                 }
                 rangeBar = Element(exposureBar, "bar");
+                rangeBar.AddToClassList("frame-tools");
                 rangeBar.style.flexGrow = 1;
                 rangeBar.style.display = DisplayStyle.None;
                 rangeLabel = new Label();
@@ -41,7 +42,8 @@ namespace ImmPlayer
                 rangeBar.Add(rangeLabel);
                 Control(rangeBar, "Set in", () => SetRange(owner.timelineClock.local, rangeOut));
                 Control(rangeBar, "Set out", () => SetRange(rangeIn, owner.timelineClock.local));
-                Control(rangeBar, "Current span", UseClipRange).tooltip = "Set the range to the clip at the playhead";
+                Control(rangeBar, "All", () => SetRange(0, SequenceTick(MeasureTimeline()))).tooltip = "Use the whole timeline";
+                Control(rangeBar, "Clip", UseClipRange).tooltip = "Use the selected clip or the clip at the playhead";
                 Control(rangeBar, "Use view", UseViewRange);
                 rangeLoop = Control(rangeBar, "Loop range", () =>
                 {
@@ -65,6 +67,14 @@ namespace ImmPlayer
                 { Notice("Select a layer with a clip"); return; }
 
                 long now = owner.timelineClock.local;
+                // The ruler can move independently of the picked clip. Recheck
+                // its occurrence because a parent edit can retime or hide it.
+                if (clipLayer == node.Info.Id && clipOccurrence >= 0 &&
+                    owner.timelineData.TryGetValue(clipLayer, out var selectedClip) &&
+                    owner.MapToParentTime(node.Parent, clipOccurrence, out long picked, out _, out bool held) &&
+                    !held && ActiveClip(selectedClip, picked, out var selectedSpan, out _) &&
+                    selectedSpan.Start == clipStart)
+                    now = clipOccurrence;
                 long start = 0, end = long.MaxValue;
                 // Intersect the clip with this occurrence of each enclosing group.
                 // A nested loop or trimmed parent can hide part of the source span.

@@ -152,8 +152,9 @@ controls and artwork. Keep items open until the interaction is verified.
     stretching it when panel dimensions change.
     The tone pad uses the smaller of available height and remaining
     width beside hue and colour details. The controls are centred together.
-18. [ ] Refine timeline spacing and frame, loop and playback controls for
-    use alongside detached tool pages.
+18. [x] Keep playback and frame controls together and size the layer
+    divider against the Timeline itself when other pages are detached.
+    Verify reach and spacing in the headset.
 
 #### Workspace page roadmap
 
@@ -368,8 +369,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    restores individual rates, including mixed-rate scenes.
    Grip the double arrow beside Zoom and drag to trade layer name space
    for timeline width. The visible time interval stays fixed.
-   The VR timeline footer keeps layer opacity, Snap to frames and the
-   new-clip start choice together. Choose Beginning or Playhead before
+   The VR timeline footer keeps onion skin, range and snapping controls
+   with the Timeline when detached. Mute on the playback row restores the
+   previous document volume when toggled off. Choose Beginning or Playhead before
    adding a paint layer, group or sequence.
    Timing shows the active slot and how many slots share its drawing. The
    frame picker uses the same one-based slot numbers. Insert a hold before
@@ -557,8 +559,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and its animation keys. The layer and its drawings remain available.
    Undo restores the clip. A layer with no clips stays hidden until a new
    clip starts.
-   Range > Current span uses the selected layer's active clip, clipped to
-   the current parent occurrence. Open clips use the visible document's
+   Range > All sets the full timeline. Range > Clip uses the picked clip
+   occurrence even after scrubbing the ruler, falling back to the selected
+   layer's clip at the playhead. Open clips use the visible document's
    full duration. Set out excludes the playhead tick from playback.
    Grip either ruler bracket to adjust the range. The proposed endpoints
    respect frame snapping and only change playback on release. Trigger
@@ -575,8 +578,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    After a grip move or ALT copy, the resulting keys stay selected. The
    playhead follows the key you grabbed. Undo restores the original selection
    and redo selects the shifted keys again.
-   In View, Snap to frames controls timing edits and
-   new paint, group and sequence clips can start at the playhead.
+   Snap frames controls timing edits. Snap clips/keys is independent and
+   off by default. During a grip, nearby visible clip edges or keys take
+   precedence over the frame grid. A moved clip can align either end.
+   A group of keys aligns by the grabbed key and keeps its spacing.
    **+ Sequence** creates and selects a nested timeline with no loop in
    one edit. The Sequence toggle still converts existing groups either way.
    Loop uses the playhead relative to the active sequence clip, including
