@@ -333,8 +333,9 @@ namespace ImmPlayer
                     else { brushGrid.Dispose(); brushGrid = null; }
                     gridGuide.EnableInClassList("primary", brushGrid != null);
                 });
+                var options = Element(brushBar, "bar");
                 var colors = Element(brushBar, "bar");
-                BuildSwatches(Element(colors, "bar"), quickSwatches);
+                BuildSwatches(colors, quickSwatches);
                 RefreshSwatches();
                 SetInk(owner.brushColor);
                 caption.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -343,32 +344,37 @@ namespace ImmPlayer
                 brushBar.Add(new VisualElement { style = { flexGrow = 1 } });
                 brushBar.Add(guides);
                 Button width = null, opacity = null, fade = null;
-                fade = Control(colors, "View fade", () =>
+                fade = Control(options, "View fade", () =>
                 {
                     owner.viewFade = !owner.viewFade;
                     fade.EnableInClassList("primary", owner.viewFade);
                 });
                 fade.EnableInClassList("primary", owner.viewFade);
-                fade.style.flexGrow = 1;
-                width = Control(colors, "", () =>
+                width = Control(options, "", () =>
                 {
                     owner.widthTaper = Next(owner.widthTaper);
                     RefreshTaper();
                 });
-                opacity = Control(colors, "", () =>
+                opacity = Control(options, "", () =>
                 {
                     owner.opacityTaper = Next(owner.opacityTaper);
                     RefreshTaper();
                 });
+                foreach (var button in new[] { fade, width, opacity })
+                {
+                    button.style.flexBasis = 0;
+                    button.style.flexGrow = 1;
+                }
                 RefreshTaper();
 
                 Taper Next(Taper mode) => mode == Taper.Fixed ? Taper.Pressure :
-                    mode == Taper.Pressure ? Taper.Auto : Taper.Fixed;
+                    mode == Taper.Pressure ? Taper.Auto : mode == Taper.Auto ? Taper.Both : Taper.Fixed;
 
                 void RefreshTaper()
                 {
-                    width.text = $"Size · {owner.widthTaper}";
-                    opacity.text = $"Opacity · {owner.opacityTaper}";
+                    string Label(Taper mode) => mode == Taper.Both ? "Press + Auto" : mode.ToString();
+                    width.text = $"Size · {Label(owner.widthTaper)}";
+                    opacity.text = $"Opacity · {Label(owner.opacityTaper)}";
                     width.EnableInClassList("primary", owner.widthTaper != Taper.Fixed);
                     opacity.EnableInClassList("primary", owner.opacityTaper != Taper.Fixed);
                 }
@@ -412,7 +418,7 @@ namespace ImmPlayer
                     width.style.display = opacity.style.display = durationRow.style.display;
                     optimize.style.display = tool == PaintTool.Optimize ? DisplayStyle.Flex : DisplayStyle.None;
                     bool stroke = owner.TargetsStroke;
-                    shapes.style.display = fade.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
+                    shapes.style.display = options.style.display = stroke ? DisplayStyle.None : DisplayStyle.Flex;
                     caption.style.display = tool is PaintTool.Grab or PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
                     bool selecting = tool == PaintTool.Selection;
                     selectionActions.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;

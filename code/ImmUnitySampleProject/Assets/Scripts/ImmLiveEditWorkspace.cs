@@ -271,7 +271,7 @@ namespace ImmPlayer
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick, Selecting = () => sweeping,
                           PressurePainting = () => owner.paintTool == PaintTool.Brush &&
                               (ink.Count == 0 ? !pointer.Alternate : !straight) &&
-                              (owner.widthTaper == Taper.Pressure || owner.opacityTaper == Taper.Pressure),
+                              ((owner.widthTaper | owner.opacityTaper) & Taper.Pressure) != 0,
                           ToggleHelp = () => { owner.PlayUiSound(helpOpen); ToggleHelp(); },
                           PanelHidden = () => owner.PlayUiSound(true),
                           ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
