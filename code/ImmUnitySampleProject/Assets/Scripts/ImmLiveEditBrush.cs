@@ -203,21 +203,42 @@ namespace ImmPlayer
                 var tools = Element(brushBar, "bar");
                 var shapes = Element(brushBar, "bar");
                 var caption = toolCaption = new Label();
-                scopeButton = Control(tools, "Active layer", () =>
+                var selectionActions = new VisualElement();
+                brushBar.Add(selectionActions);
+                var selectionRow = Element(selectionActions, "bar");
+                selectionCountLabel = new Label();
+                selectionCountLabel.AddToClassList("title");
+                selectionRow.Add(selectionCountLabel);
+                Control(selectionRow, "Select all", SelectAllStrokes);
+                clearSelection = Control(selectionRow, "Deselect all", ClearSelection);
+                var scope = Element(selectionActions, "bar");
+                Button scopeButton = null, frameScope = null;
+                scopeButton = Control(scope, "All visible unlocked layers", () =>
                 {
                     allLayers = !allLayers;
-                    scopeButton.text = allLayers ? "All layers" : "Active layer";
                     scopeButton.EnableInClassList("primary", allLayers);
                 });
                 scopeButton.tooltip = "Include all visible unlocked paint layers";
-                frameScope = Control(tools, "All frames", () =>
+                frameScope = Control(scope, "All frames", () =>
                 {
                     allFrames = !allFrames;
                     frameScope.EnableInClassList("primary", allFrames);
                 });
                 frameScope.tooltip = "Select across every drawing in the chosen layers";
-                scopeButton.style.display = frameScope.style.display = DisplayStyle.None;
-                clearSelection = Control(tools, "Clear", ClearSelection);
+                var transfer = Element(selectionActions, "bar");
+                moveToLayer = Control(transfer, "Move to new layer", () => TransferSelectionToLayer(true));
+                copyToLayer = Control(transfer, "Copy to new layer", () => TransferSelectionToLayer(false));
+                foreach (var button in new[] { scopeButton, frameScope, moveToLayer, copyToLayer })
+                {
+                    button.style.flexBasis = 0;
+                    button.style.flexGrow = 1;
+                }
+                var clipboard = Element(selectionActions, "bar");
+                copySelection = Control(clipboard, "Copy", CopySelection);
+                pasteSelection = Control(clipboard, "Paste", PasteSelection);
+                pasteSelection.SetEnabled(false);
+                repeatCopy = Control(clipboard, "Transform again", RepeatCopy);
+                deleteSelection = Control(clipboard, "Delete selection", DeleteSelectedStrokes);
                 ClearSelection();
                 var colourModes = new VisualElement();
                 brushBar.Add(colourModes);
@@ -226,10 +247,11 @@ namespace ImmPlayer
                 VisualElement row = null;
                 foreach (var mode in choices)
                 {
-                    if ((int)mode % 7 == 0)
+                    if ((int)mode % 4 == 0)
                     {
                         row = Element(colourModes, "bar");
                         row.AddToClassList("brush-options");
+                        row.style.height = 48;
                     }
                     var text = mode switch
                     {
@@ -239,7 +261,8 @@ namespace ImmPlayer
                         _ => mode.ToString()
                     };
                     var button = Control(row, text, () => SetColourMode(mode));
-                    button.style.flexGrow = 1;
+                    button.style.height = 42;
+                    button.style.width = Length.Percent(24);
                     blendButtons[(int)mode] = button;
                 }
                 modes.AddToClassList("brush-options");
@@ -304,22 +327,7 @@ namespace ImmPlayer
                     gridGuide.EnableInClassList("primary", brushGrid != null);
                 });
                 var colors = Element(brushBar, "bar");
-                palette = Element(colors, "bar");
-                selectionActions = Element(colors, "bar");
-                Control(selectionActions, "Select all", SelectAllStrokes);
-                copySelection = Control(selectionActions, "Copy", CopySelection);
-                pasteSelection = Control(selectionActions, "Paste", PasteSelection);
-                copySelection.SetEnabled(false);
-                pasteSelection.SetEnabled(false);
-                repeatCopy = Control(selectionActions, "Transform again", RepeatCopy);
-                repeatCopy.SetEnabled(false);
-                moveToLayer = Control(selectionActions, "Move to layer", () => TransferSelectionToLayer(true));
-                moveToLayer.SetEnabled(false);
-                copyToLayer = Control(selectionActions, "Copy to layer", () => TransferSelectionToLayer(false));
-                copyToLayer.SetEnabled(false);
-                deleteSelection = Control(selectionActions, "Delete", DeleteSelectedStrokes);
-                deleteSelection.SetEnabled(false);
-                BuildSwatches(palette, quickSwatches);
+                BuildSwatches(Element(colors, "bar"), quickSwatches);
                 RefreshSwatches();
                 SetInk(owner.brushColor);
                 caption.style.flexGrow = 1;
@@ -407,9 +415,9 @@ namespace ImmPlayer
                         tool == PaintTool.Nudge ? "Sweep to push points in the direction of motion" :
                         "Tap a stroke on the selected layer";
                     bool selecting = tool == PaintTool.Selection;
-                    clearSelection.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
-                    ShowSelectionActions(selecting);
-                    if (selecting) caption.text = "ALT · Half adds / Full removes";
+                    selectionActions.style.display = selecting ? DisplayStyle.Flex : DisplayStyle.None;
+                    colors.style.display = !stroke || tool == PaintTool.Recolour ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (selecting) caption.style.display = DisplayStyle.None;
                     if (tool == PaintTool.Grab) UpdateCoreCaption();
                     strengthFill.parent.style.display = UsesPointSweep(tool) ? DisplayStyle.Flex : DisplayStyle.None;
                     if (UsesPointSweep(tool)) SetStrength(Strength(tool));

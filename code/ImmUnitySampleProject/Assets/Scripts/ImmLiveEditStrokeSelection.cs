@@ -43,7 +43,6 @@ namespace ImmPlayer
             }
             private readonly Dictionary<ulong, DrawingHits> selectedDrawings = new();
             private bool allLayers, allFrames, acrossLayers;
-            private Button scopeButton, frameScope;
             private int visibleSelectionCount;
             private readonly List<(ulong drawing, DrawingHits source, StrokeGhost ghost)> selectionPreviews = new();
             private readonly Dictionary<int, (ulong drawing, Matrix4x4 worldToDrawing)> selectionExposures = new();
@@ -52,15 +51,8 @@ namespace ImmPlayer
             private int selectionLayer, selectionSlot;
             private ulong selectionRevision;
             private Button clearSelection, deleteSelection;
-            private VisualElement palette, selectionActions;
+            private Label selectionCountLabel;
             private ulong selectionDrawing;
-
-            private void ShowSelectionActions(bool show)
-            {
-                scopeButton.style.display = frameScope.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                selectionActions.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                palette.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
-            }
 
             private void SelectAllStrokes()
             {
@@ -505,7 +497,7 @@ namespace ImmPlayer
                 selectedCount = 0;
                 visibleSelectionCount = 0;
                 ReleaseSelectionPreviews(0);
-                clearSelection.text = "Clear";
+                selectionCountLabel.text = "No selection";
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
                 copySelection?.SetEnabled(false);
@@ -531,7 +523,7 @@ namespace ImmPlayer
                 repeatCopy.SetEnabled(false);
                 SyncSelectionDrawing(true);
                 CentreSelectionPivot();
-                clearSelection.text = $"Clear ({selectedCount})";
+                selectionCountLabel.text = selectedCount == 1 ? "1 stroke" : $"{selectedCount} strokes";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
                 copyToLayer.SetEnabled(owner.canSavePaint);
