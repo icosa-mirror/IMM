@@ -2547,7 +2547,13 @@ jobs:
             "$RUNNER_TEMP/unity-android-openxr-quest-repack/ImmUnityEditor-aligned.apk"
           unset EDITOR_PASSWORD
           "$build_tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/editor-cert.txt"
-          grep -Fxq 'Signer #1 certificate SHA-256 digest: 9211a0c4cb89bd029071fe34da2fa92a278ae0cb6343511107f7425c79a25610' "$RUNNER_TEMP/editor-cert.txt"
+          # Build Tools can label the same signing certificate by signer number or APK scheme.
+          expected=9211a0c4cb89bd029071fe34da2fa92a278ae0cb6343511107f7425c79a25610
+          signers="$(sed -nE 's/^(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer:) certificate SHA-256 digest: ([[:xdigit:]]{64})$/\3/p' "$RUNNER_TEMP/editor-cert.txt" | sort -u)"
+          if [[ "$signers" != "$expected" ]]; then
+            echo "::error::Expected only the permanent IMM Quest editor signing certificate"
+            exit 1
+          fi
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/editor-badging.txt"
           grep -Fq "package: name='org.icosa.imm.editor' versionCode='$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))'" "$RUNNER_TEMP/editor-badging.txt"
 
