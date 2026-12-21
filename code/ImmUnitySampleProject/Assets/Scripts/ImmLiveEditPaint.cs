@@ -319,6 +319,19 @@ namespace ImmPlayer
                 }
                 tapCandidate = false;
                 if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
+                // Sweep the full brush footprint between the two controller positions.
+                // Rounded profiles already add this reach in PreviewInk. Keep the raw
+                // start intact for the next drag, grip adjustment or width change.
+                var start = lineStart;
+                if (!owner.roundedEnds)
+                {
+                    var reach = (end.Position - start.Position) * (inkWidth / length);
+                    start.Position -= reach;
+                    end.Position += reach;
+                    length += 2 * inkWidth;
+                    if (owner.viewFade) start.Direction = ViewDirection(start.Position);
+                    ink[0] = start;
+                }
                 // The editing tools operate on points. Keep the middle of a
                 // straight stroke editable even when it was drawn in one step.
                 float spacing = Mathf.Max(minimum, inkWidth);
@@ -326,9 +339,9 @@ namespace ImmPlayer
                 for (int i = 1; i < segments; ++i)
                 {
                     float t = i / (float)segments;
-                    var point = lineStart;
-                    point.Position = Vector3.Lerp(lineStart.Position, end.Position, t);
-                    point.Normal = Vector3.Slerp(lineStart.Normal, end.Normal, t);
+                    var point = start;
+                    point.Position = Vector3.Lerp(start.Position, end.Position, t);
+                    point.Normal = Vector3.Slerp(start.Normal, end.Normal, t);
                     if (owner.viewFade) point.Direction = ViewDirection(point.Position);
                     ink.Add(point);
                 }
