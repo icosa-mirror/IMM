@@ -640,7 +640,7 @@ namespace ImmPlayer
         return doc != nullptr && doc->DiscardPendingEdits();
     }
 
-    uint64_t Player::CommitEdits(int docId, int32_t * resultOut, bool clip)
+    uint64_t Player::CommitEdits(int docId, int32_t * resultOut, KeyBatchMode mode)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         if (resultOut != nullptr)
@@ -669,7 +669,7 @@ namespace ImmPlayer
             return 0;
         }
 
-        const uint64_t revision = doc->CommitEdits(resultOut, clip);
+        const uint64_t revision = doc->CommitEdits(resultOut, mode);
         if (revision != 0)
             command.mType = Document::Command::Type::AuthoringCommit;
         return revision;

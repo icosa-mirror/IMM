@@ -1205,9 +1205,10 @@ int wmain(int argc, wchar_t ** argv)
             std::this_thread::yield();
         }
     });
-    const auto presentHierarchyEdit = [&](bool clip = false) {
+    const auto presentHierarchyEdit = [&](bool clip = false, bool group = false) {
         uint64_t revision = 0;
-        const int32_t result = clip ? ImmAuthoring_CommitClip(doc, &revision) : ImmAuthoring_Commit(doc, &revision);
+        const int32_t result = group ? ImmAuthoring_CommitKeyGroup(doc, &revision) :
+            clip ? ImmAuthoring_CommitClip(doc, &revision) : ImmAuthoring_Commit(doc, &revision);
         if (result != IMM_AUTHORING_OK || revision == 0)
             std::fprintf(stderr, "[IMM_REPEAT_CABI_TEST] commit result=%d revision=%llu\n",
                 result, static_cast<unsigned long long>(revision));
@@ -1605,9 +1606,10 @@ int wmain(int argc, wchar_t ** argv)
     requireRepeat(ImmAuthoring_KeyGetCount(doc, target, movedKey.property, &visibilityCount) == IMM_AUTHORING_OK &&
         visibilityCount == 1 && ImmAuthoring_KeyGet(doc, target, movedKey.property, 0, &readKey) == IMM_AUTHORING_OK &&
         readKey.timeSeconds == 0.25 && readKey.floatValue == 0.4f, "retime publishes complete replacement once");
-    const auto requireRejectedTrackBatch = [&](int32_t expected, bool clip = false) {
+    const auto requireRejectedTrackBatch = [&](int32_t expected, bool clip = false, bool group = false) {
         uint64_t revision = 0;
-        requireRepeat((clip ? ImmAuthoring_CommitClip(doc, &revision) : ImmAuthoring_Commit(doc, &revision)) == IMM_AUTHORING_OK && revision != 0, "seal rejected track batch");
+        requireRepeat((group ? ImmAuthoring_CommitKeyGroup(doc, &revision) :
+            clip ? ImmAuthoring_CommitClip(doc, &revision) : ImmAuthoring_Commit(doc, &revision)) == IMM_AUTHORING_OK && revision != 0, "seal rejected track batch");
         ImmAuthoringCommitStatus status{};
         requireRepeat(wait([&]() {
             status.structSize = sizeof(status); status.structVersion = IMM_AUTHORING_STRUCT_VERSION_1;
@@ -1627,6 +1629,21 @@ int wmain(int argc, wchar_t ** argv)
     requireRejectedTrackBatch(IMM_AUTHORING_UNSUPPORTED);
     requireRepeat(ImmAuthoring_KeyGetCount(doc, sibling, movedKey.property, &visibilityCount) == IMM_AUTHORING_OK &&
         visibilityCount == 0, "mixed layer batch preserves sibling track");
+    requireRepeat(ImmAuthoring_KeyRemove(doc, target, movedKey.property, 0.25) == IMM_AUTHORING_OK &&
+        ImmAuthoring_KeySet(doc, sibling, &movedKey) == IMM_AUTHORING_OK &&
+        ImmAuthoring_KeyRemove(doc, sibling, movedKey.property, 0.75) == IMM_AUTHORING_OK, "queue invalid last key in group");
+    requireRejectedTrackBatch(IMM_AUTHORING_NOT_FOUND, false, true);
+    requireRepeat(ImmAuthoring_KeyGetCount(doc, sibling, movedKey.property, &visibilityCount) == IMM_AUTHORING_OK &&
+        visibilityCount == 0, "failed group publishes neither layer");
+    requireRepeat(ImmAuthoring_KeyRemove(doc, target, movedKey.property, 0.25) == IMM_AUTHORING_OK &&
+        ImmAuthoring_KeySet(doc, sibling, &movedKey) == IMM_AUTHORING_OK, "queue key group");
+    presentHierarchyEdit(false, true);
+    requireRepeat(ImmAuthoring_KeyGetCount(doc, target, movedKey.property, &visibilityCount) == IMM_AUTHORING_OK &&
+        visibilityCount == 0 && ImmAuthoring_KeyGet(doc, sibling, movedKey.property, 0, &readKey) == IMM_AUTHORING_OK &&
+        readKey.timeSeconds == 0.25 && readKey.floatValue == 0.4f, "one revision publishes both layers");
+    requireRepeat(ImmAuthoring_KeySet(doc, target, &movedKey) == IMM_AUTHORING_OK &&
+        ImmAuthoring_KeyRemove(doc, sibling, movedKey.property, 0.25) == IMM_AUTHORING_OK, "restore key group");
+    presentHierarchyEdit(false, true);
     requireRepeat(ImmAuthoring_KeyRemove(doc, target, movedKey.property, 0.25) == IMM_AUTHORING_OK &&
         ImmAuthoring_KeySet(doc, target, &offsetKey) == IMM_AUTHORING_OK, "queue mixed channel track batch");
     requireRejectedTrackBatch(IMM_AUTHORING_UNSUPPORTED);

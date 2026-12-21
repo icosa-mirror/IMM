@@ -23,6 +23,8 @@
 
 namespace ImmPlayer {
 
+    enum class KeyBatchMode { SingleTrack, Clip, LayerGroup };
+
     // Applied before a document enters the asynchronous load/render pipeline.
     struct LoadOptions
     {
@@ -390,7 +392,7 @@ namespace ImmPlayer {
         bool HasPendingEdits(void) const { return !mSealedBatches.empty() || mPendingPresentation.mRevision != 0; }
 
         // Publish queued edits. The revision advances once the queues have been applied.
-        uint64_t CommitEdits(int32_t * resultOut = nullptr, bool clip = false);
+        uint64_t CommitEdits(int32_t * resultOut = nullptr, KeyBatchMode mode = KeyBatchMode::SingleTrack);
 
     private:
         bool mEditing = false;
@@ -589,7 +591,7 @@ namespace ImmPlayer {
             std::vector<DrawingDeletion> mDrawingDeletions;
             std::vector<LayerPropertyEdit> mLayerPropertyEdits;
             std::vector<AnimationKeyEdit> mAnimationKeyEdits;
-            bool mClip = false;
+            KeyBatchMode mKeyMode = KeyBatchMode::SingleTrack;
             std::vector<InitialSpawnAreaEdit> mInitialSpawnAreaEdits;
             std::vector<SpawnAreaEdit> mSpawnAreaEdits;
             std::vector<LayerCreation> mLayerCreations;
@@ -660,6 +662,13 @@ namespace ImmPlayer {
                 std::vector<ImmImporter::Layer::AnimKey> keys[static_cast<unsigned>(ImmImporter::Layer::AnimProperty::MAX)];
                 bool Has(ImmImporter::Layer::AnimProperty p) const { return (mask & (1u << static_cast<unsigned>(p))) != 0; }
             } mTracks;
+            struct AdditionalTrack
+            {
+                uint32_t id;
+                ImmImporter::Layer *layer;
+                std::vector<ImmImporter::Layer::AnimKey> keys;
+            };
+            std::vector<AdditionalTrack> mAdditionalTracks;
             bool mSetLayerVisibility = false;
             bool mLayerVisible = false;
             bool mSetLayerOpacity = false;

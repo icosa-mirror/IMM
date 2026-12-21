@@ -535,6 +535,10 @@ namespace ImmPlayer.Authoring
         [DllImport(Library, EntryPoint = "ImmAuthoring_CommitClip")]
         public static extern int CommitClip(int document, out ulong revision);
 
+        /// <summary>Publish one transform, opacity or visibility channel across layers in one revision.</summary>
+        [DllImport(Library, EntryPoint = "ImmAuthoring_CommitKeyGroup")]
+        public static extern int CommitKeyGroup(int document, out ulong revision);
+
         public static int GetCommitStatus(int document, ulong revision, out CommitStatus status)
         {
             status = new CommitStatus { Size = (uint)Marshal.SizeOf<CommitStatus>(), Version = 1 };

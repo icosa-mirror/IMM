@@ -150,7 +150,7 @@ namespace ImmPlayer {
         bool DiscardPendingEdits(int docId);
         bool IsEditing(int docId);
         bool GetEditingState(int docId, bool & editingOut);
-        uint64_t CommitEdits(int docId, int32_t * resultOut = nullptr, bool clip = false);
+        uint64_t CommitEdits(int docId, int32_t * resultOut = nullptr, KeyBatchMode mode = KeyBatchMode::SingleTrack);
         bool GetAuthoringRevisions(int docId, Document::AuthoringRevisions & revisionsOut);
         bool GetAuthoringCommitStatus(int docId, uint64_t revision, Document::AuthoringCommitStatus & statusOut);
         int CapturePaintSave(int docId, uint64_t revision, Document::PaintSave &out);

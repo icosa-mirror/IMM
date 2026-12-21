@@ -2337,7 +2337,18 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Commi
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CommitClip(int32_t docId, uint64_t *revisionOut)
 {
     int32_t result = IMM_AUTHORING_OK;
-    const uint64_t revision = iPlayer().CommitEdits(docId, &result, true);
+    const uint64_t revision = iPlayer().CommitEdits(docId, &result, KeyBatchMode::Clip);
+    if (revision == 0)
+        return result != IMM_AUTHORING_OK ? result : IMM_AUTHORING_INVALID_STATE;
+    if (revisionOut != nullptr)
+        *revisionOut = revision;
+    return IMM_AUTHORING_OK;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CommitKeyGroup(int32_t docId, uint64_t *revisionOut)
+{
+    int32_t result = IMM_AUTHORING_OK;
+    const uint64_t revision = iPlayer().CommitEdits(docId, &result, KeyBatchMode::LayerGroup);
     if (revision == 0)
         return result != IMM_AUTHORING_OK ? result : IMM_AUTHORING_INVALID_STATE;
     if (revisionOut != nullptr)
