@@ -11,6 +11,7 @@ namespace ImmPlayer
     {
         private AudioSource uiAudio;
         private AudioClip clickSound, exitSound;
+        private const string UiVolumeKey = "Imm.Editor.UiVolume";
 
         private void PrepareUiSounds()
         {
@@ -20,13 +21,14 @@ namespace ImmPlayer
             uiAudio = gameObject.AddComponent<AudioSource>();
             uiAudio.playOnAwake = false;
             uiAudio.spatialBlend = 0;
+            uiAudio.volume = PlayerPrefs.GetFloat(UiVolumeKey, 0.5f);
         }
 
         private void PlayUiSound(bool dismiss)
         {
             var clip = dismiss ? exitSound : clickSound;
             if (clip != null && uiAudio != null && uiAudio.isActiveAndEnabled)
-                uiAudio.PlayOneShot(clip, 0.5f);
+                uiAudio.PlayOneShot(clip);
         }
 
         private TimelinePanel artistPanel;

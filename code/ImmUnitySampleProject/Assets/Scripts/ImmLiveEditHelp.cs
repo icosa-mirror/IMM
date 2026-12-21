@@ -88,6 +88,27 @@ namespace ImmPlayer
                     startupGuide.EnableInClassList("primary", showGuide);
                 });
                 startupGuide.EnableInClassList("primary", showGuide);
+
+                var sound = Element(settingsBody, "bar");
+                sound.Add(new Label("UI sound"));
+                float volume = owner.uiAudio.volume;
+                VisualElement fill = null;
+                Label level = null;
+                BrushSlider(sound, SetVolume, out fill, out level, commit =>
+                {
+                    if (!commit) { SetVolume(volume); return; }
+                    volume = owner.uiAudio.volume;
+                    PlayerPrefs.SetFloat(UiVolumeKey, volume);
+                    owner.PlayUiSound(false);
+                });
+                SetVolume(volume);
+
+                void SetVolume(float value)
+                {
+                    owner.uiAudio.volume = value;
+                    fill.style.width = Length.Percent(value * 100);
+                    level.text = $"{value:P0}";
+                }
             }
 
             private void ToggleHelp()

@@ -35,8 +35,9 @@ controls and artwork. Keep items open until the interaction is verified.
    while the drawing hand taps a pinned timeline.
    VR Settings switches the drawing hand, moves the attached panel to
    the opposite controller and mirrors the controller guide. Button
-   vibration follows the hand pressing the control. Both preferences
-   persist between sessions.
+   vibration follows the hand pressing the control. UI sound adjusts
+   button clicks and dismissals independently of document playback.
+   These preferences persist between sessions.
    Gripping selected strokes during playback pauses at the hit and
    starts the move or ALT copy in that gesture. Empty-space navigation
    leaves playback running.
