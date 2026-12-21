@@ -380,6 +380,7 @@ namespace ImmPlayer
 
             private Button timelineTab;
             private VisualElement workspaceFooter, timelineOptions;
+            private Button clipSnap, frameSnap, newClipStart;
             private readonly VisualElement pageTabs;
             private Label toolLayer;
             private long toolFrame = -1;
@@ -405,20 +406,19 @@ namespace ImmPlayer
                 timelineOptions.Add(onion);
                 timelineOptions.Add(onionRange);
                 timelineOptions.Add(rangeButton);
-                Button clipSnap = null, snap = null, start = null;
                 clipSnap = Control(timelineOptions, "Snap clips/keys", () =>
                 {
                     snapToItems = !snapToItems;
                     clipSnap.EnableInClassList("primary", snapToItems);
                 });
                 clipSnap.tooltip = "Snap to clip edges and keys";
-                snap = Control(timelineOptions, "Snap frames", () =>
+                frameSnap = Control(timelineOptions, "Snap frames", () =>
                 {
                     owner.snapKeys = !owner.snapKeys;
-                    snap.EnableInClassList("primary", owner.snapKeys);
+                    frameSnap.EnableInClassList("primary", owner.snapKeys);
                 });
-                snap.EnableInClassList("primary", owner.snapKeys);
-                start = Control(timelineOptions, "", () =>
+                frameSnap.EnableInClassList("primary", owner.snapKeys);
+                newClipStart = Control(timelineOptions, "", () =>
                 {
                     startAtPlayhead = !startAtPlayhead;
                     RefreshStart();
@@ -426,8 +426,8 @@ namespace ImmPlayer
                 RefreshStart();
                 void RefreshStart()
                 {
-                    start.text = startAtPlayhead ? "New clips · Playhead" : "New clips · Beginning";
-                    start.EnableInClassList("primary", startAtPlayhead);
+                    newClipStart.text = startAtPlayhead ? "New clips · Playhead" : "New clips · Beginning";
+                    newClipStart.EnableInClassList("primary", startAtPlayhead);
                 }
                 workspaceFooter.Add(feedback);
             }
@@ -1155,8 +1155,13 @@ namespace ImmPlayer
             private void ToggleMode()
             {
                 if (!TimelineVisible) ShowTab(WorkspaceTab.Timeline);
+                ResetFrameStick();
                 layersOnly = !layersOnly;
-                if (layersOnly && recordArmed) ArmRecording(false);
+                if (layersOnly)
+                {
+                    if (recordArmed) ArmRecording(false);
+                    if (owner.timelineClockValid && Playing) TogglePlayback();
+                }
                 LayoutTimeline();
             }
 
@@ -1166,7 +1171,11 @@ namespace ImmPlayer
                 exposureBar.style.display = zoomBar.style.display = ruler.style.display = transport.style.display = layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
                 mode.text = layersOnly ? "Timeline" : "Layers only";
                 if (IsSpatial)
-                    undo.style.display = redo.style.display = layersOnly || rangeOpen ? DisplayStyle.None : DisplayStyle.Flex;
+                {
+                    undo.style.display = redo.style.display = rangeOpen && !layersOnly ? DisplayStyle.None : DisplayStyle.Flex;
+                    clipSnap.style.display = frameSnap.style.display = newClipStart.style.display = transport.style.display;
+                }
+                deleteClip.style.display = transport.style.display;
                 onion.style.display = onionRange.style.display = rangeButton.style.display = transport.style.display;
                 if (!IsSpatial) panel.style.width = layersOnly ? 610 : 960;
                 list.RefreshItems();

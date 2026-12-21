@@ -356,7 +356,7 @@ namespace ImmPlayer
                 }
                 if (Playing) owner.document.Pause();
                 long tick = 0;
-                if (startAtPlayhead && (!owner.timelineClockValid ||
+                if (!layersOnly && startAtPlayhead && (!owner.timelineClockValid ||
                     !owner.MapToParentTime(parent, SequenceTick(owner.SnapTime(owner.timelinePlayTime)),
                         out tick, out _, out bool frozen) || frozen))
                 {

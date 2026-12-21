@@ -104,28 +104,33 @@ namespace ImmPlayer
                 Row(tool, "Stick ← →", "Undo / Redo or Transform again");
                 if (!posing && !SelectionTargetActive)
                 {
-                    Row(tool, "Timeline key", "Trigger selects / grip moves");
+                    if (!layersOnly) Row(tool, "Timeline key", "Trigger selects / grip moves");
                     Row(tool, "Stick over UI", "Adjust FPS, colour or scroll");
                 }
 
                 var support = Column(left ? "RIGHT   /   PANEL" : "LEFT   /   PANEL");
                 Row(support, left ? "B" : "Y", "Hide / show panel");
                 Row(support, left ? "A" : "X", "Selection / previous tool");
-                Row(support, "Click stick", "Play / pause");
-                Row(support, "Stick ← →", "Step a frame / hold to repeat");
-                Row(support, "Stick ↑ ↓", "Blank / hold · keep tilted to repeat");
-                Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
-                Row(support, "Trigger + ← →", "Rewind / fast forward");
+                if (!layersOnly)
+                {
+                    Row(support, "Click stick", "Play / pause");
+                    Row(support, "Stick ← →", "Step a frame / hold to repeat");
+                    Row(support, "Stick ↑ ↓", "Blank / hold · keep tilted to repeat");
+                    Row(support, "Trigger + ↑ ↓", "Duplicate / remove");
+                    Row(support, "Trigger + ← →", "Rewind / fast forward");
+                }
                 if (posing) Row(support, "Both grips", "Scale and rotate layer");
                 else if (modifier == null) Row(support, "Grip", "Move and rotate the view");
                 else Row(support, "Hold trigger", modifier);
-                Row(support, "Trigger + grip", "Duplicate a timeline key");
+                if (!layersOnly) Row(support, "Trigger + grip", "Duplicate a timeline key");
                 Row(tool, "Grip panel", "Move panel · release to pin");
                 Row(tool, "Grip page title", "Detach that page · × returns it");
                 Row(support, "Touch panel", "Tap or drag with either hand");
                 Row(support, "Menu button", "Open this guide · Reset panels");
 
-                var nav = new Label(recordArmed
+                var nav = new Label(layersOnly
+                    ? "Layers only · Open Timeline to animate."
+                    : recordArmed
                     ? "REC · Drag opacity or grip a transform target. Pause for one key or play for a continuous take."
                     : owner.paintTool == PaintTool.Selection && !posing
                     ? animateDuplicates && selectedDrawings.Count > 1 ? "ALT grip copies on each selected drawing. Select a single drawing to add a pose."

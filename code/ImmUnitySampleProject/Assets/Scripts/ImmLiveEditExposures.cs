@@ -243,8 +243,17 @@ namespace ImmPlayer
                 draggedTrack != null || clipTrack != null || selectionGrip != null || layerGrip != null ||
                 pointTargets.Count > 0;
 
+            private void ResetFrameStick()
+            {
+                repeatingFrame = null;
+                shuttleDirection = 0;
+                frameStickHeld = frameClickHeld = true;
+            }
+
             private void UpdateFrameStick(Vector2 axis, bool click, bool alternate, bool available)
             {
+                // Mode changes latch both inputs until the stick and click are released.
+                if (layersOnly) return;
                 bool play = click && !frameClickHeld;
                 frameClickHeld = click;
                 if (repeatingFrame != null)

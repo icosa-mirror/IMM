@@ -290,6 +290,8 @@ namespace ImmPlayer
                 return () =>
                 {
                     toggle.EnableInClassList("primary", showGimbal);
+                    animate.SetEnabled(!layersOnly);
+                    animate.EnableInClassList("primary", !layersOnly && animateDuplicates);
                     again.SetEnabled(CanRepeatTransform());
                 };
 

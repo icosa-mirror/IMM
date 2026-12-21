@@ -893,7 +893,7 @@ namespace ImmPlayer
                 if (!(scale > 0) || !float.IsFinite(scale)) return;
                 // A single drawing can advance on its own timeline. A broader
                 // selection duplicates in place on each of its source drawings.
-                if (copyStroke && animateDuplicates && selectedDrawings.Count == 1)
+                if (copyStroke && !layersOnly && animateDuplicates && selectedDrawings.Count == 1)
                 {
                     AnimateDuplicate(local, scale, selectedDrawings.Values.Single());
                     return;
