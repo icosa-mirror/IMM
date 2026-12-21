@@ -111,7 +111,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private VisualElement groupTools;
-            private Button sequenceToggle, sequenceLoop;
+            private Button sequenceToggle, sequenceLoop, sequenceBake;
             private Label sequenceStatus;
 
             private void EditSequence(bool changeLoop)
@@ -147,6 +147,8 @@ namespace ImmPlayer
                 sequenceLoop.style.display = data.IsTimeline ? DisplayStyle.Flex : DisplayStyle.None;
                 sequenceLoop.SetEnabled(editable);
                 sequenceLoop.EnableInClassList("primary", looping);
+                sequenceBake.style.display = data.IsTimeline && looping ? DisplayStyle.Flex : DisplayStyle.None;
+                sequenceBake.SetEnabled(editable && !Playing && owner.canSavePaint && owner.IsRootScope);
                 sequenceStatus.text = !data.IsTimeline ? "Group" : looping ?
                     $"Loop every {data.Duration:0.###} s" : data.Duration > 0 ?
                     $"{data.Duration:0.###} s × {data.Repeat}" : "Set loop end at the playhead";
@@ -378,6 +380,8 @@ namespace ImmPlayer
                 groupTools.style.display = DisplayStyle.None;
                 sequenceToggle = Control(groupTools, "Sequence", () => EditSequence(false));
                 sequenceLoop = Control(groupTools, "Loop", () => EditSequence(true));
+                sequenceBake = Control(groupTools, "Bake", BakeSequence);
+                sequenceBake.tooltip = "Bake one loop to editable paint frames";
                 sequenceStatus = new Label();
                 sequenceStatus.AddToClassList("title");
                 groupTools.Add(sequenceStatus);

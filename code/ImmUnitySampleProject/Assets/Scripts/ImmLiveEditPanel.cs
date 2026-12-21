@@ -231,7 +231,7 @@ namespace ImmPlayer
                 }
                 catch (Exception error) { pending = 0; AbandonHistoryRequest(); Log(error.Message); }
             }
-            if (flattenInProgress.HasValue) Run(FinishFlatten);
+            if (pendingLayerCopy.HasValue) Run(CleanUpEmptyLayer);
             if (view != null && labInput.Read(out bool looking, out Vector2 pointer, out Vector2 motion, out Vector3 movement, out bool faster) && looking &&
                 (!visible || !OverPanel(new Vector2(pointer.x, Screen.height - pointer.y))))
             {
@@ -799,7 +799,7 @@ namespace ImmPlayer
             navigation = new ImmWorkspaceNavigation();
             RestorePreviewCamera();
             ReleaseTimelineCapture();
-            flattenInProgress = null;
+            pendingLayerCopy = null;
             ClearTimelineHistory();
             drawingSource = null;
             timelineScope = -1; timelineClockValid = false; timelineClockMissing = false; timelineClockError = "";

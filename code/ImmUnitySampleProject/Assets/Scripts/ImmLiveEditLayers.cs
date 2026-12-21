@@ -14,14 +14,14 @@ namespace ImmPlayer
         private const int LayerNameProperty = -5;
         private int pendingNewLayer = -1;
         private Action<int> onLayerCreated;
-        private (int source, int destination)? flattenInProgress;
+        private (int source, int destination, string operation)? pendingLayerCopy;
 
-        private void FinishFlatten()
+        private void CleanUpEmptyLayer()
         {
-            if (flattenInProgress is not { } pair || awaitingCommit || pending != 0) return;
-            flattenInProgress = null;
-            // Successful publication removed the group. Only a failed chain
-            // can leave the original beside an unpublished blank replacement.
+            if (pendingLayerCopy is not { } pair || awaitingCommit || pending != 0) return;
+            pendingLayerCopy = null;
+            // A successful flatten removes the source. A successful bake clears the guard
+            // when the new frame table is published. Never remove an edited destination.
             if (!treeNodes.TryGetValue(pair.source, out var source) ||
                 !treeNodes.TryGetValue(pair.destination, out var replacement) ||
                 replacement.Parent != source.Parent || !timelineData.TryGetValue(pair.destination, out var data) ||
@@ -30,14 +30,14 @@ namespace ImmPlayer
             if (!HistoryReady(current) || current.Presented != historyPresented ||
                 ImmLiveDrawingEdits.GetDrawingInfo(Doc, pair.destination, data.Drawings[0],
                     current.Presented, out var info) != 0 || info.StrokeCount != 0) return;
-            Submit("Remove incomplete flatten", () =>
+            Submit($"Remove incomplete {pair.operation}", () =>
             {
                 N.Check(N.ImmAuthoring_LayerDestroy(Doc, pair.destination));
                 continueDrawingCopy = _ =>
                 {
                     selected = pair.source;
                     Refresh();
-                    artistPanel?.FocusLayer(selected, "Flatten cancelled");
+                    artistPanel?.FocusLayer(selected, $"{pair.operation} cancelled");
                 };
                 return 0;
             });
@@ -105,7 +105,7 @@ namespace ImmPlayer
 
         private void PopulateLayer(int id, int sourceId, TimelineData source,
             N.Properties properties, N.Pivot pivot, N.Key[] keys, Action<ulong> completed,
-            Matrix4x4? layerMotion = null)
+            Matrix4x4? layerMotion = null, uint bakeRate = 0)
         {
             if (selected != id || !timelineData.TryGetValue(id, out var target))
                 throw new InvalidOperationException("The new layer is unavailable.");
@@ -114,7 +114,8 @@ namespace ImmPlayer
             for (int i = 0; !copyKeys && i < keys.Length; i++)
                 copyKeys = !SameTimelineKey(defaults[i], keys[i]);
 
-            bool paint = source.Drawings.Length != 0;
+            bool paint = source.Drawings.Length != 0 || bakeRate != 0;
+            uint rate = bakeRate != 0 ? bakeRate : source.FrameRate;
             Submit("Copy layer properties", () =>
             {
                 properties.mask = target.Canonical.visible == properties.visible ? 6u : 7u;
@@ -124,7 +125,7 @@ namespace ImmPlayer
                     N.Check(N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, id, source.Repeat));
                 if (!paint && source.IsTimeline)
                     N.Check(ImmLiveDrawingEdits.SetGroupTimeline(Doc, id, true, SequenceTick(source.Duration), source.Repeat));
-                continueDrawingCopy = paint && source.FrameRate != target.FrameRate ? CopyRate : CopyTracks;
+                continueDrawingCopy = paint && rate != target.FrameRate ? CopyRate : CopyTracks;
                 return 0;
             });
 
@@ -135,7 +136,7 @@ namespace ImmPlayer
                     if (selected != id || HistoryRevisions().Presented != revision)
                         throw new InvalidOperationException("The destination changed.");
                     continueDrawingCopy = CopyTracks;
-                    try { return N.ImmAuthoring_PaintSetFrameRates(Doc, new[] { id }, new[] { source.FrameRate }, 1); }
+                    try { return N.ImmAuthoring_PaintSetFrameRates(Doc, new[] { id }, new[] { rate }, 1); }
                     catch (EntryPointNotFoundException)
                     {
                         throw new InvalidOperationException("Copying between different frame rates requires an updated plugin.");
@@ -159,7 +160,7 @@ namespace ImmPlayer
             void CopyDrawings(ulong revision)
             {
                 if (selected != id) throw new InvalidOperationException("The destination changed.");
-                if (paint) CopyFrameSequence((sourceId, source.Drawings), null, false, revision, completed, layerMotion);
+                if (paint && bakeRate == 0) CopyFrameSequence((sourceId, source.Drawings), null, false, revision, completed, layerMotion);
                 else completed(revision);
             }
         }
@@ -753,7 +754,7 @@ namespace ImmPlayer
                 var keys = owner.ReadClipKeys(source);
                 owner.AddWorkspaceLayer(group.Parent.Info.Id, 1, group.Info.Name, id =>
                 {
-                    owner.flattenInProgress = (source, id);
+                    owner.pendingLayerCopy = (source, id, "Flatten");
                     owner.PopulateLayer(id, source, data, data.Canonical, pivot, keys, expected =>
                         owner.Submit("Flatten group", () =>
                         {

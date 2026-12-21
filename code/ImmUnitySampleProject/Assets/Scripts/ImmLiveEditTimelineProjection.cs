@@ -78,22 +78,22 @@ namespace ImmPlayer
             => MapToParentTime(node, root, out tick, out next, out frozen, out _, beforeRepeat);
 
         private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
-            out long repeatOffset, bool beforeRepeat = false)
+            out long repeatOffset, bool beforeRepeat = false, int? scopeId = null)
         {
             repeatOffset = 0;
             tick = root;
             next = long.MaxValue;
             frozen = false;
             if (node == null || !timelineData.TryGetValue(node.Info.Id, out var data)) return false;
-            bool boundary = node.Info.Id == timelineScope;
+            bool boundary = node.Info.Id == (scopeId ?? timelineScope);
             if (boundary)
             {
                 long end = SequenceTick(data.Duration);
                 if (end > 0 && tick > end) return false;
                 if (end > 0 && end < long.MaxValue) next = end + 1;
-                if (!IsRootScope) return true;
+                if (node.Parent != null) return true;
             }
-            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen, out repeatOffset)) return false;
+            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen, out repeatOffset, scopeId: scopeId)) return false;
 
             bool active = SequenceKeyAt(data, 0, tick, out var visibility, out long change);
             if (!frozen) next = Math.Min(next, ProjectChange(root, tick, change));

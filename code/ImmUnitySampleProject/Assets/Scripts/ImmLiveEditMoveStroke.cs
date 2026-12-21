@@ -216,7 +216,7 @@ namespace ImmPlayer
                 return false;
             }
 
-            private static Stroke TransformStroke(Stroke original, Matrix4x4 local, float scale = 1)
+            private static Stroke TransformStroke(Stroke original, Matrix4x4 local, float scale = 1, float opacity = 1)
             {
                 var points = (PaintPoint[])original.Points.Clone();
                 for (int i = 0; i < points.Length; i++)
@@ -227,6 +227,7 @@ namespace ImmPlayer
                     point.Direction = local.MultiplyVector(point.Direction) / scale;
                     point.Width *= scale;
                     point.Length *= scale;
+                    point.Alpha *= opacity;
                 }
                 return new Stroke(original.Brush, original.Visibility, points);
             }
