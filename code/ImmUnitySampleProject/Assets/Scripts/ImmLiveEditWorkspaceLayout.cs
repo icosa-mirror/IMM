@@ -88,11 +88,10 @@ namespace ImmPlayer
             }
             private const string LayoutKey = "Imm.Editor.Workspace.v1";
             private bool layoutRestored;
-            private Pose? beforeHelp;
 
             private void SaveLayout()
             {
-                if (!owner.layoutOrigin.HasValue || helpOpen) return;
+                if (!owner.layoutOrigin.HasValue) return;
                 if (!pointer.Pinned && floating.Count == 0)
                 {
                     PlayerPrefs.DeleteKey(LayoutKey);
@@ -162,7 +161,7 @@ namespace ImmPlayer
             private void ResetPanels()
             {
                 foreach (var tab in new List<WorkspaceTab>(floating.Keys)) DockPage(tab);
-                beforeHelp = null;
+                CloseGuide();
                 pointer.SetPinned(false);
                 PlayerPrefs.DeleteKey(LayoutKey);
                 if (page != null) ClosePage();

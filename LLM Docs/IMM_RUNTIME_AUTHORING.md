@@ -105,11 +105,12 @@ controls and artwork. Keep items open until the interaction is verified.
 13. [ ] Restore floating panel positions across sessions and provide a way
     to recover panels outside the reachable workspace.
     Pin and grip release store positions relative to the initial headset
-    location and horizontal facing in local preferences. The controller
-    guide opens on the hand. Done restores the pinned pose. Reset panels
+    location and horizontal facing in local preferences. Press Menu or use
+    Tools → Controllers to toggle the controller guide. It opens in front
+    of you and remains visible while painting or hiding the panels. Toggle
+    it off and on again to bring it back into view. Settings → Controller
+    guide on startup controls whether it opens at launch. Reset panels
     returns detached pages and clears the saved arrangement.
-    The guide also explains the difference between gripping the panel
-    body and gripping a page title, and how to return detached pages.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
     The main panel keeps Document, Open and Quit in reach. Quit asks for
     confirmation. With unsaved edits, Save leaves the editor open after

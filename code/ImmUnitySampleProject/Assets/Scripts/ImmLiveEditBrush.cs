@@ -338,6 +338,8 @@ namespace ImmPlayer
                     gridGuide.EnableInClassList("primary", brushGrid != null);
                 });
                 AddWireframeTool(guides);
+                guideShortcut = Control(guides, "Controllers", ToggleHelp);
+                guideShortcut.tooltip = "Controller guide";
                 var options = Element(brushBar, "bar");
                 var colors = Element(brushBar, "bar");
                 BuildSwatches(colors, quickSwatches);

@@ -64,7 +64,12 @@ namespace ImmPlayer
 
         private void LateUpdate()
         {
-            if (artistPanel?.UpdateStoryPreview() == true) { artistPanel.HideMonitor(); return; }
+            if (artistPanel?.UpdateStoryPreview() == true)
+            {
+                artistPanel.HideMonitor();
+                artistPanel.UpdateGuide(false);
+                return;
+            }
             if (attached && XRSettings.isDeviceActive)
             {
                 // A small document can attach before the OpenXR session starts.
@@ -291,7 +296,7 @@ namespace ImmPlayer
                           PressurePainting = () => owner.paintTool == PaintTool.Brush &&
                               (ink.Count == 0 ? !pointer.Alternate : !straight) &&
                               ((owner.widthTaper | owner.opacityTaper) & Taper.Pressure) != 0,
-                          ToggleHelp = () => { owner.PlayUiSound(helpOpen); ToggleHelp(); },
+                          ToggleHelp = () => { owner.PlayUiSound(guide != null); ToggleHelp(); },
                           PanelHidden = () => owner.PlayUiSound(true),
                           ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };
                 }
@@ -499,17 +504,6 @@ namespace ImmPlayer
                 CloseViewpoint();
                 owner.CancelImport();
                 folderRequest++;
-                if (helpOpen)
-                {
-                    pinButton.style.display = DisplayStyle.Flex;
-                    if (beforeHelp is Pose pose)
-                    {
-                        pointer.SetPinned(true);
-                        surface.transform.SetPositionAndRotation(pose.position, pose.rotation);
-                        beforeHelp = null;
-                    }
-                    helpOpen = false;
-                }
                 bool inDocument = page.parent == documentBody;
                 page.RemoveFromHierarchy();
                 page = null;
@@ -1311,6 +1305,7 @@ namespace ImmPlayer
                 DrawWireframe();
                 DrawLayerBoxes();
                 panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (IsSpatial) UpdateGuide(visible);
                 foreach (var item in floating.Values) item.Panel.style.display = panel.style.display;
                 if (IsSpatial) UpdateMonitor(visible);
                 if (IsSpatial && visible && (floating.ContainsKey(WorkspaceTab.Performance) ||
@@ -1410,6 +1405,7 @@ namespace ImmPlayer
                 if (boxMesh != null) UnityEngine.Object.Destroy(boxMesh);
                 if (boxMaterial != null) UnityEngine.Object.Destroy(boxMaterial);
                 FinishOpacityRecording(false);
+                CloseGuide();
                 pointer?.Dispose();
                 foreach (var item in floating.Values)
                 {

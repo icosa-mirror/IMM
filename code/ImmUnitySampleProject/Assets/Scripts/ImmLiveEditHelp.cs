@@ -1,12 +1,23 @@
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private bool checkedGuideStartup;
+
         private sealed partial class TimelinePanel
         {
-            private bool helpOpen;
+            private const string GuideStartupKey = "Imm.Editor.ControllerGuideOnStartup";
+            private UIDocument guide;
+            private ImmWorkspacePointer.Surface guideControls;
+            private VisualElement guideContent;
+            private Label guideTitle;
+            private Button guideShortcut;
+            private (PaintTool tool, bool left, bool posing, bool target, bool selected, bool layers,
+                bool recording, bool duplicate, bool multiple, bool all, bool opacity,
+                AutoTarget auto, BlendMode blend)? guideContext;
 
             private VisualElement settingsBody;
 
@@ -67,36 +78,93 @@ namespace ImmPlayer
                 });
                 startup.EnableInClassList("primary", onStartup);
                 Control(options, "Reset panels", ResetPanels);
+                var guides = Element(settingsBody, "bar");
+                bool showGuide = PlayerPrefs.GetInt(GuideStartupKey, 1) != 0;
+                Button startupGuide = null;
+                startupGuide = Control(guides, "Controller guide on startup", () =>
+                {
+                    showGuide = !showGuide;
+                    PlayerPrefs.SetInt(GuideStartupKey, showGuide ? 1 : 0);
+                    startupGuide.EnableInClassList("primary", showGuide);
+                });
+                startupGuide.EnableInClassList("primary", showGuide);
             }
 
             private void ToggleHelp()
             {
-                if (helpOpen) { ClosePage(); return; }
-                if (!BeginPage()) return;
-                helpOpen = true;
-                pinButton.style.display = DisplayStyle.None;
-                if (pointer.Pinned)
+                owner.checkedGuideStartup = true;
+                if (guide != null) { CloseGuide(); return; }
+                if (owner.view == null || pointer == null) return;
+                var head = owner.view.transform;
+                var size = new Vector2(1040, 600);
+                guide = CreateSurface("Controller guide", size);
+                guide.transform.localScale = Vector3.one * 0.14f;
+                guide.transform.SetPositionAndRotation(head.position + head.forward * 1.45f, head.rotation);
+                var board = Element(guide.rootVisualElement, "workspace");
+                board.style.width = size.x;
+                board.style.height = size.y;
+                var top = Element(board, "bar");
+                guideTitle = new Label();
+                guideTitle.AddToClassList("title");
+                top.Add(guideTitle);
+                // Only the two actions intercept the pointer. The mapping itself
+                // stays visible while painting and when hiding the workspace.
+                var actions = Element(top, "bar");
+                Control(actions, "Reset panels", ResetPanels);
+                Control(actions, "Done", CloseGuide, dismiss: true);
+                guideControls = pointer.Register(guide.transform, actions);
+                guideContent = new VisualElement();
+                guideContent.style.flexGrow = 1;
+                board.Add(guideContent);
+                guideShortcut?.EnableInClassList("primary", true);
+                RefreshGuide();
+            }
+
+            private void CloseGuide()
+            {
+                if (guide == null) return;
+                pointer.Unregister(guideControls);
+                guide.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(guide.gameObject);
+                guide = null;
+                guideControls = null;
+                guideContent = null;
+                guideTitle = null;
+                guideContext = null;
+                guideShortcut?.EnableInClassList("primary", false);
+            }
+
+            internal void UpdateGuide(bool visible)
+            {
+                if (visible && layoutRestored && !owner.checkedGuideStartup)
                 {
-                    beforeHelp = new UnityEngine.Pose(surface.transform.position, surface.transform.rotation);
-                    pointer.SetPinned(false);
+                    owner.checkedGuideStartup = true;
+                    if (PlayerPrefs.GetInt(GuideStartupKey, 1) != 0) ToggleHelp();
                 }
-                var top = Element(page, "bar");
-                var title = new Label("CONTROLLER GUIDE");
-                title.AddToClassList("title");
-                top.Add(title);
-                Control(top, "Reset panels", ResetPanels);
-                Control(top, "Done", ClosePage);
-                var hands = Element(page, "guide-hands");
+                if (guide == null) return;
+                guide.rootVisualElement.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (visible) RefreshGuide();
+            }
+
+            private void RefreshGuide()
+            {
                 bool left = owner.leftHanded;
-                var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
                 bool posing = transformLayer >= 0 && transformLayer == owner.selected && !SelectionTargetActive;
+                var context = (owner.paintTool, left, posing, SelectionTargetActive, selectedCount > 0, layersOnly,
+                    recordArmed, animateDuplicates, selectedDrawings.Count > 1, allFrames,
+                    editingKeys && channel == KeyChannel.Opacity, autoTransform, colourMode);
+                if (guideContext.HasValue && guideContext.Value == context) return;
+                guideContext = context;
+                guideContent.Clear();
+                var hands = Element(guideContent, "guide-hands");
+                var tool = Column(left ? "LEFT   /   DRAWING" : "RIGHT   /   DRAWING");
                 var (action, modifier) = owner.paintTool switch
                 {
                     PaintTool.Brush => ("Paint with pressure", "Draw a straight line"),
                     PaintTool.Line => ("Draw a straight line", "Snap line to an axis"),
                     PaintTool.Selection => ("Select strokes", "Firm pull adds / Full pull subtracts"),
                     PaintTool.Grab => ("Pull points inside the sphere at trigger-down", "Stick ↑ ↓ changes inner radius"),
-                    PaintTool.Recolour => ($"Colorize · {colourMode} · {Strength(owner.paintTool):P0}", "Panel trigger + stick ↑ ↓ changes inner radius"),
+                    PaintTool.Recolour => ($"Colorize · {colourMode}", "Panel trigger + stick ↑ ↓ changes inner radius"),
                     PaintTool.Erase => ("Sweep to erase stroke points", null),
                     PaintTool.Thickness => ("Sweep or hold to thicken", "Sweep or hold to thin"),
                     PaintTool.Nudge => ("Push points in the direction of your sweep", null),
@@ -104,7 +172,7 @@ namespace ImmPlayer
                     _ => ("Paint with pressure", null)
                 };
                 string activeTool = ToolName(owner.paintTool);
-                title.text = $"CONTROLLER GUIDE    /    {activeTool}";
+                guideTitle.text = $"CONTROLLER GUIDE    /    {activeTool}";
                 Row(tool, "Trigger", action);
                 Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour from paint or a 2D picture");
@@ -154,7 +222,7 @@ namespace ImmPlayer
                 Row(tool, "Grip panel", "Move panel · release to pin");
                 Row(tool, "Grip page title", "Detach that page · × returns it");
                 Row(support, "Touch panel", "Tap or drag with either hand");
-                Row(support, "Menu button", "Open this guide · Reset panels");
+                Row(support, "Menu button", "Show / hide controller guide");
 
                 var nav = new Label(layersOnly
                     ? "Layers only · Open Timeline to animate."
@@ -169,7 +237,7 @@ namespace ImmPlayer
                     editingKeys && channel == KeyChannel.Opacity ? "Press Rec beside Play, then drag Opacity to record a fade." :
                     "Grip selection to move · Hold panel trigger to copy · Grip empty space to navigate");
                 nav.AddToClassList("guide-nav");
-                page.Add(nav);
+                guideContent.Add(nav);
 
                 VisualElement Column(string heading)
                 {

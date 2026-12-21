@@ -360,7 +360,6 @@ namespace ImmPlayer
             if (!available) return;
             if (requestHelp)
             {
-                hidden = false;
                 ToggleHelp?.Invoke();
             }
             else if (toggle && !onPage)
