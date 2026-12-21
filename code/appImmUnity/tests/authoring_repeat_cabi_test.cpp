@@ -772,6 +772,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     area.tx = 2.5f;
     requireRepeat(ImmAuthoring_SpawnAreaSet(doc, spawn, &area) == 0, "edit spawn");
     present();
+    int32_t eyeLayer = -1;
+    requireRepeat(ImmAuthoring_LayerCreate(doc, sceneRoot, IMM_AUTHORING_LAYER_SPAWN_AREA,
+        "Eye", 3, &eyeLayer) == 0, "create second viewpoint");
+    present();
+    area.trackingLevel = IMM_AUTHORING_SPAWN_TRACKING_EYE;
+    area.tx = -1.5f;
+    requireRepeat(ImmAuthoring_SpawnAreaSet(doc, eyeLayer, &area) == 0, "position eye-level viewpoint");
+    present();
     // One indexed PNG pixel, palette RGB 11 22 33 and tRNS alpha 80 (hex).
     const uint8_t picturePng[] = {
         137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
@@ -977,6 +985,21 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ImmAuthoring_FrameGetDrawingHandle(scene, newPaint, 0, &edited) == 0, "restored paint data");
     requireRepeat(ImmAuthoring_SpawnAreaGet(scene, start, &area) == 0 && area.tx == 2.5f &&
         area.translationMask == 5, "restored spawn");
+    requireRepeat(area.trackingLevel == IMM_AUTHORING_SPAWN_TRACKING_FLOOR, "restore floor reference");
+    int views[2] = {-1, -1};
+    ImmPlayer::SpawnAreaSnapshot snapshot{};
+    requireRepeat(player.GetSpawnAreaSnapshot(scene, snapshot, 2, views) == 2, "two available viewpoints");
+    const int home = ImmAuthoring_GetSpawnAreaLayerId(scene, views[0]) == start ? views[0] : views[1];
+    const int alternate = home == views[0] ? views[1] : views[0];
+    const int eye = ImmAuthoring_GetSpawnAreaLayerId(scene, alternate);
+    requireRepeat(ImmAuthoring_SpawnAreaGet(scene, eye, &area) == 0 && area.tx == -1.5f &&
+        area.trackingLevel == IMM_AUTHORING_SPAWN_TRACKING_EYE && !player.GetSpawnAreaScreenshot(scene, alternate),
+        "second viewpoint keeps its own reference and image");
+    ImmPlayer::SpawnAreaPoseState viewPose{};
+    requireRepeat(player.TrySetActiveSpawnAreaId(scene, alternate, snapshot.evaluationRevision, viewPose) &&
+        player.GetSpawnArea(scene) == alternate && player.GetSpawnAreaSnapshot(scene, snapshot, 2, views) == 2 &&
+        player.TrySetActiveSpawnAreaId(scene, home, snapshot.evaluationRevision, viewPose) &&
+        player.GetSpawnArea(scene) == home, "switch viewpoint and return");
     std::puts("[IMM_SCENE_SAVE] pass=1");
 }
 
