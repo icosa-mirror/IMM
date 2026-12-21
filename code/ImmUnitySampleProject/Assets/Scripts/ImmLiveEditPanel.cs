@@ -21,6 +21,8 @@ namespace ImmPlayer
         private bool leftHanded;
         private const string LeftHandKey = "Imm.Editor.LeftHanded";
         private const string HapticsKey = "Imm.Editor.ButtonHaptics";
+        private const string GimbalStartupKey = "Imm.Editor.GimbalOnStartup";
+        private bool showGimbal;
         [SerializeField, Tooltip("Optional IMM file, Quill.json or Quill project folder. Leave empty to start with a blank paint drawing.")]
         private string startupFile = "";
 
@@ -84,6 +86,7 @@ namespace ImmPlayer
         private void Awake()
         {
             leftHanded = PlayerPrefs.GetInt(LeftHandKey, leftHanded ? 1 : 0) != 0;
+            showGimbal = PlayerPrefs.GetInt(GimbalStartupKey, 0) != 0;
             N.ValidateLayouts();
             window = new Rect(12, 12, 440, Mathf.Max(250, Screen.height - 24));
             view = Camera.main;

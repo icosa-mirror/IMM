@@ -31,7 +31,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private readonly ImmTransformGimbal gimbal = new();
-            private bool showGimbal = true, movingPivot;
+            private bool movingPivot;
             private int snapSteps = 12;
             private bool freeTranslate = true, freeRotate = true, freeScale = true;
 
@@ -84,7 +84,7 @@ namespace ImmPlayer
             {
                 frame = default;
                 inverse = default;
-                if (!showGimbal || !IsSpatial || page != null || !owner.visible ||
+                if (!owner.showGimbal || !IsSpatial || page != null || !owner.visible ||
                     !Ready || (Playing && (!recordArmed || !Posing)) || !owner.timelineClockValid ||
                     (!(acrossLayers && SelectionTargetActive) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
                     return false;
@@ -106,7 +106,7 @@ namespace ImmPlayer
 
             private void DrawGimbal()
             {
-                if (pointer == null || !showGimbal || page != null) return;
+                if (pointer == null || !owner.showGimbal || page != null) return;
                 Pose frame;
                 if (gimbal.Active != Handle.None)
                     frame = PlacePivot(gimbalMotion, gimbal.Origin);
@@ -121,8 +121,8 @@ namespace ImmPlayer
             private void ToggleGimbal()
             {
                 if (gimbal.Active != Handle.None) return;
-                showGimbal = !showGimbal;
-                Notice(showGimbal ? "Gimbal on" : "Gimbal off");
+                owner.showGimbal = !owner.showGimbal;
+                Notice(owner.showGimbal ? "Gimbal on" : "Gimbal off");
             }
 
             private VisualElement transformBody;
@@ -264,9 +264,9 @@ namespace ImmPlayer
                 toggle = Control(bar, "Show gimbal", () =>
                 {
                     ToggleGimbal();
-                    toggle.EnableInClassList("primary", showGimbal);
+                    toggle.EnableInClassList("primary", owner.showGimbal);
                 });
-                toggle.EnableInClassList("primary", showGimbal);
+                toggle.EnableInClassList("primary", owner.showGimbal);
                 Button animate = null;
                 animate = Control(bar, "Animate duplicates", () =>
                 {
@@ -289,7 +289,7 @@ namespace ImmPlayer
                 SetSteps(snapSteps);
                 return () =>
                 {
-                    toggle.EnableInClassList("primary", showGimbal);
+                    toggle.EnableInClassList("primary", owner.showGimbal);
                     animate.SetEnabled(!layersOnly);
                     animate.EnableInClassList("primary", !layersOnly && animateDuplicates);
                     again.SetEnabled(CanRepeatTransform());

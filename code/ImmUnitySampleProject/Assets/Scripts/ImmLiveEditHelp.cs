@@ -42,6 +42,15 @@ namespace ImmPlayer
                     haptics.EnableInClassList("primary", pointer.Haptics);
                 });
                 haptics.EnableInClassList("primary", pointer.Haptics);
+                bool onStartup = UnityEngine.PlayerPrefs.GetInt(GimbalStartupKey, 0) != 0;
+                Button startup = null;
+                startup = Control(options, "Gimbal on startup", () =>
+                {
+                    onStartup = !onStartup;
+                    UnityEngine.PlayerPrefs.SetInt(GimbalStartupKey, onStartup ? 1 : 0);
+                    startup.EnableInClassList("primary", onStartup);
+                });
+                startup.EnableInClassList("primary", onStartup);
                 Control(options, "Reset panels", ResetPanels);
             }
 
