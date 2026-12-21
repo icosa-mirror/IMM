@@ -417,6 +417,16 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         if (cost.layer == layer)
             foundCost = cost.drawCalls == 2 && cost.strokes == 2 && cost.triangles == (7 + 4) * 2;
     requireRepeat(foundCost, "count only the exposed drawing, once per packed brush chunk");
+    const auto listed = [&]() {
+        const int size = GetPaintLayerCosts(doc, costs.data(), costCount);
+        requireRepeat(size >= 0 && size <= costCount, "stable paint layer snapshot capacity");
+        for (int i = 0; i < size; ++i) if (costs[i].layer == layer) return true;
+        return false;
+    };
+    requireRepeat(player.SetLayerVisible(doc, layer, false) && wait([&]() { return !listed(); }),
+        "hidden layer leaves the cost snapshot");
+    requireRepeat(player.ClearLayerVisibilityOverride(doc, layer) && wait(listed),
+        "restored layer returns to the cost snapshot");
     checkFrames(split);
     ImmAuthoringRevisions colorRevision{};
     colorRevision.structSize = sizeof(colorRevision);
