@@ -161,7 +161,7 @@ namespace ImmPlayer
                 var actions = Element(page, "bar");
                 Control(actions, "Cancel", ClosePage);
                 if (edited && owner.canSavePaint)
-                    Control(actions, "Save copy", () => { ClosePage(); OpenFiles(true); });
+                    Control(actions, "Save", () => { ClosePage(); SaveCurrent(); });
                 Control(actions, edited ? "Discard edits and quit" : "Quit", () =>
                 {
                     if (owner.loading || owner.awaitingCommit || owner.pending != 0) return;
@@ -179,11 +179,13 @@ namespace ImmPlayer
                 });
             }
 
-            internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false)
+            internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false,
+                bool newBlank = false, bool snapshot = false)
             {
                 if (!BeginPage(FilesSize, fromDocument)) return;
                 page.AddToClassList("file-browser");
                 savingCopy = save;
+                snapshotOnly = snapshot;
                 importParent = importInto;
                 importingPicture = picture;
                 var top = Element(page, "bar");
@@ -232,13 +234,14 @@ namespace ImmPlayer
                 if (save)
                 {
                     renameCopy = Control(footer, "Name…", ToggleKeyboard);
-                    open = Control(footer, "Save copy", SaveSelectedCopy);
+                    open = Control(footer, snapshotOnly ? "Save copy" : "Save", SaveSelectedCopy);
                     PrepareSaveName();
                 }
                 else if (importParent.HasValue) open = Control(footer, ImportLabel, ImportAsset);
                 else open = Control(footer, "Open", OpenSelectedFile);
                 open.AddToClassList("primary");
                 Browse(save ? SaveFolder() : owner.lastFolder);
+                if (newBlank) SelectBlank(blankRate);
             }
 
             private void ShowStorageRequest()
@@ -461,7 +464,7 @@ namespace ImmPlayer
                 location.text = path ?? (savingCopy ? "Save IMM copy" : importParent.HasValue ? ImportLabel : "Open IMM or Quill");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
-                open.text = savingCopy ? "Save copy" : importParent.HasValue ? ImportLabel : "Open";
+                open.text = savingCopy ? (snapshotOnly ? "Save copy" : "Save") : importParent.HasValue ? ImportLabel : "Open";
                 fileList.itemsSource = Array.Empty<FileEntry>();
                 message.text = "Reading folder…";
                 try

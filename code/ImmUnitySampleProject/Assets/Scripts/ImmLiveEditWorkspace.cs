@@ -192,7 +192,7 @@ namespace ImmPlayer
                 }
                 Control(documentActions, "Open", () => OpenFiles(false));
                 if (spatial) Control(documentActions, "Quit", ConfirmQuit);
-                else Control(documentActions, "Save copy", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
+                else Control(documentActions, "Save as…", () => OpenFiles(true)).SetEnabled(owner.canSavePaint);
                 mode = Control(header, "Layers only", ToggleMode);
                 if (spatial) Control(header, "Inspector", OpenLayerInspector);
                 else Control(header, "Inspector", owner.CloseTimelinePanel);

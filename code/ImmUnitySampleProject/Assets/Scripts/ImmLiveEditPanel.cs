@@ -154,8 +154,7 @@ namespace ImmPlayer
 
         private void NewDocument(int rate)
         {
-            // Edits live in memory and Save copy writes elsewhere. Reuse the pristine
-            // source even when the previous document is still reading from it.
+            // Blank documents always pick a destination before their first save.
             if (!blankTemplates.TryGetValue(rate, out string template) || !File.Exists(template))
                 blankTemplates[rate] = template = ExportBlankTemplate(rate);
             file = template;
@@ -656,27 +655,52 @@ namespace ImmPlayer
 #else
             string path = Path.Combine(Application.persistentDataPath, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.imm");
 #endif
-            WritePaintCopy(path);
+            WriteDocument(path, SaveMode.Copy);
         }
 
         private ulong savedRevision;
 
-        private void WritePaintCopy(string path)
+        private bool HasSaveTarget => !string.IsNullOrEmpty(loadedPath) &&
+            !blankTemplates.ContainsValue(loadedPath) &&
+            string.Equals(Path.GetExtension(loadedPath), ".imm", StringComparison.OrdinalIgnoreCase);
+
+        private enum SaveMode { Copy, SaveAs, Current }
+
+        private void WriteDocument(string path, SaveMode mode)
         {
+            bool replace = mode == SaveMode.Current;
             if (loading || awaitingCommit || pending != 0)
                 throw new InvalidOperationException("Wait for the current edit to finish.");
-            if (File.Exists(path)) throw new IOException("Choose a new filename for the copy.");
+            if (replace && (!HasSaveTarget || path != loadedPath))
+                throw new InvalidOperationException("Only the current IMM file can be replaced.");
+            if (!replace && File.Exists(path)) throw new IOException("Choose a new filename.");
             ReadRevisions();
             if (!HistoryReady(revisions)) throw new InvalidOperationException("Wait for the current edit to finish.");
-            int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, path);
+            string destination = replace ? Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName()) : path;
+            int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
             if (result == -3)
                 throw new InvalidOperationException(ImmLiveDrawingEdits.SupportsSceneSave
-                    ? "Cannot save this copy. Check hidden base layers or edits to legacy paint or timeline formats."
+                    ? "Cannot save. Check hidden base layers or edits to legacy paint or timeline formats."
                     : "Update the native plugin to save scene edits.");
             N.Check(result);
-            savedRevision = revisions.Presented;
+            if (replace)
+            {
+                // The writer creates a complete sibling first. Never delete the live file to make room.
+                try
+                {
+                    if (File.Exists(path)) File.Replace(destination, path, null);
+                    else File.Move(destination, path);
+                }
+                finally { if (File.Exists(destination)) File.Delete(destination); }
+            }
+            if (mode != SaveMode.Copy)
+            {
+                file = loadedPath = path;
+                quickCopyBase = Path.Combine(Path.GetDirectoryName(path), DocumentStem(path));
+                savedRevision = revisions.Presented;
+            }
             lastCopyPath = path;
-            Log($"Saved IMM copy to {path}");
+            Log($"Saved IMM to {path}");
         }
 
         private void BeginLoad()

@@ -89,9 +89,11 @@ controls and artwork. Keep items open until the interaction is verified.
     Tools, Colour or Timeline. The page shows the source, edit status,
     destination folder and most recent copy. Its position is saved with
     the other floating windows.
-    Quick copy opens Save as on first use for each document. Subsequent
-    presses create timestamped IMM copies in the chosen folder. Save as
-    changes the destination. Neither action overwrites an existing file.
+    New opens the frame-rate chooser. Save writes a complete replacement
+    beside the current IMM before switching files. Blank projects and Quill
+    imports first ask for an IMM destination. Save as adopts a new filename.
+    Quick copy writes a timestamped snapshot without changing the active
+    file or clearing unsaved edits. It asks for a location if needed.
     Open and Save as from a floating Document page use that same window.
     While a file dialog is open, other panels are disabled and a visible
     timeline continues to show playback progress. Quick copy needs no
@@ -110,8 +112,8 @@ controls and artwork. Keep items open until the interaction is verified.
     body and gripping a page title, and how to return detached pages.
 14. [ ] Make Quit discoverable in VR and handle unsaved changes.
     The main panel keeps Document, Open and Quit in reach. Quit asks for
-    confirmation. With unsaved edits, Save copy opens the existing file
-    browser and leaves the editor open. Discard edits and quit exits.
+    confirmation. With unsaved edits, Save leaves the editor open after
+    saving. Discard edits and quit exits.
 
 #### Second headset review
 

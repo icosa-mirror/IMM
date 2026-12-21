@@ -14,7 +14,8 @@ namespace ImmPlayer
             private Button renameCopy;
             private string suggestedSaveName;
             private VisualElement documentBody, documentHome;
-            private Button documentTab, documentClose, quickCopyButton, saveAsButton;
+            private Button documentTab, documentClose, quickCopyButton, saveAsButton, saveButton;
+            private bool snapshotOnly;
             private Label documentName, documentStatus, copyFolder, copyResult;
             private string displayedSource, displayedCopy;
             private bool DocumentVisible => activeTab == WorkspaceTab.Document || floating.ContainsKey(WorkspaceTab.Document);
@@ -40,9 +41,11 @@ namespace ImmPlayer
                 documentStatus = Line("", "document-status");
                 var actions = Element(documentHome, "bar");
                 Control(actions, "Open…", () => OpenFiles(false, fromDocument: true));
+                Control(actions, "New…", () => OpenFiles(false, fromDocument: true, newBlank: true));
+                saveButton = Control(actions, "Save", SaveCurrent);
+                saveButton.AddToClassList("primary");
                 saveAsButton = Control(actions, "Save as…", () => OpenFiles(true, fromDocument: true));
                 quickCopyButton = Control(actions, "Quick copy", QuickCopy);
-                quickCopyButton.AddToClassList("primary");
                 quickCopyButton.tooltip = "Save a timestamped IMM copy without overwriting previous copies";
                 Line("Quick copy destination", "document-heading");
                 copyFolder = Line("", "document-path");
@@ -59,7 +62,7 @@ namespace ImmPlayer
                     displayedCopy = owner.lastCopyPath;
                     documentName.text = string.IsNullOrEmpty(displayedSource) ? "Untitled" : DocumentStem(displayedSource);
                     copyFolder.text = string.IsNullOrEmpty(owner.quickCopyBase)
-                        ? "Choose a folder and name on your first quick copy."
+                        ? owner.HasSaveTarget ? SourceFolder(owner.loadedPath) : "Choose a folder and name on your first quick copy."
                         : Path.GetDirectoryName(owner.quickCopyBase);
                     copyResult.text = displayedCopy == null ? "" : $"Saved {Path.GetFileName(displayedCopy)}";
                 }
@@ -70,20 +73,42 @@ namespace ImmPlayer
                 {
                     quickCopyButton.SetEnabled(canSave);
                     saveAsButton.SetEnabled(canSave);
+                    saveButton.SetEnabled(canSave);
+                }
+            }
+
+            private void SaveCurrent()
+            {
+                if (!owner.HasSaveTarget)
+                {
+                    OpenFiles(true, fromDocument: DocumentVisible);
+                    return;
+                }
+                try
+                {
+                    owner.WriteDocument(owner.loadedPath, SaveMode.Current);
+                    Notice($"Saved {Path.GetFileName(owner.loadedPath)}");
+                }
+                catch (Exception error)
+                {
+                    copyResult.text = error.Message;
+                    Notice(error.Message);
                 }
             }
 
             private void QuickCopy()
             {
+                if (owner.quickCopyBase == null && owner.HasSaveTarget)
+                    owner.quickCopyBase = Path.Combine(SourceFolder(owner.loadedPath), DocumentStem(owner.loadedPath));
                 if (string.IsNullOrEmpty(owner.quickCopyBase))
                 {
-                    OpenFiles(true, fromDocument: true);
+                    OpenFiles(true, fromDocument: true, snapshot: true);
                     return;
                 }
                 try
                 {
                     string path = $"{owner.quickCopyBase}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.imm";
-                    owner.WritePaintCopy(path);
+                    owner.WriteDocument(path, SaveMode.Copy);
                     Notice($"Saved {Path.GetFileName(path)}");
                 }
                 catch (Exception error)
@@ -106,14 +131,14 @@ namespace ImmPlayer
             private void PrepareSaveName()
             {
                 string stem = DocumentStem(owner.loadedPath);
-                suggestedSaveName = inputText = $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}";
+                suggestedSaveName = inputText = snapshotOnly ? $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}" : stem;
             }
 
             private void ShowSaveName()
             {
                 bool valid = folder != null && !string.IsNullOrWhiteSpace(inputText);
                 message.text = folder == null ? "Choose a destination folder." :
-                    valid ? $"{inputText.Trim()}.imm" : "Enter a name for this copy.";
+                    valid ? $"{inputText.Trim()}.imm" : "Enter a filename.";
                 renameCopy.SetEnabled(folder != null);
                 open.SetEnabled(valid);
             }
@@ -124,9 +149,12 @@ namespace ImmPlayer
                 try
                 {
                     string name = $"{inputText.Trim()}.imm";
-                    owner.WritePaintCopy(Path.Combine(folder, name));
-                    string stem = inputText.Trim() == suggestedSaveName ? DocumentStem(owner.loadedPath) : inputText.Trim();
-                    owner.quickCopyBase = Path.Combine(folder, stem);
+                    owner.WriteDocument(Path.Combine(folder, name), snapshotOnly ? SaveMode.Copy : SaveMode.SaveAs);
+                    if (snapshotOnly)
+                    {
+                        string stem = inputText.Trim() == suggestedSaveName ? DocumentStem(owner.loadedPath) : inputText.Trim();
+                        owner.quickCopyBase = Path.Combine(folder, stem);
+                    }
                     owner.lastSaveFolder = owner.lastFolder = folder;
                     ClosePage();
                     Notice($"Saved {name}");
