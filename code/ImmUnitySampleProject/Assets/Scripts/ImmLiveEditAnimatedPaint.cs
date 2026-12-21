@@ -215,7 +215,10 @@ namespace ImmPlayer
                     owner.revisions.Presented != inkRevision || !owner.timelineClockValid)
                     throw new InvalidOperationException("The layer changed during the stroke.");
                 long now = owner.timelineClock.local;
-                if (!Playing || !owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out _))
+                // A Stop freezes time, not the artist's hand. Keep sampling the
+                // exposed drawing until trigger-up, including the last boundary
+                // crossed before playback stopped.
+                if (!owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out _))
                 {
                     FinishPass();
                     return;
