@@ -185,9 +185,11 @@ controls and artwork. Keep items open until the interaction is verified.
     source budget is 128 MiB. Use a native plugin with sound capture support.
     Turn off Include sound for a silent render.
 
-   Windows also offers **Render MP4**. Install FFmpeg with libx264 and AAC
-   on PATH or set `IMM_FFMPEG` to its absolute executable path before launching
-   Unity. The editor keeps the PNGs and optional WAV alongside `video.mp4`.
+   Windows also offers **Render MP4** with the [bundled FFmpeg encoder](../code/ImmUnitySampleProject/Support/ThirdParty/ffmpeg/README.md).
+   Play mode uses the project copy. Windows x64 builds containing Editor UI
+   include the encoder and notices under `StreamingAssets/ffmpeg`. No installation
+   is needed. Developers can override the executable with an absolute path in
+   `IMM_FFMPEG`. The editor keeps the PNGs and optional WAV alongside `video.mp4`.
    The first shot determines the video dimensions. Shots with other aspects
    are padded to fit. Choose 1920 with a 16:9 camera for 1080p. Quest produces
    the same frame sequence and mixdown without requiring a video encoder.

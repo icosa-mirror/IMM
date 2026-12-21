@@ -124,10 +124,12 @@ namespace ImmPlayer
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
                 if (!single && count > 0)
                 {
-                    string ffmpeg = ImmLiveEditCameraVideo.FindEncoder();
+                    string ffmpeg = ImmLiveEditCameraVideo.FindEncoder(Application.isEditor
+                        ? Path.Combine(Application.dataPath, "..", "Support", "ThirdParty")
+                        : Application.streamingAssetsPath);
                     video = Control(row, "Render MP4", () => StartRender(ffmpeg));
                     video.SetEnabled(ffmpeg != null);
-                    if (ffmpeg == null) status.text = "MP4 requires FFmpeg on PATH or IMM_FFMPEG.";
+                    if (ffmpeg == null) status.text = "Bundled encoder missing. PNG sequence available.";
                 }
 #endif
             }

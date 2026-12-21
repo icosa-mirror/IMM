@@ -14,19 +14,13 @@ namespace ImmPlayer
         private readonly string temporary, destination;
         private volatile string error;
 
-        internal static string FindEncoder()
+        internal static string FindEncoder(string bundleRoot)
         {
             string configured = Environment.GetEnvironmentVariable("IMM_FFMPEG");
             if (!string.IsNullOrEmpty(configured) && Path.IsPathRooted(configured) && File.Exists(configured))
                 return configured;
-            foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-            {
-                string directory = entry.Trim().Trim('"');
-                if (string.IsNullOrEmpty(directory) || !Path.IsPathRooted(directory)) continue;
-                string path = Path.Combine(directory, "ffmpeg.exe");
-                if (File.Exists(path)) return path;
-            }
-            return null;
+            string path = Path.GetFullPath(Path.Combine(bundleRoot, "ffmpeg", "bin", "ffmpeg.exe"));
+            return File.Exists(path) ? path : null;
         }
 
         internal ImmLiveEditCameraVideo(string executable, string folder, int rate, int width, int height,
