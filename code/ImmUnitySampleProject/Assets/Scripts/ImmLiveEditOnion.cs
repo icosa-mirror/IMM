@@ -286,6 +286,13 @@ namespace ImmPlayer
                 previewGeometry.Apply(mesh);
             }
 
+            internal void SetEraseTarget(ImmLiveDrawingEdits.Stroke stroke)
+            {
+                previewGeometry.Clear();
+                previewGeometry.Add(stroke, new Color(1f, 0.42f, 0.04f), 1);
+                previewGeometry.Apply(mesh);
+            }
+
             internal void SetSelection(IList<ImmLiveDrawingEdits.Stroke> strokes)
             {
                 previewGeometry.Clear();

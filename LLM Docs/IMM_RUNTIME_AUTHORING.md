@@ -37,6 +37,10 @@ controls and artwork. Keep items open until the interaction is verified.
    the opposite controller and mirrors the controller guide. Button
    vibration follows the hand pressing the control. UI sound adjusts
    button clicks and dismissals independently of document playback.
+   Enable Erase touch preview to highlight the stroke under the tip by
+   resting a thumb on the drawing hand's A or X button. Press to erase.
+   This requires a controller with button touch sensing and native stroke
+   queries. With a selection, pressing deletes the selected strokes instead.
    These preferences persist between sessions.
    Gripping selected strokes during playback pauses at the hit and
    starts the move or ALT copy in that gesture. Empty-space navigation

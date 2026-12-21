@@ -224,17 +224,29 @@ namespace ImmPlayer
                 preview?.Hide();
             }
 
+            // Hover and press share eligibility checks. A hover must not write
+            // to the current stroke or emit notices as the tip crosses layers.
+            private string PaintTargetError(out int slot, out float opacity)
+            {
+                slot = -1;
+                opacity = 0;
+                if (SelectionLocked) return "Layer locked";
+                slot = CurrentSlot();
+                if (slot < 0) return "Select a paint layer and frame.";
+                if (!Ready) return "Finish the current edit before painting.";
+                var state = owner.document.GetLayerDiagnostics(owner.selected);
+                if (owner.workspaceHidden.Contains(owner.selected) || state?.IsWorldVisible != true)
+                    return "Show the layer before painting.";
+                opacity = state.Value.WorldOpacity;
+                return null;
+            }
+
             private bool ResolvePaintTarget(bool running = false)
             {
                 if (page != null) return false;
-                if (SelectionLocked) { Notice("Layer locked"); return false; }
-                inkSlot = CurrentSlot();
-                if (inkSlot < 0) { Notice("Select a paint layer and frame."); return false; }
-                if (!Ready) { Notice("Finish the current edit before painting."); return false; }
+                string error = PaintTargetError(out inkSlot, out _);
+                if (error != null) { Notice(error); return false; }
                 inkLayer = owner.selected;
-                if (owner.workspaceHidden.Contains(inkLayer) ||
-                    owner.document.GetLayerDiagnostics(inkLayer)?.IsWorldVisible != true)
-                { Notice("Show the layer before painting."); return false; }
                 if (Playing && !running) owner.document.Pause();
                 inkRevision = owner.HistoryRevisions().Presented;
                 if (!TryWorldToInk(inkLayer, out worldToInk)) { Notice("Layer scale is zero."); return false; }

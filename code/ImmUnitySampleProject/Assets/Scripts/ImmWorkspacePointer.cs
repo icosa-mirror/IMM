@@ -159,6 +159,7 @@ namespace ImmPlayer
         internal System.Action<Pose, float, bool> Paint;
         internal System.Action CancelPaint;
         internal Action<Pose> Erase;
+        internal Action<Pose> PreviewErase;
         internal Action<Pose> Pick;
         // A button that just recalled the panel must be released before picking.
         private bool primaryHeld, secondaryHeld = true;
@@ -610,6 +611,9 @@ namespace ImmPlayer
             bool available = !GrippingControl && !overPanel && !trigger && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
             RouteButtons(aim, primary, secondary, available);
+            if (available && !primary && !secondary && PreviewErase != null &&
+                device.TryGetFeatureValue(CommonUsages.primaryTouch, out bool touching) && touching)
+                PreviewErase(aim);
             bool inStroke = !GrippingControl && trigger && (drawing || (!pressed && !overPanel));
             ToolStick?.Invoke(stick, available && !primary && !secondary, inStroke);
             if (GrippingControl)

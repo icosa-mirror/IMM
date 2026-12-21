@@ -1417,6 +1417,7 @@ namespace ImmPlayer
                 floating.Clear();
                 if (tipObject != null) UnityEngine.Object.Destroy(tipObject);
                 preview?.Dispose();
+                erasePreview?.Dispose();
                 ClearPointSweep();
                 ReleaseSelectionPreviews(0);
                 previousPass?.Dispose();

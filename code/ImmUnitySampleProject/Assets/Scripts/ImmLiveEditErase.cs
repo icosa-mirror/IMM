@@ -20,7 +20,8 @@ namespace ImmPlayer
                 }
                 try
                 {
-                    if (!TryGrabStroke(aim, PickRadius, out ulong drawing, out var hit)) return;
+                    if (!TryGrabStroke(aim, false, out ulong drawing, out var hit, out _)) return;
+                    ReadPickedStroke(ref hit);
 
                     EraseStroke(drawing, hit);
                     if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
@@ -32,10 +33,10 @@ namespace ImmPlayer
             {
                 owner.Submit("Erase stroke", () =>
                 {
-                    owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing, hit.Index);
+                    owner.RecordTimelineBefore(hit.Layer, PaintStrokeProperty, drawing, hit.Index);
                     var entry = owner.historyRecording;
                     entry.KeepPlaybackOnPublish = Playing;
-                    if (entry.Before.Revision != inkRevision)
+                    if (entry.Before.Revision != hit.Revision)
                         throw new System.InvalidOperationException("Drawing changed before editing the stroke.");
                     entry.Stroke = hit.Stroke;
                     entry.Erased = true;
@@ -45,21 +46,52 @@ namespace ImmPlayer
                 });
             }
 
-            private bool TryGrabStroke(Pose aim, float radius, out ulong drawing, out StrokeHit hit)
+            private StrokeGhost erasePreview;
+            private (int layer, ulong drawing, ulong revision, int index) previewTarget;
+
+            private void PreviewErase(Pose aim)
+            {
+                if (page != null || ink.Count != 0 || selectedCount > 0 || useLegacyPicking || !Ready) return;
+                try
+                {
+                    if (!TryGrabStroke(aim, true, out ulong drawing, out var hit, out var inverse)) return;
+                    var key = (hit.Layer, drawing, hit.Revision, hit.Index);
+                    if (erasePreview == null || previewTarget != key)
+                    {
+                        ReadPickedStroke(ref hit);
+                        erasePreview ??= new StrokeGhost();
+                        erasePreview.SetEraseTarget(hit.Stroke);
+                        previewTarget = key;
+                    }
+                    erasePreview.Render(inverse.inverse, owner.view);
+                }
+                catch (System.InvalidOperationException)
+                {
+                    // A presented drawing can change between the query and the read.
+                    // Do not draw a stale target. A press always queries again.
+                }
+            }
+
+            private bool TryGrabStroke(Pose aim, bool previewOnly, out ulong drawing, out StrokeHit hit,
+                out Matrix4x4 inverse)
             {
                 drawing = 0;
-                hit = new StrokeHit { DistanceSquared = radius * radius };
-                if (!ResolvePaintTarget(running: true)) return false;
-                if (owner.document.GetLayerDiagnostics(inkLayer)?.WorldOpacity <= 0)
+                inverse = default;
+                hit = new StrokeHit { DistanceSquared = PickRadius * PickRadius };
+                bool Miss(string message)
                 {
-                    Notice("Layer is transparent");
+                    if (!previewOnly) Notice(message);
                     return false;
                 }
-                N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out drawing));
-                FindStroke(inkLayer, drawing, inkRevision, worldToInk, TipPosition(aim), ref hit);
-                ReadPickedStroke(ref hit);
-                if (!hit.Found) Notice("No stroke near tip");
-                return hit.Found;
+                string error = PaintTargetError(out int slot, out float opacity);
+                if (error != null) return Miss(error);
+                if (opacity <= 0) return Miss("Layer is transparent");
+                int layer = owner.selected;
+                if (!TryWorldToInk(layer, out inverse)) return Miss("Layer scale is zero.");
+                ulong revision = previewOnly ? owner.revisions.Presented : owner.HistoryRevisions().Presented;
+                N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, layer, slot, out drawing));
+                FindStroke(layer, drawing, revision, inverse, TipPosition(aim), ref hit, indexedOnly: previewOnly);
+                return hit.Found || Miss("No stroke near tip");
             }
 
             private const float PickRadius = 0.01f;
@@ -166,7 +198,7 @@ namespace ImmPlayer
             }
 
             private void FindStroke(int layer, ulong drawing, ulong revision, Matrix4x4 inverse,
-                Vector3 position, ref StrokeHit hit)
+                Vector3 position, ref StrokeHit hit, bool indexedOnly = false)
             {
                 int doc = owner.Doc;
                 Vector3 tip = inverse.MultiplyPoint3x4(position);
@@ -178,7 +210,7 @@ namespace ImmPlayer
                     From = tip, Radius = Mathf.Sqrt(hit.DistanceSquared * scaleSquared),
                     Eye = inverse.MultiplyPoint3x4(owner.view.transform.position)
                 });
-                if (count == 0) return;
+                if (count == 0 || (count < 0 && indexedOnly)) return;
                 if (count > 0)
                 {
                     var match = queryHits[0];
@@ -212,6 +244,7 @@ namespace ImmPlayer
                         hit.Pending = null;
                         hit.Found = true;
                         hit.Layer = layer;
+                        hit.Revision = revision;
                         hit.Index = i;
                         hit.Stroke = stroke;
                         hit.Source = metadata;

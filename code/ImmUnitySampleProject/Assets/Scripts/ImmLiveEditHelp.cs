@@ -10,6 +10,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private const string GuideStartupKey = "Imm.Editor.ControllerGuideOnStartup";
+            private const string TouchPreviewKey = "Imm.Editor.EraseTouchPreview";
             private UIDocument guide;
             private ImmWorkspacePointer.Surface guideControls;
             private VisualElement guideContent;
@@ -17,7 +18,7 @@ namespace ImmPlayer
             private Button guideShortcut;
             private (PaintTool tool, bool left, bool posing, bool target, bool selected, bool layers,
                 bool recording, bool duplicate, bool multiple, bool all, bool opacity,
-                AutoTarget auto, BlendMode blend)? guideContext;
+                AutoTarget auto, BlendMode blend, bool touchPreview)? guideContext;
 
             private VisualElement settingsBody;
 
@@ -88,6 +89,17 @@ namespace ImmPlayer
                     startupGuide.EnableInClassList("primary", showGuide);
                 });
                 startupGuide.EnableInClassList("primary", showGuide);
+                pointer.PreviewErase = PlayerPrefs.GetInt(TouchPreviewKey, 0) != 0 ? PreviewErase : null;
+                Button previewErase = null;
+                previewErase = Control(guides, "Erase touch preview", () =>
+                {
+                    bool enabled = pointer.PreviewErase == null;
+                    pointer.PreviewErase = enabled ? PreviewErase : null;
+                    PlayerPrefs.SetInt(TouchPreviewKey, enabled ? 1 : 0);
+                    previewErase.EnableInClassList("primary", enabled);
+                });
+                previewErase.EnableInClassList("primary", pointer.PreviewErase != null);
+                previewErase.tooltip = "Touch the drawing hand's erase button to highlight its target";
 
                 var sound = Element(settingsBody, "bar");
                 sound.Add(new Label("UI sound"));
@@ -173,7 +185,7 @@ namespace ImmPlayer
                 bool posing = transformLayer >= 0 && transformLayer == owner.selected && !SelectionTargetActive;
                 var context = (owner.paintTool, left, posing, SelectionTargetActive, selectedCount > 0, layersOnly,
                     recordArmed, animateDuplicates, selectedDrawings.Count > 1, allFrames,
-                    editingKeys && channel == KeyChannel.Opacity, autoTransform, colourMode);
+                    editingKeys && channel == KeyChannel.Opacity, autoTransform, colourMode, pointer.PreviewErase != null);
                 if (guideContext.HasValue && guideContext.Value == context) return;
                 guideContext = context;
                 guideContent.Clear();
@@ -195,7 +207,8 @@ namespace ImmPlayer
                 string activeTool = ToolName(owner.paintTool);
                 guideTitle.text = $"CONTROLLER GUIDE    /    {activeTool}";
                 Row(tool, "Trigger", action);
-                Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" : "Erase stroke near tip");
+                Row(tool, left ? "X" : "A", selectedCount > 0 ? "Delete selected strokes" :
+                    pointer.PreviewErase != null ? "Touch to preview · press to erase" : "Erase stroke near tip");
                 Row(tool, left ? "Y" : "B", "Pick colour from paint or a 2D picture");
                 if (posing || SelectionTargetActive)
                 {
