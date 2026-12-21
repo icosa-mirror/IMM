@@ -169,7 +169,10 @@ namespace ImmPlayer
         {
             var background = new Color(0.6f, 0.6f, 0.6f).linear;
             using var sequence = ExportSequence.Create(ExportSequenceType.Animated, (uint)rate, background, default);
-            var paint = sequence?.CreatePaintLayer("Paint");
+            var initial = sequence?.CreateSpawnAreaLayer("Initial viewpoint", floorLevel: true);
+            if (initial == null || !sequence.SetInitialSpawnArea(initial))
+                throw new InvalidOperationException("Could not create the initial viewpoint.");
+            var paint = sequence.CreatePaintLayer("Paint");
             using (var drawing = paint?.CreateDrawing())
             {
                 if (drawing == null || !drawing.Init(0))

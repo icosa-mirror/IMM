@@ -481,6 +481,7 @@ namespace ImmPlayer
             private void ClosePage()
             {
                 CloseSound();
+                CloseViewpoint();
                 owner.CancelImport();
                 folderRequest++;
                 if (helpOpen)
@@ -596,11 +597,16 @@ namespace ImmPlayer
                 {
                     var node = (LayerNode)row.userData;
                     if (node.Info.Type == ImmDocument.LayerType.Sound) { OpenSound(node); return; }
+                    if (node.Info.Type == ImmDocument.LayerType.SpawnArea) { OpenViewpoint(node); return; }
                     int id = node.Info.Id;
                     if (!folded.Add(id)) folded.Remove(id);
                     RefreshRows();
                 });
-                fold.generateVisualContent += PaintSpeaker;
+                fold.generateVisualContent += context =>
+                {
+                    if (fold.ClassListContains("viewpoint")) DrawLayerIcon(context, LayerIcon.Viewpoint);
+                    else PaintSpeaker(context);
+                };
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
                 name.AddToClassList("name");
                 var box = Control(row, "", () =>
@@ -637,10 +643,12 @@ namespace ImmPlayer
                 eye.MarkDirtyRepaint();
                 var fold = (Button)row[1];
                 bool sound = node.Info.Type == ImmDocument.LayerType.Sound;
-                fold.text = sound ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
-                fold.tooltip = sound ? "Sound settings" : "";
+                bool viewpoint = node.Info.Type == ImmDocument.LayerType.SpawnArea;
+                fold.EnableInClassList("viewpoint", viewpoint);
+                fold.text = sound || viewpoint ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
+                fold.tooltip = sound ? "Sound settings" : viewpoint ? "Viewpoint settings" : "";
                 fold.EnableInClassList("speaker", sound);
-                fold.style.visibility = sound || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+                fold.style.visibility = sound || viewpoint || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
                 fold.MarkDirtyRepaint();
                 // Each icon takes 40 pixels plus its two 3-pixel margins.
                 int width = layersOnly ? DefaultNameWidth - 5 * 46 : nameWidth - 6 * 46;
@@ -1266,6 +1274,7 @@ namespace ImmPlayer
                 DrawSelection();
                 DrawGimbal();
                 updateSound?.Invoke();
+                updateViewpoint?.Invoke();
                 if (page != null && !floating.ContainsKey(WorkspaceTab.Timeline) &&
                     !(page.parent == documentBody && activeTab == WorkspaceTab.Timeline)) return;
                 UpdateFeedback();
@@ -1287,6 +1296,7 @@ namespace ImmPlayer
                 addPaint.tooltip = moveStrokes ? "Move selected strokes to a new paint layer" : "Create an empty paint layer";
                 addPaint.SetEnabled(canCreate && (!moveStrokes || (owner.canSavePaint && SelectionCurrent())));
                 addGroup.SetEnabled(canCreate);
+                addViewpoint.SetEnabled(canCreate && owner.canSavePaint);
                 addCamera.SetEnabled(canCreate && cameraTrack != null && owner.canSavePaint);
                 addSequence.SetEnabled(canCreate);
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);
@@ -1314,6 +1324,7 @@ namespace ImmPlayer
             {
                 EndStoryPreview();
                 CloseSound();
+                CloseViewpoint();
                 owner.CancelImport();
                 folderRequest++;
                 EndSelectionGrip();

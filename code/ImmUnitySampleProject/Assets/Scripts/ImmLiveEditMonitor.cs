@@ -373,21 +373,24 @@ namespace ImmPlayer
                 cameraFrustum = Lines("Camera field of view", 0.48f);
             }
 
+            private static Camera CreateSceneCamera(string name)
+            {
+                var go = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
+                var camera = go.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.stereoTargetEye = StereoTargetEyeMask.None;
+                camera.GetUniversalAdditionalCameraData().allowXRRendering = false;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.cullingMask = 0; // The IMM renderer pass supplies the scene, without editor objects.
+                camera.allowMSAA = false;
+                camera.allowHDR = false;
+                go.AddComponent<ImmCamera>();
+                return camera;
+            }
+
             private void RenderMonitor(ImmCameraLens lens, Pose pose)
             {
-                if (monitorCamera == null)
-                {
-                    var go = new GameObject("IMM Monitor") { hideFlags = HideFlags.HideAndDontSave };
-                    monitorCamera = go.AddComponent<Camera>();
-                    monitorCamera.enabled = false;
-                    monitorCamera.stereoTargetEye = StereoTargetEyeMask.None;
-                    monitorCamera.GetUniversalAdditionalCameraData().allowXRRendering = false;
-                    monitorCamera.clearFlags = CameraClearFlags.SolidColor;
-                    monitorCamera.cullingMask = 0; // The IMM renderer pass supplies the scene, without editor objects.
-                    monitorCamera.allowMSAA = false;
-                    monitorCamera.allowHDR = false;
-                    go.AddComponent<ImmCamera>();
-                }
+                if (monitorCamera == null) monitorCamera = CreateSceneCamera("IMM Monitor");
                 var placement = owner.navigation.View;
                 var forward = placement.MultiplyVector(pose.rotation * Vector3.forward);
                 var up = placement.MultiplyVector(pose.rotation * Vector3.up);

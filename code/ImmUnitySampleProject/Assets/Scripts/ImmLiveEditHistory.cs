@@ -12,11 +12,16 @@ namespace ImmPlayer
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
         private const int CameraTrackProperty = -18;
+        private const int ViewpointProperty = -19;
+        private const int InitialViewpointProperty = -20;
+        private bool pendingViewpointMetadata;
 
         private sealed class TimelineState
         {
             internal uint[] Rates = Array.Empty<uint>();
             internal CameraTrackState Cameras;
+            internal ImmLiveDrawingEdits.SpawnArea? Viewpoint;
+            internal int InitialViewpoint = -1;
             internal float SoundGain;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
@@ -120,7 +125,14 @@ namespace ImmPlayer
                 throw new InvalidOperationException("Wait for the current edit to finish before changing this track.");
             var state = new TimelineState { Revision = before.Presented };
             if (entry.FallbackLayer.HasValue) state.LayerPresent = treeNodes.ContainsKey(layer);
-            if (property == CameraTrackProperty)
+            if (property == ViewpointProperty)
+            {
+                N.Check(ImmLiveDrawingEdits.GetSpawnArea(Doc, layer, out var area));
+                state.Viewpoint = area;
+            }
+            else if (property == InitialViewpointProperty)
+                state.InitialViewpoint = ImmLiveDrawingEdits.GetSpawnAreaLayerId(Doc, -1);
+            else if (property == CameraTrackProperty)
                 state.Cameras = ReadCameraTrack() ?? throw new InvalidOperationException("Camera track unavailable.");
             else if (property == BackgroundProperty)
                 state.Colors = new[] { ReadBackground() };
@@ -249,7 +261,7 @@ namespace ImmPlayer
                 artistPanel?.FocusLayer(focus, focus != edit.Layer ? "Selected" : undo ? "Restored" : "Added");
                 return;
             }
-            if (edit.Property is BackgroundProperty or CameraTrackProperty) return;
+            if (edit.Property is BackgroundProperty or CameraTrackProperty or ViewpointProperty or InitialViewpointProperty) return;
             if (edit.Property == FrameRateProperty)
             {
                 timelineFrameRate = undo ? edit.OriginalViewRate : (int)edit.After.Rates[0];
@@ -302,6 +314,7 @@ namespace ImmPlayer
         {
             continueDrawingCopy = null;
             pendingNewLayer = -1;
+            pendingViewpointMetadata = false;
             onLayerCreated = null;
             foreach (var edit in timelineUndo) ReleaseSuspendedLayer(edit, false);
             timelineUndo.Clear(); DiscardRedo();
@@ -314,6 +327,7 @@ namespace ImmPlayer
         {
             continueDrawingCopy = null;
             pendingNewLayer = -1;
+            pendingViewpointMetadata = false;
             onLayerCreated = null;
             historyRecording = historyReplay = null;
         }
@@ -333,6 +347,15 @@ namespace ImmPlayer
                 continueDrawingCopy = null;
                 historyPresented = revisions.Presented;
                 next(historyPresented);
+                return;
+            }
+            // Adding a viewpoint or replacing its screenshot leaves existing layer
+            // and drawing handles intact. Neither operation retains an undo image.
+            if (pendingViewpointMetadata)
+            {
+                pendingViewpointMetadata = false;
+                DiscardRedo();
+                historyPresented = revisions.Presented;
                 return;
             }
             if (pendingNewLayer >= 0)
@@ -423,7 +446,8 @@ namespace ImmPlayer
                 }
                 return true;
             }
-            if (a.LayerPresent != b.LayerPresent) return false;
+            if (a.LayerPresent != b.LayerPresent || a.InitialViewpoint != b.InitialViewpoint ||
+                !Nullable.Equals(a.Viewpoint, b.Viewpoint)) return false;
             if (a.Cameras != null || b.Cameras != null) return a.Cameras?.Matches(b.Cameras) == true;
             if (a.Rates.Length != b.Rates.Length) return false;
             for (int i = 0; i < a.Rates.Length; ++i)
@@ -474,6 +498,8 @@ namespace ImmPlayer
             if (!HistoryReady(currentRevision))
             { Log("Wait for the current edit to finish before undoing or redoing."); return; }
             TimelineEdit entry = from[from.Count - 1];
+            if (entry.Property is (ViewpointProperty or InitialViewpointProperty) && TimelinePreviewActive)
+            { Log("Exit timeline preview before changing viewpoints."); return; }
             if (entry.Property == CameraTrackProperty && TimelinePreviewActive)
             { Log("Exit timeline preview before changing cameras."); return; }
             if (entry.Property == BackgroundProperty && TimelinePreviewActive)
@@ -513,6 +539,10 @@ namespace ImmPlayer
             }
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
+                if (entry.Property == ViewpointProperty)
+                    return ImmLiveDrawingEdits.SetSpawnArea(Doc, entry.Layer, target.Viewpoint.Value);
+                if (entry.Property == InitialViewpointProperty)
+                    return ImmLiveDrawingEdits.SetInitialSpawnArea(Doc, target.InitialViewpoint);
                 if (entry.Property == BackgroundProperty) return QueueBackground(target.Colors[0]);
                 if (entry.KeyLayers != null)
                 {

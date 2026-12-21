@@ -169,7 +169,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, addSequence, addPicture, layerUp, layerDown, deleteLayer, centreLayer;
+            private Button addPaint, addGroup, addSequence, addViewpoint, addPicture, layerUp, layerDown, deleteLayer, centreLayer;
             private Button duplicateLayer, mergeLayer;
 
             // ImmAuthoringLayerType values accepted by LayerCreateAt.
@@ -183,6 +183,8 @@ namespace ImmPlayer
                 addPaint = Control(layerBar, "+ Paint", () => CreateLayer(NewLayer.Paint));
                 addGroup = LayerButton("Create a group", LayerIcon.Group, () => CreateLayer(NewLayer.Group));
                 addSequence = LayerButton("Create a sequence", LayerIcon.Sequence, () => CreateLayer(NewLayer.Sequence));
+                addViewpoint = LayerButton("Create a viewpoint here", LayerIcon.AddViewpoint, CreateViewpoint);
+                if (!IsSpatial) addViewpoint.style.display = DisplayStyle.None;
                 addCamera = LayerButton("Create a camera at the current view", LayerIcon.Camera, CreateCamera);
                 if (!IsSpatial) addCamera.style.display = DisplayStyle.None;
                 addPicture = LayerButton("Import a picture", LayerIcon.Picture, () =>
@@ -243,13 +245,14 @@ namespace ImmPlayer
 
             private enum LayerIcon
             {
-                Group, Sequence, Picture, Camera, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
+                Group, Sequence, Picture, Camera, AddViewpoint, Viewpoint, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
                 Frames, Visibility, AllKeys, ChildKeys, Reverse, AddKey, AddChildKeys, Paste
             }
 
             private Button LayerButton(string label, LayerIcon icon, Action action, VisualElement bar = null)
             {
                 var button = Control(bar ?? layerBar, "", action);
+                if (bar == null) button.style.minWidth = 36;
                 button.name = bar == null ? $"Layer{icon}" : $"Track{icon}";
                 button.tooltip = label;
                 button.generateVisualContent += context => DrawLayerIcon(context, icon);
@@ -269,7 +272,7 @@ namespace ImmPlayer
                 {
                     Start(x, y); To(x + w, y); To(x + w, y + h); To(x, y + h); pen.ClosePath();
                 }
-                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture or LayerIcon.Camera)
+                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture or LayerIcon.Camera or LayerIcon.AddViewpoint)
                 {
                     Start(-13, -6); To(-5, -6);
                     Start(-9, -10); To(-9, -2);
@@ -328,6 +331,13 @@ namespace ImmPlayer
                     case LayerIcon.Sequence:
                         Box(-3, -8, 15, 16);
                         Start(2, -4); To(8, 0); To(2, 4); pen.ClosePath();
+                        break;
+                    case LayerIcon.AddViewpoint:
+                    case LayerIcon.Viewpoint:
+                        float pin = icon == LayerIcon.AddViewpoint ? 4 : 0;
+                        Start(pin, 10); To(pin - 6, 0); To(pin - 6, -5); To(pin - 3, -8);
+                        To(pin + 3, -8); To(pin + 6, -5); To(pin + 6, 0); pen.ClosePath();
+                        Diamond(pin, -2, 2.5f);
                         break;
                     case LayerIcon.Camera:
                         Box(-6, -4, 11, 12);

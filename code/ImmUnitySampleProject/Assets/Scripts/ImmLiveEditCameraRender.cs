@@ -223,6 +223,24 @@ namespace ImmPlayer
                 catch (Exception error) { FinishCameraRender(error.Message); }
             }
 
+            private static void ReadScenePixels(RenderTexture source, Texture2D pixels)
+            {
+                var previous = RenderTexture.active;
+                var staging = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32);
+                try
+                {
+                    // Blit through a Unity-owned target before reading the native Vulkan output.
+                    Graphics.Blit(source, staging);
+                    RenderTexture.active = staging;
+                    pixels.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    RenderTexture.ReleaseTemporary(staging);
+                }
+            }
+
             private void SaveRenderedFrame(CameraRender job)
             {
                 int w = monitorTexture.width, h = monitorTexture.height;
@@ -234,20 +252,7 @@ namespace ImmPlayer
                     if (job.Pixels != null) UnityEngine.Object.Destroy(job.Pixels);
                     job.Pixels = new Texture2D(w, h, TextureFormat.RGBA32, false);
                 }
-                var previous = RenderTexture.active;
-                var staging = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
-                try
-                {
-                    // Blit through a Unity-owned target before reading the native Vulkan output.
-                    Graphics.Blit(monitorTexture, staging);
-                    RenderTexture.active = staging;
-                    job.Pixels.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-                }
-                finally
-                {
-                    RenderTexture.active = previous;
-                    RenderTexture.ReleaseTemporary(staging);
-                }
+                ReadScenePixels(monitorTexture, job.Pixels);
                 var data = job.Pixels.GetRawTextureData();
                 var format = job.Pixels.graphicsFormat;
                 var file = Path.Combine(job.Folder, $"frame-{job.Index:D6}.png");

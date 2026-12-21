@@ -36,7 +36,9 @@ namespace ImmPlayer
 
             private Story story;
 
-            private void BeginStoryPreview()
+            private void BeginStoryPreview() => BeginStoryPreview(-1);
+
+            private void BeginStoryPreview(int viewpoint)
             {
                 if (story != null || !Ready || !owner.timelineClockValid || !owner.IsRootScope ||
                     owner.TimelinePreviewActive || page != null)
@@ -58,11 +60,13 @@ namespace ImmPlayer
                     returnView = owner.document.GetActiveSpawnAreaId(),
                     restoreLoop = loopRange,
                     eye = head.position,
-                    floor = head.parent != null ? head.parent.position.y : 0,
+                    floor = FloorHeight(head),
                     heading = Quaternion.Euler(0, head.eulerAngles.y, 0),
                     buttons = ReadStoryButtons(out _)
                 };
                 if (loopRange && !ApplyLoop(false, 0, 0)) return;
+                // A layer preview starts at the current time, where the viewpoint is visible.
+                session.requestedView = viewpoint;
                 story = session;
                 try
                 {
@@ -73,7 +77,7 @@ namespace ImmPlayer
                     foreach (int id in owner.workspaceHidden) owner.document.ClearLayerVisibilityOverride(id);
                     CreateStoryPanel(session);
                     owner.document.Pause();
-                    RestartStory(session);
+                    if (viewpoint < 0) RestartStory(session);
                 }
                 catch
                 {
@@ -154,7 +158,6 @@ namespace ImmPlayer
                 pressed |= session.command;
                 session.command = ViewerButtons.None;
                 int chosen = session.requestedView;
-                session.requestedView = -1;
                 if ((pressed & ViewerButtons.Exit) != 0 && !session.returning)
                 {
                     session.returning = true;
@@ -218,6 +221,7 @@ namespace ImmPlayer
                     session.deadline = Time.unscaledTime + 5;
                     if (session.request != 0) return;
                 }
+                session.requestedView = -1;
                 FollowStoryView(session, state, chosen);
                 if (session.starting)
                 {
