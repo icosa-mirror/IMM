@@ -572,6 +572,14 @@ namespace ImmPlayer
                 Notice("Frame unavailable. Line cancelled.");
             }
 
+            private static float BrushPressure(float pressure, bool squared)
+            {
+                // Measure travel beyond the stroke threshold. Squaring leaves
+                // room for fine marks near the start of a trigger pull.
+                float pull = Mathf.InverseLerp(ImmWorkspacePointer.StrokeThreshold, 1f, pressure);
+                return squared ? pull * pull : pull;
+            }
+
             private void PaintInput(Pose aim, float pressure, bool start)
             {
                 if (pendingLineRelease) return;
@@ -611,13 +619,14 @@ namespace ImmPlayer
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         if (pass == null && !straight && (i >= SampleLimit ||
                             (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
+                        float taper = straight ? 1f : BrushPressure(pressure, squared: true);
                         var sample = new PaintPoint
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
                             Normal = worldToInk.MultiplyVector(aim.up).normalized,
-                            Width = inkWidth * (!straight && (owner.widthTaper & Taper.Pressure) != 0 ? pressure : 1),
+                            Width = inkWidth * ((owner.widthTaper & Taper.Pressure) != 0 ? taper : 1f),
                             Color = owner.brushColor.linear,
-                            Alpha = owner.brushOpacity * (!straight && (owner.opacityTaper & Taper.Pressure) != 0 ? pressure : 1)
+                            Alpha = owner.brushOpacity * ((owner.opacityTaper & Taper.Pressure) != 0 ? taper : 1f)
                         };
                         if (pass != null) { SamplePass(sample); return; }
                         if (straight)

@@ -225,11 +225,8 @@ namespace ImmPlayer
                 if (sweepTool == PaintTool.Grab) return sweepStrength;
                 if (sweepTool is PaintTool.Thickness or PaintTool.Erase or PaintTool.Recolour)
                 {
-                    // Only travel beyond the activation threshold applies ink.
                     // Colour and erase apply their own curves after falloff.
-                    float pull = Mathf.InverseLerp(ImmWorkspacePointer.StrokeThreshold, 1f, pressure);
-                    if (sweepTool == PaintTool.Thickness) pull *= pull;
-                    return pull * sweepStrength;
+                    return BrushPressure(pressure, squared: sweepTool == PaintTool.Thickness) * sweepStrength;
                 }
                 return pressure * sweepStrength;
             }
