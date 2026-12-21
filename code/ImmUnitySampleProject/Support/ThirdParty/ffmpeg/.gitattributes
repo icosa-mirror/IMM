@@ -1,0 +1,4 @@
+*.sh text eol=lf
+bin/*.exe binary
+sources/*.xz binary
+sources/*.zst binary
