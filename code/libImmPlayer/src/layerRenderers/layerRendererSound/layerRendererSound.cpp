@@ -416,6 +416,14 @@ namespace ImmPlayer
         id = ls->GetGpuId();
         iSound *me = (iSound *) mSounds.GetAddress(id);
 
+        if (ls->VoiceDirty())
+        {
+            UnloadInSPU(soundEngine, la);
+            me->mPlayingCached = false;
+            me->mPauseRequested = false;
+            ls->VoiceReset();
+        }
+
 		const bool forceRestart = ls->GetForceRestart();
 		const bool playing = ls->GetPlaying();
 		const uint64_t offset = ls->GetOffset();

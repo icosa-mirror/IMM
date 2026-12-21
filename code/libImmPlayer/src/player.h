@@ -262,6 +262,8 @@ namespace ImmPlayer {
             std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1);
         int32_t GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
         int32_t QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop);
+        int32_t GetSoundSourceInfo(int docId, uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels);
+        int32_t QueueSoundSwap(int docId, uint32_t layerId, uint64_t version, const Document::SoundSwap &swap);
         int32_t SetSoundMonitor(int docId, uint32_t layerId, int32_t muted, int32_t solo, float previewGain);
         int32_t GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
         int32_t CaptureSoundSource(int docId, int layerId, uint64_t revision, int budget, int & rate,

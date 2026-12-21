@@ -8,6 +8,17 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private void ReplaceSound(int layer, ImmAuthoringAudio audio)
+        {
+            Submit("Reimport sound", () =>
+            {
+                RecordTimelineBefore(layer, SoundSourceProperty);
+                var edit = historyRecording;
+                N.Check(ImmLiveDrawingEdits.CreateSoundSwap(Doc, layer, audio, out edit.SoundSwap));
+                return edit.SoundSwap.Queue(Doc, layer, edit.Before.SoundVersion);
+            });
+        }
+
         private sealed partial class TimelinePanel
         {
             private Action updateSound, cancelSoundPreview;
@@ -70,10 +81,15 @@ namespace ImmPlayer
                 Control(top, "Done", ClosePage);
                 VisualElement fill = null;
                 Label label = null;
-                Button mute = null, solo = null, loop = null;
+                Button mute = null, solo = null, loop = null, reimport = null;
                 mute = Control(controls, "Mute", () => Monitor(!mix.Muted, mix.Solo));
                 solo = Control(controls, "Solo", () => Monitor(mix.Muted, !mix.Solo));
                 loop = Control(controls, "Loop", () => Commit(mix.Gain, !mix.Loop));
+                reimport = Control(controls, "Reimport", () =>
+                {
+                    ClosePage();
+                    OpenFiles(false, layer, replaceSound: true);
+                });
                 BrushSlider(level, value =>
                 {
                     if (waiting || !level.enabledInHierarchy) return;
@@ -194,6 +210,7 @@ namespace ImmPlayer
                         !Locked(node) && owner.canSavePaint && owner.PreviewCanEditSelected;
                     level.SetEnabled(editable);
                     loop.SetEnabled(editable && !dragging);
+                    reimport.SetEnabled(editable && !dragging && !Playing && !owner.TimelinePreviewActive);
                     mute.SetEnabled(!dragging && !waiting);
                     solo.SetEnabled(!dragging && !waiting);
                 }

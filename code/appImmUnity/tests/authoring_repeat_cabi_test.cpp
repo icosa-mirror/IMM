@@ -2397,6 +2397,30 @@ int wmain(int argc, wchar_t ** argv)
         audioInfo[0] == 48000 && audioInfo[1] == 2 && audioInfo[2] == 8 && audioInfo[3] == 1 &&
         std::memcmp(audioData, samples, sizeof(samples)) == 0, "preserve offline stereo samples");
     ImmAuthoring_ReleaseSoundPcm(audioOwner);
+    uint64_t sourceVersion, sourceBytes;
+    int32_t sourceChannels;
+    void *swap = nullptr;
+    const int16_t mono[] = { 16, 32, -16 };
+    requireRepeat(ImmAuthoring_GetSoundSourceInfo(defaultDoc, soundId, &sourceVersion, &sourceBytes, &sourceChannels) == 0 &&
+        !sourceVersion && sourceBytes == sizeof(samples) && sourceChannels == 2, "inspect original source");
+    requireRepeat(ImmAuthoring_CreateSoundSwap(defaultDoc, soundId, 24000, 1,
+        reinterpret_cast<const uint8_t *>(mono), sizeof(mono), &swap) == 0 && swap, "prepare replacement");
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool original = i == 1;
+        requireRepeat(ImmAuthoring_QueueSoundSwap(defaultDoc, soundId, sourceVersion, swap) == 0, "swap source");
+        presentDefaultEdit();
+        requireRepeat(ImmAuthoring_QueueSoundSwap(defaultDoc, soundId, sourceVersion, swap) == IMM_AUTHORING_INVALID_STATE,
+            "reject stale source");
+        requireRepeat(ImmAuthoring_GetSoundSourceInfo(defaultDoc, soundId, &sourceVersion, &sourceBytes, &sourceChannels) == 0 &&
+            sourceVersion == (original ? 0 : 1) && sourceChannels == (original ? 2 : 1), "undo and redo source identity");
+        requireRepeat(ImmAuthoring_GetRevisions(defaultDoc, &audioRevision) == 0 &&
+            capture(audioRevision.presented, sizeof(samples)) == 0 && audioInfo[0] == (original ? 48000 : 24000) &&
+            sourceBytes == (original ? sizeof(samples) : sizeof(mono)) &&
+            std::memcmp(audioData, original ? samples : mono, sourceBytes) == 0, "swap restores exact samples and rate");
+        ImmAuthoring_ReleaseSoundPcm(audioOwner);
+    }
+    ImmAuthoring_ReleaseSoundSwap(swap);
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
     checkSplitHold(argv[1], wait);

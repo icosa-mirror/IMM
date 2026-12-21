@@ -19,6 +19,7 @@
 
 #include "../../libImmImporter/src/document/sequence.h"
 #include "../../libImmImporter/src/document/layerSpawnArea.h"
+#include "../../libImmImporter/src/document/layerSound.h"
 #include "../../libImmImporter/src/document/layerPaintStatic.h"
 
 namespace ImmPlayer {
@@ -337,7 +338,15 @@ namespace ImmPlayer {
         int32_t QueueFrameMapping(uint32_t layerId, uint32_t frameIndex, uint64_t drawingId);
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
-        struct SoundMix { float gain = 1.0f; bool loop = false; };
+        using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
+        struct SoundMix
+        {
+            float gain = 1.0f;
+            bool loop = false;
+            SoundSwap source;
+        };
+        int32_t GetSoundSourceInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels);
+        int32_t QueueSoundSwap(uint32_t layerId, uint64_t version, const SoundSwap &swap);
         struct GroupTiming
         {
             bool enabled = false;

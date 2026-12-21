@@ -107,6 +107,61 @@ namespace ImmPlayer.Authoring
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetSoundSourceInfo(int document, int layer, out ulong version,
+            out ulong bytes, out int channels);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_CreateSoundSwap(int document, int layer, int rate,
+            int channels, byte[] pcm, int bytes, out IntPtr handle);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueueSoundSwap(int document, int layer, ulong version, IntPtr handle);
+        [DllImport(Library)]
+        private static extern void ImmAuthoring_ReleaseSoundSwap(IntPtr handle);
+
+        public static int GetSoundSourceInfo(int document, int layer, out ulong version, out ulong bytes, out int channels)
+        {
+            version = bytes = 0;
+            channels = 0;
+            try { return ImmAuthoring_GetSoundSourceInfo(document, layer, out version, out bytes, out channels); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Retains the inactive source for one layer. Dispose when dropping undo history
+        /// or unloading the document. Queue and dispose on the authoring thread.</summary>
+        public sealed class SoundSwap : SafeHandle
+        {
+            internal SoundSwap(IntPtr value) : base(IntPtr.Zero, true) => SetHandle(value);
+            public override bool IsInvalid => handle == IntPtr.Zero;
+            protected override bool ReleaseHandle()
+            {
+                ImmAuthoring_ReleaseSoundSwap(handle);
+                return true;
+            }
+
+            /// <summary>Queue against the current source version, then commit separately.
+            /// After presentation the same handle can restore the previous source.</summary>
+            public int Queue(int document, int layer, ulong version)
+            {
+                if (IsClosed || IsInvalid) return InvalidArgument;
+                try { return ImmAuthoring_QueueSoundSwap(document, layer, version, handle); }
+                finally { GC.KeepAlive(this); }
+            }
+        }
+
+        public static int CreateSoundSwap(int document, int layer, ImmAuthoringAudio audio, out SoundSwap swap)
+        {
+            swap = null;
+            if (audio == null || audio.Encoding != ImmAuthoringAudioEncoding.Pcm16) return InvalidArgument;
+            try
+            {
+                int result = ImmAuthoring_CreateSoundSwap(document, layer, audio.SampleRate, audio.Channels,
+                    audio.NativeInput, audio.ByteCount, out var handle);
+                if (result == 0) swap = new SoundSwap(handle);
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         public readonly struct SoundMix
         {
             public readonly float Gain;

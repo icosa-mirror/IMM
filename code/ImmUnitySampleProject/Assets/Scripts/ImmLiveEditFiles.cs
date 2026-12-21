@@ -141,8 +141,8 @@ namespace ImmPlayer
             private string folder, selectedFile;
             private int folderRequest;
             private int? importParent;
-            private bool importingPicture;
-            private string ImportLabel => importingPicture ? "Import picture" : "Import WAV";
+            private bool importingPicture, replacingSound;
+            private string ImportLabel => importingPicture ? "Import picture" : replacingSound ? "Reimport WAV" : "Import WAV";
 
             private bool savingCopy, allowPartial;
             private VisualElement rates;
@@ -180,13 +180,14 @@ namespace ImmPlayer
             }
 
             internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false,
-                bool newBlank = false, bool snapshot = false)
+                bool newBlank = false, bool snapshot = false, bool replaceSound = false)
             {
                 if (!BeginPage(FilesSize, fromDocument)) return;
                 page.AddToClassList("file-browser");
                 savingCopy = save;
                 snapshotOnly = snapshot;
                 importParent = importInto;
+                replacingSound = replaceSound;
                 importingPicture = picture;
                 var top = Element(page, "bar");
                 Control(top, "Locations", () => Browse(null));
@@ -389,7 +390,20 @@ namespace ImmPlayer
                     if (request != folderRequest) return;
                     if (!Ready || owner.Doc != doc || !owner.treeNodes.TryGetValue(parentId, out var parent) || Locked(parent))
                     {
-                        message.text = "Choose an editable group for the import.";
+                        message.text = replacingSound ? "Choose an editable sound layer." : "Choose an editable group for the import.";
+                        return;
+                    }
+                    if (replacingSound)
+                    {
+                        if (Playing || owner.TimelinePreviewActive || owner.selected != parentId ||
+                            parent.Info.Type != ImmDocument.LayerType.Sound || !owner.canSavePaint)
+                        {
+                            message.text = "Stop playback and select the sound layer again.";
+                            return;
+                        }
+                        owner.ReplaceSound(parentId, audio);
+                        if (owner.awaitingCommit || owner.pending != 0) ClosePage();
+                        else message.text = owner.status;
                         return;
                     }
                     string stem = Path.GetFileNameWithoutExtension(path).Trim();

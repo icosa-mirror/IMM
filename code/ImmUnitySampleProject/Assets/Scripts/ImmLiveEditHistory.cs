@@ -9,6 +9,7 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int SoundMixProperty = -13;
+        private const int SoundSourceProperty = -21;
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
         private const int CameraTrackProperty = -18;
@@ -23,6 +24,7 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.SpawnArea? Viewpoint;
             internal int InitialViewpoint = -1;
             internal float SoundGain;
+            internal ulong SoundVersion;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
             internal N.Key[][] GroupTracks;
@@ -75,6 +77,7 @@ namespace ImmPlayer
             internal DrawingPass[] Passes;
             internal DrawingPass[] SelectionBeforeEdit, SelectionAfterEdit;
             internal long BatchBytes;
+            internal ImmLiveDrawingEdits.SoundSwap SoundSwap;
             internal bool Erased, Gamma, Flipped, GeometrySweep;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (RateLayers?.LongLength ?? 0) * sizeof(int) + (Stroke.Points?.LongLength ?? 0) * 80;
         }
@@ -218,6 +221,11 @@ namespace ImmPlayer
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
             }
+            else if (property == SoundSourceProperty)
+            {
+                N.Check(ImmLiveDrawingEdits.GetSoundSourceInfo(Doc, layer, out state.SoundVersion, out ulong bytes, out _));
+                state.MovedBytes = checked((long)bytes);
+            }
             else if (property == SoundMixProperty)
             {
                 N.Check(ImmLiveDrawingEdits.GetSoundMix(Doc, layer, out var mix));
@@ -297,6 +305,7 @@ namespace ImmPlayer
 
         private void ReleaseSuspendedLayer(TimelineEdit entry, bool undone)
         {
+            entry.SoundSwap?.Dispose();
             if (!entry.FallbackLayer.HasValue || document == null) return;
             if (entry.FlattenPair && undone)
                 N.ImmAuthoring_PaintLayerHistory(Doc, entry.FallbackLayer.Value, 3);
@@ -318,6 +327,7 @@ namespace ImmPlayer
             onLayerCreated = null;
             foreach (var edit in timelineUndo) ReleaseSuspendedLayer(edit, false);
             timelineUndo.Clear(); DiscardRedo();
+            historyRecording?.SoundSwap?.Dispose();
             historyRecording = historyReplay = null;
             historyPresented = revisions.Presented;
             historyNotice = reason;
@@ -325,6 +335,7 @@ namespace ImmPlayer
 
         private void AbandonHistoryRequest()
         {
+            historyRecording?.SoundSwap?.Dispose();
             continueDrawingCopy = null;
             pendingNewLayer = -1;
             pendingViewpointMetadata = false;
@@ -374,6 +385,7 @@ namespace ImmPlayer
             if (historyReplay != null)
             {
                 TimelineEdit entry = historyReplay;
+                if (entry.SoundSwap != null) soundWaves.Remove(entry.Layer);
                 TimelineState expected = replayIsUndo ? entry.Before : entry.After;
                 if (!SameTimelineState(CaptureTimelineState(entry), expected))
                 { ClearTimelineHistory("History reset: the published track differs from the requested state."); return; }
@@ -396,6 +408,7 @@ namespace ImmPlayer
             if (historyRecording == null)
             { ClearTimelineHistory("History cleared after another document edit."); return; }
             TimelineEdit recorded = historyRecording;
+            if (recorded.SoundSwap != null) soundWaves.Remove(recorded.Layer);
             historyRecording = null;
             recorded.Label = awaitingCommitLabel;
             recorded.After = CaptureTimelineState(recorded);
@@ -419,7 +432,11 @@ namespace ImmPlayer
         {
             DiscardRedo();
             if (recorded.Bytes > HistoryByteLimit)
-            { ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared."); return; }
+            {
+                recorded.SoundSwap?.Dispose();
+                ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared.");
+                return;
+            }
             timelineUndo.Add(recorded); historyNotice = "";
             long bytes = 0;
             foreach (var entry in timelineUndo) bytes += entry.Bytes;
@@ -459,7 +476,7 @@ namespace ImmPlayer
             if (a.MovedStrokes.Length != b.MovedStrokes.Length) return false;
             for (int i = 0; i < a.MovedStrokes.Length; i++)
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
-            if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop) return false;
+            if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop || a.SoundVersion != b.SoundVersion) return false;
             if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
@@ -596,6 +613,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == SoundSourceProperty)
+                    return entry.SoundSwap.Queue(Doc, entry.Layer, current.SoundVersion);
                 if (entry.Property == SoundMixProperty)
                     return ImmLiveDrawingEdits.SetSoundMix(Doc, entry.Layer, target.SoundGain, target.SoundLoop);
                 if (entry.Property == GroupTimingProperty)

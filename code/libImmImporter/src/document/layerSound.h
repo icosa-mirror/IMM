@@ -99,6 +99,25 @@ namespace ImmImporter
         float GetGain(void) const { return mGain; }
         void SetMix(float gain, bool loop) { mGain = gain; mLoop = loop; mMixEdited = true; }
         bool MixEdited() const { return mMixEdited; }
+        // The queued edit and undo history share the inactive side of a source swap.
+        // Keep compressed bytes intact so undo never needs a decode/encode cycle.
+        struct SourceSwap
+        {
+            SourceSwap() { wave.Init(); }
+            ~SourceSwap() { wave.Deinit(); }
+            SourceSwap(const SourceSwap &) = delete;
+            SourceSwap &operator=(const SourceSwap &) = delete;
+            ImmCore::piWav wave;
+            bool compressed = false;
+            float duration = 0;
+            uint32_t format = 0, channels = 0;
+            std::vector<uint8_t> encoded;
+            uint64_t version = 0;
+        };
+        uint64_t SourceVersion() const { return mSourceVersion; }
+        void SwapSource(SourceSwap &other);
+        bool VoiceDirty() const { return mVoiceDirty; }
+        void VoiceReset() { mVoiceDirty = false; }
         float MonitorGain() const { return mMuted || mExcluded ? 0.0f : (mPreviewGain >= 0 ? mPreviewGain : mGain); }
         float mPreviewGain = -1.0f;
         bool mMuted = false, mSolo = false, mExcluded = false;
@@ -139,6 +158,8 @@ namespace ImmImporter
         ModifierParameters mModifier;
         float    mGain;
         bool     mMixEdited = false;
+        uint64_t mSourceVersion = 0, mNextSourceVersion = 1;
+        bool mVoiceDirty = false;
         float mSourceDuration = 0;
         bool mSourcePlaying = false;
 		float    mDuration;

@@ -1311,6 +1311,20 @@ namespace ImmPlayer
         return doc ? doc->GetSoundMix(layerId, gain, loop, muted, solo) : -1;
     }
 
+    int32_t Player::GetSoundSourceInfo(int docId, uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetSoundSourceInfo(layerId, version, bytes, channels) : -1;
+    }
+
+    int32_t Player::QueueSoundSwap(int docId, uint32_t layerId, uint64_t version, const Document::SoundSwap &swap)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueueSoundSwap(layerId, version, swap) : -1;
+    }
+
     int32_t Player::QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop)
     {
         std::lock_guard<std::mutex> guard(mMutex);

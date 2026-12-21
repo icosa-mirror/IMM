@@ -332,6 +332,13 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetCommitStatus(int
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CaptureSoundPcm(int32_t docId, int32_t layerId, uint64_t revision, int32_t maxBytes, int32_t *info, const int16_t **samples, void **owner);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseSoundPcm(void *owner);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundMix(int32_t docId, int32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
+// The source version is local to a loaded layer. A swap retains the inactive audio for
+// undo/redo. Requeue only after presentation, against the same document and layer.
+// Release the handle when dropping history. Queued edits retain their own reference.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundSourceInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CreateSoundSwap(int32_t docId, int32_t layerId, int32_t rate, int32_t channels, const uint8_t *pcm, int32_t bytes, void **handle);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle);
+IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseSoundSwap(void *handle);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);
 // info[4] receives frame count, sample rate, channel count and loop flag.

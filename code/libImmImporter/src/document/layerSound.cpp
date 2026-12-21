@@ -63,6 +63,20 @@ namespace ImmImporter
 		return true;
 	}
 
+    void LayerSound::SwapSource(SourceSwap &other)
+    {
+        if (other.version == UINT64_MAX) other.version = mNextSourceVersion++;
+        std::swap(mSourceVersion, other.version);
+        std::swap(mSourceDuration, other.duration);
+        std::swap(mCompressed, other.compressed);
+        std::swap(mEncodedFormat, other.format);
+        std::swap(mEncodedChannels, other.channels);
+        mEncodedSound.swap(other.encoded);
+        std::swap(mSound, other.wave);
+        mVoiceDirty = true;
+        mForceRestart = true;
+    }
+
     void LayerSound::Deinit(void)
     {
 #if !defined(IMM_WEB_DECODER)

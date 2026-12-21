@@ -2450,6 +2450,58 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSo
     catch (...) { return -5; }
 }
 
+struct ImmSoundSwapHandle
+{
+    int32_t doc, layer;
+    ImmPlayer::Document::SoundSwap source;
+};
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSoundSourceInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    return iPlayer().GetSoundSourceInfo(docId, layerId, version, bytes, channels);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CreateSoundSwap(int32_t docId, int32_t layerId, int32_t rate, int32_t channels, const uint8_t *pcm, int32_t bytes, void **handle)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    if (!handle || !pcm || (channels != 1 && channels != 2) || rate < 8000 || rate > 192000 ||
+        bytes <= 0 || bytes % (channels * 2)) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *handle = nullptr;
+    try
+    {
+        auto swap = std::make_shared<LayerSound::SourceSwap>();
+        const auto frames = bytes / (channels * 2);
+        if (!swap->wave.Init(rate, channels, 16, frames)) return IMM_AUTHORING_OUT_OF_MEMORY;
+        memcpy(swap->wave.mData, pcm, bytes);
+        swap->duration = static_cast<float>(double(frames) / rate);
+        swap->version = UINT64_MAX;
+        *handle = new ImmSoundSwapHandle{docId, layerId, std::move(swap)};
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    auto *swap = static_cast<ImmSoundSwapHandle *>(handle);
+    if (!swap || swap->doc != docId || swap->layer != layerId) return IMM_AUTHORING_INVALID_ARGUMENT;
+    try { return iPlayer().QueueSoundSwap(docId, layerId, version, swap->source); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleaseSoundSwap(void *handle)
+{
+    delete static_cast<ImmSoundSwapHandle *>(handle);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop)
 {
     if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;

@@ -2006,7 +2006,9 @@ namespace ImmPlayer
                     if (mPendingPresentation.mSetMix)
                     {
                         const auto & mix = mPendingPresentation.mMix;
-                        static_cast<LayerSound *>(layer->GetImplementation())->SetMix(mix.gain, mix.loop);
+                        auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+                        if (mix.source) sound->SwapSource(*mix.source);
+                        else sound->SetMix(mix.gain, mix.loop);
                         mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
@@ -2547,7 +2549,8 @@ namespace ImmPlayer
                     if (!picture || !picture->importedImage) return -3;
                     node.image = picture->importedImage;
                 }
-                if (node.type == Layer::Type::Sound && !node.descriptor)
+                if (node.type == Layer::Type::Sound && (!node.descriptor ||
+                    (layer->GetImplementation() && static_cast<LayerSound *>(layer->GetImplementation())->SourceVersion())))
                 {
                     auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
                     if (!sound || sound->GetCompressed()) return -3;
@@ -3144,6 +3147,8 @@ namespace ImmPlayer
         if (mix)
         {
             if (layer->GetType() != Layer::Type::Sound || !layer->GetImplementation()) return -3;
+            if (!mOpenLayerPropertyEdits.empty() && mOpenLayerPropertyEdits[0].mSetMix &&
+                (mix->source || mOpenLayerPropertyEdits[0].mMix.source)) return -7;
             if (!std::isfinite(mix->gain) || mix->gain < 0 || mix->gain > 1) return -2;
         }
         if (timing)
@@ -3431,6 +3436,38 @@ namespace ImmPlayer
         *muted = sound->mMuted;
         *solo = sound->mSolo;
         return 0;
+    }
+
+    int32_t Document::GetSoundSourceInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels)
+    {
+        if (!version || !bytes || !channels) return -2;
+        if (!mEditing || IsLoadingAsync(&mSequence)) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Sound || !layer->GetLoaded()) return -3;
+        auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (!sound || !sound->GetSound()->mData) return -3;
+        *version = sound->SourceVersion();
+        *bytes = sound->GetSound()->mDataSize + sound->GetEncodedSound().size();
+        *channels = sound->GetSound()->mNumChannels;
+        return 0;
+    }
+
+    int32_t Document::QueueSoundSwap(uint32_t layerId, uint64_t version, const SoundSwap &swap)
+    {
+        uint64_t current, bytes;
+        int32_t channels;
+        int result = GetSoundSourceInfo(layerId, &current, &bytes, &channels);
+        if (result) return result;
+        if (!swap || !swap->wave.mData) return -2;
+        if (current != version || swap->version == current) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (sound->GetType() == LayerSound::Type::Ambisonic ||
+            (sound->GetType() == LayerSound::Type::Positional && swap->wave.mNumChannels != 1)) return -3;
+        SoundMix mix;
+        mix.source = swap;
+        return QueueLayerProperties(layerId, false, false, false, 1.0f, false, trans3d::identity(),
+            false, 0, nullptr, nullptr, nullptr, &mix);
     }
 
     int32_t Document::QueueSoundMix(uint32_t layerId, float gain, int32_t loop)

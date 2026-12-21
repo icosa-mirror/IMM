@@ -682,8 +682,12 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    original bytes. The first pass accepts up to 32 MiB and 4096 pixels per
    side using the native image decoder. Panoramas, viewer locking and 3D
    references remain separate work.
-2. The first audio pass covers WAV import, waveform display, clip timing and
-   sound controls in source. Revisit scrubbing when needed for animation timing.
+2. Open a sound layer with its speaker button. Stop playback and use Test to
+   audition the source independently of timeline timing and mute or solo.
+   Test supports mono and stereo up to 32 MiB decoded. Reimport replaces
+   the selected layer’s sound with a PCM16 WAV, preserving animation, timing
+   and mix settings. Undo keeps the previous source subject to the editor’s
+   32 MiB history limit. Revisit scrubbing when needed for animation timing.
    Defer isolated audition, reimport, additional formats and spatial audio.
 3. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
