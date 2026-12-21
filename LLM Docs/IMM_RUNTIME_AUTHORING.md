@@ -122,7 +122,7 @@ controls and artwork. Keep items open until the interaction is verified.
    The same gesture moves a floating page. Distant rays leave scene grabs free.
 2. [x] Keep labels alongside CC0 vector icons on Tools, Colour, Timeline,
    Document, View and Settings. Source [CC0 Icons](https://cc0-icons.jonh.eu/).
-3. [x] View → Wireframe shows the active layer's paused drawing with stroke and
+3. [x] Tools → Wireframe shows the active layer's paused drawing with stroke and
    point counts and the triangle count of the editor preview mesh.
 4. [x] Start blank VR documents with a grey background and visible floor grid.
    Existing files retain their authored background. The grid is a workspace overlay.

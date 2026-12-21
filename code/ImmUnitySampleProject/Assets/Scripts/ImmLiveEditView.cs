@@ -23,6 +23,7 @@ namespace ImmPlayer
                 wireframe?.Dispose();
                 wireframe = null;
                 wireButton?.EnableInClassList("primary", false);
+                if (wireDetail != null) wireDetail.text = "";
             }
 
             private void DrawWireframe()
@@ -305,8 +306,16 @@ namespace ImmPlayer
 
                 var guides = Element(page, "bar");
                 AddFloorGridButton(guides);
-                const string gridHint = "10 cm squares    /    Red X axis    /    Blue Z axis";
-                wireDetail = new Label(gridHint);
+                guides.Add(new Label("10 cm squares    /    Red X axis    /    Blue Z axis"));
+
+                BuildOnionOptions();
+                BuildPlaybackVolume();
+            }
+
+            private void AddWireframeTool(VisualElement guides)
+            {
+                wireDetail = new Label();
+                wireDetail.AddToClassList("file-path");
                 wireButton = Control(guides, "Wireframe", () =>
                 {
                     if (wireframe == null)
@@ -317,15 +326,12 @@ namespace ImmPlayer
                     else
                     {
                         ReleaseWireframe();
-                        wireDetail.text = gridHint;
                     }
                 });
                 wireButton.tooltip = "Inspect the selected layer’s current drawing while paused";
                 wireButton.EnableInClassList("primary", wireframe != null);
                 guides.Add(wireDetail);
 
-                BuildOnionOptions();
-                BuildPlaybackVolume();
             }
 
             private void CentreView(LayerNode node, Label detail = null)

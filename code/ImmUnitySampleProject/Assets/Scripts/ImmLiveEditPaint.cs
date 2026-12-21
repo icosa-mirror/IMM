@@ -124,6 +124,8 @@ namespace ImmPlayer
             private GameObject tipObject;
             private Mesh outlineMesh;
             private Material outlineMaterial;
+            private GameObject toolVolume;
+            private Material volumeMaterial;
             private Transform coreTip;
 
             private void CreateOutline()
@@ -148,6 +150,17 @@ namespace ImmPlayer
                 coreTip.SetParent(tipObject.transform, false);
                 coreTip.gameObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
                 coreTip.gameObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
+                toolVolume = new GameObject("Tool volume");
+                toolVolume.transform.SetParent(tipObject.transform, false);
+                toolVolume.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+                volumeMaterial = new Material(Resources.Load<Shader>("ImmStrokePreview"));
+                volumeMaterial.SetInt("_ZWrite", 0);
+                volumeMaterial.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Back);
+                volumeMaterial.SetColor("_SelectionTint", new Color(0.28f, 1, 0.87f, 1));
+                volumeMaterial.SetFloat("_PreviewOpacity", 0.32f);
+                var volumeRenderer = toolVolume.AddComponent<MeshRenderer>();
+                volumeRenderer.sharedMaterial = volumeMaterial;
+                volumeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
             private static Vector3 TipPosition(Pose aim) => ImmWorkspacePointer.TipPosition(aim);
@@ -172,6 +185,7 @@ namespace ImmPlayer
                     }
                     tipObject.transform.SetPositionAndRotation(pose.position, pose.rotation);
                     tipObject.transform.localScale = Vector3.one * (2 * owner.brushWidth);
+                    toolVolume.SetActive(owner.paintTool is PaintTool.Grab or PaintTool.Thickness or PaintTool.Recolour);
                     coreTip.gameObject.SetActive(InnerRadius > 0);
                     if (InnerRadius > 0) coreTip.localScale = Vector3.one * InnerRadius;
                     return;

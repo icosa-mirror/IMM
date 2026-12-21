@@ -333,6 +333,7 @@ namespace ImmPlayer
                     else { brushGrid.Dispose(); brushGrid = null; }
                     gridGuide.EnableInClassList("primary", brushGrid != null);
                 });
+                AddWireframeTool(guides);
                 var options = Element(brushBar, "bar");
                 var colors = Element(brushBar, "bar");
                 BuildSwatches(colors, quickSwatches);

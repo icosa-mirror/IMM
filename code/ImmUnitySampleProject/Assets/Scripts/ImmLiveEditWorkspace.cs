@@ -1322,6 +1322,7 @@ namespace ImmPlayer
                 ReleaseOnion();
                 if (outlineMesh != null) UnityEngine.Object.Destroy(outlineMesh);
                 if (outlineMaterial != null) UnityEngine.Object.Destroy(outlineMaterial);
+                if (volumeMaterial != null) UnityEngine.Object.Destroy(volumeMaterial);
                 stamp?.Dispose();
                 if (surface != null)
                 {
