@@ -28,9 +28,9 @@ namespace ImmPlayer
             private Label poseHint;
             private readonly Button[] curves = new Button[CurveNames.Length];
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
-            private VisualElement keyModes;
+            private VisualElement keyModes, keyActions;
             private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, setKey, deleteKey;
-            private Button allKeys, childKeys, reverseKeys;
+            private Button allKeys, childKeys, reverseKeys, stampChildren, copyKeys, pasteKeys;
             private Label fadeLabel;
             private bool editingKeys;
             private TimelineData keyTrack;
@@ -147,11 +147,19 @@ namespace ImmPlayer
                 keyTools.AddToClassList("key-tools");
                 keyTools.style.display = DisplayStyle.None;
                 visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
-                allKeys = Control(keyTools, "All keys", SelectAllKeys);
+                keyActions = Element(timelineBody, "bar");
+                keyActions.AddToClassList("key-tools");
+                allKeys = Control(keyActions, "All keys", SelectAllKeys);
                 allKeys.tooltip = "Select all keys on this track and go to the first";
-                childKeys = Control(keyTools, "Children", SelectChildKeys);
+                childKeys = Control(keyActions, "Select children", SelectChildKeys);
                 childKeys.tooltip = "Select keys in this group’s child layers";
-                reverseKeys = Control(keyTools, "Reverse", ReverseSelectedKeys);
+                stampChildren = Control(keyActions, "Key children", StampChildKeys);
+                stampChildren.tooltip = "Add missing keys at the playhead on editable child layers";
+                copyKeys = Control(keyActions, "Copy", CopySelectedKeys);
+                copyKeys.tooltip = "Copy selected keys and their timing";
+                pasteKeys = Control(keyActions, "Paste", PasteSelectedKeys);
+                pasteKeys.tooltip = "Paste at the playhead on the current layer, or on the original layers for a multi-layer copy";
+                reverseKeys = Control(keyActions, "Reverse", ReverseSelectedKeys);
                 reverseKeys.tooltip = "Reverse selected values and easing between adjacent keys";
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
@@ -227,6 +235,7 @@ namespace ImmPlayer
 
             private void UpdateKeyModes()
             {
+                LayoutKeyActions();
                 framesMode.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
                 opacityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Opacity);
                 visibilityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Visibility);
@@ -242,7 +251,6 @@ namespace ImmPlayer
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
                 poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curveTools.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
-                allKeys.style.display = reverseKeys.style.display = curveTools.style.display;
                 list.RefreshItems();
             }
 
@@ -311,12 +319,18 @@ namespace ImmPlayer
             private long keyOrigin;
             private double RulerTime(double seconds) => seconds + keyOrigin / (double)SequenceTicksPerSecond;
 
+            private void LayoutKeyActions()
+            {
+                keyActions.style.display = editingKeys && !layersOnly && !rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+
             private void UpdateKeyBar(TimelineData track)
             {
                 if (opacityLayer >= 0) return;
                 long tick = CurrentKeyTick(out long origin);
                 bool ready = Ready && owner.timelineClockValid && track != null && !Playing && tick >= 0;
                 keyTools.SetEnabled(ready);
+                keyActions.SetEnabled(ready);
                 if (!ready)
                 {
                     keyTick = -1;
@@ -338,9 +352,12 @@ namespace ImmPlayer
                 bool exact = found && SequenceTick(key.seconds) == tick;
                 bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
                 allKeys.SetEnabled(writable && track.Keys.TryGetValue(KeyProperty, out var available) && available.Length > 0);
-                childKeys.style.display = owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0
+                stampChildren.style.display = childKeys.style.display = owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0
                     ? DisplayStyle.Flex : DisplayStyle.None;
                 childKeys.SetEnabled(!SelectionLocked);
+                stampChildren.SetEnabled(!SelectionLocked && owner.PreviewCanEditSelected);
+                copyKeys.SetEnabled(selectedKeyData == track && keySelection.Count > 0);
+                pasteKeys.SetEnabled(ClipboardMatches && (multiLayerCopy || writable));
                 reverseKeys.SetEnabled(writable && selectedKeyData == track && keySelection.Count > 1);
                 previousDrawing.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
                 nextDrawing.SetEnabled(next != long.MaxValue);
@@ -458,29 +475,190 @@ namespace ImmPlayer
                 owner.RecordTimelineBefore(owner.selected, property, keyLayers: layers);
             }
 
-            private void SelectChildKeys()
+            private void VisitKeyChildren(LayerNode group, System.Action<int, TimelineData, long, long> visit)
             {
-                if (!editingKeys || !Ready || SelectionLocked || !owner.treeNodes.TryGetValue(owner.selected, out var group)) return;
                 long root = SequenceTick(owner.timelinePlayTime);
-                keySelection.Clear();
                 void Visit(LayerNode node)
                 {
                     if (Locked(node)) return;
                     int layer = node.Info.Id;
                     if (owner.PreviewCanEditLayer(layer) && owner.CanEditTimelineChannel(layer, KeyProperty) &&
-                        owner.timelineData.TryGetValue(layer, out var data) && data.Keys.TryGetValue(KeyProperty, out var keys) &&
-                        KeyTime(node, root, out _, out long origin))
-                    {
-                        foreach (var key in keys)
-                        {
-                            long tick = SequenceTick(key.seconds);
-                            if (AuthoredKeyVisible(node, origin, tick)) keySelection[(layer, tick)] = origin;
-                        }
-                    }
+                        owner.timelineData.TryGetValue(layer, out var data) &&
+                        KeyTime(node, root, out long tick, out long origin))
+                        visit(layer, data, tick, origin);
                     foreach (var child in node.Children) Visit(child);
                 }
                 foreach (var child in group.Children) Visit(child);
+            }
+
+            private void SelectChildKeys()
+            {
+                if (!editingKeys || !Ready || SelectionLocked || !owner.treeNodes.TryGetValue(owner.selected, out var group)) return;
+                keySelection.Clear();
+                VisitKeyChildren(group, (layer, data, _, origin) =>
+                {
+                    if (!data.Keys.TryGetValue(KeyProperty, out var keys)) return;
+                    foreach (var key in keys)
+                    {
+                        long tick = SequenceTick(key.seconds);
+                        if (AuthoredKeyVisible(owner.treeNodes[layer], origin, tick)) keySelection[(layer, tick)] = origin;
+                    }
+                });
                 FocusSelectedKeys();
+            }
+
+            private sealed class KeyInsertPlan
+            {
+                internal readonly List<(int layer, N.Key key)> Values = new();
+                internal readonly Dictionary<(int layer, long tick), long> Selection = new();
+                internal readonly Dictionary<int, long> Origins = new();
+                internal int FirstLayer;
+                private long firstTime = long.MaxValue;
+
+                internal bool Add(int layer, long tick, long origin, N.Key key)
+                {
+                    if (Origins.TryGetValue(layer, out long first) && first != origin ||
+                        !Selection.TryAdd((layer, tick), origin)) return false;
+                    Origins[layer] = origin;
+                    if (origin + tick < firstTime)
+                    {
+                        FirstLayer = layer;
+                        firstTime = origin + tick;
+                    }
+                    key.seconds = tick / (double)SequenceTicksPerSecond;
+                    Values.Add((layer, key));
+                    return true;
+                }
+            }
+
+            private void StampChildKeys()
+            {
+                if (!editingKeys || !Ready || Playing || SelectionLocked || !owner.PreviewCanEditSelected ||
+                    !owner.treeNodes.TryGetValue(owner.selected, out var group)) return;
+                var plan = new KeyInsertPlan();
+                VisitKeyChildren(group, (layer, data, tick, origin) =>
+                {
+                    var node = owner.treeNodes[layer];
+                    if (KeyDestinationError(node, tick, origin) != null || !AuthoredKeyVisible(node, origin, tick)) return;
+                    bool found = SequenceKeyAt(data, KeyProperty, tick, out var previous, out _);
+                    if (found && SequenceTick(previous.seconds) == tick) return;
+                    var key = new N.Key
+                    {
+                        size = 80, version = 1, property = KeyProperty,
+                        interpolation = channel == KeyChannel.Visibility ? 0 : found ? previous.interpolation : fadeCurve
+                    };
+                    if (channel == KeyChannel.Transform)
+                        SetPoseKey(ref key, ReadLocalPose(layer, out _));
+                    else if (channel == KeyChannel.Visibility)
+                    {
+                        bool keyed = data.Keys.TryGetValue(KeyProperty, out var keys) && keys.Length > 0;
+                        bool visible = keyed ? found && previous.boolean != 0 : data.CanonicalVisible;
+                        key.boolean = visible ? 1 : 0;
+                    }
+                    else
+                        key.value = owner.document.GetLayerDiagnostics(layer)?.Opacity ??
+                            throw new System.InvalidOperationException("Child opacity is unavailable.");
+                    plan.Add(layer, tick, origin, key);
+                });
+                if (plan.Values.Count == 0) { Notice("No missing keys on editable children here."); return; }
+                InsertKeys(plan, keepGroup: true);
+            }
+
+            // Store ruler offsets, not local times. A copied pose can span several parent clips.
+            private readonly List<(int layer, long offset, N.Key key)> copiedKeys = new();
+            private ImmDocument copyDocument;
+            private bool multiLayerCopy;
+            private bool ClipboardMatches => copiedKeys.Count > 0 && copyDocument == owner.document &&
+                copiedKeys[0].key.property == KeyProperty;
+
+            private void CopySelectedKeys()
+            {
+                if (!editingKeys || !Ready || Playing || selectedKeyData != keyTrack) return;
+                var rows = new List<KeyRow>();
+                if (!SelectedRows(rows, KeyProperty)) { Notice("Select editable keys to copy."); return; }
+                CaptureKeys(rows);
+                keyTick = -1;
+                Notice($"Copied {copiedKeys.Count} keys");
+            }
+
+            private void CaptureKeys(List<KeyRow> rows)
+            {
+                long first = long.MaxValue;
+                foreach (var pair in keySelection) first = System.Math.Min(first, pair.Key.tick + pair.Value);
+                copiedKeys.Clear();
+                copyDocument = owner.document;
+                multiLayerCopy = rows.Count > 1;
+                foreach (var row in rows)
+                {
+                    int layer = row.Node.Info.Id;
+                    foreach (int index in row.Indices)
+                    {
+                        var key = row.Keys[index];
+                        long tick = SequenceTick(key.seconds);
+                        copiedKeys.Add((layer, tick + keySelection[(layer, tick)] - first, key));
+                    }
+                }
+            }
+
+            private string PlanKeyPaste(KeyInsertPlan plan, long root)
+            {
+                foreach (var item in copiedKeys)
+                {
+                    int layer = multiLayerCopy ? item.layer : owner.selected;
+                    if (!owner.treeNodes.TryGetValue(layer, out var node) || Locked(node) ||
+                        !owner.PreviewCanEditLayer(layer) || !owner.CanEditTimelineKey(layer, item.key))
+                        return "A destination track is unavailable.";
+                    if (!KeyTime(node, root + item.offset, out long tick, out long origin) ||
+                        KeyDestinationError(node, tick, origin) != null || !AuthoredKeyVisible(node, origin, tick))
+                        return "Paste outside an active clip.";
+                    if (SequenceKeyAt(owner.timelineData[layer], KeyProperty, tick, out var key, out _) &&
+                        SequenceTick(key.seconds) == tick)
+                        return "A key already exists there.";
+                    if (!plan.Add(layer, tick, origin, item.key)) return "Paste crosses a clip boundary.";
+                }
+                return null;
+            }
+
+            private void PasteSelectedKeys()
+            {
+                if (!editingKeys || !Ready || Playing || !ClipboardMatches) return;
+                var plan = new KeyInsertPlan();
+                string error = PlanKeyPaste(plan, SequenceTick(owner.timelinePlayTime));
+                if (error != null) { Notice(error); return; }
+                InsertKeys(plan, keepGroup: false);
+            }
+
+            private void InsertKeys(KeyInsertPlan plan, bool keepGroup)
+            {
+                int property = KeyProperty;
+                int layer = plan.FirstLayer;
+                if (!keepGroup) Select(owner.treeNodes[layer]);
+                owner.Submit(keepGroup ? "Key children" : "Paste keys", () =>
+                {
+                    long bytes = plan.Values.Count * (80L + 48L);
+                    foreach (int id in plan.Origins.Keys)
+                        if (owner.timelineData[id].Keys.TryGetValue(property, out var keys)) bytes += 2L * 80 * keys.LongLength;
+                    if (bytes > HistoryByteLimit)
+                        throw new System.InvalidOperationException("Too many keys for undo.");
+                    int[] layers = plan.Origins.Count > 1 ? new List<int>(plan.Origins.Keys).ToArray() : null;
+                    owner.RecordTimelineBefore(layer, property, keyLayers: layers);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != owner.revisions.Presented)
+                        throw new System.InvalidOperationException("The document changed. Try again.");
+                    edit.OriginalKeyTime = edit.ResultKeyTime = owner.timelinePlayTime;
+                    if (keepGroup) edit.SelectionAnchor = owner.selected;
+                    else
+                    {
+                        edit.RetainedKeys = plan.Selection;
+                        edit.BatchBytes += plan.Selection.Count * 48L;
+                    }
+                    foreach (var item in plan.Values)
+                    {
+                        var key = item.key;
+                        N.Check(N.ImmAuthoring_KeySet(owner.Doc, item.layer, ref key));
+                    }
+                    return 0;
+                });
             }
 
             private void FocusSelectedKeys()
@@ -548,7 +726,12 @@ namespace ImmPlayer
                 keySelection.Clear();
                 long delta = undo ? 0 : edit.KeySelectionShift;
                 foreach (var pair in edit.RetainedKeys)
-                    keySelection[(pair.Key.layer, pair.Key.tick + delta)] = pair.Value;
+                {
+                    long tick = pair.Key.tick + delta;
+                    if (owner.timelineData.TryGetValue(pair.Key.layer, out var data) &&
+                        SequenceKeyAt(data, edit.Property, tick, out var key, out _) && SequenceTick(key.seconds) == tick)
+                        keySelection[(pair.Key.layer, tick)] = pair.Value;
+                }
                 keyTick = -1;
                 list.RefreshItems();
             }
@@ -581,7 +764,7 @@ namespace ImmPlayer
                 owner.Submit(multiple ? $"{action} selected keys" : $"{action} {(KeyChannel)KeyProperty} key", () =>
                 {
                     RecordKeyRows(rows, KeyProperty);
-                    if (multiple && interpolation.HasValue) RetainKeySelection();
+                    if (multiple) RetainKeySelection();
                     foreach (var row in rows)
                     {
                         foreach (int index in row.Indices)
