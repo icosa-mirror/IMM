@@ -177,7 +177,12 @@ controls and artwork. Keep items open until the interaction is verified.
     long-edge resolution in Monitor first. Rendering samples the timeline
     frame rate from In up to but excluding Out. It restores the playhead
     after completion or cancellation. Completed frames remain under Renders
-    in the save folder. There is no audio or video container in a PNG sequence.
+    in the save folder. With sound layers, a completed sequence also writes
+    one stereo 48 kHz PCM16 `audio.wav` covering the same range. The mix uses
+    authored gain, opacity, clip timing and repeats. Session volume and
+    mute/solo monitoring are excluded. Mono and positional mono are centred,
+    and four-channel sound uses the omnidirectional channel. The decoded
+    source budget is 128 MiB. Use a native plugin with sound capture support.
 3. [x] Performance shows current and sampled peak IMM draw calls and triangles
    for the last rendered view, active source channels and Unity allocations.
    Select a metric for guidance. Peaks accumulate while the page is visible.

@@ -24,6 +24,8 @@ namespace ImmPlayer
                 internal bool Single, Cancelled, AwaitingCamera, Drawn, Resume;
                 internal float Deadline;
                 internal Task Write;
+                internal CameraAudio Audio;
+                internal long End;
                 internal string Result;
                 internal Texture2D Pixels;
                 internal long Tick => Start + (long)Math.Round(Index * (double)SequenceTicksPerSecond / Rate,
@@ -56,6 +58,20 @@ namespace ImmPlayer
                     $"In {rangeIn / (double)SequenceTicksPerSecond:0.###} s    Out {rangeOut / (double)SequenceTicksPerSecond:0.###} s    {rate} fps    {count} frames");
                 var destination = Line(folder);
                 var status = Line("");
+                bool withAudio = false;
+                if (!single)
+                    foreach (var layer in owner.treeNodes.Values)
+                        if (layer.Info.Type == ImmDocument.LayerType.Sound) { withAudio = true; break; }
+                Button audio = null;
+                if (withAudio)
+                {
+                    audio = Control(Element(body, "bar"), "Include sound", () =>
+                    {
+                        withAudio = !withAudio;
+                        audio.EnableInClassList("primary", withAudio);
+                    });
+                    audio.EnableInClassList("primary", true);
+                }
                 var row = Element(body, "bar");
                 var cancel = Control(row, "Close", () =>
                 {
@@ -74,14 +90,19 @@ namespace ImmPlayer
                         renderJob = new CameraRender
                         {
                             Status = status, Cancel = cancel, Folder = path, Single = single,
-                            Rate = rate, Count = count, Start = rangeIn, Original = owner.timelineClock.local,
+                            Rate = rate, Count = count, Start = rangeIn, End = rangeOut, Original = owner.timelineClock.local,
                             Resume = !single && Playing
                         };
                         start.style.display = DisplayStyle.None;
+                        audio?.SetEnabled(false);
                         cancel.text = "Cancel";
                         // A still uses the exact texture the artist was looking at.
                         if (single) SaveRenderedFrame(renderJob);
-                        else SeekRenderFrame(renderJob);
+                        else
+                        {
+                            if (withAudio) renderJob.Audio = new CameraAudio(owner, path, rangeIn, rangeOut);
+                            SeekRenderFrame(renderJob);
+                        }
                     }
                     catch (Exception error)
                     {
@@ -126,9 +147,12 @@ namespace ImmPlayer
                         job.Write.GetAwaiter().GetResult();
                         job.Write = null;
                         job.Index++;
+                        job.Audio?.WriteThrough(job.Index == job.Count ? job.End : job.Tick);
                         if (job.Index == job.Count)
                         {
-                            FinishCameraRender(job.Single ? "Frame saved" : $"Saved {job.Count} frames");
+                            job.Audio?.Finish();
+                            string sound = job.Audio?.Path == null ? "" : " + audio.wav";
+                            FinishCameraRender(job.Single ? "Frame saved" : $"Saved {job.Count} frames{sound}");
                             return;
                         }
                         if (!job.Cancelled) SeekRenderFrame(job);
@@ -220,6 +244,7 @@ namespace ImmPlayer
             private void ReleaseCameraRender()
             {
                 RenderPipelineManager.endCameraRendering -= CameraRendered;
+                renderJob?.Audio?.Dispose();
                 if (renderJob?.Pixels != null) UnityEngine.Object.Destroy(renderJob.Pixels);
                 renderJob = null;
             }
