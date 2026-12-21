@@ -1277,6 +1277,39 @@ namespace ImmPlayer
         return doc ? doc->SetSoundMonitor(layerId, muted, solo, previewGain) : -1;
     }
 
+    int32_t Player::CaptureSoundSource(int docId, int layerId, uint64_t revision, int budget, int & rate,
+        int & channels, bool & play, std::vector<int16_t> & pcm, std::vector<uint8_t> & opus)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto * doc = (Document *)mDocuments.GetAddress(docId);
+        if (!doc->IsEditing() || doc->GetRevision() != revision || doc->HasUnpublishedEdits() ||
+            doc->GetLoadingState() != Document::LoadingState::Loaded || IsLoadingAsync(doc->GetSequence())) return -4;
+        Layer * layer = iFindLayerById(doc->GetSequence(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Sound || !layer->GetLoaded()) return -4;
+        auto * sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (!sound) return -4;
+        const auto * wave = sound->GetSound();
+        channels = wave->mNumChannels;
+        rate = wave->mRate;
+        play = sound->GetSourcePlaying();
+        if (!wave->mData || !wave->mDataSize || (channels != 1 && channels != 2 && channels != 4)) return -3;
+        if (budget <= 0 || wave->mDataSize > static_cast<uint64_t>(budget)) return -5;
+        if (sound->GetCompressed())
+        {
+            // The importer keeps Opus compressed. Decode this copy after releasing the lock.
+            const auto * bytes = static_cast<const uint8_t *>(wave->mData);
+            opus.assign(bytes, bytes + wave->mDataSize);
+        }
+        else
+        {
+            if (rate <= 0 || wave->mBits != 16 || wave->mDataSize % (2 * channels)) return -3;
+            pcm.resize(static_cast<size_t>(wave->mDataSize / 2));
+            memcpy(pcm.data(), wave->mData, static_cast<size_t>(wave->mDataSize));
+        }
+        return 0;
+    }
+
     int32_t Player::GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity)
     {
         std::lock_guard<std::mutex> guard(mMutex);

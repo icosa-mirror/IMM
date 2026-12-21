@@ -325,6 +325,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetCommitStatus(int
     ImmAuthoringCommitStatus * statusOut);
 // Gain (0..1) and loop are authored. Monitor changes are immediate, session only.
 // Pass -1 for previewGain to listen to the authored gain.
+// Capture one presented source, independent of playback. info[4] = sample rate, channels,
+// interleaved PCM16 sample count, source play flag. Release the returned owner exactly once.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CaptureSoundPcm(int32_t docId, int32_t layerId, uint64_t revision, int32_t maxBytes, int32_t *info, const int16_t **samples, void **owner);
+IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseSoundPcm(void *owner);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundMix(int32_t docId, int32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);

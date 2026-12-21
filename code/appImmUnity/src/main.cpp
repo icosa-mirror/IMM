@@ -106,6 +106,7 @@
 #include "libImmExporter/src/document/layerPicture.h"
 #include "libImmExporter/src/document/layerSound.h"
 #include "libImmCore/src/libWave/piEncodedAudio.h"
+#include "libImmCore/src/libWave/formats/piWaveDecode.h"
 #include "libImmExporter/src/toImmersive/toImmersive.h"
 #include "libImmExporter/src/toImmersive/toImmersiveLayerSound.h"
 #if defined(WINDOWS)
@@ -2385,6 +2386,48 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetCo
     statusOut->reserved = 0;
     statusOut->object = status.mObject;
     return IMM_AUTHORING_OK;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CaptureSoundPcm(
+    int32_t docId, int32_t layerId, uint64_t revision, int32_t maxBytes, int32_t *info, const int16_t **samples, void **owner)
+{
+    if (!info || !samples || !owner || layerId < 0 || maxBytes <= 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *owner = nullptr;
+    *samples = nullptr;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        auto pcm = std::make_unique<ImmCore::DecodedAudioPcm16>();
+        std::vector<uint8_t> encoded;
+        bool play = false;
+        int result = iPlayer().CaptureSoundSource(docId, layerId, revision, maxBytes,
+            pcm->rate, pcm->channels, play, pcm->samples, encoded);
+        if (result) return result;
+        if (!encoded.empty())
+        {
+            const auto decoded = ImmCore::DecodeAudioPcm16(encoded.data(), encoded.size(), 5, maxBytes, *pcm);
+            if (decoded == ImmCore::AudioDecodeStatus::ResourceLimit || decoded == ImmCore::AudioDecodeStatus::OutOfMemory)
+                return IMM_AUTHORING_OUT_OF_MEMORY;
+            if (decoded != ImmCore::AudioDecodeStatus::Ok) return IMM_AUTHORING_UNSUPPORTED;
+        }
+        if (pcm->samples.empty() || pcm->rate <= 0 || (pcm->channels != 1 && pcm->channels != 2 && pcm->channels != 4) ||
+            pcm->samples.size() % pcm->channels) return IMM_AUTHORING_UNSUPPORTED;
+        info[0] = pcm->rate;
+        info[1] = pcm->channels;
+        info[2] = static_cast<int32_t>(pcm->samples.size());
+        info[3] = play ? 1 : 0;
+        *samples = pcm->samples.data();
+        *owner = pcm.release();
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+    catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
+extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleaseSoundPcm(void *owner)
+{
+    delete static_cast<ImmCore::DecodedAudioPcm16 *>(owner);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSoundMix(int32_t docId, int32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo)
