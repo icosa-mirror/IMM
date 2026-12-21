@@ -2296,6 +2296,12 @@ jobs:
           restore-keys: |
             UnityLibrary-allowlist-v1-windows-editor-${{ env.UNITY_VERSION }}-
             UnityLibrary-allowlist-v1-windows-directx-${{ env.UNITY_VERSION }}-
+      # The runner writes the ZIP beside the player after the Unity container exits.
+      - name: Prepare runner-owned Windows editor output
+        id: windows_output
+        run: |
+          mkdir -p artifacts/windows-editor/player
+          echo "owner=$(id -u):$(id -g)" >> "$GITHUB_OUTPUT"
       - name: Build the Windows x64 OpenXR editor
         uses: game-ci/unity-builder@v5
         env:
@@ -2307,6 +2313,8 @@ jobs:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: StandaloneWindows64
           versioning: None
+          buildsPath: artifacts/windows-editor
+          chownFilesTo: ${{ steps.windows_output.outputs.owner }}
           buildMethod: ImmPlayer.Editor.ImmUrpXrBuild.BuildWindowsEditorPlayer
           customParameters: -nographics -job-worker-count 2 -desiredWorkerCount 1 -standbyWorkerCount 1 -immWindowsEditorPath /github/workspace/artifacts/windows-editor/player/ImmUnityEditor.exe
       - name: Check and zip the Windows editor

@@ -1206,7 +1206,9 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
         if token not in editor_jobs.get("unity-windows-editor-native", ""):
             errors.append(f"Windows editor native build missing {token}")
     for token in ("needs: unity-windows-editor-native", "Internal-ImmEditor-Native-Windows",
-                  "targetPlatform: StandaloneWindows64", "ImmUrpXrBuild.BuildWindowsEditorPlayer",
+                  "mkdir -p artifacts/windows-editor/player", "chownFilesTo: ${{ steps.windows_output.outputs.owner }}",
+                  "targetPlatform: StandaloneWindows64",
+                  "ImmUrpXrBuild.BuildWindowsEditorPlayer",
                   "package_windows_editor.py", "ImmUnityEditor-Windows.zip"):
         if token not in editor_jobs.get("unity-windows-editor", ""):
             errors.append(f"Windows editor player build missing {token}")
