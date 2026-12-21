@@ -70,6 +70,7 @@ namespace ImmPlayer
                 story = session;
                 try
                 {
+                    SetVisibleGuides(0);
                     pointer.SuspendForPlayback();
                     handReadout.style.display = DisplayStyle.None;
                     ShowTip(null);

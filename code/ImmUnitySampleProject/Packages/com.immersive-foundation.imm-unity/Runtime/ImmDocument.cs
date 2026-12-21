@@ -1031,10 +1031,18 @@ namespace ImmPlayer
         /// Sample the presented frame in Unity document-local space. Use -1 to follow cuts or a
         /// specific camera group ID to monitor one shot. Does not move the viewer or change playback.
         /// </summary>
-        public bool TryEvaluateCamera(out ImmCameraLens lens, out Pose pose, int layer = -1)
+        public bool TryEvaluateCamera(out ImmCameraLens lens, out Pose pose, int layer = -1) =>
+            TryEvaluateCamera(out lens, out pose, out _, layer);
+
+        /// <summary>
+        /// Also return the magnitude of the evaluated group scale for placing camera guides.
+        /// This scale does not change the field of view.
+        /// </summary>
+        public bool TryEvaluateCamera(out ImmCameraLens lens, out Pose pose, out float scale, int layer = -1)
         {
             lens = default;
             pose = default;
+            scale = 0;
             if (!IsLoaded) return false;
             var t = new ImmNativePlugin.CameraTransform
             {
@@ -1052,6 +1060,7 @@ namespace ImmPlayer
             var up = rotation * (t.flip == 2 ? Vector3.down : Vector3.up);
             forward.z = -forward.z;
             up.z = -up.z;
+            scale = Mathf.Abs(t.scale);
             pose = new Pose(new Vector3(t.tx, t.ty, -t.tz), Quaternion.LookRotation(forward, up));
             return true;
         }

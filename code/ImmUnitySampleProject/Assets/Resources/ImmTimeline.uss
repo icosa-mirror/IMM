@@ -1,3 +1,21 @@
+.camera-guide {
+    position: absolute;
+    border-width: 5px;
+    border-color: rgb(101, 225, 196);
+}
+.camera-lens {
+    position: absolute;
+    align-self: center;
+    height: 30px;
+    padding: 0 14px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    background-color: rgb(101, 225, 196);
+    color: rgb(11, 33, 38);
+    font-size: 22px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
 .workspace {
     --ink: rgb(223, 233, 237);
     --accent: rgb(101, 225, 196);

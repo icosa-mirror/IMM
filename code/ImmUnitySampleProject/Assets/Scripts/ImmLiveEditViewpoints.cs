@@ -221,6 +221,7 @@ namespace ImmPlayer
                 if (pose.isFloorLevel != 0) position.y += (head.position.y - FloorHeight(head)) * scale;
                 var placement = owner.navigation.View;
                 var direction = placement.MultiplyVector(Quaternion.Euler(0, view.rotation.eulerAngles.y, 0) * Vector3.forward);
+                SetVisibleGuides(0);
                 snapshotCamera = CreateSceneCamera("IMM viewpoint screenshot");
                 snapshotCamera.transform.SetPositionAndRotation(placement.MultiplyPoint3x4(position),
                     Quaternion.LookRotation(direction, placement.MultiplyVector(Vector3.up)));
