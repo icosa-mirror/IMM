@@ -471,7 +471,7 @@ namespace ImmPlayer.Editor
                 PlayerSettings.SetGraphicsAPIs(target, new[] { api });
                 Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
                 BuildPlayer(target, outputPath, editorUI ? BuildOptions.None : BuildOptions.Development,
-                    editorUI ? "Quest Editor UI" : $"{target} {api} URP {(useXr ? "OpenXR single-pass" : "mono")} smoke player",
+                    editorUI ? $"{target} Editor UI" : $"{target} {api} URP {(useXr ? "OpenXR single-pass" : "mono")} smoke player",
                     extraScriptingDefines: target == BuildTarget.Android && !useXr ? new[] { "IMM_UNITY_ANDROID_URP_CI" } : null,
                     scenes: new[] { editorUI ? EditorScene : ImmUrpSampleSetup.ScenePath }, pipeline: pipeline);
                 if (useXr && !UrpXrSceneProcessed)

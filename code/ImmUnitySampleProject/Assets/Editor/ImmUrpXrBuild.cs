@@ -42,22 +42,31 @@ namespace ImmPlayer.Editor
             BuildAndroidEditorPlayer();
         }
 
-        public static void BuildAndroidEditorPlayer()
+        public static void BuildAndroidEditorPlayer() => BuildEditorPlayer(BuildTarget.Android);
+
+        public static void BuildWindowsEditorPlayer() => BuildEditorPlayer(BuildTarget.StandaloneWindows64);
+
+        private static void BuildEditorPlayer(BuildTarget target)
         {
-            var android = NamedBuildTarget.Android;
-            string identifier = PlayerSettings.GetApplicationIdentifier(android);
+            bool quest = target == BuildTarget.Android;
+            var named = quest ? NamedBuildTarget.Android : NamedBuildTarget.Standalone;
+            string identifier = PlayerSettings.GetApplicationIdentifier(named);
             string product = PlayerSettings.productName;
             try
             {
-                PlayerSettings.SetApplicationIdentifier(android, EditorPackage);
+                PlayerSettings.SetApplicationIdentifier(named, EditorPackage);
                 PlayerSettings.productName = "IMM Editor";
-                Build(BuildTarget.Android, GraphicsDeviceType.Vulkan, "-immQuestEditorPath",
-                    "../build/unity-editor/android-openxr/ImmUnityEditor.apk", editorUI: true);
+                if (quest)
+                    Build(BuildTarget.Android, GraphicsDeviceType.Vulkan, "-immQuestEditorPath",
+                        "../build/unity-editor/android-openxr/ImmUnityEditor.apk", editorUI: true);
+                else
+                    Build(BuildTarget.StandaloneWindows64, GraphicsDeviceType.Direct3D12, "-immWindowsEditorPath",
+                        "../build/unity-editor/windows-openxr/ImmUnityEditor.exe", editorUI: true);
             }
             finally
             {
                 PlayerSettings.productName = product;
-                PlayerSettings.SetApplicationIdentifier(android, identifier);
+                PlayerSettings.SetApplicationIdentifier(named, identifier);
                 AssetDatabase.SaveAssets();
             }
         }
