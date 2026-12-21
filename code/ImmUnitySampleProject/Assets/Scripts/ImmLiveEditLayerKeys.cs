@@ -21,7 +21,9 @@ namespace ImmPlayer
             private int KeyProperty => RootActions ? (int)KeyChannel.Action : (int)channel;
             private bool LayerTargetActive => transformLayer >= 0 && transformLayer == owner.selected &&
                 page == null;
-            private bool Posing => LayerTargetActive && visibleSelectionCount == 0;
+            // A retained selection still masks point tools. Only Selection can transform it.
+            private bool SelectionTargetActive => owner.paintTool == PaintTool.Selection && visibleSelectionCount > 0;
+            private bool Posing => LayerTargetActive && !SelectionTargetActive;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;
             private readonly Button[] curves = new Button[CurveNames.Length];

@@ -142,7 +142,7 @@ namespace ImmPlayer
             {
                 if (selectionGrip == null)
                 {
-                    if ((!left && !right) || sweeping || poseLayer >= 0 || visibleSelectionCount == 0 || !Ready || page != null ||
+                    if ((!left && !right) || sweeping || poseLayer >= 0 || !SelectionTargetActive || !Ready || page != null ||
                         !owner.visible || !SelectionCurrent() || pointTargets.Count != 0 || ink.Count > 0 ||
                         !SelectionInverse(out selectionInverse)) return false;
                     if (!centreGrip && gimbal.Active == ImmTransformGimbal.Handle.None &&

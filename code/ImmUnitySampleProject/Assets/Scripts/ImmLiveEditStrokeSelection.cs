@@ -609,7 +609,7 @@ namespace ImmPlayer
 
             private void RepeatCopy()
             {
-                if (!copyTransform.HasValue || !Ready || !SelectionCurrent() || visibleSelectionCount == 0 ||
+                if (!copyTransform.HasValue || !Ready || !SelectionCurrent() || !SelectionTargetActive ||
                     (!acrossLayers && !ResolvePaintTarget())) return;
                 if (Playing) owner.document.Pause();
                 MoveSelection(copyTransform.Value, true);

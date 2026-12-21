@@ -477,7 +477,7 @@ namespace ImmPlayer
                 motionRevision = owner.revisions.Presented;
             }
 
-            private bool CanRepeatTransform() => visibleSelectionCount > 0
+            private bool CanRepeatTransform() => SelectionTargetActive
                 ? copyTransform.HasValue && SelectionCurrent()
                 : lastLayerMotion.HasValue && motionRevision == owner.revisions.Presented &&
                   transformLayer >= 0 && transformLayer == owner.selected && !recordArmed &&
@@ -486,7 +486,7 @@ namespace ImmPlayer
             private void RepeatTransform()
             {
                 if (!Ready || !CanRepeatTransform()) return;
-                if (visibleSelectionCount > 0) RepeatCopy();
+                if (SelectionTargetActive) RepeatCopy();
                 else DuplicateLayer(owner.treeNodes[transformLayer], lastLayerMotion.Value);
             }
 
