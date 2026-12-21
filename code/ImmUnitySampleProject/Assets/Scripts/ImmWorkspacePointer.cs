@@ -168,7 +168,7 @@ namespace ImmPlayer
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
-        internal System.Action<Vector2, bool> ToolStick;
+        internal System.Action<Vector2, bool, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
         internal Pose? ToolAim { get; private set; }
@@ -183,7 +183,7 @@ namespace ImmPlayer
             ResetTouches();
             if (pivotCaptured) CancelPivot?.Invoke();
             pivotCaptured = false;
-            ToolStick?.Invoke(default, false);
+            ToolStick?.Invoke(default, false, false);
             primaryHeld = secondaryHeld = true;
             if (drawing) CancelPaint?.Invoke();
             drawing = false;
@@ -450,7 +450,7 @@ namespace ImmPlayer
             {
                 ToolTrigger = false;
                 if (!contact.HasValue) pressed = toolDown;
-                ToolStick?.Invoke(default, false);
+                ToolStick?.Invoke(default, false, false);
                 primaryHeld = secondaryHeld = true;
                 return;
             }
@@ -611,7 +611,8 @@ namespace ImmPlayer
             bool available = !GrippingControl && !overPanel && !trigger && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
             RouteButtons(aim, primary, secondary, available);
-            ToolStick?.Invoke(stick, available && !primary && !secondary);
+            bool inStroke = !GrippingControl && trigger && (drawing || (!pressed && !overPanel));
+            ToolStick?.Invoke(stick, available && !primary && !secondary, inStroke);
             if (GrippingControl)
             {
                 if (!hit) { PointerExit(); return; }

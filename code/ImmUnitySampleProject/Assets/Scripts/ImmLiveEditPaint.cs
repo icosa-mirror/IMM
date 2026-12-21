@@ -94,7 +94,8 @@ namespace ImmPlayer
         {
             private readonly List<PaintPoint> ink = new();
             // Auto taper is recalculated as the tail moves. Preserve the
-            // unmodified input for combined modes, including interpolated points.
+            // unmodified size and pressure at each point, including interpolated points.
+            private float taperReach;
             private readonly List<Vector2> untapered = new();
             private readonly List<PaintPoint> cappedInk = new();
             private bool compactCaps;
@@ -294,6 +295,7 @@ namespace ImmPlayer
 
                 // Each preview pass projects the first normal onto the current
                 // tangent, so restore the original orientation on every move.
+                lineStart.Width = end.Width;
                 ink[0] = lineStart;
                 if (snap)
                 {
@@ -423,8 +425,11 @@ namespace ImmPlayer
                 if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
                 bool size = !straight && (owner.widthTaper & Taper.Auto) != 0;
                 bool opacity = !straight && (owner.opacityTaper & Taper.Auto) != 0;
-                bool combined = !straight && (owner.widthTaper == Taper.Both || owner.opacityTaper == Taper.Both);
-                if (ink.Count == 0) untapered.Clear();
+                if (ink.Count == 0)
+                {
+                    untapered.Clear();
+                    taperReach = 10 * inkWidth;
+                }
                 if ((!size && !opacity) || ink.Count == 0)
                 {
                     // For rounded strokes the preview computes length on the
@@ -438,7 +443,7 @@ namespace ImmPlayer
                             sample.Length = last.Length + Vector3.Distance(last.Position, sample.Position);
                         }
                     }
-                    if (combined) untapered.Add(new Vector2(sample.Width, sample.Alpha));
+                    if (size || opacity) untapered.Add(new Vector2(sample.Width, sample.Alpha));
                     ink.Add(sample);
                     PreviewInk(ink.Count - 2);
                     return;
@@ -446,15 +451,12 @@ namespace ImmPlayer
 
                 int first = ink.Count - 1;
                 var previous = ink[first];
-                if (combined)
-                {
-                    previous.Width = untapered[first].x;
-                    previous.Alpha = untapered[first].y;
-                }
+                previous.Width = untapered[first].x;
+                previous.Alpha = untapered[first].y;
                 float gap = Vector3.Distance(previous.Position, sample.Position);
                 float length = previous.Length + gap;
                 // About five brush diameters per end, capped at half the stroke.
-                float reach = 10 * inkWidth;
+                float reach = taperReach;
                 // A single long input step still needs a full-strength centre.
                 if (first == 0 || gap > reach)
                 {
@@ -463,7 +465,7 @@ namespace ImmPlayer
                     if (first != 0 || edge < 0.5f) Insert(1 - edge);
                 }
                 sample.Length = length;
-                if (combined) untapered.Add(new Vector2(sample.Width, sample.Alpha));
+                untapered.Add(new Vector2(sample.Width, sample.Alpha));
                 ink.Add(sample);
 
                 // Once the head is complete only the moving tail can change.
@@ -475,8 +477,8 @@ namespace ImmPlayer
                     var point = ink[i];
                     float distance = Mathf.Min(point.Length, length - point.Length);
                     float ratio = Mathf.Clamp01(distance / ramp);
-                    if (size) point.Width = (combined ? untapered[i].x : inkWidth) * Mathf.Max(0.01f, ratio);
-                    if (opacity) point.Alpha = (combined ? untapered[i].y : owner.brushOpacity) * ratio;
+                    if (size) point.Width = untapered[i].x * Mathf.Max(0.01f, ratio);
+                    if (opacity) point.Alpha = untapered[i].y * ratio;
                     ink[i] = point;
                 }
                 PreviewInk(first);
@@ -491,7 +493,7 @@ namespace ImmPlayer
                     point.Length = previous.Length + t * gap;
                     point.Width = Mathf.Lerp(previous.Width, sample.Width, t);
                     point.Alpha = Mathf.Lerp(previous.Alpha, sample.Alpha, t);
-                    if (combined) untapered.Add(new Vector2(point.Width, point.Alpha));
+                    untapered.Add(new Vector2(point.Width, point.Alpha));
                     ink.Add(point);
                 }
             }
@@ -588,9 +590,9 @@ namespace ImmPlayer
                         {
                             if (!TryWorldToInk(inkLayer, out worldToInk))
                                 throw new InvalidOperationException("Layer scale reached zero.");
-                            inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                             preview.Begin(owner.brushShape, worldToInk.inverse);
                         }
+                        inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         if (pass == null && !straight && (i >= SampleLimit ||
                             (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
                         var sample = new PaintPoint

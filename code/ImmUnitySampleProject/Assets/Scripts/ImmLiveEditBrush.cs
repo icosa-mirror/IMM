@@ -19,16 +19,18 @@ namespace ImmPlayer
             private float MaxBrush => owner.paintTool is PaintTool.Selection or PaintTool.Thickness or PaintTool.Grab
                 ? 1f : 0.1f;
 
-            private void UpdateToolStick(Vector2 axis, bool available)
+            private void UpdateToolStick(Vector2 axis, bool available, bool inStroke)
             {
+                bool painting = inStroke && owner.paintTool is PaintTool.Brush or PaintTool.Line;
                 // Require a return to centre after scrolling, navigation or history.
-                if (!available || page != null) { toolGesture = StickGesture.Consumed; return; }
+                if ((!available && !painting) || page != null) { toolGesture = StickGesture.Consumed; return; }
                 if (axis.sqrMagnitude < 0.2f * 0.2f) toolGesture = StickGesture.Idle;
                 if (toolGesture == StickGesture.Consumed) return;
                 if (toolGesture == StickGesture.Idle)
                 {
                     if (Mathf.Abs(axis.x) > Mathf.Abs(axis.y))
                     {
+                        if (painting) return;
                         if (Mathf.Abs(axis.x) < 0.7f) return;
                         toolGesture = StickGesture.Consumed;
                         if (Ready && axis.x > 0 && CanRepeatTransform()) RepeatTransform();
@@ -39,6 +41,7 @@ namespace ImmPlayer
                     toolGesture = StickGesture.Size;
                 }
                 float rate = Mathf.Sign(axis.y) * Mathf.InverseLerp(0.25f, 1, Mathf.Abs(axis.y));
+                if (rate == 0) return;
                 float step = rate * Mathf.Min(Time.unscaledDeltaTime, 0.1f);
                 if ((owner.paintTool == PaintTool.Grab || owner.paintTool == PaintTool.Recolour) && pointer.Alternate)
                 {

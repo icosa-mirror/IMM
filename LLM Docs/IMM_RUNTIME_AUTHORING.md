@@ -270,6 +270,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Thickness affects strokes throughout the sweep and builds while held.
    Paint and Line share size, colour and brush shape but keep separate
    opacity settings. Other tools remember their own size for the session.
+   Move the dominant stick vertically while drawing to resize the brush.
+   Paint keeps the size at each sample. Line resizes the whole pending line.
    Paint cycles size and opacity independently through Fixed, Pressure,
    Auto and Press + Auto. Combined taper uses the pressure at each sample
    and fades over up to five brush diameters per end. The two ramps meet
