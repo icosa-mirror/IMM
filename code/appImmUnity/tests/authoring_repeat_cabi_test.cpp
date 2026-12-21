@@ -2297,6 +2297,27 @@ int wmain(int argc, wchar_t ** argv)
     requireRepeat(player.GetInitialSpawnAreaLayerId(defaultDoc) == defaultAId && player.GetSpawnArea(defaultDoc) == activeDefaultOrdinal,
         "target deletion restores surviving effect and keeps active viewpoint");
     std::puts("[IMM_DEFAULT_ACTION_CABI_TEST] executionOrder=1 undo=1 explicitChoice=1 previewIsolation=1 exitReconcile=1 deletionFallback=1 activeSelectionStable=1");
+    int soundId = -1;
+    const int16_t samples[] = { -32768, 32767, 1, -2, 0, 0, 75, -1024 };
+    requireRepeat(ImmAuthoring_SoundCreatePcm16(defaultDoc, defaultRootId, "Stereo", 6, 48000, 2,
+        reinterpret_cast<const uint8_t *>(samples), sizeof(samples), &soundId) == 0, "create offline audio fixture");
+    presentDefaultEdit();
+    ImmAuthoringRevisions audioRevision{sizeof(ImmAuthoringRevisions), 1};
+    requireRepeat(ImmAuthoring_GetRevisions(defaultDoc, &audioRevision) == 0, "sound revision");
+    int32_t audioInfo[4]{};
+    const int16_t *audioData = nullptr;
+    void *audioOwner = nullptr;
+    const auto capture = [&](uint64_t revision, int budget) {
+        return ImmAuthoring_CaptureSoundPcm(defaultDoc, soundId, revision, budget, audioInfo, &audioData, &audioOwner);
+    };
+    requireRepeat(capture(audioRevision.presented - 1, sizeof(samples)) == IMM_AUTHORING_INVALID_STATE &&
+        !audioOwner && !audioData, "reject stale sound source");
+    requireRepeat(capture(audioRevision.presented, sizeof(samples) - 1) == IMM_AUTHORING_OUT_OF_MEMORY &&
+        !audioOwner && !audioData, "enforce sound budget");
+    requireRepeat(capture(audioRevision.presented, sizeof(samples)) == 0 && audioOwner && audioData &&
+        audioInfo[0] == 48000 && audioInfo[1] == 2 && audioInfo[2] == 8 && audioInfo[3] == 1 &&
+        std::memcmp(audioData, samples, sizeof(samples)) == 0, "preserve offline stereo samples");
+    ImmAuthoring_ReleaseSoundPcm(audioOwner);
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
     checkSplitHold(argv[1], wait);
