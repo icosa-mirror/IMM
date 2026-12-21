@@ -119,12 +119,18 @@ namespace ImmPlayer
                 var back = Control(session.transport, "←", () => session.command = ViewerButtons.Exit, true);
                 back.tooltip = "Return to editor";
                 Control(session.transport, "«", () => session.command = ViewerButtons.Rewind).tooltip = "Rewind";
-                session.previous = Control(session.transport, "‹", () => session.command = ViewerButtons.Previous);
-                session.previous.tooltip = "Previous chapter";
+                if (session.chapters > 1)
+                {
+                    session.previous = Control(session.transport, "‹", () => session.command = ViewerButtons.Previous);
+                    session.previous.tooltip = "Previous chapter";
+                }
                 session.play = Control(session.transport, "Play", () => session.command = ViewerButtons.Play);
                 session.play.AddToClassList("primary");
-                session.next = Control(session.transport, "›", () => session.command = ViewerButtons.Next);
-                session.next.tooltip = "Next chapter";
+                if (session.chapters > 1)
+                {
+                    session.next = Control(session.transport, "›", () => session.command = ViewerButtons.Next);
+                    session.next.tooltip = "Next chapter";
+                }
                 session.busy = new Label("Loading…");
                 session.busy.AddToClassList("story-busy");
                 root.Add(session.busy);
@@ -147,8 +153,8 @@ namespace ImmPlayer
                     session.progress.MarkDirtyRepaint();
                 }
 
-                session.previous.SetEnabled(chapter > 0);
-                session.next.SetEnabled(chapter + 1 < session.chapters);
+                session.previous?.SetEnabled(chapter > 0);
+                session.next?.SetEnabled(chapter + 1 < session.chapters);
                 session.play.text = held ? "Continue" : ended ? "Replay" : Playing ? "Pause" : "Play";
                 int lastPage = Math.Max(0, state.availableCount - 1) / Story.PageSize;
                 session.pageIndex = Mathf.Clamp(session.pageIndex, 0, lastPage);
