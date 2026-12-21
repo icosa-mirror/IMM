@@ -57,7 +57,7 @@ namespace ImmPlayer
                 title.AddToClassList("title");
                 top.Add(title);
                 var transport = Control(top, "Play", TogglePlayback);
-                Control(top, "Done", ClosePage);
+                AudioSource audition = null;
 
                 float gain = mix.Gain;
                 bool dragging = false, waiting = false;
@@ -65,6 +65,9 @@ namespace ImmPlayer
                 var controls = Element(page, "bar");
                 var level = Element(page, "bar");
                 var status = new Label { enableRichText = false };
+                Button test = null;
+                test = Control(top, "Test", TestSound);
+                Control(top, "Done", ClosePage);
                 VisualElement fill = null;
                 Label label = null;
                 Button mute = null, solo = null, loop = null;
@@ -81,13 +84,50 @@ namespace ImmPlayer
                     DrawLevel();
                 }, out fill, out label, FinishGain);
                 page.Add(status);
-                cancelSoundPreview = () => FinishGain(false);
+                cancelSoundPreview = () => { StopTest(); FinishGain(false); };
                 updateSound = UpdateSound;
                 Display();
                 UpdateSound();
 
+                void StopTest()
+                {
+                    if (audition == null) return;
+                    audition.Stop();
+                    UnityEngine.Object.Destroy(audition.clip);
+                    UnityEngine.Object.Destroy(audition);
+                    audition = null;
+                    test.text = "Test";
+                }
+
+                void TestSound()
+                {
+                    if (audition != null) { StopTest(); return; }
+                    if (Playing || waiting || dragging || owner.pending != 0 || owner.awaitingCommit) return;
+                    int code = ImmSoundSource.Capture(doc, layer, shownRevision, 32 * 1024 * 1024, out var source);
+                    if (code != 0) { status.text = N.Result(code); return; }
+                    if (source.Channels > 2) { status.text = "Test requires mono or stereo audio."; return; }
+
+                    // Stream from the captured PCM without a second full-length float buffer.
+                    int offset = 0;
+                    audition = owner.gameObject.AddComponent<AudioSource>();
+                    audition.playOnAwake = false;
+                    audition.spatialBlend = 0;
+                    audition.volume = gain;
+                    audition.clip = AudioClip.Create("IMM Sound Test", source.Frames, source.Channels, source.Rate,
+                        true, data =>
+                        {
+                            int count = Math.Min(data.Length, source.Samples.Length - offset);
+                            for (int i = 0; i < count; i++) data[i] = source.Samples[offset++] / 32768f;
+                            Array.Clear(data, count, data.Length - count);
+                        }, frame => offset = frame * source.Channels);
+                    audition.Play();
+                    test.text = "Stop";
+                    status.text = "";
+                }
+
                 void DrawLevel()
                 {
+                    if (audition != null) audition.volume = gain;
                     fill.style.width = Length.Percent(100 * gain);
                     label.text = $"Gain   {gain:P0}";
                 }
@@ -136,6 +176,8 @@ namespace ImmPlayer
                         ClosePage();
                         return;
                     }
+                    if (audition != null && (Playing || !audition.isPlaying || owner.awaitingCommit ||
+                        owner.pending != 0 || shownRevision != owner.revisions.Presented)) StopTest();
                     if (!dragging && (waiting || shownRevision != owner.revisions.Presented) &&
                         !owner.awaitingCommit && owner.pending == 0)
                     {
@@ -145,6 +187,7 @@ namespace ImmPlayer
                         status.text = code == 0 ? owner.status : N.Result(code);
                         Display();
                     }
+                    test.SetEnabled(!Playing && !waiting && !dragging && !owner.awaitingCommit && owner.pending == 0);
                     transport.text = Playing ? "Pause" : "Play";
                     transport.SetEnabled(!waiting && !dragging);
                     bool editable = !waiting && !owner.awaitingCommit && owner.pending == 0 &&
