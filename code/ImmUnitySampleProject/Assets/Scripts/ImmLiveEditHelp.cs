@@ -33,6 +33,21 @@ namespace ImmPlayer
                 left = Control(hands, "Left", () => SelectHand(true));
                 right = Control(hands, "Right", () => SelectHand(false));
                 RefreshHands();
+                Button counts = null;
+                counts = Control(hands, "Paint layer counts", () =>
+                {
+                    showCosts = !showCosts;
+                    UnityEngine.PlayerPrefs.SetInt(CostKey, showCosts ? 1 : 0);
+                    counts.EnableInClassList("primary", showCosts);
+                    costHeader.style.display = showCosts ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (showCosts)
+                        nameWidth = System.Math.Min(nameWidth, (int)TimelineSize.x - 320 - CostWidth);
+                    zoomBar.style.width = nameWidth + CostColumn;
+                    nextCostSample = 0;
+                    list.RefreshItems();
+                });
+                counts.EnableInClassList("primary", showCosts);
+                counts.tooltip = "Show draw calls, strokes and triangles beside paint layer names";
                 var options = Element(settingsBody, "bar");
                 Button haptics = null;
                 haptics = Control(options, "Button vibration", () =>

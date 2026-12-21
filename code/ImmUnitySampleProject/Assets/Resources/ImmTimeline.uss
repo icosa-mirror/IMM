@@ -198,6 +198,16 @@
 .chosen { background-color: rgb(31, 77, 81); }
 .name { background-color: rgba(0,0,0,0); -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; padding: 0 8px; }
 .name:hover, .name.aim { background-color: rgb(55, 76, 92); }
+.cost-heading, .paint-cost {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0 5px;
+    font-size: 15px;
+    white-space: nowrap;
+    -unity-text-align: middle-right;
+    color: rgb(188, 210, 220);
+}
+.paint-cost { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; }
 .feedback { height: 28px; flex-shrink: 0; padding-left: 8px; -unity-text-align: middle-left; color: rgb(174, 191, 204); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .feedback.notice { color: var(--accent); }
 .file-path { flex-grow: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 10px; }

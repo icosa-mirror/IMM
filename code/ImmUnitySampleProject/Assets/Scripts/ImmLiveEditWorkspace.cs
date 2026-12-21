@@ -100,6 +100,15 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel : IDisposable
         {
             private const int DefaultNameWidth = 388;
+            private const int CostWidth = 166;
+            private const string CostKey = "Imm.Editor.PaintLayerCounts";
+            private bool showCosts;
+            private int CostColumn => showCosts ? CostWidth : 0;
+            private readonly Label costHeader = new Label("Calls / Strokes / Tris");
+            private PaintLayerCost[] costBuffer = Array.Empty<PaintLayerCost>();
+            private readonly Dictionary<int, PaintLayerCost> costs = new();
+            private float nextCostSample;
+            private bool costsAvailable;
             private ImmBrushGrid brushGrid;
             private int nameWidth = DefaultNameWidth;
             private readonly ImmLiveEditPanel owner;
@@ -236,13 +245,19 @@ namespace ImmPlayer
                 var scaleRow = Element(timelineBody, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
                 zoomBar.AddToClassList("zoom");
-                zoomBar.style.width = nameWidth;
+                showCosts = spatial && PlayerPrefs.GetInt(CostKey, 0) != 0;
+                zoomBar.style.width = nameWidth + CostColumn;
                 zoomBar.Add(new Label("Zoom"));
                 Control(zoomBar, "−", () => Zoom(shownRange * 2));
                 zoomSlider = Element(zoomBar, "scale");
                 zoomSlider.generateVisualContent += PaintZoom;
                 BindDrag(zoomSlider, value => Zoom(fullRange * Math.Pow(MinRange / fullRange, Mathf.Clamp01(value))));
                 Control(zoomBar, "+", () => Zoom(shownRange / 2));
+                costHeader.tooltip = "Estimated draw calls before culling, strokes and triangles in the visible drawing";
+                costHeader.AddToClassList("cost-heading");
+                costHeader.style.width = CostWidth;
+                costHeader.style.display = showCosts ? DisplayStyle.Flex : DisplayStyle.None;
+                zoomBar.Add(costHeader);
                 BuildTimelineDivider();
 
                 ruler = Element(scaleRow, "ruler");
@@ -574,6 +589,8 @@ namespace ImmPlayer
             }
             private void RefreshRows()
             {
+                costs.Clear();
+                nextCostSample = 0;
                 hasPaint = Array.Exists(owner.layers, layer => layer.Type == ImmDocument.LayerType.Paint);
                 rows.Clear();
                 void Walk(LayerNode node, int depth)
@@ -609,6 +626,10 @@ namespace ImmPlayer
                 };
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
                 name.AddToClassList("name");
+                var cost = new Label { pickingMode = PickingMode.Ignore };
+                cost.AddToClassList("paint-cost");
+                cost.style.width = CostWidth;
+                name.Add(cost);
                 var box = Control(row, "", () =>
                 {
                     int id = ((LayerNode)row.userData).Info.Id;
@@ -628,6 +649,51 @@ namespace ImmPlayer
                 track.generateVisualContent += context => PaintTrack(context, (LayerNode)row.userData);
                 BindScrub(track);
                 return row;
+            }
+
+            private void UpdatePaintCosts()
+            {
+                // One snapshot for the visible timeline, independent of the number of
+                // recycled rows. Never read stroke points to populate the list.
+                if (Time.unscaledTime < nextCostSample) return;
+                nextCostSample = Time.unscaledTime + 0.125f;
+                if (costBuffer.Length < owner.layers.Length)
+                    costBuffer = new PaintLayerCost[owner.layers.Length];
+                int count = owner.loading ? -1 : ImmNativePlugin.GetPaintLayerCosts(owner.Doc, costBuffer);
+                if (count > costBuffer.Length)
+                {
+                    costBuffer = new PaintLayerCost[count];
+                    count = ImmNativePlugin.GetPaintLayerCosts(owner.Doc, costBuffer);
+                }
+                bool available = count >= 0 && count <= costBuffer.Length;
+                if (!available) count = 0;
+                bool changed = costsAvailable != available || costs.Count != count;
+                for (int i = 0; i < count && !changed; ++i)
+                {
+                    var cost = costBuffer[i];
+                    changed = !costs.TryGetValue(cost.layer, out var old) || old.strokes != cost.strokes ||
+                        old.triangles != cost.triangles || old.drawCalls != cost.drawCalls;
+                }
+                if (!changed) return;
+                costsAvailable = available;
+                costs.Clear();
+                for (int i = 0; i < count; ++i) costs[costBuffer[i].layer] = costBuffer[i];
+                list.Query<Label>(className: "paint-cost").ForEach(DisplayCost);
+            }
+
+            private void DisplayCost(Label label)
+            {
+                if (label.userData is not LayerNode node) return;
+                if (Hidden(node) || !costs.TryGetValue(node.Info.Id, out var cost))
+                {
+                    label.text = costsAvailable ? "—" : "Unavailable";
+                    label.parent.tooltip = node.Info.Name;
+                    return;
+                }
+                static string Compact(uint n) => n >= 1000000 ? $"{n / 1000000f:0.#}M" :
+                    n >= 10000 ? $"{n / 1000f:0.#}k" : $"{n}";
+                label.text = $"{Compact(cost.drawCalls)} / {Compact(cost.strokes)} / {Compact(cost.triangles)}";
+                label.parent.tooltip = $"{node.Info.Name} · {cost.drawCalls:N0} estimated draw calls · {cost.strokes:N0} strokes · {cost.triangles:N0} triangles";
             }
 
             private void BindRow(VisualElement row, int index)
@@ -658,7 +724,13 @@ namespace ImmPlayer
                 name.text = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
                 if (IsCamera(node.Info.Id)) name.tooltip = $"Camera · {name.text}";
                 else name.tooltip = name.text;
-                name.style.width = width - indent;
+                name.style.width = width - indent + CostColumn;
+                bool showCost = showCosts && node.Info.Type == ImmDocument.LayerType.Paint;
+                name.style.paddingRight = showCost ? CostWidth + 4 : 8;
+                var cost = name.Q<Label>(className: "paint-cost");
+                cost.style.display = showCost ? DisplayStyle.Flex : DisplayStyle.None;
+                cost.userData = showCost ? node : null;
+                if (showCost) DisplayCost(cost);
                 bool inherited = Locked(node.Parent);
                 var box = row[3];
                 box.SetEnabled(node.Info.Type is ImmDocument.LayerType.Group or ImmDocument.LayerType.Paint or
@@ -891,7 +963,7 @@ namespace ImmPlayer
                 {
                     if (nameWidth == width) return;
                     nameWidth = width;
-                    zoomBar.style.width = width;
+                    zoomBar.style.width = width + CostColumn;
                     list.RefreshItems();
                 }
                 BindDrag(handle, (fraction, start) =>
@@ -901,7 +973,8 @@ namespace ImmPlayer
                     // edge so repeated samples before the next layout do not accumulate.
                     float edge = zoomBar.layout.width + (fraction - anchor) * handle.layout.width;
                     // The main panel may be showing a narrower page while Timeline floats.
-                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge), 336, Mathf.Max(336, (int)timelineBody.contentRect.width - 320)));
+                    Resize(Mathf.Clamp(Mathf.RoundToInt(edge) - CostColumn, 336,
+                        Mathf.Max(336, (int)timelineBody.contentRect.width - 320 - CostColumn)));
                 }, commit => { if (!commit) Resize(original); });
                 ((ImmWorkspacePointer.Slider)handle.userData).Grab = fraction =>
                 {
@@ -1290,6 +1363,7 @@ namespace ImmPlayer
                     }
                     if (!TimelineVisible) return;
                 }
+                if (showCosts && loaded != null) UpdatePaintCosts();
                 bool canCreate = CreationParent() != null;
                 bool moveStrokes = selectedCount > 0;
                 addPaint.text = moveStrokes ? "+ Move" : "+ Paint";

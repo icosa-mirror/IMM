@@ -198,6 +198,12 @@ controls and artwork. Keep items open until the interaction is verified.
    Select a metric for guidance. Peaks accumulate while the page is visible.
    Memory and sound sample at 4 Hz. Unity allocation totals exclude the
    native plugin's direct allocations. They do not represent a scene budget.
+   Enable Settings → Paint layer counts to compare visible drawings in the
+   Timeline. Each row shows estimated draw calls, strokes and triangles at
+   the playhead. A dash means there is no visible drawing. Calls count packed
+   geometry chunks before camera culling and temporary selection masks.
+   The Performance page shows the actual rendered totals. Layer counts need
+   a plugin with GetPaintLayerCosts and are off by default.
 4. [ ] Defer a dedicated Export page until the creation workflows are covered.
 
 The static paint renderer supports transient per-drawing stroke masks.
