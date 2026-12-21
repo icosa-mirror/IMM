@@ -171,6 +171,13 @@ controls and artwork. Keep items open until the interaction is verified.
    uses the presented root clock. The preview has grid guides and a choice of
    resolution on the long edge. It renders only while the Monitor is visible.
    This requires the v1 camera plugin. Headset rendering remains to be checked.
+    Monitor → Export Current Frame saves the displayed shot without guides.
+    Set In and Out on the main timeline, then use Monitor → Render Camera
+    for a PNG sequence. Choose a fixed camera or Follow cuts and set the
+    long-edge resolution in Monitor first. Rendering samples the timeline
+    frame rate from In up to but excluding Out. It restores the playhead
+    after completion or cancellation. Completed frames remain under Renders
+    in the save folder. There is no audio or video container in a PNG sequence.
 3. [x] Performance shows current and sampled peak IMM draw calls and triangles
    for the last rendered view, active source channels and Unity allocations.
    Select a metric for guidance. Peaks accumulate while the page is visible.
@@ -651,8 +658,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Defer isolated audition, reimport, additional formats and spatial audio.
 3. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
-4. Keep reliable IMM Save Copy part of every authoring change. Schedule
-   Quill-compatible export, rendered sequences, video, standalone presentations
+4. Keep reliable IMM Save and Save as part of every authoring change. Schedule
+   Quill-compatible export, video, standalone presentations
    and publishing after the core painting and animation workflows.
 
 ## 1. Current position

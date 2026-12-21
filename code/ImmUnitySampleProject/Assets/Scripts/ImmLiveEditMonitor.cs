@@ -218,6 +218,9 @@ namespace ImmPlayer
                     });
                     choice.EnableInClassList("primary", width == monitorPixels);
                 }
+                var export = Element(monitorBody, "bar");
+                exportFrame = Control(export, "Export Current Frame", () => OpenCameraRender(true));
+                renderCamera = Control(export, "Render Camera", () => OpenCameraRender(false));
             }
 
             private void DrawMonitorGrid(MeshGenerationContext context)
@@ -240,6 +243,7 @@ namespace ImmPlayer
 
             private void UpdateMonitor(bool visible)
             {
+                if (renderJob != null) { UpdateCameraRender(); return; }
                 if (cameraRevision != owner.revisions.Presented && owner.attached)
                 {
                     var previous = cameraTrack;
@@ -250,7 +254,8 @@ namespace ImmPlayer
                         list.RefreshItems();
                 }
                 DrawCameras();
-                if (!visible || (activeTab != WorkspaceTab.Monitor && !floating.ContainsKey(WorkspaceTab.Monitor)) ||
+                if (!visible || page?.ClassListContains("render-camera") == true ||
+                    (activeTab != WorkspaceTab.Monitor && !floating.ContainsKey(WorkspaceTab.Monitor)) ||
                     (page != null && monitorBody.parent == panel))
                 {
                     HideMonitor();
@@ -267,6 +272,8 @@ namespace ImmPlayer
                 if (cameraTrack == null || cameraTrack.Lenses.Length == 0 ||
                     !owner.document.TryEvaluateCamera(out var lens, out var pose, monitorLayer))
                 {
+                    exportFrame.SetEnabled(false);
+                    renderCamera.SetEnabled(false);
                     HideMonitor();
                     displayedCamera = -1;
                     cameraName.text = "Camera";
@@ -298,6 +305,8 @@ namespace ImmPlayer
                 cutButton.text = !atCut ? "Cut here" : cameraTrack.Cuts[lo].Layer == lens.Layer ? "Remove cut" : "Replace cut";
                 cutValue.text = canCut ? $"{cameraTrack.Cuts.Length} cuts" : "Main timeline";
                 RenderMonitor(lens, pose);
+                exportFrame.SetEnabled(Ready && monitorTexture.IsCreated());
+                renderCamera.SetEnabled(Ready && owner.IsRootScope && owner.timelineClockValid);
             }
 
             private void DrawCameras()
@@ -428,6 +437,7 @@ namespace ImmPlayer
 
             private void ReleaseMonitor()
             {
+                ReleaseCameraRender();
                 if (cameraBody != null) UnityEngine.Object.Destroy(cameraBody);
                 if (cameraFrustum != null) UnityEngine.Object.Destroy(cameraFrustum);
                 ReleaseMonitorTexture();
