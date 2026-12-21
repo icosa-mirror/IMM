@@ -10,7 +10,7 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private void ShiftKeys(int layer, KeyChannel property, List<N.Key> selectedKeys,
-                long delta, bool copy, ulong revision, double origin = 0, double? grabbedTime = null)
+                long delta, bool copy, ulong revision, double origin = 0)
             {
                 owner.Submit(copy ? "Copy keys" : "Move keys", () =>
                 {
@@ -18,10 +18,9 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != revision)
                         throw new InvalidOperationException("Select keys again after changing the layer.");
-                    double anchor = grabbedTime ?? selectedKeys[0].seconds;
+                    double anchor = selectedKeys[0].seconds;
                     edit.OriginalKeyTime = anchor + origin;
                     edit.ResultKeyTime = (SequenceTick(anchor) + delta) / (double)SequenceTicksPerSecond + origin;
-                    if (grabbedTime.HasValue) RetainKeySelection(delta);
                     if (!copy)
                         foreach (var key in selectedKeys)
                             N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, (int)property, key.seconds));

@@ -131,7 +131,11 @@ namespace ImmPlayer
                 if (posing) Row(support, "Both grips", "Scale and rotate layer");
                 else if (modifier == null) Row(support, "Grip", "Move and rotate the view");
                 else Row(support, "Hold trigger", modifier);
-                if (!layersOnly) Row(support, "Trigger + grip", "Duplicate a timeline key");
+                if (!layersOnly)
+                {
+                    Row(support, "Trigger + tap", "Add or remove a key");
+                    Row(support, "Trigger + grip", "Duplicate selected keys");
+                }
                 Row(tool, "Grip panel", "Move panel · release to pin");
                 Row(tool, "Grip page title", "Detach that page · × returns it");
                 Row(support, "Touch panel", "Tap or drag with either hand");

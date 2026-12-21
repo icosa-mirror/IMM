@@ -461,7 +461,7 @@ namespace ImmPlayer
                 if (changed)
                 {
                     paintTrack = track;
-                    if (selectedKeyData != track) selectedKeyTicks.Clear();
+                    if (selectedKeyData != track) keySelection.Clear();
                     usage.Clear();
                     if (track != null && track.Drawings.Length > 0)
                     {

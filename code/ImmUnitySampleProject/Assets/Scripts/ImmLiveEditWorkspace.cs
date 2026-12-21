@@ -801,6 +801,7 @@ namespace ImmPlayer
                 pen.MoveTo(new Vector2(0, 21));
                 pen.LineTo(new Vector2(width, 21));
                 pen.Stroke();
+                PaintKeyRange(context);
                 ProjectLayerKeys(pen, node, data, start, end, pixels, channel);
             }
 
@@ -911,12 +912,18 @@ namespace ImmPlayer
                         var node = (LayerNode)target.parent.userData;
                         if (node == null) return;
                         if (clipTrack == target) { DragClip(fraction); return; }
+                        if (keyRangeTrack == target) { UpdateKeyRange(fraction); return; }
                         if (start)
                         {
                             Select(node);
                             if (!RootActions) PickClip(node, fraction);
                         }
                         if ((editingKeys || RootActions) && DragLayerKey(target, node, fraction, start)) return;
+                        if (start && editingKeys && Ready && pointer?.GrippingControl != true)
+                        {
+                            BeginKeyRange(target, fraction);
+                            return;
+                        }
                     }
                     double seconds = owner.timelineStart + Mathf.Clamp01(fraction) * owner.timelineRange;
                     // A painted exposure owns its entire cell, including its right half.
@@ -925,6 +932,7 @@ namespace ImmPlayer
                 }, commit =>
                 {
                     if (target == ruler) { FinishRange(commit); return; }
+                    if (target == keyRangeTrack) { FinishKeyRange(commit); return; }
                     FinishClip(target, commit);
                     FinishLayerKeyDrag(target, commit);
                 });
@@ -951,17 +959,21 @@ namespace ImmPlayer
 
             private static void BindDrag(VisualElement target, Action<float, bool> scrub, Action<bool> finish)
             {
-                target.userData = new ImmWorkspacePointer.Slider { Sample = scrub, Finish = finish };
+                var slider = new ImmWorkspacePointer.Slider { Sample = scrub, Finish = finish };
+                target.userData = slider;
                 target.RegisterCallback<PointerDownEvent>(e =>
                 {
                     if (e.button != 0) return;
                     target.CapturePointer(e.pointerId);
+                    slider.LocalY = e.localPosition.y;
                     scrub(e.localPosition.x / target.layout.width, true);
                     e.StopPropagation();
                 });
                 target.RegisterCallback<PointerMoveEvent>(e =>
                 {
-                    if (target.HasPointerCapture(e.pointerId)) scrub(e.localPosition.x / target.layout.width, false);
+                    if (!target.HasPointerCapture(e.pointerId)) return;
+                    slider.LocalY = e.localPosition.y;
+                    scrub(e.localPosition.x / target.layout.width, false);
                 });
                 target.RegisterCallback<PointerUpEvent>(e =>
                 {
@@ -982,8 +994,8 @@ namespace ImmPlayer
                 owner.Run(() =>
                 {
                     owner.PauseAndSeekTimeline(time);
-                    if (selectedKeyTicks.Count == 0) return;
-                    selectedKeyTicks.Clear();
+                    if (keySelection.Count == 0) return;
+                    keySelection.Clear();
                     keyTick = -1;
                     list.RefreshItems();
                 });

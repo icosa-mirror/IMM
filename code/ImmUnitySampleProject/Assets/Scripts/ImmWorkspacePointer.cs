@@ -659,6 +659,7 @@ namespace ImmPlayer
 
         internal sealed class Slider
         {
+            internal float LocalY;
             internal Func<float, bool> Grab;
             internal Action<float, bool> Sample;
             internal Action<bool> Finish;
@@ -902,7 +903,7 @@ namespace ImmPlayer
             if (drag?.userData is Slider slider)
             {
                 var position = Local(drag, point);
-                ControlY = position.y;
+                ControlY = slider.LocalY = position.y;
                 slider.Sample(position.x / drag.layout.width, down);
             }
             if (drag == null && Mathf.Abs(scroll) > 0.2f && ScrollTarget != null && panel.Contains(ScrollTarget))

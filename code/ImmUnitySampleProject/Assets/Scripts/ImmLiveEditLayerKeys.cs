@@ -30,7 +30,7 @@ namespace ImmPlayer
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
             private VisualElement keyModes;
             private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, setKey, deleteKey;
-            private Button allKeys, reverseKeys;
+            private Button allKeys, childKeys, reverseKeys;
             private Label fadeLabel;
             private bool editingKeys;
             private TimelineData keyTrack;
@@ -64,7 +64,7 @@ namespace ImmPlayer
                 stopAction.EnableInClassList("primary", exact && key.ticks == 0);
                 loopAction.EnableInClassList("primary", exact && key.ticks == 2);
                 deleteAction.SetEnabled(exact);
-                deleteAction.text = MultipleKeysAtPlayhead ? $"Delete {selectedKeyTicks.Count} keys" : "Delete key";
+                deleteAction.text = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
             }
 
             private void SetAction(uint value)
@@ -119,7 +119,7 @@ namespace ImmPlayer
 
             private void ToggleKeys()
             {
-                selectedKeyTicks.Clear();
+                keySelection.Clear();
                 editingKeys = !editingKeys;
                 if (editingKeys && Playing && !recordArmed) owner.document.Pause();
                 UpdateKeyModes();
@@ -149,6 +149,8 @@ namespace ImmPlayer
                 visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
                 allKeys = Control(keyTools, "All keys", SelectAllKeys);
                 allKeys.tooltip = "Select all keys on this track and go to the first";
+                childKeys = Control(keyTools, "Children", SelectChildKeys);
+                childKeys.tooltip = "Select keys in this group’s child layers";
                 reverseKeys = Control(keyTools, "Reverse", ReverseSelectedKeys);
                 reverseKeys.tooltip = "Reverse selected values and easing between adjacent keys";
                 poseHint = new Label();
@@ -233,7 +235,7 @@ namespace ImmPlayer
 
             private void SelectKeyTrack(KeyChannel next)
             {
-                selectedKeyTicks.Clear();
+                keySelection.Clear();
                 channel = next;
                 keyTick = -1;
                 UpdateKeyModes();
@@ -336,12 +338,15 @@ namespace ImmPlayer
                 bool exact = found && SequenceTick(key.seconds) == tick;
                 bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
                 allKeys.SetEnabled(writable && track.Keys.TryGetValue(KeyProperty, out var available) && available.Length > 0);
-                reverseKeys.SetEnabled(writable && selectedKeyData == track && selectedKeyTicks.Count > 1);
+                childKeys.style.display = owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0
+                    ? DisplayStyle.Flex : DisplayStyle.None;
+                childKeys.SetEnabled(!SelectionLocked);
+                reverseKeys.SetEnabled(writable && selectedKeyData == track && keySelection.Count > 1);
                 previousDrawing.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
                 nextDrawing.SetEnabled(next != long.MaxValue);
                 setKey.text = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
-                deleteKey.text = MultipleKeysAtPlayhead ? $"Delete {selectedKeyTicks.Count} keys" : "Delete key";
+                deleteKey.text = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
                 deleteKey.SetEnabled(writable && exact);
                 if (channel == KeyChannel.Visibility)
                 {
@@ -377,8 +382,8 @@ namespace ImmPlayer
                 if (!editingKeys || !CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys) ||
                     keys.Length == 0) return;
                 selectedKeyData = keyTrack;
-                selectedKeyTicks.Clear();
-                foreach (var key in keys) selectedKeyTicks.Add(SequenceTick(key.seconds));
+                keySelection.Clear();
+                foreach (var key in keys) keySelection[(owner.selected, SequenceTick(key.seconds))] = keyOrigin;
                 keyTick = -1;
                 owner.PauseAndSeekTimeline(RulerTime(keys[0].seconds));
                 list.RefreshItems();
@@ -402,23 +407,126 @@ namespace ImmPlayer
                 return key;
             }
 
+            // A key has one authored identity even when the timeline projects several repeats.
+            // Keep its parent origin separately to check a drag in the chosen occurrence.
+            private readonly Dictionary<(int layer, long tick), long> keySelection = new();
+
+            private sealed class KeyRow
+            {
+                internal LayerNode Node;
+                internal TimelineData Data;
+                internal N.Key[] Keys;
+                internal readonly List<int> Indices = new();
+            }
+
+            private bool SelectedRows(List<KeyRow> result, int property)
+            {
+                result.Clear();
+                var rowsById = new Dictionary<int, KeyRow>();
+                foreach (var id in keySelection.Keys)
+                {
+                    if (!rowsById.TryGetValue(id.layer, out var row))
+                    {
+                        if (!owner.treeNodes.TryGetValue(id.layer, out var node) || Locked(node) ||
+                            !owner.PreviewCanEditLayer(id.layer) ||
+                            !owner.timelineData.TryGetValue(id.layer, out var data) ||
+                            !data.Keys.TryGetValue(property, out var keys)) return false;
+                        row = new KeyRow { Node = node, Data = data, Keys = keys };
+                        rowsById.Add(id.layer, row);
+                        result.Add(row);
+                    }
+                    int index = FirstKeyAfter(row.Keys, id.tick - 1);
+                    if (index >= row.Keys.Length || SequenceTick(row.Keys[index].seconds) != id.tick ||
+                        !owner.CanEditTimelineKey(id.layer, row.Keys[index])) return false;
+                    row.Indices.Add(index);
+                }
+                foreach (var row in result) row.Indices.Sort();
+                return result.Count > 0;
+            }
+
+            private void RecordKeyRows(List<KeyRow> rows, int property)
+            {
+                int[] layers = rows.Count > 1 ? rows.ConvertAll(row => row.Node.Info.Id).ToArray() : null;
+                if (layers != null)
+                {
+                    // A copied selection can add one key per selected identity.
+                    long bytes = keySelection.Count * (80L + 48L);
+                    foreach (var row in rows) bytes += 2L * 80 * row.Keys.LongLength;
+                    if (bytes > HistoryByteLimit)
+                        throw new System.InvalidOperationException("Too many tracks for undo. Select fewer layers.");
+                }
+                owner.RecordTimelineBefore(owner.selected, property, keyLayers: layers);
+            }
+
+            private void SelectChildKeys()
+            {
+                if (!editingKeys || !Ready || SelectionLocked || !owner.treeNodes.TryGetValue(owner.selected, out var group)) return;
+                long root = SequenceTick(owner.timelinePlayTime);
+                keySelection.Clear();
+                void Visit(LayerNode node)
+                {
+                    if (Locked(node)) return;
+                    int layer = node.Info.Id;
+                    if (owner.PreviewCanEditLayer(layer) && owner.CanEditTimelineChannel(layer, KeyProperty) &&
+                        owner.timelineData.TryGetValue(layer, out var data) && data.Keys.TryGetValue(KeyProperty, out var keys) &&
+                        KeyTime(node, root, out _, out long origin))
+                    {
+                        foreach (var key in keys)
+                        {
+                            long tick = SequenceTick(key.seconds);
+                            if (AuthoredKeyVisible(node, origin, tick)) keySelection[(layer, tick)] = origin;
+                        }
+                    }
+                    foreach (var child in node.Children) Visit(child);
+                }
+                foreach (var child in group.Children) Visit(child);
+                FocusSelectedKeys();
+            }
+
+            private void FocusSelectedKeys()
+            {
+                keyTick = -1;
+                long first = long.MaxValue;
+                int layer = -1;
+                foreach (var pair in keySelection)
+                {
+                    long time = pair.Key.tick + pair.Value;
+                    if (time >= first) continue;
+                    first = time;
+                    layer = pair.Key.layer;
+                }
+                if (layer >= 0)
+                {
+                    var node = owner.treeNodes[layer];
+                    bool expanded = false;
+                    for (var parent = node.Parent; parent != null; parent = parent.Parent)
+                        expanded |= folded.Remove(parent.Info.Id);
+                    Select(node);
+                    if (expanded) RefreshRows();
+                    selectedKeyData = owner.timelineData[layer];
+                    owner.PauseAndSeekTimeline(first / (double)SequenceTicksPerSecond);
+                }
+                Notice($"{keySelection.Count} keys selected");
+                list.RefreshItems();
+            }
+
             private void ReverseSelectedKeys()
             {
-                if (!editingKeys || !CanWriteKey() || keyTrack != selectedKeyData ||
-                    !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
-                var items = new List<int>();
-                for (int i = 0; i < keys.Length; ++i)
-                    if (selectedKeyTicks.Contains(SequenceTick(keys[i].seconds))) items.Add(i);
-                if (items.Count < 2 || items.Count != selectedKeyTicks.Count) return;
-                int layer = owner.selected;
+                if (!editingKeys || !CanWriteKey() || keyTrack != selectedKeyData) return;
+                var rows = new List<KeyRow>();
+                if (!SelectedRows(rows, KeyProperty)) { Notice("Selection contains unavailable keys."); return; }
+                if (!rows.Exists(row => row.Indices.Count > 1)) { Notice("Select two keys on the same track."); return; }
                 owner.Submit("Reverse selected keys", () =>
                 {
-                    owner.RecordTimelineBefore(layer, KeyProperty);
+                    RecordKeyRows(rows, KeyProperty);
                     RetainKeySelection();
-                    for (int i = 0; i < items.Count; ++i)
+                    foreach (var row in rows)
                     {
-                        var key = ReversedKey(keys, items, i);
-                        N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                        for (int i = 0; i < row.Indices.Count; ++i)
+                        {
+                            var key = ReversedKey(row.Keys, row.Indices, i);
+                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, row.Node.Info.Id, ref key));
+                        }
                     }
                     return 0;
                 });
@@ -426,10 +534,10 @@ namespace ImmPlayer
 
             private void RetainKeySelection(long shift = 0)
             {
-                var ticks = new long[selectedKeyTicks.Count];
-                selectedKeyTicks.CopyTo(ticks);
-                owner.historyRecording.RetainedKeyTicks = ticks;
-                owner.historyRecording.KeySelectionShift = shift;
+                var edit = owner.historyRecording;
+                edit.RetainedKeys = new(keySelection);
+                edit.BatchBytes += keySelection.Count * 48L;
+                edit.KeySelectionShift = shift;
             }
 
             internal void RestoreKeySelection(TimelineEdit edit, bool undo)
@@ -437,15 +545,16 @@ namespace ImmPlayer
                 if (!(editingKeys || RootActions) || KeyProperty != edit.Property ||
                     !owner.timelineData.TryGetValue(edit.Layer, out var track)) return;
                 selectedKeyData = track;
-                selectedKeyTicks.Clear();
+                keySelection.Clear();
                 long delta = undo ? 0 : edit.KeySelectionShift;
-                foreach (long tick in edit.RetainedKeyTicks) selectedKeyTicks.Add(tick + delta);
+                foreach (var pair in edit.RetainedKeys)
+                    keySelection[(pair.Key.layer, pair.Key.tick + delta)] = pair.Value;
                 keyTick = -1;
                 list.RefreshItems();
             }
 
             private bool MultipleKeysAtPlayhead => selectedKeyData == keyTrack &&
-                selectedKeyTicks.Count > 1 && selectedKeyTicks.Contains(keyTick);
+                keySelection.Count > 1 && keySelection.ContainsKey((owner.selected, keyTick));
 
             private bool CanWriteKey() => Ready && !SelectionLocked && keyTrack != null &&
                 owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
@@ -456,25 +565,35 @@ namespace ImmPlayer
             {
                 if (!CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
                 bool multiple = MultipleKeysAtPlayhead;
-                int layer = owner.selected;
+                var rows = new List<KeyRow>();
+                if (multiple)
+                {
+                    if (!SelectedRows(rows, KeyProperty)) { Notice("Selection contains unavailable keys."); return; }
+                }
+                else
+                {
+                    int index = FirstKeyAfter(keys, keyTick - 1);
+                    if (index >= keys.Length || SequenceTick(keys[index].seconds) != keyTick ||
+                        !owner.CanEditTimelineKey(owner.selected, keys[index])) return;
+                    rows.Add(new KeyRow { Node = owner.treeNodes[owner.selected], Keys = keys, Indices = { index } });
+                }
                 string action = interpolation.HasValue ? "Set interpolation on" : "Delete";
                 owner.Submit(multiple ? $"{action} selected keys" : $"{action} {(KeyChannel)KeyProperty} key", () =>
                 {
-                    owner.RecordTimelineBefore(layer, KeyProperty);
+                    RecordKeyRows(rows, KeyProperty);
                     if (multiple && interpolation.HasValue) RetainKeySelection();
-                    foreach (var original in keys)
+                    foreach (var row in rows)
                     {
-                        long tick = SequenceTick(original.seconds);
-                        if (multiple ? !selectedKeyTicks.Contains(tick) : tick != keyTick) continue;
-                        if (!owner.CanEditTimelineKey(layer, original))
-                            throw new System.InvalidOperationException("Selection includes a read-only key.");
-                        if (interpolation.HasValue)
+                        foreach (int index in row.Indices)
                         {
-                            var key = original;
-                            key.interpolation = interpolation.Value;
-                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                            var key = row.Keys[index];
+                            if (interpolation.HasValue)
+                            {
+                                key.interpolation = interpolation.Value;
+                                N.Check(N.ImmAuthoring_KeySet(owner.Doc, row.Node.Info.Id, ref key));
+                            }
+                            else N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, row.Node.Info.Id, KeyProperty, key.seconds));
                         }
-                        else N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, original.seconds));
                     }
                     return 0;
                 });
@@ -502,8 +621,7 @@ namespace ImmPlayer
                 });
             }
 
-            private readonly HashSet<long> selectedKeyTicks = new();
-            private readonly List<N.Key> movingKeys = new();
+            private readonly List<KeyRow> movingKeys = new();
             private TimelineData selectedKeyData;
             private ulong dragRevision;
             private VisualElement draggedTrack;
@@ -553,18 +671,28 @@ namespace ImmPlayer
                     int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
                     if (!PickLayerKey(node, data, property, time, origin, track.layout.width, out var key)) return false;
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
-                    if (grip && Locked(node)) return false;
+                    if (Locked(node) || !owner.PreviewCanEditLayer(node.Info.Id) || !owner.CanEditTimelineKey(node.Info.Id, key))
+                    {
+                        Notice("This key is locked or read-only.");
+                        return true;
+                    }
                     if (Playing) owner.document.Pause();
                     long picked = SequenceTick(key.seconds);
-                    if (selectedKeyData != data || (grip ? !selectedKeyTicks.Contains(picked) : pointer?.Alternate != true))
-                        selectedKeyTicks.Clear();
+                    var id = (node.Info.Id, picked);
+                    if (grip ? !keySelection.ContainsKey(id) : pointer?.Alternate != true)
+                        keySelection.Clear();
                     selectedKeyData = data;
-                    if (!selectedKeyTicks.Add(picked) && !grip) selectedKeyTicks.Remove(picked);
+                    if (!grip && keySelection.ContainsKey(id)) keySelection.Remove(id);
+                    else keySelection[id] = origin;
                     keyTick = -1;
                     movingKeys.Clear();
-                    if (grip)
-                        foreach (var candidate in data.Keys[property])
-                            if (selectedKeyTicks.Contains(SequenceTick(candidate.seconds))) movingKeys.Add(candidate);
+                    if (grip && !SelectedRows(movingKeys, property))
+                    {
+                        movingKeys.Clear();
+                        Notice("Selection contains locked or unavailable keys.");
+                        RepaintKeyRows();
+                        return true;
+                    }
                     dragRevision = owner.revisions.Presented;
                     draggedTrack = track;
                     draggedData = data;
@@ -574,7 +702,7 @@ namespace ImmPlayer
                     if (grip) CollectSnapTargets(track, node, origin, true);
                     proposedTime = key.seconds;
                     occupied = false;
-                    track.MarkDirtyRepaint();
+                    RepaintKeyRows();
                 }
                 if (draggedTrack != track) return false;
                 // The trigger selects. Only a grip can retime a key in the headset.
@@ -596,21 +724,156 @@ namespace ImmPlayer
                 if (target == proposedTime) return true;
                 proposedTime = target;
                 long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
-                occupied = target < 0;
-                foreach (var source in movingKeys)
-                {
-                    long destination = SequenceTick(source.seconds) + shift;
-                    if (!owner.CanEditTimelineKey(node.Info.Id, source) ||
-                        KeyDestinationError(node, destination, grabbedOriginTick) != null ||
-                        (shift != 0 && (duplicateKey || !selectedKeyTicks.Contains(destination)) &&
-                         SequenceKeyAt(draggedData, KeyProperty, destination, out var existing, out _) &&
-                         SequenceTick(existing.seconds) == destination))
-                    { occupied = true; break; }
-                }
+                occupied = target < 0 || !CanShiftKeys(shift);
                 string action = duplicateKey ? "Copy" : "Move";
                 clock.text = occupied ? "Cannot place keys" : $"{action} to F{FrameAt(grabbedOrigin + target)}";
-                track.MarkDirtyRepaint();
+                RepaintKeyRows();
                 return true;
+            }
+
+            private void RepaintKeyRows()
+            {
+                list.Query<VisualElement>(className: "track").ForEach(row => row.MarkDirtyRepaint());
+            }
+
+            // A tap in empty track space still seeks. A drag selects the time span
+            // on all crossed rows. The ruler is always available for scrubbing.
+            private VisualElement keyRangeTrack;
+            private Vector2 rangeStartPoint, rangeEndPoint;
+            private bool rangeDragged, extendKeyRange;
+            private ulong keyRangeRevision;
+
+            private void BeginKeyRange(VisualElement track, float fraction)
+            {
+                if (Playing) owner.document.Pause();
+                keyRangeTrack = track;
+                keyRangeRevision = owner.revisions.Presented;
+                extendKeyRange = pointer?.Alternate == true;
+                rangeDragged = false;
+                rangeStartPoint = rangeEndPoint = KeyRangePoint(fraction);
+            }
+
+            private Vector2 KeyRangePoint(float fraction)
+            {
+                var slider = (ImmWorkspacePointer.Slider)keyRangeTrack.userData;
+                return new Vector2(Mathf.Clamp01(fraction), keyRangeTrack.worldBound.yMin + slider.LocalY);
+            }
+
+            private void UpdateKeyRange(float fraction)
+            {
+                var point = KeyRangePoint(fraction);
+                if (point == rangeEndPoint) return;
+                rangeEndPoint = point;
+                rangeDragged |= Mathf.Abs(point.x - rangeStartPoint.x) * keyRangeTrack.layout.width >= 6 ||
+                    Mathf.Abs(point.y - rangeStartPoint.y) >= 6;
+                if (rangeDragged) RepaintKeyRows();
+            }
+
+            private bool CrossesRow(VisualElement track)
+            {
+                var bounds = track.worldBound;
+                return bounds.Overlaps(list.worldBound) &&
+                    bounds.yMax >= Mathf.Min(rangeStartPoint.y, rangeEndPoint.y) &&
+                    bounds.yMin <= Mathf.Max(rangeStartPoint.y, rangeEndPoint.y);
+            }
+
+            private void PaintKeyRange(MeshGenerationContext context)
+            {
+                var track = context.visualElement;
+                if (keyRangeTrack == null || !rangeDragged || !CrossesRow(track)) return;
+                var pen = context.painter2D;
+                float width = track.contentRect.width;
+                pen.strokeColor = new Color32(101, 225, 196, 72);
+                pen.lineWidth = track.contentRect.height;
+                pen.lineCap = LineCap.Butt;
+                pen.BeginPath();
+                pen.MoveTo(new Vector2(rangeStartPoint.x * width, 21));
+                pen.LineTo(new Vector2(rangeEndPoint.x * width, 21));
+                pen.Stroke();
+            }
+
+            private void FinishKeyRange(bool commit)
+            {
+                var track = keyRangeTrack;
+                keyRangeTrack = null;
+                RepaintKeyRows();
+                if (!commit || !editingKeys || !Ready || keyRangeRevision != owner.revisions.Presented) return;
+                if (!rangeDragged)
+                {
+                    double time = shownStart + rangeEndPoint.x * shownRange;
+                    Seek(owner.snapKeys ? FrameAt(time) / (double)owner.timelineFrameRate : time);
+                    return;
+                }
+                if (!extendKeyRange) keySelection.Clear();
+                long first = TrackTime(Mathf.Min(rangeStartPoint.x, rangeEndPoint.x));
+                long last = TrackTime(Mathf.Max(rangeStartPoint.x, rangeEndPoint.x));
+                float pixels = track.layout.width / (float)System.Math.Max(1, TrackTime(1) - TrackTime(0));
+                list.Query<VisualElement>(className: "track").ForEach(row =>
+                {
+                    if (!CrossesRow(row) || row.parent?.userData is not LayerNode node || Locked(node)) return;
+                    int layer = node.Info.Id;
+                    if (!owner.PreviewCanEditLayer(layer) || !owner.CanEditTimelineChannel(layer, KeyProperty) ||
+                        !owner.timelineData.TryGetValue(layer, out var data)) return;
+                    ProjectLayerKeys(null, node, data, first, System.Math.Max(first + 1, last), pixels, channel,
+                        collect: (tick, origin) =>
+                        {
+                            if (tick + origin <= last) keySelection[(layer, tick)] = origin;
+                        });
+                });
+                FocusSelectedKeys();
+            }
+
+            private bool CanShiftKeys(long shift)
+            {
+                if (dragRevision != owner.revisions.Presented || movingKeys.Count == 0) return false;
+                foreach (var row in movingKeys)
+                {
+                    int layer = row.Node.Info.Id;
+                    if (Locked(row.Node) || !owner.timelineData.TryGetValue(layer, out var data) ||
+                        data != row.Data || !owner.PreviewCanEditLayer(layer)) return false;
+                    foreach (int index in row.Indices)
+                    {
+                        var source = row.Keys[index];
+                        long tick = SequenceTick(source.seconds);
+                        long destination = tick + shift;
+                        if (!keySelection.TryGetValue((layer, tick), out long origin) ||
+                            KeyDestinationError(row.Node, destination, origin) != null ||
+                            !AuthoredKeyVisible(row.Node, origin, destination)) return false;
+                        if (shift == 0 || (!duplicateKey && keySelection.ContainsKey((layer, destination)))) continue;
+                        int other = FirstKeyAfter(row.Keys, destination - 1);
+                        if (other < row.Keys.Length && SequenceTick(row.Keys[other].seconds) == destination) return false;
+                    }
+                }
+                return true;
+            }
+
+            private void ShiftSelection(long delta)
+            {
+                if (!CanShiftKeys(delta)) { Notice("Cannot place keys"); return; }
+                owner.Submit(duplicateKey ? "Copy keys" : "Move keys", () =>
+                {
+                    RecordKeyRows(movingKeys, KeyProperty);
+                    var edit = owner.historyRecording;
+                    if (edit.Before.Revision != dragRevision)
+                        throw new System.InvalidOperationException("Select keys again after changing the layer.");
+                    edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
+                    edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;
+                    RetainKeySelection(delta);
+                    foreach (var row in movingKeys)
+                    {
+                        int layer = row.Node.Info.Id;
+                        if (!duplicateKey)
+                            foreach (int i in row.Indices)
+                                N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, KeyProperty, row.Keys[i].seconds));
+                        foreach (int i in row.Indices)
+                        {
+                            var key = row.Keys[i];
+                            key.seconds = (SequenceTick(key.seconds) + delta) / (double)SequenceTicksPerSecond;
+                            N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));
+                        }
+                    }
+                    return 0;
+                });
             }
 
             private void FinishLayerKeyDrag(VisualElement track, bool commit)
@@ -620,18 +883,26 @@ namespace ImmPlayer
                 var data = draggedData;
                 draggedData = null;
                 lastFrame = -1;
-                track.MarkDirtyRepaint();
-                if (!commit || occupied || !Ready || SelectionLocked || !(editingKeys || RootActions) || KeyProperty != grabbedKey.property ||
-                    !owner.timelineData.TryGetValue(owner.selected, out var selected) || selected != data) return;
-                owner.Run(() =>
+                RepaintKeyRows();
+                try
                 {
-                    long delta = SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds);
-                    if (delta == 0)
-                        owner.PauseAndSeekTimeline(grabbedOrigin + grabbedKey.seconds);
-                    else if (movingKeys.Count > 0)
-                        ShiftKeys(owner.selected, (KeyChannel)KeyProperty, movingKeys, delta, duplicateKey,
-                            dragRevision, grabbedOrigin, grabbedKey.seconds);
-                });
+                    if (!commit || occupied || !Ready || SelectionLocked || !(editingKeys || RootActions) ||
+                        KeyProperty != grabbedKey.property || !owner.timelineData.TryGetValue(owner.selected, out var selected) ||
+                        selected != data || dragRevision != owner.revisions.Presented) return;
+                    owner.Run(() =>
+                    {
+                        long delta = SequenceTick(proposedTime) - SequenceTick(grabbedKey.seconds);
+                        if (delta == 0)
+                        {
+                            if (keySelection.Count > 0 && !keySelection.ContainsKey((owner.selected, SequenceTick(grabbedKey.seconds))))
+                                FocusSelectedKeys();
+                            else owner.PauseAndSeekTimeline(grabbedOrigin + grabbedKey.seconds);
+                        }
+                        else if (movingKeys.Count > 0)
+                            ShiftSelection(delta);
+                    });
+                }
+                finally { movingKeys.Clear(); }
             }
 
             private static float KeyHeight(N.Key key)
@@ -646,7 +917,8 @@ namespace ImmPlayer
             }
 
             private void ProjectLayerKeys(Painter2D pen, LayerNode node, TimelineData data, long start, long end,
-                float pixels, KeyChannel track, long? snapOrigin = null)
+                float pixels, KeyChannel track, long? snapOrigin = null,
+                System.Action<long, long> collect = null)
             {
                 if (!data.Keys.TryGetValue((int)track, out var keys) || keys.Length == 0) return;
                 long stride = System.Math.Max(1, (long)System.Math.Ceiling(1 / pixels));
@@ -670,9 +942,13 @@ namespace ImmPlayer
                             if (snapOrigin.HasValue)
                             {
                                 long destination = origin + tick - snapOrigin.Value;
-                                if (destination >= 0) snapTargets.Add(destination);
+                                if (destination >= 0 && (draggedTrack == null || !keySelection.ContainsKey((node.Info.Id, tick)))) snapTargets.Add(destination);
                             }
-                            else DrawKey(keys[i], tick, origin, repeatOffset != 0);
+                            else if (collect != null)
+                        {
+                            if (repeatOffset == 0 && AuthoredKeyVisible(node, origin, tick)) collect(tick, origin);
+                        }
+                        else DrawKey(keys[i], tick, origin, repeatOffset != 0);
                         }
                     }
                     root = System.Math.Max(root + stride, next);
@@ -680,8 +956,8 @@ namespace ImmPlayer
 
                 void DrawKey(N.Key key, long tick, long origin, bool repeated)
                 {
-                    bool selected = data == selectedKeyData && selectedKeyTicks.Contains(tick);
-                    bool moving = selected && data == draggedData && movingKeys.Count > 0;
+                    bool selected = keySelection.ContainsKey((node.Info.Id, tick));
+                    bool moving = selected && draggedTrack != null && movingKeys.Count > 0;
                     float y = KeyHeight(key);
                     if (clipTrack != null && clipLayer == node.Info.Id && clipHandle == ClipHandle.Body &&
                         originalClip.Contains(tick)) origin += proposedClip.Start - originalClip.Start;

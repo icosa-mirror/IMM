@@ -407,11 +407,14 @@ namespace ImmPlayer
             Submit(label, () => { update(); properties.mask = mask; return N.ImmAuthoring_LayerSetProperties(Doc, selected, ref properties); });
         }
 
+        private bool queuedKeyGroup;
+
         private void Submit(string label, Func<int> queue)
         {
             if (!attached || pending != 0 || awaitingCommit || !PreviewCanEditSelected) return;
             historyRecording = null;
             queuedClipTracks = false;
+            queuedKeyGroup = false;
             try
             {
                 N.Check(queue());
@@ -436,8 +439,13 @@ namespace ImmPlayer
             int result;
             try
             {
-                result = queuedClipTracks ? ImmLiveDrawingEdits.CommitClip(Doc, out revision) :
+                result = queuedKeyGroup ? ImmLiveDrawingEdits.CommitKeyGroup(Doc, out revision) :
+                    queuedClipTracks ? ImmLiveDrawingEdits.CommitClip(Doc, out revision) :
                     ImmLiveDrawingEdits.Commit(Doc, out revision);
+            }
+            catch (EntryPointNotFoundException) when (queuedKeyGroup)
+            {
+                throw new InvalidOperationException("Multi-layer keys require an updated IMM plugin.");
             }
             catch (EntryPointNotFoundException) when (queuedClipTracks)
             {

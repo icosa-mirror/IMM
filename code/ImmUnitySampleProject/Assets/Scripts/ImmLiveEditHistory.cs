@@ -20,6 +20,7 @@ namespace ImmPlayer
             internal float SoundGain;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
+            internal N.Key[][] GroupTracks;
             internal ulong[] Frames = Array.Empty<ulong>();
             internal uint Repeat;
             internal bool IsSequence;
@@ -60,7 +61,8 @@ namespace ImmPlayer
             internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
             internal double? OriginalKeyTime, ResultKeyTime;
-            internal long[] RetainedKeyTicks;
+            internal int[] KeyLayers;
+            internal Dictionary<(int layer, long tick), long> RetainedKeys;
             internal long KeySelectionShift;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
@@ -96,6 +98,18 @@ namespace ImmPlayer
             // A rejected request leaves the requested counter ahead permanently,
             // but has not changed the published track and must not poison undo.
             return state.State == ImmLiveDrawingEdits.CommitState.Rejected;
+        }
+
+        private N.Key[] ReadHistoryKeys(int layer, int property)
+        {
+            N.Check(N.ImmAuthoring_KeyGetCount(Doc, layer, property, out uint count));
+            var keys = new N.Key[checked((int)count)];
+            for (uint i = 0; i < count; i++)
+            {
+                keys[i] = new N.Key { size = 80, version = 1 };
+                N.Check(N.ImmAuthoring_KeyGet(Doc, layer, property, i, ref keys[i]));
+            }
+            return keys;
         }
 
         private TimelineState CaptureTimelineState(TimelineEdit entry)
@@ -209,16 +223,17 @@ namespace ImmPlayer
             {
                 N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, layer, out _, out _, out _, out _, out _, out state.Repeat));
             }
-            else
+            else if (entry.KeyLayers != null)
             {
-                N.Check(N.ImmAuthoring_KeyGetCount(Doc, layer, property, out uint count));
-                state.Keys = new N.Key[checked((int)count)];
-                for (uint i = 0; i < count; i++)
+                state.GroupTracks = new N.Key[entry.KeyLayers.Length][];
+                for (int i = 0; i < entry.KeyLayers.Length; ++i)
                 {
-                    state.Keys[i] = new N.Key { size = 80, version = 1 };
-                    N.Check(N.ImmAuthoring_KeyGet(Doc, layer, property, i, ref state.Keys[i]));
+                    var keys = ReadHistoryKeys(entry.KeyLayers[i], property);
+                    state.GroupTracks[i] = keys;
+                    state.MovedBytes += keys.LongLength * 80;
                 }
             }
+            else state.Keys = ReadHistoryKeys(layer, property);
             ImmLiveDrawingEdits.Revisions after = HistoryRevisions();
             if (before.Presented != after.Presented || !HistoryReady(after))
                 throw new InvalidOperationException("The document changed while reading this track. Refresh and retry.");
@@ -246,7 +261,7 @@ namespace ImmPlayer
                 artistPanel?.FocusLayer(edit.Layer, "Moved");
                 return;
             }
-            if (edit.RetainedKeyTicks != null && selected == edit.Layer)
+            if (edit.RetainedKeys != null && selected == edit.Layer)
                 artistPanel?.RestoreKeySelection(edit, undo);
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == (edit.SelectionAnchor ?? edit.Layer))
@@ -255,10 +270,13 @@ namespace ImmPlayer
                 previousCount: (undo ? edit.After : edit.Before)?.Frames.Length ?? 0);
         }
 
-        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0, int[] indices = null, DrawingPass[] passes = null)
+        private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0,
+            int[] indices = null, DrawingPass[] passes = null, int[] keyLayers = null)
         {
             if (historyReplay != null || historyRecording != null) return;
             var entry = new TimelineEdit { Layer = layer, Property = property, Drawing = drawing, StrokeIndex = strokeIndex, StrokeIndices = indices, Passes = passes };
+            entry.KeyLayers = keyLayers;
+            queuedKeyGroup = keyLayers != null;
             entry.Before = CaptureTimelineState(entry);
             if ((timelineUndo.Count > 0 || timelineRedo.Count > 0) && entry.Before.Revision != historyPresented)
                 ClearTimelineHistory("History cleared because the document changed elsewhere.");
@@ -392,6 +410,19 @@ namespace ImmPlayer
 
         private static bool SameTimelineState(TimelineState a, TimelineState b)
         {
+            if (a.GroupTracks != null || b.GroupTracks != null)
+            {
+                if (a.GroupTracks?.Length != b.GroupTracks?.Length) return false;
+                for (int i = 0; i < a.GroupTracks.Length; ++i)
+                {
+                    var left = a.GroupTracks[i];
+                    var right = b.GroupTracks[i];
+                    if (left.Length != right.Length) return false;
+                    for (int j = 0; j < left.Length; ++j)
+                        if (!SameTimelineKey(left[j], right[j])) return false;
+                }
+                return true;
+            }
             if (a.LayerPresent != b.LayerPresent) return false;
             if (a.Cameras != null || b.Cameras != null) return a.Cameras?.Matches(b.Cameras) == true;
             if (a.Rates.Length != b.Rates.Length) return false;
@@ -483,6 +514,24 @@ namespace ImmPlayer
             Submit($"{(undo ? "Undo" : "Redo")} {entry.Label}", () =>
             {
                 if (entry.Property == BackgroundProperty) return QueueBackground(target.Colors[0]);
+                if (entry.KeyLayers != null)
+                {
+                    queuedKeyGroup = true;
+                    for (int i = 0; i < entry.KeyLayers.Length; ++i)
+                    {
+                        int layer = entry.KeyLayers[i];
+                        if (!CanEditTimelineChannel(layer, entry.Property) || !PreviewCanEditLayer(layer))
+                            throw new InvalidOperationException("A key track is read-only.");
+                        foreach (var key in current.GroupTracks[i])
+                            N.Check(N.ImmAuthoring_KeyRemove(Doc, layer, entry.Property, key.seconds));
+                        foreach (var value in target.GroupTracks[i])
+                        {
+                            var key = value;
+                            N.Check(N.ImmAuthoring_KeySet(Doc, layer, ref key));
+                        }
+                    }
+                    return 0;
+                }
                 if (entry.Property == CameraTrackProperty) return target.Cameras.Queue(Doc);
                 if (entry.Property == FrameRateProperty)
                     return N.ImmAuthoring_PaintSetFrameRates(Doc, entry.RateLayers, target.Rates, (uint)target.Rates.Length);
