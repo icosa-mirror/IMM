@@ -164,6 +164,8 @@ controls and artwork. Keep items open until the interaction is verified.
    Keep Transform in sync with the current selection and layer while painting.
 2. [x] Expose authored cameras in Timeline and a detachable Monitor. A new
    camera starts at the current view with a 60° vertical lens at 16:9.
+    Each camera has an editor-only body and field-of-view outline that stay
+    visible with the gimbal off. Hide its layer to hide the marker.
    Transform the group or animate its keys normally. Step between cameras to
    change lens, aspect, default shot and cuts on the main timeline. Follow cuts
    uses the presented root clock. The preview has grid guides and a choice of

@@ -47,6 +47,7 @@ namespace ImmPlayer
             private Button addCamera, monitorCreate, cameraDefault, cutButton, followCuts, cameraTarget;
             private VisualElement lensRow, shotRow;
             private Camera monitorCamera;
+            private Mesh cameraBody, cameraFrustum;
             private RenderTexture monitorTexture;
             private CameraTrackState cameraTrack;
             private ulong cameraRevision = ulong.MaxValue;
@@ -248,6 +249,7 @@ namespace ImmPlayer
                     if (previous?.Matches(cameraTrack) != true && (previous != null || cameraTrack != null))
                         list.RefreshItems();
                 }
+                DrawCameras();
                 if (!visible || (activeTab != WorkspaceTab.Monitor && !floating.ContainsKey(WorkspaceTab.Monitor)) ||
                     (page != null && monitorBody.parent == panel))
                 {
@@ -296,6 +298,70 @@ namespace ImmPlayer
                 cutButton.text = !atCut ? "Cut here" : cameraTrack.Cuts[lo].Layer == lens.Layer ? "Remove cut" : "Replace cut";
                 cutValue.text = canCut ? $"{cameraTrack.Cuts.Length} cuts" : "Main timeline";
                 RenderMonitor(lens, pose);
+            }
+
+            private void DrawCameras()
+            {
+                if (!owner.attached || owner.view == null || cameraTrack == null) return;
+                foreach (var camera in cameraTrack.Lenses)
+                {
+                    if (!owner.treeNodes.TryGetValue(camera.Layer, out var node) || Hidden(node) ||
+                        !owner.PreviewCanEditLayer(camera.Layer) ||
+                        !owner.document.TryEvaluateCamera(out var lens, out var pose, camera.Layer)) continue;
+                    if (cameraBody == null) BuildCameraMeshes();
+                    var placement = owner.navigation.View * Matrix4x4.TRS(pose.position, pose.rotation, Vector3.one);
+                    var parameters = new RenderParams(boxMaterial)
+                    {
+                        camera = owner.view, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
+                    };
+                    Graphics.RenderMesh(parameters, cameraBody, 0, placement);
+                    float halfHeight = Mathf.Tan(lens.VerticalFovDegrees * Mathf.Deg2Rad * 0.5f);
+                    float halfWidth = halfHeight * lens.Aspect;
+                    float depth = Mathf.Min(0.16f, 0.15f / Mathf.Max(halfWidth, halfHeight));
+                    var scale = new Vector3(halfWidth, halfHeight, 1) * depth;
+                    Graphics.RenderMesh(parameters, cameraFrustum, 0, placement * Matrix4x4.Scale(scale));
+                }
+            }
+
+            private void BuildCameraMeshes()
+            {
+                if (boxMesh == null) BuildBoxMesh();
+                var vertices = new List<Vector3>();
+                var indices = new List<int>();
+                void Edge(int a, int b) { indices.Add(a); indices.Add(b); }
+                void Frame(float x, float y, float z)
+                {
+                    int start = vertices.Count;
+                    vertices.Add(new Vector3(-x, -y, z));
+                    vertices.Add(new Vector3(x, -y, z));
+                    vertices.Add(new Vector3(x, y, z));
+                    vertices.Add(new Vector3(-x, y, z));
+                    for (int i = 0; i < 4; ++i) Edge(start + i, start + (i + 1) % 4);
+                }
+                Mesh Lines(string name, float alpha)
+                {
+                    var colors = new Color[vertices.Count];
+                    Array.Fill(colors, new Color(0.18f, 0.85f, 1, alpha));
+                    var mesh = new Mesh { name = name, vertices = vertices.ToArray(), colors = colors };
+                    mesh.SetIndices(indices, MeshTopology.Lines, 0);
+                    vertices.Clear();
+                    indices.Clear();
+                    return mesh;
+                }
+                // Body behind the optical centre, with a top finder to show roll.
+                Frame(0.05f, 0.032f, -0.085f);
+                Frame(0.05f, 0.032f, -0.025f);
+                Frame(0.018f, 0.018f, -0.025f);
+                Frame(0.018f, 0.018f, 0);
+                for (int i = 0; i < 4; ++i) { Edge(i, i + 4); Edge(i + 8, i + 12); }
+                vertices.Add(new Vector3(0, 0.055f, -0.085f));
+                Edge(2, 16);
+                Edge(3, 16);
+                cameraBody = Lines("Camera body", 0.9f);
+                Frame(1, 1, 1);
+                vertices.Add(Vector3.zero);
+                for (int i = 0; i < 4; ++i) Edge(i, 4);
+                cameraFrustum = Lines("Camera field of view", 0.48f);
             }
 
             private void RenderMonitor(ImmCameraLens lens, Pose pose)
@@ -362,6 +428,8 @@ namespace ImmPlayer
 
             private void ReleaseMonitor()
             {
+                if (cameraBody != null) UnityEngine.Object.Destroy(cameraBody);
+                if (cameraFrustum != null) UnityEngine.Object.Destroy(cameraFrustum);
                 ReleaseMonitorTexture();
                 if (monitorCamera != null) UnityEngine.Object.Destroy(monitorCamera.gameObject);
             }
