@@ -448,6 +448,12 @@ namespace ImmPlayer {
             float transX, transY, transZ;
         };
         int GetEditableLayerStates(int docId, EditableLayerState * states, int capacity) const;
+        struct PaintLayerCost
+        {
+            int32_t layer;
+            uint32_t drawCalls, strokes, triangles;
+        };
+        int GetPaintLayerCosts(int docId, PaintLayerCost * costs, int capacity) const;
         bool IsSequenceReady(int docId) const;
 
         void EnablePerformanceMeasurement(bool enabled) { mEnablePerformanceMeasurement = enabled; }

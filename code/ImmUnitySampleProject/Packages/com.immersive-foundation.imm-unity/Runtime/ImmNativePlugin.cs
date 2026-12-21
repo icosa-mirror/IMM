@@ -23,6 +23,23 @@ namespace ImmPlayer
         [DllImport(DllName)]
         public static extern int GetEditableLayerStates(int docId, [Out] EditableLayerState[] states, int capacity);
 
+        [DllImport(DllName, EntryPoint = "GetPaintLayerCosts")]
+        private static extern int ReadPaintLayerCosts(int docId, [Out] PaintLayerCost[] costs, int capacity);
+        private static bool missingLayerCosts;
+
+        /// <summary>Visible, loaded paint layers at the evaluated playhead. Returns the required
+        /// capacity (only the supplied prefix is written), or -1 if unavailable. Pass null to size.</summary>
+        public static int GetPaintLayerCosts(int docId, PaintLayerCost[] costs)
+        {
+            if (missingLayerCosts) return -1;
+            try { return ReadPaintLayerCosts(docId, costs, costs?.Length ?? 0); }
+            catch (EntryPointNotFoundException)
+            {
+                missingLayerCosts = true;
+                return -1;
+            }
+        }
+
         [DllImport(DllName)]
         private static extern int GetNativeLogMessage([Out] byte[] buffer, int capacity, out int severity);
 
@@ -621,6 +638,15 @@ namespace ImmPlayer
             Vector3 size = max - min;
             return new UnityEngine.Bounds(center, size);
         }
+    }
+
+    /// <summary>One exposed drawing. Draw calls count packed chunks before camera culling
+    /// and temporary selection masks. Triangles count both triangles in each packed quad.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PaintLayerCost
+    {
+        public int layer;
+        public uint drawCalls, strokes, triangles;
     }
 
     [StructLayout(LayoutKind.Sequential)]

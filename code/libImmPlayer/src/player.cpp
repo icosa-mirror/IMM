@@ -21,6 +21,8 @@
 #include "libImmImporter/src/document/layerPaint.h"
 #include "libImmImporter/src/document/layerPaintStatic.h"
 #include "libImmImporter/src/document/layerPaint/drawing.h"
+#include "libImmImporter/src/document/layerPaint/drawingStatic.h"
+#include "libImmImporter/src/document/layerPaint/drawingPretessellated.h"
 #include "libImmImporter/src/document/sequence.h"
 #include "libImmImporter/src/fromImmersive/fromImmersive.h"
 #include "layerRenderers/layerRendererPaint/pretessellated/layerRendererPaintPretessellated.h"
@@ -421,6 +423,52 @@ namespace ImmPlayer
                 count++;
                 return true;
             }, false, false, false, false);
+        return count;
+    }
+
+    // One potential draw per packed chunk, before view culling and transient
+    // selection masks. Read the same polygon counts used by the paint renderers.
+    template<typename T>
+    static void CountPaintChunks(const T & drawing, Player::PaintLayerCost & cost)
+    {
+        if (!cost.strokes) return;
+        for (const auto & buffer : drawing.GetGeometry()->mBuffers)
+        {
+            const uint32_t chunks = static_cast<uint32_t>(buffer.mChunks.GetLength());
+            cost.drawCalls += chunks;
+            for (uint32_t i = 0; i < chunks; ++i)
+                cost.triangles += 2 * buffer.mChunks.GetAddress(i)->mNumPolygons;
+        }
+    }
+
+    int Player::GetPaintLayerCosts(int docId, PaintLayerCost * costs, int capacity) const
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (capacity < 0 || docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() ||
+            !mDocuments.IsUsed(docId)) return -1;
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        if (!doc || doc->GetLoadingState() != Document::LoadingState::Loaded) return -1;
+        Sequence * sequence = doc->GetSequence();
+        if (!sequence) return -1;
+        int count = 0;
+        sequence->Recurse([&](Layer * layer, int, int, bool instance) {
+            if (instance || layer->GetType() != Layer::Type::Paint || !layer->GetLoaded() ||
+                !layer->GetWorldVisible() || layer->GetWorldOpacity() <= 0) return true;
+            const auto * paint = static_cast<const LayerPaint *>(layer->GetImplementation());
+            const Drawing * drawing = paint ? paint->GetCurrentDrawing() : nullptr;
+            if (!drawing || !drawing->GetLoaded()) return true;
+            if (costs && count < capacity)
+            {
+                PaintLayerCost cost = { static_cast<int32_t>(layer->GetID()), 0, drawing->GetNumStrokes(), 0 };
+                if (const auto * packed = dynamic_cast<const DrawingStatic *>(drawing))
+                    CountPaintChunks(*packed, cost);
+                else if (const auto * mesh = dynamic_cast<const DrawingPretessellated *>(drawing))
+                    CountPaintChunks(*mesh, cost);
+                costs[count] = cost;
+            }
+            ++count;
+            return true;
+        }, false, false, false, false);
         return count;
     }
 

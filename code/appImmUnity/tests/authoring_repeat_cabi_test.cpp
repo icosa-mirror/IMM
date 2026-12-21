@@ -408,6 +408,15 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         beforeCommit == original, "queued split remains unpublished");
     present();
     requireRepeat(evaluatedDrawing() == edited, "split appears at the paused playhead without seeking");
+    const int costCount = GetPaintLayerCosts(doc, nullptr, 0);
+    requireRepeat(costCount > 0 && GetPaintLayerCosts(-1, nullptr, 0) < 0, "size paint cost snapshot");
+    std::vector<Player::PaintLayerCost> costs(costCount);
+    requireRepeat(GetPaintLayerCosts(doc, costs.data(), costCount) == costCount, "read paint cost snapshot");
+    bool foundCost = false;
+    for (const auto & cost : costs)
+        if (cost.layer == layer)
+            foundCost = cost.drawCalls == 2 && cost.strokes == 2 && cost.triangles == (7 + 4) * 2;
+    requireRepeat(foundCost, "count only the exposed drawing, once per packed brush chunk");
     checkFrames(split);
     ImmAuthoringRevisions colorRevision{};
     colorRevision.structSize = sizeof(colorRevision);

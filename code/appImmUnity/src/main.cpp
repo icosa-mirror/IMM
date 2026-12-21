@@ -4270,6 +4270,12 @@ extern "C" int UNITY_INTERFACE_EXPORT GetLayerCount(int docId)
     return iPlayer().GetLayerCount(docId);
 }
 
+static_assert(sizeof(Player::PaintLayerCost) == 16, "Managed paint cost layout changed");
+extern "C" int UNITY_INTERFACE_EXPORT GetPaintLayerCosts(int docId, Player::PaintLayerCost * costs, int capacity)
+{
+    return iPlayer().GetPaintLayerCosts(docId, costs, capacity);
+}
+
 extern "C" int UNITY_INTERFACE_EXPORT GetEditableLayerStates(int docId, Player::EditableLayerState * states, int capacity)
 {
     return iPlayer().GetEditableLayerStates(docId, states, capacity);
