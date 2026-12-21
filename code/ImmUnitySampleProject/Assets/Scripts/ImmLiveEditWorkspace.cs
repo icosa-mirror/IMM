@@ -497,8 +497,6 @@ namespace ImmPlayer
                 bool inDocument = page.parent == documentBody;
                 page.RemoveFromHierarchy();
                 page = null;
-                wireDetail = null;
-                wireButton = null;
                 foreach (var window in floating.Values) window.Panel.SetEnabled(true);
                 if (inDocument)
                 {
