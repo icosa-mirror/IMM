@@ -50,7 +50,7 @@ namespace ImmPlayer
             private int selectedCount;
             private int selectionLayer, selectionSlot;
             private ulong selectionRevision;
-            private Button clearSelection, deleteSelection;
+            private Button clearSelection, deleteSelection, subdivideSelection;
             private Label selectionCountLabel;
             private ulong selectionDrawing;
 
@@ -503,6 +503,7 @@ namespace ImmPlayer
                 selectionCountLabel.text = "No selection";
                 clearSelection.SetEnabled(false);
                 deleteSelection?.SetEnabled(false);
+                subdivideSelection?.SetEnabled(false);
                 copySelection?.SetEnabled(false);
                 copyToLayer?.SetEnabled(false);
                 moveToLayer?.SetEnabled(false);
@@ -529,6 +530,7 @@ namespace ImmPlayer
                 selectionCountLabel.text = selectedCount == 1 ? "1 stroke" : $"{selectedCount} strokes";
                 clearSelection.SetEnabled(true);
                 deleteSelection.SetEnabled(true);
+                subdivideSelection.SetEnabled(true);
                 copyToLayer.SetEnabled(owner.canSavePaint);
                 moveToLayer.SetEnabled(owner.canSavePaint);
             }

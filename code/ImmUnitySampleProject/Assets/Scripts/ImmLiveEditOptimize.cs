@@ -12,6 +12,68 @@ namespace ImmPlayer
     {
         private sealed partial class TimelinePanel
         {
+            // Keep every original sample, even if the stroke only has room for
+            // some extra points. Distribute the available splits along its length.
+            private static PaintPoint[] Subdivide(IReadOnlyList<PaintPoint> source, int factor)
+            {
+                int segments = source.Count - 1;
+                int count = Math.Min(ImmStrokePreview.MaxPoints - 1, segments * factor);
+                var result = new PaintPoint[count + 1];
+                result[0] = source[0];
+                int written = 0;
+                for (int i = 1; i <= segments; ++i)
+                {
+                    var a = source[i - 1];
+                    var b = source[i];
+                    int steps = i * count / segments - written;
+                    for (int j = 1; j < steps; ++j)
+                    {
+                        float t = j / (float)steps;
+                        var point = BlendPoint(a, b, t);
+                        point.Color = Color.Lerp(a.Color, b.Color, t);
+                        point.Direction = Vector3.Slerp(a.Direction, b.Direction, t);
+                        point.Length = Mathf.Lerp(a.Length, b.Length, t);
+                        point.Time = Mathf.Lerp(a.Time, b.Time, t);
+                        result[++written] = point;
+                    }
+                    result[++written] = b;
+                }
+                return result;
+            }
+
+            private void SubdivideSelected()
+            {
+                if (!Ready || pointTargets.Count > 0 || ink.Count > 0 || selectedCount == 0 || !SelectionCurrent()) return;
+                if (Playing) owner.document.Pause();
+                sweepTool = PaintTool.Optimize;
+                erasing = false;
+                maskedSweep = true;
+                inkLayer = owner.selected;
+                inkRevision = selectionRevision;
+                try
+                {
+                    long bytes = 0;
+                    foreach (var drawing in selectedDrawings)
+                    {
+                        var target = new PointTarget { Layer = drawing.Value.Layer, Source = new SweepTarget { Drawing = drawing.Key } };
+                        foreach (var pair in drawing.Value)
+                        {
+                            var stroke = pair.Value;
+                            int n = stroke.Points.Length;
+                            if (n < 2 || n >= ImmStrokePreview.MaxPoints) continue;
+                            bytes += (n + Math.Min(n * 2 - 1, ImmStrokePreview.MaxPoints)) * 80L;
+                            if (bytes > HistoryByteLimit) throw new InvalidOperationException("Too large to undo. Select fewer strokes.");
+                            target.Changes.Add(pair.Key, new Stroke(stroke.Brush, stroke.Visibility, Subdivide(stroke.Points, 2)));
+                        }
+                        if (target.Changes.Count > 0) pointTargets.Add(target);
+                    }
+                    if (pointTargets.Count == 0) Notice("No selected strokes can take more points.");
+                    else CommitPointSweep(subdividing: true);
+                }
+                catch (Exception error) { Notice(error.Message); }
+                finally { ClearPointSweep(); }
+            }
+
             // Split at the largest interpolation error, measuring distances relative
             // to the local stroke width. Untouched points partition a spot edit.
             private static Stroke SimplifyStroke(Stroke stroke, float threshold, float[] touched = null)

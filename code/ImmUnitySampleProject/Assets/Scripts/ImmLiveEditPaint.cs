@@ -538,9 +538,12 @@ namespace ImmPlayer
                 }
             }
 
+            private int pointDensity = 1;
+
             private Stroke FinishInk()
             {
-                var points = (EndPoints > 0 ? cappedInk : ink).ToArray();
+                var source = EndPoints > 0 ? cappedInk : ink;
+                var points = pointDensity == 1 ? source.ToArray() : Subdivide(source, pointDensity);
                 // Match the normalized point timing reconstructed by the IMM reader.
                 for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
                 ref var end = ref points[points.Length - 1];

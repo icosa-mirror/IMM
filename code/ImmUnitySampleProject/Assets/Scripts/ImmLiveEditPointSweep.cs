@@ -548,7 +548,7 @@ namespace ImmPlayer
                 if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot) selectionPivot = pivot;
             }
 
-            private void CommitPointSweep()
+            private void CommitPointSweep(bool subdividing = false)
             {
                 var passes = new List<DrawingPass>();
                 var edits = new List<Stroke[]>();
@@ -579,7 +579,7 @@ namespace ImmPlayer
                     passes.Add(pass);
                 }
                 if (passes.Count == 0) return;
-                string label = sweepTool switch
+                string label = subdividing ? "Subdivide strokes" : sweepTool switch
                 {
                     PaintTool.Grab => "Grab points",
                     PaintTool.Thickness => "Adjust thickness",
@@ -615,7 +615,7 @@ namespace ImmPlayer
                             foreach (var stroke in drawing) bytes += stroke.Points.LongLength * 80;
                         if (maskedSweep) bytes += selectedCount * 2L * sizeof(int);
                         if (bytes > HistoryByteLimit)
-                            throw new InvalidOperationException("Too large to undo. Optimize a smaller area.");
+                            throw new InvalidOperationException("Too large to undo. Edit fewer strokes.");
                     }
                     if (maskedSweep)
                     {

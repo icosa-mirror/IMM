@@ -233,6 +233,7 @@ namespace ImmPlayer
                 selectionRow.Add(selectionCountLabel);
                 Control(selectionRow, "Select all", SelectAllStrokes);
                 clearSelection = Control(selectionRow, "Deselect all", ClearSelection);
+                subdivideSelection = Control(selectionRow, "Subdivide", SubdivideSelected);
                 var scope = Element(selectionActions, "bar");
                 Button scopeButton = null, frameScope = null;
                 scopeButton = Control(scope, "All visible unlocked layers", () =>
@@ -364,7 +365,15 @@ namespace ImmPlayer
                     owner.opacityTaper = Next(owner.opacityTaper);
                     RefreshTaper();
                 });
-                foreach (var button in new[] { fade, width, opacity })
+                Button density = null;
+                density = Control(options, "Density 1×", () =>
+                {
+                    pointDensity = pointDensity == 4 ? 1 : pointDensity * 2;
+                    density.text = $"Density {pointDensity}×";
+                    density.EnableInClassList("primary", pointDensity > 1);
+                });
+                density.tooltip = "Add editable points along new strokes";
+                foreach (var button in new[] { fade, width, opacity, density })
                 {
                     button.style.flexBasis = 0;
                     button.style.flexGrow = 1;

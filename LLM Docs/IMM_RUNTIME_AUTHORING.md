@@ -272,6 +272,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    opacity settings. Other tools remember their own size for the session.
    Move the dominant stick vertically while drawing to resize the brush.
    Paint keeps the size at each sample. Line resizes the whole pending line.
+   Density 2× and 4× insert editable points along new strokes on commit,
+   including animated exposures. Density defaults to 1×. For existing strokes,
+   Selection → Subdivide inserts a midpoint per segment in one undoable edit.
+   Both stop adding points at 8192 per stroke. The brush cross-section stays
+   the same. Use Wireframe to inspect spacing before a small Grab.
    Paint cycles size and opacity independently through Fixed, Pressure,
    Auto and Press + Auto. Combined taper uses the pressure at each sample
    and fades over up to five brush diameters per end. The two ramps meet
