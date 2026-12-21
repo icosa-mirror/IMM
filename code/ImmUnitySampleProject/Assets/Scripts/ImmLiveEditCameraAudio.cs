@@ -189,6 +189,7 @@ namespace ImmPlayer
                 Header(checked((uint)(position * 4)));
                 writer.Dispose();
                 File.Move(Path + ".part", Path);
+                tracks.Clear();
             }
 
             public void Dispose()

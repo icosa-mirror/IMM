@@ -207,7 +207,7 @@ namespace ImmPlayer
                     monitorImage.MarkDirtyRepaint();
                 });
                 options.Add(new Label("Resolution"));
-                foreach (int width in new[] { 320, 640, 1280 })
+                foreach (int width in new[] { 320, 640, 1280, 1920 })
                 {
                     Button choice = null;
                     choice = Control(options, $"{width}", () =>

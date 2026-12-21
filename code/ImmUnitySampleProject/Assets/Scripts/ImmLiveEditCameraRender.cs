@@ -25,6 +25,11 @@ namespace ImmPlayer
                 internal float Deadline;
                 internal Task Write;
                 internal CameraAudio Audio;
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                internal string Encoder;
+                internal int Width, Height;
+                internal ImmLiveEditCameraVideo Video;
+#endif
                 internal long End;
                 internal string Result;
                 internal Texture2D Pixels;
@@ -78,8 +83,8 @@ namespace ImmPlayer
                     if (renderJob == null) ClosePage();
                     else renderJob.Cancelled = true;
                 });
-                Button start = null;
-                start = Control(row, single ? "Save PNG" : "Render PNG sequence", () =>
+                Button start = null, video = null;
+                void StartRender(string encoder)
                 {
                     if (!Ready || (!single && !owner.timelineClockValid) || renderJob != null) return;
                     try
@@ -89,11 +94,15 @@ namespace ImmPlayer
                         destination.text = path;
                         renderJob = new CameraRender
                         {
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                            Encoder = encoder,
+#endif
                             Status = status, Cancel = cancel, Folder = path, Single = single,
                             Rate = rate, Count = count, Start = rangeIn, End = rangeOut, Original = owner.timelineClock.local,
                             Resume = !single && Playing
                         };
                         start.style.display = DisplayStyle.None;
+                        if (video != null) video.style.display = DisplayStyle.None;
                         audio?.SetEnabled(false);
                         cancel.text = "Cancel";
                         // A still uses the exact texture the artist was looking at.
@@ -109,8 +118,18 @@ namespace ImmPlayer
                         if (renderJob != null) FinishCameraRender(error.Message);
                         else status.text = error.Message;
                     }
-                });
+                }
+                start = Control(row, single ? "Save PNG" : "Render PNG sequence", () => StartRender(null));
                 start.SetEnabled(count > 0);
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                if (!single && count > 0)
+                {
+                    string ffmpeg = ImmLiveEditCameraVideo.FindEncoder();
+                    video = Control(row, "Render MP4", () => StartRender(ffmpeg));
+                    video.SetEnabled(ffmpeg != null);
+                    if (ffmpeg == null) status.text = "MP4 requires FFmpeg on PATH or IMM_FFMPEG.";
+                }
+#endif
             }
 
             private void SeekRenderFrame(CameraRender job)
@@ -141,6 +160,14 @@ namespace ImmPlayer
                         FinishCameraRender(job.Result);
                         return;
                     }
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                    if (job.Video != null)
+                    {
+                        if (job.Cancelled) FinishCameraRender("MP4 cancelled. Frames retained.");
+                        else if (job.Video.Completed()) FinishCameraRender("Saved video.mp4");
+                        return;
+                    }
+#endif
                     if (job.Write != null)
                     {
                         if (!job.Write.IsCompleted) return;
@@ -151,6 +178,16 @@ namespace ImmPlayer
                         if (job.Index == job.Count)
                         {
                             job.Audio?.Finish();
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                            if (job.Encoder != null && !job.Cancelled)
+                            {
+                                job.Status.text = "Encoding MP4…";
+                                job.Video = new ImmLiveEditCameraVideo(job.Encoder, job.Folder, job.Rate,
+                                    job.Width, job.Height, (job.End - job.Start) / (double)SequenceTicksPerSecond,
+                                    job.Audio != null);
+                                return;
+                            }
+#endif
                             string sound = job.Audio?.Path == null ? "" : " + audio.wav";
                             FinishCameraRender(job.Single ? "Frame saved" : $"Saved {job.Count} frames{sound}");
                             return;
@@ -187,6 +224,9 @@ namespace ImmPlayer
             private void SaveRenderedFrame(CameraRender job)
             {
                 int w = monitorTexture.width, h = monitorTexture.height;
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                if (job.Index == 0) { job.Width = w; job.Height = h; }
+#endif
                 if (job.Pixels == null || job.Pixels.width != w || job.Pixels.height != h)
                 {
                     if (job.Pixels != null) UnityEngine.Object.Destroy(job.Pixels);
@@ -223,6 +263,10 @@ namespace ImmPlayer
             {
                 var job = renderJob;
                 HideMonitor();
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                job.Video?.Dispose();
+                job.Video = null;
+#endif
                 RenderPipelineManager.endCameraRendering -= CameraRendered;
                 if (!job.Single && job.Result == null && owner.attached && owner.timelineClockValid)
                 {
@@ -244,7 +288,12 @@ namespace ImmPlayer
             private void ReleaseCameraRender()
             {
                 RenderPipelineManager.endCameraRendering -= CameraRendered;
-                renderJob?.Audio?.Dispose();
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+                renderJob?.Video?.Dispose();
+#endif
+                try { renderJob?.Audio?.Dispose(); }
+                catch (IOException error) { owner.Log($"Camera audio cleanup failed: {error.Message}"); }
+                catch (UnauthorizedAccessException error) { owner.Log($"Camera audio cleanup failed: {error.Message}"); }
                 if (renderJob?.Pixels != null) UnityEngine.Object.Destroy(renderJob.Pixels);
                 renderJob = null;
             }

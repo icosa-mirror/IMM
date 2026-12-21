@@ -169,7 +169,7 @@ controls and artwork. Keep items open until the interaction is verified.
    Transform the group or animate its keys normally. Step between cameras to
    change lens, aspect, default shot and cuts on the main timeline. Follow cuts
    uses the presented root clock. The preview has grid guides and a choice of
-   resolution on the long edge. It renders only while the Monitor is visible.
+   resolution on the long edge. It renders while visible or exporting.
    This requires the v1 camera plugin. Headset rendering remains to be checked.
     Monitor → Export Current Frame saves the displayed shot without guides.
     Set In and Out on the main timeline, then use Monitor → Render Camera
@@ -183,6 +183,14 @@ controls and artwork. Keep items open until the interaction is verified.
     mute/solo monitoring are excluded. Mono and positional mono are centred,
     and four-channel sound uses the omnidirectional channel. The decoded
     source budget is 128 MiB. Use a native plugin with sound capture support.
+    Turn off Include sound for a silent render.
+
+   Windows also offers **Render MP4**. Install FFmpeg with libx264 and AAC
+   on PATH or set `IMM_FFMPEG` to its absolute executable path before launching
+   Unity. The editor keeps the PNGs and optional WAV alongside `video.mp4`.
+   The first shot determines the video dimensions. Shots with other aspects
+   are padded to fit. Choose 1920 with a 16:9 camera for 1080p. Quest produces
+   the same frame sequence and mixdown without requiring a video encoder.
 3. [x] Performance shows current and sampled peak IMM draw calls and triangles
    for the last rendered view, active source channels and Unity allocations.
    Select a metric for guidance. Peaks accumulate while the page is visible.
@@ -664,7 +672,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
 3. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
 4. Keep reliable IMM Save and Save as part of every authoring change. Schedule
-   Quill-compatible export, video, standalone presentations
+   Quill-compatible export, on-device video encoding, standalone presentations
    and publishing after the core painting and animation workflows.
 
 ## 1. Current position
