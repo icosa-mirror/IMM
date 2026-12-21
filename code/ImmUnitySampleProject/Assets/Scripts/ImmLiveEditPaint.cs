@@ -76,6 +76,9 @@ namespace ImmPlayer
                 RecordTimelineBefore(selected, PaintStrokeProperty, drawing, count);
                 artistPanel?.RetainSelectionOnAppend(historyRecording);
                 historyRecording.Stroke = stroke;
+                // Keep headroom for full pressure at the current size. A stroke
+                // that was narrowed mid-drag can also contain wider earlier rings.
+                foreach (var point in stroke.Points) width = Mathf.Max(width, point.Width);
                 if (count > 0 && width <= info.BiggestStroke)
                     return QueuePaintStroke(historyRecording, historyRecording.Before, false);
 
