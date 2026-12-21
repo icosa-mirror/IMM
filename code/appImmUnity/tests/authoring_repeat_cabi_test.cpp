@@ -2285,7 +2285,7 @@ int wmain(int argc, wchar_t ** argv)
         ImmExporter_SetInitialSpawnArea(defaultSequence, defaultBase) &&
         ImmExporter_ExportToFile(defaultSequence, "default-actions.imm", 96000, 0), "default fixture export");
     ImmExporter_DestroySequence(defaultSequence);
-    const int defaultDoc = player.Load(L"default-actions.imm");
+    const int defaultDoc = player.Load(L"default-actions.imm", {false, false, true});
     requireRepeat(defaultDoc >= 0 && wait([&]() {
         Player::DocumentState state{}; player.GetDocumentState(state, defaultDoc);
         return state.mLoadingState == Player::LoadingState::Loaded;
@@ -2421,6 +2421,47 @@ int wmain(int argc, wchar_t ** argv)
         ImmAuthoring_ReleaseSoundPcm(audioOwner);
     }
     ImmAuthoring_ReleaseSoundSwap(swap);
+    ImmSoundSpatialV1 spatialSound{2, 1, 2, .25f, 8.f, .4f, .3f, .1f, .2f}, actualSound{};
+    requireRepeat(ImmAuthoring_QueueSoundSpatial(defaultDoc, soundId, &spatialSound) == 0, "queue mono frustum");
+    presentDefaultEdit();
+    requireRepeat(ImmAuthoring_GetSoundSpatial(defaultDoc, soundId, &actualSound) == 0 &&
+        !std::memcmp(&spatialSound, &actualSound, sizeof(actualSound)), "publish spatial sound");
+    spatialSound.farDistance = .1f;
+    requireRepeat(ImmAuthoring_QueueSoundSpatial(defaultDoc, soundId, &spatialSound) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject inverted distance range");
+    const uint8_t *soundFile = nullptr;
+    uint64_t soundFileSize = 0;
+    FILE *soundOutput = nullptr;
+    requireRepeat(ImmAuthoring_GetRevisions(defaultDoc, &audioRevision) == 0 &&
+        ImmAuthoring_SavePaintToMemory(defaultDoc, audioRevision.presented, &soundFile, &soundFileSize) == 0 &&
+        _wfopen_s(&soundOutput, L"sound-edit.imm", L"wb") == 0 &&
+        fwrite(soundFile, 1, soundFileSize, soundOutput) == soundFileSize && fclose(soundOutput) == 0, "save sound edit");
+    ImmAuthoring_ReleasePaintSave(soundFile);
+    player.UnloadAllSync();
+    const int soundDoc = player.Load(L"sound-edit.imm", {false, false, true});
+    requireRepeat(soundDoc >= 0 && wait([&]() {
+        Player::DocumentState state{}; player.GetDocumentState(state, soundDoc);
+        return state.mLoadingState == Player::LoadingState::Loaded;
+    }), "reopen edited sound");
+    player.Pause(soundDoc);
+    requireRepeat(wait([&]() {
+        Player::DocumentState state{}; player.GetDocumentState(state, soundDoc);
+        return state.mPlaybackState == Player::PlaybackState::Paused;
+    }) && ImmAuthoring_Attach(soundDoc) == 0, "attach reopened sound");
+    int restoredSound = -1;
+    for (int index = 0; index < player.GetLayerCount(soundDoc); ++index)
+    {
+        Player::LayerInfo info{};
+        requireRepeat(player.GetLayerInfoByIndex(soundDoc, index, info), "reopened sound query");
+        if (std::wcscmp(info.name, L"Stereo") == 0) restoredSound = info.id;
+    }
+    requireRepeat(ImmAuthoring_GetSoundSpatial(soundDoc, restoredSound, &spatialSound) == 0 &&
+        !std::memcmp(&spatialSound, &actualSound, sizeof(actualSound)) &&
+        ImmAuthoring_GetRevisions(soundDoc, &audioRevision) == 0 &&
+        ImmAuthoring_CaptureSoundPcm(soundDoc, restoredSound, audioRevision.presented, sizeof(mono), audioInfo,
+            &audioData, &audioOwner) == 0 && audioInfo[0] == 24000 && audioInfo[1] == 1 &&
+        !std::memcmp(audioData, mono, sizeof(mono)), "restore spatial parameters and replacement PCM");
+    ImmAuthoring_ReleaseSoundPcm(audioOwner);
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
     checkSplitHold(argv[1], wait);

@@ -302,6 +302,8 @@ namespace ImmPlayer {
                 bool writeMix = false;
                 float soundGain = 1.0f;
                 bool soundLoop = false;
+                bool writeSpatial = false, soundPlay = true;
+                ImmImporter::LayerSound::Spatial spatial;
                 ImmImporter::LayerSpawnArea::Volume volume{};
             };
             std::vector<Node> nodes; // preorder, including the root
@@ -339,12 +341,17 @@ namespace ImmPlayer {
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
         using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
+        using SoundSpatial = ImmImporter::LayerSound::Spatial;
         struct SoundMix
         {
             float gain = 1.0f;
             bool loop = false;
             SoundSwap source;
+            bool setSpatial = false;
+            SoundSpatial spatial;
         };
+        int32_t GetSoundSpatial(uint32_t layerId, SoundSpatial &spatial);
+        int32_t QueueSoundSpatial(uint32_t layerId, const SoundSpatial &spatial);
         int32_t GetSoundSourceInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *channels);
         int32_t QueueSoundSwap(uint32_t layerId, uint64_t version, const SoundSwap &swap);
         struct GroupTiming

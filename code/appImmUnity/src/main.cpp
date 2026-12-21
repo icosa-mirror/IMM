@@ -2502,6 +2502,33 @@ extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleaseS
     delete static_cast<ImmSoundSwapHandle *>(handle);
 }
 
+static_assert(sizeof(ImmSoundSpatialV1) == 36 && sizeof(ImmPlayer::Document::SoundSpatial) == 36,
+    "Invalid spatial sound layout");
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSoundSpatial(int32_t docId, int32_t layerId, ImmSoundSpatialV1 *settings)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    if (!settings) return IMM_AUTHORING_INVALID_ARGUMENT;
+    ImmPlayer::Document::SoundSpatial spatial;
+    int result = iPlayer().GetSoundSpatial(docId, layerId, spatial);
+    if (!result) memcpy(settings, &spatial, sizeof(spatial));
+    return result;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundSpatial(int32_t docId, int32_t layerId, const ImmSoundSpatialV1 *settings)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    if (!settings) return IMM_AUTHORING_INVALID_ARGUMENT;
+    ImmPlayer::Document::SoundSpatial spatial;
+    memcpy(&spatial, settings, sizeof(spatial));
+    try { return iPlayer().QueueSoundSpatial(docId, layerId, spatial); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop)
 {
     if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;

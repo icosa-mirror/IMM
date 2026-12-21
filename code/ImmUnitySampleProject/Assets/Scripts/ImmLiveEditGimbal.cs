@@ -84,7 +84,7 @@ namespace ImmPlayer
             {
                 frame = default;
                 inverse = default;
-                if (!owner.showGimbal || !IsSpatial || page != null || !owner.visible ||
+                if (!owner.showGimbal || !IsSpatial || (page != null && !movingSound) || !owner.visible ||
                     !Ready || (Playing && (!recordArmed || !Posing)) || !owner.timelineClockValid ||
                     (!(acrossLayers && SelectionTargetActive) && (SelectionLocked || owner.workspaceHidden.Contains(owner.selected))) || ink.Count != 0 || pointTargets.Count != 0)
                     return false;
@@ -106,7 +106,7 @@ namespace ImmPlayer
 
             private void DrawGimbal()
             {
-                if (pointer == null || !owner.showGimbal || page != null) return;
+                if (pointer == null || !owner.showGimbal || (page != null && !movingSound)) return;
                 Pose frame;
                 if (gimbal.Active != Handle.None)
                     frame = PlacePivot(gimbalMotion, gimbal.Origin);

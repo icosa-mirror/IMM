@@ -162,6 +162,37 @@ namespace ImmPlayer.Authoring
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
 
+        /// <summary>Local distances, angles in radians from the sound axis and outside gain in [0,1].</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct SoundSpatial
+        {
+            public enum Falloff { None, Linear, Logarithmic }
+            public enum Shape { None, Cone, Frustum }
+            private int type;
+            public Falloff Attenuation;
+            public Shape Modifier;
+            public float Near, Far, AngleX, AngleY, Band, Outside;
+            public bool Positional { get => type == 2; set => type = value ? 2 : 0; }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetSoundSpatial(int document, int layer, out SoundSpatial settings);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueueSoundSpatial(int document, int layer, ref SoundSpatial settings);
+
+        public static int GetSoundSpatial(int document, int layer, out SoundSpatial settings)
+        {
+            settings = default;
+            try { return ImmAuthoring_GetSoundSpatial(document, layer, out settings); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        public static int SetSoundSpatial(int document, int layer, SoundSpatial settings)
+        {
+            try { return ImmAuthoring_QueueSoundSpatial(document, layer, ref settings); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         public readonly struct SoundMix
         {
             public readonly float Gain;

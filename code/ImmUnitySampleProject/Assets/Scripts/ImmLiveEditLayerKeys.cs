@@ -20,9 +20,9 @@ namespace ImmPlayer
                 owner.ScopeNode?.Info.Id == owner.selected;
             private int KeyProperty => RootActions ? (int)KeyChannel.Action : (int)channel;
             private bool LayerTargetActive => transformLayer >= 0 && transformLayer == owner.selected &&
-                page == null;
+                (page == null || movingSound);
             // A retained selection still masks point tools. Only Selection can transform it.
-            private bool SelectionTargetActive => owner.paintTool == PaintTool.Selection && visibleSelectionCount > 0;
+            private bool SelectionTargetActive => !movingSound && owner.paintTool == PaintTool.Selection && visibleSelectionCount > 0;
             private bool Posing => LayerTargetActive && !SelectionTargetActive;
             private bool KeyingPose => editingKeys && channel == KeyChannel.Transform && !layersOnly;
             private Label poseHint;

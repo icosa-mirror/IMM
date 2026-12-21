@@ -1325,6 +1325,20 @@ namespace ImmPlayer
         return doc ? doc->QueueSoundSwap(layerId, version, swap) : -1;
     }
 
+    int32_t Player::GetSoundSpatial(int docId, uint32_t layerId, Document::SoundSpatial &spatial)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetSoundSpatial(layerId, spatial) : -1;
+    }
+
+    int32_t Player::QueueSoundSpatial(int docId, uint32_t layerId, const Document::SoundSpatial &spatial)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueueSoundSpatial(layerId, spatial) : -1;
+    }
+
     int32_t Player::QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop)
     {
         std::lock_guard<std::mutex> guard(mMutex);

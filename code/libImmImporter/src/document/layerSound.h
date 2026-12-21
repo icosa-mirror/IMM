@@ -99,6 +99,14 @@ namespace ImmImporter
         float GetGain(void) const { return mGain; }
         void SetMix(float gain, bool loop) { mGain = gain; mLoop = loop; mMixEdited = true; }
         bool MixEdited() const { return mMixEdited; }
+        struct Spatial
+        {
+            int32_t type = 0, attenuation = 0, modifier = 0;
+            float nearDistance = 0, farDistance = 0, angleX = 0, angleY = 0, band = 0, outside = 0;
+        };
+        Spatial GetSpatial() const;
+        void SetSpatial(const Spatial &spatial);
+        bool SpatialEdited() const { return mSpatialEdited; }
         // The queued edit and undo history share the inactive side of a source swap.
         // Keep compressed bytes intact so undo never needs a decode/encode cycle.
         struct SourceSwap
@@ -160,6 +168,7 @@ namespace ImmImporter
         bool     mMixEdited = false;
         uint64_t mSourceVersion = 0, mNextSourceVersion = 1;
         bool mVoiceDirty = false;
+        bool mSpatialEdited = false;
         float mSourceDuration = 0;
         bool mSourcePlaying = false;
 		float    mDuration;

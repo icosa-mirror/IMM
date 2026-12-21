@@ -339,6 +339,15 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundSourceInfo(
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CreateSoundSwap(int32_t docId, int32_t layerId, int32_t rate, int32_t channels, const uint8_t *pcm, int32_t bytes, void **handle);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseSoundSwap(void *handle);
+// Mono layers only. Type 0/2 = flat/positional, attenuation 0/1/2 = none/linear/log,
+// modifier 0/1/2 = none/cone/frustum. Angles and band are radians from the axis.
+typedef struct ImmSoundSpatialV1
+{
+    int32_t type, attenuation, modifier;
+    float nearDistance, farDistance, angleX, angleY, band, outside;
+} ImmSoundSpatialV1;
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundSpatial(int32_t docId, int32_t layerId, ImmSoundSpatialV1 *settings);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSpatial(int32_t docId, int32_t layerId, const ImmSoundSpatialV1 *settings);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);
 // info[4] receives frame count, sample rate, channel count and loop flag.

@@ -76,6 +76,10 @@ namespace ImmPlayer
                 var controls = Element(page, "bar");
                 var level = Element(page, "bar");
                 var status = new Label { enableRichText = false };
+                int sourceInfo = ImmLiveDrawingEdits.GetSoundSourceInfo(doc, layer, out _, out _, out int channels);
+                if (sourceInfo == -3) status.text = "Reimport and spatial settings require an updated IMM plugin.";
+                else if (sourceInfo == 0 && channels > 2) status.text = "Ambisonic audio supports timeline playback only.";
+                SoundEmitter emitter = null;
                 Button test = null;
                 test = Control(top, "Test", TestSound);
                 Control(top, "Done", ClosePage);
@@ -99,8 +103,10 @@ namespace ImmPlayer
                     gain = value;
                     DrawLevel();
                 }, out fill, out label, FinishGain);
+                if (ImmLiveDrawingEdits.GetSoundSpatial(doc, layer, out var initial) == 0)
+                    emitter = new SoundEmitter(this, layer, controls, initial, CommitSpatial);
                 page.Add(status);
-                cancelSoundPreview = () => { StopTest(); FinishGain(false); };
+                cancelSoundPreview = () => { StopTest(); FinishGain(false); emitter?.Dispose(); };
                 updateSound = UpdateSound;
                 Display();
                 UpdateSound();
@@ -118,7 +124,8 @@ namespace ImmPlayer
                 void TestSound()
                 {
                     if (audition != null) { StopTest(); return; }
-                    if (Playing || waiting || dragging || owner.pending != 0 || owner.awaitingCommit) return;
+                    if (Playing || waiting || dragging || owner.pending != 0 || owner.awaitingCommit ||
+                        owner.document == null || owner.Doc != doc || owner.selected != layer) return;
                     int code = ImmSoundSource.Capture(doc, layer, shownRevision, 32 * 1024 * 1024, out var source);
                     if (code != 0) { status.text = N.Result(code); return; }
                     if (source.Channels > 2) { status.text = "Test requires mono or stereo audio."; return; }
@@ -174,6 +181,17 @@ namespace ImmPlayer
                     else Display();
                 }
 
+                void CommitSpatial(ImmLiveDrawingEdits.SoundSpatial settings)
+                {
+                    owner.Submit("Sound emitter", () =>
+                    {
+                        owner.RecordTimelineBefore(layer, SoundSpatialProperty);
+                        return ImmLiveDrawingEdits.SetSoundSpatial(doc, layer, settings);
+                    });
+                    waiting = true;
+                    UpdateSound();
+                }
+
                 void Commit(float value, bool looping)
                 {
                     owner.Submit("Sound settings", () =>
@@ -200,17 +218,24 @@ namespace ImmPlayer
                         waiting = false;
                         shownRevision = owner.revisions.Presented;
                         int code = ImmLiveDrawingEdits.GetSoundMix(doc, layer, out mix);
+                        if (emitter != null && code == 0)
+                        {
+                            code = ImmLiveDrawingEdits.GetSoundSpatial(doc, layer, out var spatial);
+                            if (code == 0) emitter.Read(spatial);
+                        }
                         status.text = code == 0 ? owner.status : N.Result(code);
                         Display();
                     }
-                    test.SetEnabled(!Playing && !waiting && !dragging && !owner.awaitingCommit && owner.pending == 0);
+                    test.SetEnabled(channels <= 2 && !Playing && !waiting && !dragging && !owner.awaitingCommit && owner.pending == 0);
                     transport.text = Playing ? "Pause" : "Play";
                     transport.SetEnabled(!waiting && !dragging);
                     bool editable = !waiting && !owner.awaitingCommit && owner.pending == 0 &&
                         !Locked(node) && owner.canSavePaint && owner.PreviewCanEditSelected;
+                    emitter?.Update(editable && !dragging && !owner.TimelinePreviewActive);
+                    editable &= emitter?.Dragging != true;
                     level.SetEnabled(editable);
                     loop.SetEnabled(editable && !dragging);
-                    reimport.SetEnabled(editable && !dragging && !Playing && !owner.TimelinePreviewActive);
+                    reimport.SetEnabled(sourceInfo == 0 && channels <= 2 && editable && !dragging && !Playing && !owner.TimelinePreviewActive);
                     mute.SetEnabled(!dragging && !waiting);
                     solo.SetEnabled(!dragging && !waiting);
                 }

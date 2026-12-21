@@ -2008,6 +2008,7 @@ namespace ImmPlayer
                         const auto & mix = mPendingPresentation.mMix;
                         auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
                         if (mix.source) sound->SwapSource(*mix.source);
+                        else if (mix.setSpatial) sound->SetSpatial(mix.spatial);
                         else sound->SetMix(mix.gain, mix.loop);
                         mSceneEdited = true;
                         ++mEvaluationRevision;
@@ -2542,6 +2543,10 @@ namespace ImmPlayer
                     node.writeMix = sound->MixEdited();
                     node.soundGain = sound->GetGain();
                     node.soundLoop = sound->GetLooping();
+                    node.writeSpatial = sound->SpatialEdited();
+                    node.soundPlay = sound->GetSourcePlaying();
+                    node.soundDuration = sound->GetSourceDuration();
+                    node.spatial = sound->GetSpatial();
                 }
                 if (node.type == Layer::Type::Picture && !node.descriptor)
                 {
@@ -2556,7 +2561,6 @@ namespace ImmPlayer
                     if (!sound || sound->GetCompressed()) return -3;
                     auto *wave = sound->GetSound();
                     if (!wave->mData || !wave->mDataSize || wave->mDataSize > UINT32_MAX - 44) return -4;
-                    node.soundDuration = sound->GetSourceDuration();
                     node.wav.resize(wave->mDataSize + 44);
                     ImmCore::piTArray<uint8_t> encoded;
                     if (!ImmCore::WriteWAVToMemory(&encoded, wave)) return -5;
@@ -3148,7 +3152,8 @@ namespace ImmPlayer
         {
             if (layer->GetType() != Layer::Type::Sound || !layer->GetImplementation()) return -3;
             if (!mOpenLayerPropertyEdits.empty() && mOpenLayerPropertyEdits[0].mSetMix &&
-                (mix->source || mOpenLayerPropertyEdits[0].mMix.source)) return -7;
+                (mix->source || mix->setSpatial || mOpenLayerPropertyEdits[0].mMix.source ||
+                    mOpenLayerPropertyEdits[0].mMix.setSpatial)) return -7;
             if (!std::isfinite(mix->gain) || mix->gain < 0 || mix->gain > 1) return -2;
         }
         if (timing)
@@ -3450,6 +3455,38 @@ namespace ImmPlayer
         *bytes = sound->GetSound()->mDataSize + sound->GetEncodedSound().size();
         *channels = sound->GetSound()->mNumChannels;
         return 0;
+    }
+
+    int32_t Document::GetSoundSpatial(uint32_t layerId, SoundSpatial &spatial)
+    {
+        uint64_t version, bytes;
+        int32_t channels;
+        int result = GetSoundSourceInfo(layerId, &version, &bytes, &channels);
+        if (result) return result;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+        if (channels != 1 || sound->GetType() == LayerSound::Type::Ambisonic) return -3;
+        spatial = sound->GetSpatial();
+        return 0;
+    }
+
+    int32_t Document::QueueSoundSpatial(uint32_t layerId, const SoundSpatial &s)
+    {
+        SoundSpatial current;
+        int result = GetSoundSpatial(layerId, current);
+        if (result) return result;
+        const float limit = s.modifier == 2 ? 1.5707963f : 3.1415927f;
+        if ((s.type != 0 && s.type != 2) || s.attenuation < 0 || s.attenuation > 2 ||
+            s.modifier < 0 || s.modifier > 2 || !std::isfinite(s.nearDistance) || !std::isfinite(s.farDistance) ||
+            s.nearDistance < 0 || s.farDistance < 0 ||
+            (s.attenuation && s.nearDistance >= s.farDistance) ||
+            !(s.angleX >= 0 && s.angleY >= 0 && s.band >= 0 && s.outside >= 0 && s.outside <= 1) ||
+            s.angleX + s.band > limit || s.angleY + s.band > limit) return -2;
+        SoundMix mix;
+        mix.setSpatial = true;
+        mix.spatial = s;
+        return QueueLayerProperties(layerId, false, false, false, 1.0f, false, trans3d::identity(),
+            false, 0, nullptr, nullptr, nullptr, &mix);
     }
 
     int32_t Document::QueueSoundSwap(uint32_t layerId, uint64_t version, const SoundSwap &swap)

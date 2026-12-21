@@ -63,6 +63,47 @@ namespace ImmImporter
 		return true;
 	}
 
+    LayerSound::Spatial LayerSound::GetSpatial() const
+    {
+        Spatial result;
+        result.type = static_cast<int32_t>(mType);
+        result.attenuation = static_cast<int32_t>(mAttenuation.mType);
+        result.nearDistance = mAttenuation.mMin;
+        result.farDistance = mAttenuation.mMax;
+        result.modifier = static_cast<int32_t>(mModifier.mType);
+        if (mModifier.mType == ModifierType::DirectionalCone)
+        {
+            const auto &c = mModifier.mParams.mDirectionalCone;
+            result.angleX = c.mAngleIn;
+            result.band = c.mAngleBand;
+            result.outside = c.mAttenOut;
+        }
+        else if (mModifier.mType == ModifierType::DirectionalFrus)
+        {
+            const auto &f = mModifier.mParams.mDirectionalFrus;
+            result.angleX = f.mAngleInX;
+            result.angleY = f.mAngleInY;
+            result.band = f.mAngleBand;
+            result.outside = f.mAttenOut;
+        }
+        return result;
+    }
+
+    void LayerSound::SetSpatial(const Spatial &s)
+    {
+        const auto type = static_cast<Type>(s.type);
+        if (type != mType) mVoiceDirty = mForceRestart = true;
+        mType = type;
+        mAttenuation = { static_cast<AttenuationType>(s.attenuation), s.nearDistance, s.farDistance };
+        mModifier = {};
+        mModifier.mType = static_cast<ModifierType>(s.modifier);
+        if (mModifier.mType == ModifierType::DirectionalCone)
+            mModifier.mParams.mDirectionalCone = { s.angleX, s.band, s.outside };
+        else if (mModifier.mType == ModifierType::DirectionalFrus)
+            mModifier.mParams.mDirectionalFrus = { s.angleX, s.angleY, s.band, s.outside };
+        mSpatialEdited = true;
+    }
+
     void LayerSound::SwapSource(SourceSwap &other)
     {
         if (other.version == UINT64_MAX) other.version = mNextSourceVersion++;

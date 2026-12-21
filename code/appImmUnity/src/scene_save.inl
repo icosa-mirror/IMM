@@ -193,19 +193,26 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, uint8_t(0)); // World space
             append(out, uint8_t(0)); // Reserved
         }
-        else if (!node.wav.empty() && !node.descriptor)
+        else if (node.writeSpatial || (!node.wav.empty() && !node.descriptor))
         {
-            // Version 1 sound descriptor. Existing sounds retain their original descriptor below.
+            const auto &s = node.spatial;
             append(out, 1u);
-            append(out, uint8_t(0)); // Flat
+            append(out, static_cast<uint8_t>(s.type));
             append(out, node.soundDuration);
             append(out, node.soundGain);
             append(out, static_cast<uint8_t>(node.soundLoop));
-            append(out, uint8_t(1)); // Start with the visibility span
-            append(out, uint8_t(0)); // No attenuation
-            append(out, 0.0f);
-            append(out, 0.0f);
-            append(out, uint8_t(0)); // No directional modifier
+            append(out, static_cast<uint8_t>(node.soundPlay));
+            append(out, static_cast<uint8_t>(s.attenuation));
+            append(out, s.nearDistance);
+            append(out, s.farDistance);
+            append(out, static_cast<uint8_t>(s.modifier));
+            if (s.modifier)
+            {
+                append(out, s.angleX);
+                if (s.modifier == 2) append(out, s.angleY);
+                append(out, s.band);
+                append(out, s.outside);
+            }
         }
         else if (node.writeSpawn) appendSpawn(out, node);
         else

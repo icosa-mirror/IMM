@@ -687,7 +687,14 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Test supports mono and stereo up to 32 MiB decoded. Reimport replaces
    the selected layer’s sound with a PCM16 WAV, preserving animation, timing
    and mix settings. Undo keeps the previous source subject to the editor’s
-   32 MiB history limit. Revisit scrubbing when needed for animation timing.
+   32 MiB history limit. Reimporting a positional layer requires mono audio.
+   Use Spatialize on mono layers, then Transform to move the emitter with
+   the grips. Attenuation cycles through None, Linear and Logarithmic.
+   The green and red spheres mark the Near and Far distances. Modifier
+   cycles through None, Cone and Frustum. The green shape shows the inner
+   angle and the red shape includes the transition band. Out sets the
+   remaining gain beyond that band. Use timeline playback to hear placement.
+   Reimport and spatial editing require a plugin built with the sound edit API.
    Defer isolated audition, reimport, additional formats and spatial audio.
 3. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
