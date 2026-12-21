@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       editor_only:
-        description: Build only the installable editor for a Quest preview.
+        description: Build the installable editor for the requested preview platform.
         default: false
         type: boolean
       hardware:
@@ -75,7 +75,7 @@ jobs:
   unity-windows-native-plugin-build:
     name: Unity Windows Native Plugin Build
     if: >-
-      inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' &&
+      inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) &&
       (vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true' || vars.CI_ENABLE_VR_CHECKS == 'true')
     runs-on: windows-latest
@@ -148,7 +148,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Package Import
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -278,7 +278,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity macOS Metal Composition
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -734,7 +734,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Export Unity iOS Device project
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -859,7 +859,7 @@ jobs:
 
   unity-ios-player-build:
     name: Unity iOS Player Build
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'release' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     needs: unity-ios-export
     runs-on: macos-15
     timeout-minutes: 45
@@ -924,7 +924,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Windows DirectX Player Build
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: unity-windows-native-plugin-build
@@ -1078,7 +1078,7 @@ jobs:
 
   unity-windows-directx-composition:
     name: Unity Windows DirectX Composition
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: windows-latest
     timeout-minutes: 20
     needs: unity-windows-directx-player-build
@@ -1361,7 +1361,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     name: Unity Windows Vulkan Player Build
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: unity-windows-native-plugin-build
@@ -1524,7 +1524,7 @@ jobs:
 
   unity-windows-vulkan-synthetic-stereo:
     name: Unity Windows Vulkan Synthetic Stereo
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && ((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci')) && vars.CI_ENABLE_UNITY_EDITOR_CHECKS == 'true')
     runs-on: windows-latest
     timeout-minutes: 25
     needs: unity-windows-vulkan-player-build
@@ -2242,6 +2242,89 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  unity-windows-editor-native:
+    name: Windows editor native plugins
+    if: inputs.evidence_scope == 'windows-editor' && inputs.editor_only
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: microsoft/setup-msbuild@v2
+      - name: Rebuild Unity and stroke reader plugins from this commit
+        shell: pwsh
+        run: ./code/projects/windows/build-unity-plugins.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Internal-ImmEditor-Native-Windows
+          path: |
+            code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/x86_64/*.dll
+            code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/x86_64/*.dll
+          if-no-files-found: error
+          retention-days: 1
+
+  unity-windows-editor:
+    name: Windows OpenXR editor
+    needs: unity-windows-editor-native
+    concurrency:
+      group: imm-shared-unity-license
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: Internal-ImmEditor-Native-Windows
+          path: code/ImmUnitySampleProject/Packages
+      - name: Restore Windows editor Unity Library
+        id: editor_library
+        uses: actions/cache/restore@v6
+        with:
+          path: &windows-editor-library |
+            code/ImmUnitySampleProject/Library/PackageCache/
+            code/ImmUnitySampleProject/Library/DataStore/
+            code/ImmUnitySampleProject/Library/ArtifactDB
+            code/ImmUnitySampleProject/Library/SourceAssetDB
+            code/ImmUnitySampleProject/Library/ShaderCache/
+            code/ImmUnitySampleProject/Library/ShaderCache.db
+          key: &windows-editor-key UnityLibrary-allowlist-v1-windows-editor-${{ env.UNITY_VERSION }}-${{ hashFiles('code/ImmUnitySampleProject/Packages/packages-lock.json', 'code/ImmUnitySampleProject/ProjectSettings/**') }}
+          restore-keys: |
+            UnityLibrary-allowlist-v1-windows-editor-${{ env.UNITY_VERSION }}-
+            UnityLibrary-allowlist-v1-windows-directx-${{ env.UNITY_VERSION }}-
+      - name: Build the Windows x64 OpenXR editor
+        uses: game-ci/unity-builder@v5
+        env:
+          UNITY_EMAIL: ${{ vars.UNITY_EMAIL || 'unitytest@mikeage.net' }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD || 'DoNotStealThis1' }}
+          UNITY_LICENSE: ${{ env.IMM_UNITY_FALLBACK_LICENSE }}
+        with:
+          projectPath: code/ImmUnitySampleProject
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: StandaloneWindows64
+          versioning: None
+          buildMethod: ImmPlayer.Editor.ImmUrpXrBuild.BuildWindowsEditorPlayer
+          customParameters: -nographics -job-worker-count 2 -desiredWorkerCount 1 -standbyWorkerCount 1 -immWindowsEditorPath /github/workspace/artifacts/windows-editor/player/ImmUnityEditor.exe
+      - name: Check and zip the Windows editor
+        run: python3 tests/tools/package_windows_editor.py artifacts/windows-editor/player
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ImmUnityEditor-Windows
+          path: artifacts/windows-editor/ImmUnityEditor-Windows.zip
+          compression-level: 0
+          if-no-files-found: error
+      - name: Save Windows editor Unity Library
+        if: steps.editor_library.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: *windows-editor-library
+          key: *windows-editor-key
+
   unity-android-quest-player-build:
     concurrency:
       group: imm-shared-unity-license
@@ -2676,7 +2759,7 @@ jobs:
 
   godot-package-import:
     name: Godot Package Import
-    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci'))
+    if: inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'engine-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -2721,7 +2804,7 @@ jobs:
   engine-evidence-report:
     name: Engine Evidence Report
     if: >-
-      always() && inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'apple' &&
+      always() && inputs.evidence_scope != 'quest' && inputs.evidence_scope != 'windows-editor' && inputs.evidence_scope != 'apple' &&
       (github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'engine-ci') ||
       contains(github.event.pull_request.labels.*.name, 'device-ci'))

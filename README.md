@@ -4,9 +4,10 @@
 
 # About this fork
 
-**[Download the latest Quest Editor APK](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor.apk)** · [Preview build details](https://github.com/icosa-mirror/IMM/releases/tag/editor-latest)
+**[Quest Editor APK](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor.apk)** · **[Windows OpenXR Editor ZIP](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor-Windows.zip)** · [Preview build details](https://github.com/icosa-mirror/IMM/releases/tag/editor-latest)
 
-The preview updates after the Quest APK checks pass. It can include changes
+Each preview updates independently after its package checks pass. Extract
+the Windows ZIP before running `ImmUnityEditor.exe`. Previews can include changes
 that have not passed full validation. [Official releases](https://github.com/icosa-mirror/IMM/releases/latest)
 follow the full release process.
 

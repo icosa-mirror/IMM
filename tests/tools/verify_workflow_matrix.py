@@ -1140,8 +1140,8 @@ def verify_unity_license_ownership(root: Path, errors: list[str]) -> None:
                 errors.append(f"{label} must use repository-global Unity license group")
             if re.search(r"^    uses:", block, re.M):
                 errors.append(f"{label} must not lock a reusable workflow caller")
-    if owner_count != 9:
-        errors.append(f"Expected 9 shared Unity license-owner job definitions, found {owner_count}; audit ownership changes")
+    if owner_count != 10:
+        errors.append(f"Expected 10 shared Unity license-owner job definitions, found {owner_count}; audit ownership changes")
 
 
 def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
@@ -1194,9 +1194,26 @@ def verify_release_apple_policy(root: Path, errors: list[str]) -> None:
         if token not in pipeline.get("editor", ""):
             errors.append(f"Quest editor trigger missing {token}")
     for token in ("needs: quest-apk", "github.ref == 'refs/heads/main'", "name: ImmUnityEditor-Quest",
-                  "publish_quest_editor.py", "group: imm-editor-latest"):
+                  "publish_editor.py", "group: imm-editor-latest"):
         if token not in build_jobs.get("publish-editor", ""):
             errors.append(f"Quest preview publication missing {token}")
+    for token in ("if: inputs.mode == 'editor'", "evidence_scope: windows-editor", "editor_only: true"):
+        if token not in build_jobs.get("windows-editor", ""):
+            errors.append(f"Windows editor workflow missing {token}")
+    editor_jobs = jobs("ci-engine.yml")
+    for token in ("inputs.evidence_scope == 'windows-editor' && inputs.editor_only",
+                  "build-unity-plugins.ps1", "Internal-ImmEditor-Native-Windows"):
+        if token not in editor_jobs.get("unity-windows-editor-native", ""):
+            errors.append(f"Windows editor native build missing {token}")
+    for token in ("needs: unity-windows-editor-native", "Internal-ImmEditor-Native-Windows",
+                  "targetPlatform: StandaloneWindows64", "ImmUrpXrBuild.BuildWindowsEditorPlayer",
+                  "package_windows_editor.py", "ImmUnityEditor-Windows.zip"):
+        if token not in editor_jobs.get("unity-windows-editor", ""):
+            errors.append(f"Windows editor player build missing {token}")
+    for token in ("needs: windows-editor", "github.ref == 'refs/heads/main'", "name: ImmUnityEditor-Windows",
+                  "publish_editor.py editor-preview/ImmUnityEditor-Windows.zip", "group: imm-editor-latest"):
+        if token not in build_jobs.get("publish-windows-editor", ""):
+            errors.append(f"Windows preview publication missing {token}")
     packaging = build_jobs["package-unity-plugins"]
     for token in ("inputs.release && 'macos-15-intel'", 'architectures="arm64;x86_64"',
                   "arch=universal", 'lipo "$binary" -verify_arch arm64 x86_64'):

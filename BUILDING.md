@@ -390,12 +390,19 @@ python tests\tools\verify_unity_plugin_exports.py
 ```
 
 
-## Quest Editor previews
+## Quest and Windows OpenXR editor previews
 
 Put `[CI BUILD EDITOR]` in the tip commit message or select `editor` in the
-Build and Validation Pipeline dispatch menu for the Quest editor alone.
-The job builds or repacks ImmUnityEditor.apk with the Android Unity plugin
-and verifies its signature, package, VR metadata and storage permission.
+Build and Validation Pipeline dispatch menu to build both editors. Each
+platform builds its native plugins independently. Unity player builds share
+the Unity licence queue. Neither packaging job requires a connected headset.
+
+1. Quest builds or repacks `ImmUnityEditor.apk` with the Android Unity plugin
+   and verifies its signature, package, VR metadata and storage permission.
+2. Windows builds the Editor UI scene for x64 OpenXR with Direct3D 12. CI
+   checks the player, OpenXR libraries, native plugins and bundled FFmpeg,
+   then packages `ImmUnityEditor-Windows.zip`. Extract the whole ZIP and
+   launch `ImmUnityEditor.exe` with your preferred OpenXR runtime active.
 
 Quest editor builds use the same signing identity across previews and releases.
 GitHub Actions needs `IMM_QUEST_EDITOR_KEYSTORE` (base64 PKCS12, alias
@@ -419,9 +426,11 @@ Use `[CI BUILD]` on any branch for the general build without opting into
 Quest APKs, full validation or a release. The manual `build` option also
 includes both Quest APKs.
 
-On `main`, successful Quest builds update the [public editor APK](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor.apk)
-as soon as the APK job succeeds. Other branches produce an Actions artifact
-only. The `editor-latest` tag follows the preview source commit.
+On `main`, the [Quest APK](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor.apk)
+and [Windows ZIP](https://github.com/icosa-mirror/IMM/releases/download/editor-latest/ImmUnityEditor-Windows.zip)
+update independently. The `editor-latest` tag follows the newest published
+commit and the prerelease notes list the source and build for each download.
+Other branches produce Actions artifacts only.
 
 `[CI VALIDATION]` and `[RELEASE]` take precedence over both build tags.
 The editor tag takes precedence if both build tags are present.

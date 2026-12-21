@@ -42,7 +42,7 @@ def main():
                 assert set(actions) == {'actions/cache/restore', 'actions/cache/save'}, (job_name, key)
                 assert actions['actions/cache/restore'] == actions['actions/cache/save']
                 configurations += 1
-    assert configurations == 8, configurations
+    assert configurations == 9, configurations
     assert editor_caches == 1, editor_caches
     print(f'Unity Library allowlist verified for {configurations} production cache configurations')
 

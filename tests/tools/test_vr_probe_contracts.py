@@ -60,6 +60,8 @@ def main() -> int:
             "org.icosa.imm.editor",
             "BuildAutomation.EditorScene",
             "BuildWindowsOpenXRPlayer",
+            "BuildWindowsEditorPlayer",
+            "-immWindowsEditorPath",
             "BuildWindowsDirectXAndOpenXRPlayers",
             "GraphicsDeviceType.Vulkan",
             "GraphicsDeviceType.Direct3D12",

@@ -928,6 +928,19 @@ jobs:
       editor_only: ${{ inputs.mode == 'editor' }}
     secrets: inherit
 
+  windows-editor:
+    name: Windows editor ZIP
+    if: inputs.mode == 'editor'
+    uses: ./.github/workflows/ci-engine.yml
+    permissions:
+      actions: write
+      checks: write
+      contents: read
+    with:
+      evidence_scope: windows-editor
+      editor_only: true
+    secrets: inherit
+
   publish-editor:
     name: Publish Quest editor preview
     needs: quest-apk
@@ -953,7 +966,34 @@ jobs:
       - name: Update the public editor download
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tests/tools/publish_quest_editor.py editor-preview/ImmUnityEditor.apk
+        run: python3 tests/tools/publish_editor.py editor-preview/ImmUnityEditor.apk
+
+  publish-windows-editor:
+    name: Publish Windows OpenXR editor preview
+    needs: windows-editor
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: imm-editor-latest
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/tools
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ImmUnityEditor-Windows
+          path: editor-preview
+      - name: Update the public Windows editor download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/tools/publish_editor.py editor-preview/ImmUnityEditor-Windows.zip
 
   android-runtime:
     name: Android Runtime
