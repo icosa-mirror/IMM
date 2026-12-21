@@ -468,7 +468,6 @@ namespace ImmPlayer
                 else
                 {
                     LayoutDrawingBar(false);
-                keyActions.style.display = DisplayStyle.None;
                     zoomBar.style.display = transport.style.display = ruler.style.display =
                         layerBar.style.display = exposureBar.style.display = list.style.display = needle.style.display = DisplayStyle.None;
                 }

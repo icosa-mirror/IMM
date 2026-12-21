@@ -240,7 +240,11 @@ namespace ImmPlayer
                 layerBar.Add(feedback);
             }
 
-            private enum LayerIcon { Group, Sequence, Picture, Camera, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity }
+            private enum LayerIcon
+            {
+                Group, Sequence, Picture, Camera, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
+                Frames, Visibility, AllKeys, ChildKeys, Reverse, AddKey, AddChildKeys, Paste
+            }
 
             private Button LayerButton(string label, LayerIcon icon, Action action, VisualElement bar = null)
             {
@@ -269,8 +273,53 @@ namespace ImmPlayer
                     Start(-13, -6); To(-5, -6);
                     Start(-9, -10); To(-9, -2);
                 }
+                void Diamond(float x, float y, float radius)
+                {
+                    Start(x, y - radius); To(x + radius, y); To(x, y + radius); To(x - radius, y); pen.ClosePath();
+                }
                 switch (icon)
                 {
+                    case LayerIcon.Frames:
+                        Box(-11, -8, 22, 16);
+                        Start(-4, -8); To(-4, 8);
+                        Start(4, -8); To(4, 8);
+                        break;
+                    case LayerIcon.Visibility:
+                        Start(-12, 0); To(-6, -5); To(0, -7); To(6, -5); To(12, 0);
+                        To(6, 5); To(0, 7); To(-6, 5); pen.ClosePath();
+                        Diamond(0, 0, 3);
+                        break;
+                    case LayerIcon.AllKeys:
+                        Start(-7, -8); To(-12, -8); To(-12, 8); To(-7, 8);
+                        Start(7, -8); To(12, -8); To(12, 8); To(7, 8);
+                        Diamond(-4, 0, 3); Diamond(4, 0, 3);
+                        break;
+                    case LayerIcon.ChildKeys:
+                    case LayerIcon.AddChildKeys:
+                        Start(-9, -8); To(-9, 7); To(-2, 7);
+                        Start(-9, -3); To(-2, -3);
+                        if (icon == LayerIcon.ChildKeys)
+                        {
+                            Diamond(3, -3, 4); Diamond(3, 7, 4);
+                        }
+                        else
+                        {
+                            Start(0, 2); To(12, 2); Start(6, -4); To(6, 8);
+                        }
+                        break;
+                    case LayerIcon.Reverse:
+                        Start(-10, -4); To(10, -4); To(5, -9);
+                        Start(10, 4); To(-10, 4); To(-5, 9);
+                        break;
+                    case LayerIcon.AddKey:
+                        Diamond(0, 0, 12);
+                        Start(-5, 0); To(5, 0); Start(0, -5); To(0, 5);
+                        break;
+                    case LayerIcon.Paste:
+                        Start(-4, -8); To(-9, -8); To(-9, 10); To(9, 10); To(9, -8); To(4, -8);
+                        Box(-4, -11, 8, 5);
+                        Diamond(0, 2, 4);
+                        break;
                     case LayerIcon.Group:
                         Start(-9, 1); To(-4, 1); To(-1, -4); To(11, -4); To(11, 9); To(-9, 9); pen.ClosePath();
                         Start(-3, 1); To(11, 1);

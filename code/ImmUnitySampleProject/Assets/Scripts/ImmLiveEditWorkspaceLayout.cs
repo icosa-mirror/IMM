@@ -263,7 +263,7 @@ namespace ImmPlayer
                 else
                 {
                     LayoutDrawingBar(false);
-                    keyActions.style.display = exposureBar.style.display = zoomBar.style.display = transport.style.display =
+                    exposureBar.style.display = zoomBar.style.display = transport.style.display =
                         ruler.style.display = needle.style.display = DisplayStyle.None;
                 }
             }

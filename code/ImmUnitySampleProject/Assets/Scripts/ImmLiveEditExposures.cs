@@ -163,7 +163,6 @@ namespace ImmPlayer
 
             private void StepDrawing(int direction)
             {
-                if (editingKeys) { SeekLayerKey(direction); return; }
                 int slot = CurrentSlot(out bool tail);
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;

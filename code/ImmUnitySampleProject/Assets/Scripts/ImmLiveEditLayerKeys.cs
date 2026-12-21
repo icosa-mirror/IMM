@@ -28,7 +28,8 @@ namespace ImmPlayer
             private Label poseHint;
             private readonly Button[] curves = new Button[CurveNames.Length];
             private VisualElement frameTools, keyTools, curveTools, fadeFill;
-            private VisualElement keyModes, keyActions;
+            private VisualElement keyModes;
+            private Button previousKey, nextKey;
             private Button framesMode, opacityMode, visibilityMode, poseMode, visibleValue, setKey, deleteKey;
             private Button allKeys, childKeys, reverseKeys, stampChildren, copyKeys, pasteKeys;
             private Label fadeLabel;
@@ -123,8 +124,7 @@ namespace ImmPlayer
                 editingKeys = !editingKeys;
                 if (editingKeys && Playing && !recordArmed) owner.document.Pause();
                 UpdateKeyModes();
-                previousDrawing.text = editingKeys ? "‹ Key" : "‹ Drawing";
-                nextDrawing.text = editingKeys ? "Key ›" : "Drawing ›";
+                previousDrawing.style.display = nextDrawing.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
                 keyTools.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
                 frameTools.style.display = editingKeys ? DisplayStyle.None : DisplayStyle.Flex;
                 keyTick = -1;
@@ -135,7 +135,7 @@ namespace ImmPlayer
             {
                 keyModes = Element(exposureBar, "bar");
                 keyModes.AddToClassList("key-tools");
-                framesMode = Control(keyModes, "Frames", ToggleKeys);
+                framesMode = LayerButton("Return to drawing frames", LayerIcon.Frames, ToggleKeys, keyModes);
                 poseMode = LayerButton("Show transform keys", LayerIcon.Transform,
                     () => OpenKeyTrack(KeyChannel.Transform), keyModes);
                 opacityMode = LayerButton("Show opacity keys", LayerIcon.Opacity,
@@ -146,29 +146,27 @@ namespace ImmPlayer
                 keyTools.style.flexBasis = 0;
                 keyTools.AddToClassList("key-tools");
                 keyTools.style.display = DisplayStyle.None;
-                visibilityMode = Control(keyTools, "Visibility", () => SelectKeyTrack(KeyChannel.Visibility));
-                keyActions = Element(timelineBody, "bar");
-                keyActions.AddToClassList("key-tools");
-                allKeys = Control(keyActions, "All keys", SelectAllKeys);
-                allKeys.tooltip = "Select all keys on this track and go to the first";
-                childKeys = Control(keyActions, "Select children", SelectChildKeys);
-                childKeys.tooltip = "Select keys in this group’s child layers";
-                stampChildren = Control(keyActions, "Key children", StampChildKeys);
-                stampChildren.tooltip = "Add missing keys at the playhead on editable child layers";
-                copyKeys = Control(keyActions, "Copy", CopySelectedKeys);
-                copyKeys.tooltip = "Copy selected keys and their timing";
-                pasteKeys = Control(keyActions, "Paste", PasteSelectedKeys);
-                pasteKeys.tooltip = "Paste at the playhead on the current layer, or on the original layers for a multi-layer copy";
-                reverseKeys = Control(keyActions, "Reverse", ReverseSelectedKeys);
-                reverseKeys.tooltip = "Reverse selected values and easing between adjacent keys";
+                visibilityMode = LayerButton("Show visibility keys", LayerIcon.Visibility,
+                    () => SelectKeyTrack(KeyChannel.Visibility), keyTools);
+                allKeys = LayerButton("Select all keys on this track", LayerIcon.AllKeys, SelectAllKeys, keyTools);
+                childKeys = LayerButton("Select keys in child layers", LayerIcon.ChildKeys, SelectChildKeys, keyTools);
+                reverseKeys = LayerButton("Reverse selected keys", LayerIcon.Reverse, ReverseSelectedKeys, keyTools);
+                previousKey = Control(keyTools, "‹", () => SeekLayerKey(-1));
+                previousKey.tooltip = "Previous key";
+                setKey = LayerButton("Add key", LayerIcon.AddKey, () => SetLayerKey(), keyTools);
+                setKey.AddToClassList("primary");
+                deleteKey = LayerButton("Delete key", LayerIcon.Trash, () => EditExistingKeys(null), keyTools);
+                stampChildren = LayerButton("Add missing keys on child layers", LayerIcon.AddChildKeys, StampChildKeys, keyTools);
+                copyKeys = LayerButton("Copy selected keys", LayerIcon.Duplicate, CopySelectedKeys, keyTools);
+                pasteKeys = LayerButton("Paste keys at the playhead", LayerIcon.Paste, PasteSelectedKeys, keyTools);
+                nextKey = Control(keyTools, "›", () => SeekLayerKey(1));
+                nextKey.tooltip = "Next key";
                 poseHint = new Label();
                 poseHint.AddToClassList("file-path");
-                keyTools.Add(poseHint);
+                transport.Insert(transport.IndexOf(previousDrawing), poseHint);
                 visibleValue = Control(keyTools, "", () => SetVisibleValue(!showLayer));
                 visibleValue.style.flexGrow = 1;
-                setKey = Control(keyTools, "Add key", () => SetLayerKey());
-                setKey.AddToClassList("primary");
-                deleteKey = Control(keyTools, "Delete key", () => EditExistingKeys(null));
+                visibleValue.AddToClassList("visibility-value");
                 curveTools = Element(keyTools, "bar");
                 curveTools.AddToClassList("key-tools");
                 foreach (int choice in new[] { 0, 1, 3, 4, 2 })
@@ -249,7 +247,6 @@ namespace ImmPlayer
                 keyTick = -1;
                 UpdateKeyModes();
                 visibleValue.style.display = channel == KeyChannel.Visibility ? DisplayStyle.Flex : DisplayStyle.None;
-                poseHint.style.display = channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
                 curveTools.style.display = channel == KeyChannel.Visibility ? DisplayStyle.None : DisplayStyle.Flex;
                 list.RefreshItems();
             }
@@ -321,7 +318,8 @@ namespace ImmPlayer
 
             private void LayoutKeyActions()
             {
-                keyActions.style.display = editingKeys && !layersOnly && !rangeOpen ? DisplayStyle.Flex : DisplayStyle.None;
+                exposureBar.EnableInClassList("editing-keys", editingKeys);
+                poseHint.style.display = editingKeys && channel == KeyChannel.Transform ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             private void UpdateKeyBar(TimelineData track)
@@ -330,12 +328,11 @@ namespace ImmPlayer
                 long tick = CurrentKeyTick(out long origin);
                 bool ready = Ready && owner.timelineClockValid && track != null && !Playing && tick >= 0;
                 keyTools.SetEnabled(ready);
-                keyActions.SetEnabled(ready);
                 if (!ready)
                 {
                     keyTick = -1;
-                    previousDrawing.SetEnabled(false);
-                    nextDrawing.SetEnabled(false);
+                    previousKey.SetEnabled(false);
+                    nextKey.SetEnabled(false);
                     if (recordingPose) return;
                     if (Playing || track == null || tick < 0)
                     {
@@ -352,18 +349,17 @@ namespace ImmPlayer
                 bool exact = found && SequenceTick(key.seconds) == tick;
                 bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
                 allKeys.SetEnabled(writable && track.Keys.TryGetValue(KeyProperty, out var available) && available.Length > 0);
-                stampChildren.style.display = childKeys.style.display = owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0
-                    ? DisplayStyle.Flex : DisplayStyle.None;
-                childKeys.SetEnabled(!SelectionLocked);
-                stampChildren.SetEnabled(!SelectionLocked && owner.PreviewCanEditSelected);
+                bool children = !SelectionLocked && owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0;
+                childKeys.SetEnabled(children);
+                stampChildren.SetEnabled(children && owner.PreviewCanEditSelected);
                 copyKeys.SetEnabled(selectedKeyData == track && keySelection.Count > 0);
                 pasteKeys.SetEnabled(ClipboardMatches && (multiLayerCopy || writable));
                 reverseKeys.SetEnabled(writable && selectedKeyData == track && keySelection.Count > 1);
-                previousDrawing.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
-                nextDrawing.SetEnabled(next != long.MaxValue);
-                setKey.text = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
+                previousKey.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
+                nextKey.SetEnabled(next != long.MaxValue);
+                setKey.tooltip = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
-                deleteKey.text = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
+                deleteKey.tooltip = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
                 deleteKey.SetEnabled(writable && exact);
                 if (channel == KeyChannel.Visibility)
                 {
