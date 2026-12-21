@@ -24,6 +24,25 @@ namespace ImmPlayer
         private LayerNode ScopeNode => treeNodes.TryGetValue(timelineScope, out LayerNode node) ? node : null;
         private bool IsRootScope => ScopeNode != null && ScopeNode.Parent == null;
 
+        // A root Stop evaluates the scene one tick before the marker. Keep that
+        // sample for drawing/preview queries, but author keys on the marker.
+        // local is already reduced to the current occurrence of a looping root.
+        private static long CursorTick(N.TimelineClock clock)
+        {
+            const uint rootStop = ClockRoot | ClockActionHeld;
+            if ((clock.flags & (rootStop | ClockPreview | ClockClamped)) == rootStop &&
+                clock.rootReported > 0 && clock.rootEvaluated == clock.rootReported - 1 &&
+                clock.local < long.MaxValue)
+                return clock.local + 1;
+            return clock.local;
+        }
+
+        private sealed partial class TimelinePanel
+        {
+            private long PlayheadTick => CursorTick(owner.timelineClock);
+            private double PlayheadTime => PlayheadTick / (double)SequenceTicksPerSecond;
+        }
+
         private void EnsureTimelineScope()
         {
             LayerNode current = ScopeNode;

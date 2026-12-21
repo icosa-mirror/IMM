@@ -356,7 +356,7 @@ namespace ImmPlayer
                 handLayer.text = node.Info.Name;
                 int count = owner.timelineData.TryGetValue(owner.selected, out var track) ? track.Drawings.Length : 0;
                 int slot = count > 1 ? CurrentSlot() : -1;
-                long current = FrameAt(owner.timelinePlayTime);
+                long current = FrameAt(PlayheadTime);
                 if (slot == handSlot && count == handCount && current == handTimelineFrame) return;
                 handTimelineFrame = current;
                 handSlot = slot;

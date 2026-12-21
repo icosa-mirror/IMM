@@ -56,7 +56,7 @@ namespace ImmPlayer
             private void UpdateActionBar(TimelineData track)
             {
                 keyTrack = track;
-                keyTick = owner.timelineClockValid ? SequenceTick(owner.timelinePlayTime) : -1;
+                keyTick = owner.timelineClockValid ? PlayheadTick : -1;
                 bool exact = SequenceKeyAt(track, KeyProperty, keyTick, out var key, out _) &&
                     SequenceTick(key.seconds) == keyTick;
                 actionTools.SetEnabled(keyTick >= 0 && !Playing && CanWriteKey() &&
@@ -300,7 +300,7 @@ namespace ImmPlayer
             private long CurrentKeyTick(out long origin)
             {
                 owner.treeNodes.TryGetValue(owner.selected, out var node);
-                return KeyTime(node, SequenceTick(owner.timelinePlayTime), out long tick, out origin) ? tick : -1;
+                return KeyTime(node, PlayheadTick, out long tick, out origin) ? tick : -1;
             }
 
             private string KeyDestinationError(LayerNode node, long tick, long origin)
@@ -473,7 +473,7 @@ namespace ImmPlayer
 
             private void VisitKeyChildren(LayerNode group, System.Action<int, TimelineData, long, long> visit)
             {
-                long root = SequenceTick(owner.timelinePlayTime);
+                long root = PlayheadTick;
                 void Visit(LayerNode node)
                 {
                     if (Locked(node)) return;
@@ -619,7 +619,7 @@ namespace ImmPlayer
             {
                 if (!editingKeys || !Ready || Playing || !ClipboardMatches) return;
                 var plan = new KeyInsertPlan();
-                string error = PlanKeyPaste(plan, SequenceTick(owner.timelinePlayTime));
+                string error = PlanKeyPaste(plan, PlayheadTick);
                 if (error != null) { Notice(error); return; }
                 InsertKeys(plan, keepGroup: false);
             }
@@ -641,7 +641,7 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != owner.revisions.Presented)
                         throw new System.InvalidOperationException("The document changed. Try again.");
-                    edit.OriginalKeyTime = edit.ResultKeyTime = owner.timelinePlayTime;
+                    edit.OriginalKeyTime = edit.ResultKeyTime = PlayheadTime;
                     if (keepGroup) edit.SelectionAnchor = owner.selected;
                     else
                     {

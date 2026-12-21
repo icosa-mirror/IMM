@@ -40,8 +40,8 @@ namespace ImmPlayer
                 rangeLabel = new Label();
                 rangeLabel.AddToClassList("title");
                 rangeBar.Add(rangeLabel);
-                Control(rangeBar, "Set in", () => SetRange(owner.timelineClock.local, rangeOut));
-                Control(rangeBar, "Set out", () => SetRange(rangeIn, owner.timelineClock.local));
+                Control(rangeBar, "Set in", () => SetRange(PlayheadTick, rangeOut));
+                Control(rangeBar, "Set out", () => SetRange(rangeIn, PlayheadTick));
                 Control(rangeBar, "All", () => SetRange(0, SequenceTick(MeasureTimeline()))).tooltip = "Use the whole timeline";
                 Control(rangeBar, "Clip", UseClipRange).tooltip = "Use the selected clip or the clip at the playhead";
                 Control(rangeBar, "Use view", UseViewRange);

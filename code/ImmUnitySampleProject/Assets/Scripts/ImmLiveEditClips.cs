@@ -318,7 +318,7 @@ namespace ImmPlayer
                 if (node == null || node.Info.Id == owner.timelineScope || !owner.timelineClockValid ||
                     !Ready || Playing || Locked(node) || !owner.CanEditTimelineChannel(node.Info.Id, 0) ||
                     !owner.timelineData.TryGetValue(node.Info.Id, out var data) ||
-                    !owner.MapToParentTime(node.Parent, SequenceTick(owner.timelinePlayTime),
+                    !owner.MapToParentTime(node.Parent, PlayheadTick,
                         out local, out _, out bool frozen) || frozen) return ClipAction.None;
                 if (!ActiveClip(data, local, out var span, out _)) return ClipAction.Start;
                 return span.Start < local && span.End == long.MaxValue ? ClipAction.End : ClipAction.None;
@@ -337,7 +337,7 @@ namespace ImmPlayer
             private void UpdateClipButtons()
             {
                 // Only paused, settled playheads can create a boundary.
-                long tick = Ready && owner.timelineClockValid && !Playing ? SequenceTick(owner.timelinePlayTime) : -1;
+                long tick = Ready && owner.timelineClockValid && !Playing ? PlayheadTick : -1;
                 if (tick == lastClipTick) return;
                 lastClipTick = tick;
                 list.Query<Button>("clipBoundary").ForEach(UpdateClipButton);

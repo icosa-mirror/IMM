@@ -117,7 +117,7 @@ namespace ImmPlayer
                         foreach (var key in selectedKeys)
                             N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, id, key.seconds));
                         if (remove) return 0;
-                        edit.OriginalKeyTime = owner.timelinePlayTime;
+                        edit.OriginalKeyTime = PlayheadTime;
                         edit.ResultKeyTime = rangeIn / (double)SequenceTicksPerSecond;
                         var start = new N.Key { size = 80, version = 1, property = id,
                             seconds = first / (double)SequenceTicksPerSecond, interpolation = 1, doubleValue = backwards ? 1 : 0 };

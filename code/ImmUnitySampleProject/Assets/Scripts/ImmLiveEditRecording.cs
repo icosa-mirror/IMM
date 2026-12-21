@@ -69,7 +69,7 @@ namespace ImmPlayer
                     CanRecord(KeyChannel.Opacity) : CanEditOpacity(out _, out _)));
                 if (!valid) { opacityTick = -1; return; }
                 bool animated = data.Keys.TryGetValue((int)KeyChannel.Opacity, out var keys) && keys.Length > 0;
-                long tick = animated ? owner.timelineClock.local : 0;
+                long tick = animated ? PlayheadTick : 0;
                 if (opacityTick == tick && opacityTrack == data) return;
                 opacityTick = tick;
                 opacityTrack = data;
@@ -99,19 +99,19 @@ namespace ImmPlayer
                     return false;
                 }
                 recordRevision = owner.revisions.Presented;
-                firstRecordTick = lastRecordTick = owner.timelineClock.local;
+                firstRecordTick = lastRecordTick = PlayheadTick;
                 recordedKeys.Clear();
                 return true;
             }
 
-            private bool TakeEnded() => owner.timelineClock.local < lastRecordTick ||
-                (loopRange && (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut)) ||
+            private bool TakeEnded() => PlayheadTick < lastRecordTick ||
+                (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)) ||
                 CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
 
             private void BeginPoseRecording(Matrix4x4 local)
             {
                 if (!owner.IsRootScope || (loopRange &&
-                    (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut)))
+                    (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
                 {
                     Notice("Start inside the work range");
                     poseLayer = -1;
@@ -127,7 +127,7 @@ namespace ImmPlayer
             // During playback sample once per frame, even with a faster headset refresh.
             private double RecordingTime()
             {
-                long local = owner.timelineClock.local - recordOrigin;
+                long local = PlayheadTick - recordOrigin;
                 double seconds = local / (double)SequenceTicksPerSecond;
                 if (!Playing) return seconds;
                 // A take can start between frames, including at a trimmed clip
@@ -138,7 +138,7 @@ namespace ImmPlayer
 
             private void SamplePose(Matrix4x4 local)
             {
-                lastRecordTick = owner.timelineClock.local;
+                lastRecordTick = PlayheadTick;
                 var key = new N.Key
                 {
                     size = 80, version = 1, property = (int)KeyChannel.Transform,
@@ -146,7 +146,7 @@ namespace ImmPlayer
                 };
                 SetPoseKey(ref key, local);
                 RecordSample(key);
-                poseHint.text = $"REC    F{FrameAt(owner.timelinePlayTime)}";
+                poseHint.text = $"REC    F{FrameAt(PlayheadTime)}";
             }
 
             private void RecordSample(N.Key key)
@@ -181,7 +181,7 @@ namespace ImmPlayer
                 if (opacityLayer < 0)
                 {
                     if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
-                    if (loopRange && (owner.timelineClock.local < rangeIn || owner.timelineClock.local >= rangeOut))
+                    if (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut))
                     {
                         Notice("Start inside the work range");
                         return;
@@ -209,7 +209,7 @@ namespace ImmPlayer
                     FinishOpacityRecording(false);
                     return;
                 }
-                lastRecordTick = owner.timelineClock.local;
+                lastRecordTick = PlayheadTick;
                 fadeLabel.text = $"REC {amount * 100:0}%";
                 RecordSample(new N.Key
                 {

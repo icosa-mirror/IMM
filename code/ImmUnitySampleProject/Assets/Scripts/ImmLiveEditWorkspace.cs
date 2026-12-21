@@ -1011,16 +1011,16 @@ namespace ImmPlayer
                 // At an exclusive out point the playhead can be one tick shy of
                 // the next frame. Rounding from there would skip a frame on +1.
                 double target = owner.snapKeys
-                    ? Math.Ceiling((FrameAt(owner.timelinePlayTime) + delta) * (double)SequenceTicksPerSecond / rate)
+                    ? Math.Ceiling((FrameAt(PlayheadTime) + delta) * (double)SequenceTicksPerSecond / rate)
                         / SequenceTicksPerSecond
-                    : owner.timelinePlayTime + delta / rate;
+                    : PlayheadTime + delta / rate;
                 Seek(target, snap: false);
             }
 
             private void JumpToStartMarker(bool forward)
             {
                 if ((!Ready && !owner.TimelinePreviewActive) || !owner.timelineClockValid) return;
-                long now = owner.timelineClock.local;
+                long now = PlayheadTick;
                 bool bounded = owner.IsRootScope && loopRange;
                 long first = bounded ? rangeIn : 0;
                 // The out point is exclusive. Seeking to it can start the next cycle.
@@ -1077,7 +1077,7 @@ namespace ImmPlayer
             private void Zoom(double range)
             {
                 range = Math.Clamp(range, MinRange, fullRange);
-                double anchor = (owner.timelinePlayTime - shownStart) / shownRange;
+                double anchor = (PlayheadTime - shownStart) / shownRange;
                 if (anchor < 0 || anchor > 1) anchor = 0.5;
                 SetWindow(shownStart + (shownRange - range) * anchor, range);
             }
@@ -1272,7 +1272,7 @@ namespace ImmPlayer
                 if (activeTab != WorkspaceTab.Timeline)
                 {
                     string name = owner.treeNodes.TryGetValue(owner.selected, out var layer) ? layer.Info.Name : "No layer";
-                    long current = FrameAt(owner.timelinePlayTime);
+                    long current = FrameAt(PlayheadTime);
                     if (current != toolFrame || name != toolLayerName)
                     {
                         toolFrame = current;
@@ -1299,13 +1299,13 @@ namespace ImmPlayer
                 string caption = Playing ? "Pause" : "Play";
                 if (play.text != caption) play.text = caption;
                 if (rulerRate != owner.timelineFrameRate) UpdateRuler();
-                long frame = FrameAt(owner.timelinePlayTime);
+                long frame = FrameAt(PlayheadTime);
                 if (frame != lastFrame && draggedTrack == null && clipTrack == null)
                 {
                     lastFrame = frame;
                     clock.text = showFrameNumbers ? $"{frame:D8}" : Timecode(frame);
                 }
-                double fraction = (owner.timelinePlayTime - owner.timelineStart) / owner.timelineRange;
+                double fraction = (PlayheadTime - owner.timelineStart) / owner.timelineRange;
                 needle.style.display = fraction >= 0 && fraction <= 1 ? DisplayStyle.Flex : DisplayStyle.None;
                 if (ruler.layout.width > 0) needle.style.left = ruler.parent.layout.x + ruler.layout.x + (float)fraction * ruler.layout.width;
             }
