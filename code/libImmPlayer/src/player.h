@@ -89,7 +89,7 @@ namespace ImmPlayer {
         int  GetSpawnAreaCount(int docId);
         int  GetSpawnArea(int docId);
         int  GetInitialSpawnArea(int docId);
-        int  GetInitialSpawnAreaLayerId(int docId);
+        int  GetInitialSpawnAreaLayerId(int docId, bool authored = false);
         void SetSpawnArea(int docId, int spawnAreaId);
         bool GetSpawnAreaNeedsUpdate(int docId);
         void SetSpawnAreaNeedsUpdate(int docId, bool state);
@@ -254,7 +254,8 @@ namespace ImmPlayer {
         int32_t QueueSpawnArea(int docId, uint32_t layerId,
             const ImmImporter::LayerSpawnArea::Volume & volume,
             ImmImporter::LayerSpawnArea::TrackingLevel tracking,
-            const ImmCore::trans3d & transform);
+            const ImmCore::trans3d & transform,
+            std::shared_ptr<const ImmImporter::LayerSpawnArea::Thumbnail> thumbnail = nullptr);
         int32_t QueueGroupLayerCreation(int docId, uint32_t parentLayerId,
             std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1, bool sequence = false);
         int32_t QueuePaintLayerCreation(int docId, uint32_t parentLayerId,

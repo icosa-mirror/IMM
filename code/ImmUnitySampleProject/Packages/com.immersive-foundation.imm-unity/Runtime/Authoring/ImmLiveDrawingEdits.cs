@@ -44,6 +44,69 @@ namespace ImmPlayer.Authoring
             catch (EntryPointNotFoundException) { return Unsupported; }
         }
 
+        /// <summary>Canonical IMM layer coordinates. Read before editing to retain volume and movement constraints.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct SpawnArea
+        {
+            internal uint size, version;
+            public int VolumeType, TrackingLevel;
+            public uint TranslationMask;
+            private uint reserved;
+            public float SphereX, SphereY, SphereZ, SphereRadius;
+            public float BoxMinX, BoxMinY, BoxMinZ, BoxMaxX, BoxMaxY, BoxMaxZ;
+            public float X, Y, Z, Qx, Qy, Qz, Qw, Scale;
+            private uint reserved1, reserved2, reserved3, reserved4;
+            public bool FloorLevel { get => TrackingLevel == 0; set => TrackingLevel = value ? 0 : 1; }
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SpawnAreaGet(int doc, int layer, ref SpawnArea area);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SpawnAreaSet(int doc, int layer, in SpawnArea area);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SetInitialSpawnArea(int doc, int layer);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetSpawnAreaLayerId(int doc, int index);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_SpawnAreaSetThumbnail(int doc, int layer, byte[] png, uint size);
+
+        /// <summary>Resolve a playback index, or -1 for the authored initial view. Refresh after hierarchy edits.
+        /// Returns a layer ID, -1 if absent or -3 for a plugin without this query.</summary>
+        public static int GetSpawnAreaLayerId(int doc, int index)
+        {
+            try { return ImmAuthoring_GetSpawnAreaLayerId(doc, index); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        public static int GetSpawnArea(int doc, int layer, out SpawnArea area)
+        {
+            area = new SpawnArea { size = 112, version = 1 };
+            try { return ImmAuthoring_SpawnAreaGet(doc, layer, ref area); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        public static int SetSpawnArea(int doc, int layer, SpawnArea area)
+        {
+            area.size = 112;
+            area.version = 1;
+            try { return ImmAuthoring_SpawnAreaSet(doc, layer, in area); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        public static int SetInitialSpawnArea(int doc, int layer)
+        {
+            try { return ImmAuthoring_SetInitialSpawnArea(doc, layer); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        /// <summary>Queue a standalone PNG replacement. Commit separately from pose and tracking edits.</summary>
+        public static int SetSpawnAreaThumbnail(int doc, int layer, byte[] png)
+        {
+            if (png == null || png.Length == 0) return InvalidArgument;
+            try { return ImmAuthoring_SpawnAreaSetThumbnail(doc, layer, png, (uint)png.Length); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         public readonly struct SoundMix
         {
             public readonly float Gain;

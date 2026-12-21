@@ -85,6 +85,7 @@ namespace ImmPlayer {
             ImmCore::trans3d mSpawnAreaToWorld;
             ImmImporter::LayerSpawnArea::Volume mVolume;
             bool mAnimated = false;
+            int mLayerId = -1;
         };
 
         struct Command
@@ -168,7 +169,7 @@ namespace ImmPlayer {
         int  GetSpawnAreaCount();
         int  GetSpawnArea();
         int  GetInitialSpawnArea();
-        int  GetInitialSpawnAreaLayerId() const;
+        int  GetInitialSpawnAreaLayerId(bool authored = false) const;
         void SetSpawnArea(int spawnAreaId);
         const ImmCore::piImage* GetSpawnAreaScreenshot(int spawnAreaId);
         void GetSpawnAreaInfo(SpawnAreaInfo &info, int spawnAreaId);
@@ -362,7 +363,8 @@ namespace ImmPlayer {
         int32_t QueueSpawnArea(uint32_t layerId,
             const ImmImporter::LayerSpawnArea::Volume & volume,
             ImmImporter::LayerSpawnArea::TrackingLevel tracking,
-            const ImmCore::trans3d & transform);
+            const ImmCore::trans3d & transform,
+            std::shared_ptr<const ImmImporter::LayerSpawnArea::Thumbnail> thumbnail = nullptr);
         int32_t QueueGroupLayerCreation(uint32_t parentLayerId, std::wstring name,
             uint32_t * layerIdOut, int32_t childIndex = -1, bool sequence = false);
         int32_t QueuePaintLayerCreation(uint32_t parentLayerId, std::wstring name,
@@ -523,6 +525,7 @@ namespace ImmPlayer {
             ImmImporter::LayerSpawnArea::TrackingLevel mTracking =
                 ImmImporter::LayerSpawnArea::TrackingLevel::Floor;
             ImmCore::trans3d mTransform = ImmCore::trans3d::identity();
+            std::shared_ptr<const ImmImporter::LayerSpawnArea::Thumbnail> mThumbnail;
         };
 
         struct LayerCreation
@@ -648,6 +651,7 @@ namespace ImmPlayer {
             ImmImporter::LayerSpawnArea::TrackingLevel mSpawnAreaTracking =
                 ImmImporter::LayerSpawnArea::TrackingLevel::Floor;
             ImmCore::trans3d mSpawnAreaTransform = ImmCore::trans3d::identity();
+            std::shared_ptr<const ImmImporter::LayerSpawnArea::Thumbnail> mSpawnThumbnail;
             ImmImporter::Layer * mLayerCreationParent = nullptr;
             ImmImporter::Layer * mLayerPreviousParent = nullptr;
             uint32_t mLayerChildIndex = 0;

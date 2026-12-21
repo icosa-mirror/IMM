@@ -817,11 +817,11 @@ namespace ImmPlayer
         return mState.mLoadingState == LoadingState::Loaded ? mPlayerManager.GetInitialSpawnArea() : -1;
     }
 
-    int Document::GetInitialSpawnAreaLayerId() const
+    int Document::GetInitialSpawnAreaLayerId(bool authored) const
     {
         if (mState.mLoadingState != LoadingState::Loaded)
             return -1;
-        const Layer * layer = mSequence.GetInitialSpawnArea();
+        const Layer * layer = authored ? mSequence.GetInitialSpawnAreaBaseline() : mSequence.GetInitialSpawnArea();
         return layer != nullptr ? static_cast<int>(layer->GetID()) : -1;
     }
 
@@ -951,6 +951,7 @@ namespace ImmPlayer
         const LayerSpawnArea* layerSpawnArea = (LayerSpawnArea*)layer->GetImplementation();
         info.mName = layer->GetName().GetS();
         info.mVersion = layerSpawnArea->GetVersion();
+        info.mLayerId = static_cast<int>(layer->GetID());
         info.mIsFloorLevel = layerSpawnArea->GetTracking() == LayerSpawnArea::TrackingLevel::Floor;
         info.mSpawnAreaToWorld = layer->GetTransformToWorld();
         info.mVolume = layerSpawnArea->GetVolume();
@@ -1741,9 +1742,14 @@ namespace ImmPlayer
                 else
                 {
                     layer->mEditedSpawn = true;
-                    spawnArea->SetCanonical(mPendingPresentation.mSpawnAreaVolume,
-                        mPendingPresentation.mSpawnAreaTracking);
-                    layer->SetCanonicalTransform(mPendingPresentation.mSpawnAreaTransform);
+                    if (mPendingPresentation.mSpawnThumbnail)
+                        spawnArea->editedThumbnail = std::move(mPendingPresentation.mSpawnThumbnail);
+                    else
+                    {
+                        spawnArea->SetCanonical(mPendingPresentation.mSpawnAreaVolume,
+                            mPendingPresentation.mSpawnAreaTracking);
+                        layer->SetCanonicalTransform(mPendingPresentation.mSpawnAreaTransform);
+                    }
                     mSequence.SetSpawnAreaNeedsUpdate(true);
                     mPendingPresentation = PendingPresentation{};
                     if (status != nullptr)
@@ -2564,6 +2570,9 @@ namespace ImmPlayer
                     node.volume = spawn->GetVolume();
                     node.floor = spawn->GetTracking() == LayerSpawnArea::TrackingLevel::Floor;
                     node.screenshot = spawn->HasDeclaredScreenshot();
+                    if (spawn->editedThumbnail)
+                        node.image = std::shared_ptr<const std::vector<uint8_t>>(
+                            spawn->editedThumbnail, &spawn->editedThumbnail->png);
                 }
             }
             for (uint32_t i = 0; i < static_cast<uint32_t>(Layer::AnimProperty::MAX); ++i)
@@ -3328,7 +3337,7 @@ namespace ImmPlayer
 
     int32_t Document::QueueSpawnArea(uint32_t layerId,
         const LayerSpawnArea::Volume & volume, LayerSpawnArea::TrackingLevel tracking,
-        const trans3d & transform)
+        const trans3d & transform, std::shared_ptr<const LayerSpawnArea::Thumbnail> thumbnail)
     {
         if (!mEditing)
             return -4;
@@ -3344,6 +3353,14 @@ namespace ImmPlayer
             return -1;
         if (layer->GetType() != Layer::Type::SpawnArea || layer->GetImplementation() == nullptr)
             return -3;
+        if (thumbnail)
+        {
+            SpawnAreaEdit edit{};
+            edit.mLayerId = layerId;
+            edit.mThumbnail = std::move(thumbnail);
+            mOpenSpawnAreaEdits.push_back(std::move(edit));
+            return 0;
+        }
         if (tracking != LayerSpawnArea::TrackingLevel::Floor &&
             tracking != LayerSpawnArea::TrackingLevel::Eye)
             return -2;
@@ -3384,7 +3401,7 @@ namespace ImmPlayer
             std::fabs(quaternionLengthSquared - 1.0) > 0.001 ||
             transform.mFlip != flip3::N)
             return -2;
-        mOpenSpawnAreaEdits.push_back(SpawnAreaEdit{ layerId, volume, tracking, transform });
+        mOpenSpawnAreaEdits.push_back(SpawnAreaEdit{ layerId, volume, tracking, transform, nullptr });
         return 0;
     }
 
@@ -4791,6 +4808,7 @@ namespace ImmPlayer
             mPendingPresentation.mRevision = batch.mRevision;
             mPendingPresentation.mObject = edit.mLayerId;
             mPendingPresentation.mIsSpawnAreaEdit = true;
+            mPendingPresentation.mSpawnThumbnail = edit.mThumbnail;
             mPendingPresentation.mSpawnAreaVolume = edit.mVolume;
             mPendingPresentation.mSpawnAreaTracking = edit.mTracking;
             mPendingPresentation.mSpawnAreaTransform = edit.mTransform;

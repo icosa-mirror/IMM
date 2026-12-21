@@ -4,6 +4,8 @@
 #include "libImmCore/src/libBasics/piVecTypes.h"
 #include "libImmCore/src/libBasics/piImage.h"
 #include "layer.h"
+#include <memory>
+#include <vector>
 
 #define DEFAULT_LAYER_SPAWNAREA_VERSION 1
 
@@ -64,7 +66,15 @@ namespace ImmImporter
         inline bool GetTranslationZ(void) const { return mVolume.mAllowTranslationZ; }
         const AssetFormat GetAssetFormat() const;
         void SetDeclaredScreenshot(bool present) { mDeclaredScreenshot = present; }
-        bool HasDeclaredScreenshot() const { return mDeclaredScreenshot; }
+        // Keep the decoded preview and its original PNG together through publication.
+        struct Thumbnail
+        {
+            std::vector<uint8_t> png;
+            ImmCore::piImage pixels{};
+            ~Thumbnail() { pixels.Free(); }
+        };
+        std::shared_ptr<const Thumbnail> editedThumbnail;
+        bool HasDeclaredScreenshot() const { return editedThumbnail || mDeclaredScreenshot; }
 
     private:
 

@@ -1208,13 +1208,13 @@ namespace ImmPlayer
 
     int32_t Player::QueueSpawnArea(int docId, uint32_t layerId,
         const LayerSpawnArea::Volume & volume, LayerSpawnArea::TrackingLevel tracking,
-        const trans3d & transform)
+        const trans3d & transform, std::shared_ptr<const LayerSpawnArea::Thumbnail> thumbnail)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
-        return doc->QueueSpawnArea(layerId, volume, tracking, transform);
+        return doc->QueueSpawnArea(layerId, volume, tracking, transform, std::move(thumbnail));
     }
 
     bool Player::GetSpawnAreaDiagnostics(int docId, int layerId,
@@ -1767,13 +1767,13 @@ namespace ImmPlayer
         return doc->GetInitialSpawnArea();
     }
 
-    int Player::GetInitialSpawnAreaLayerId(int docId)
+    int Player::GetInitialSpawnAreaLayerId(int docId, bool authored)
     {
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         if (doc == nullptr)
             return -1;
-        return doc->GetInitialSpawnAreaLayerId();
+        return doc->GetInitialSpawnAreaLayerId(authored);
     }
 
     void Player::SetSpawnArea(int docId, int spawnAreaId)

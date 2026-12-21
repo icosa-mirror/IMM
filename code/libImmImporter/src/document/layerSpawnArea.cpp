@@ -62,6 +62,7 @@ namespace ImmImporter
 
     const piImage* LayerSpawnArea::GetScreenshot(void) const
     {
+        if (editedThumbnail) return &editedThumbnail->pixels;
         if (!mHasAsset)
             return nullptr;
         return &mScreenshot;

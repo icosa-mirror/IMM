@@ -494,6 +494,13 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_KeyGet(int32_t docI
     int32_t layerId, int32_t property, uint32_t index, ImmAuthoringKey * keyOut);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_KeyRemove(int32_t docId, int32_t layerId,
     int32_t property, double timeSeconds);
+// Resolve the current playback index to an authoring layer. Pass -1 for the
+// initial viewpoint. Returns -1 if absent. Resolve again after hierarchy edits.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSpawnAreaLayerId(int32_t docId, int32_t index);
+// Queue one PNG (up to 1024 x 1024 and 4 MiB) as a standalone edit. The input
+// is copied before return. Existing transform, tracking and volume stay intact.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaSetThumbnail(
+    int32_t docId, int32_t layerId, const uint8_t * png, uint32_t byteCount);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetInitialSpawnArea(int32_t docId,
     int32_t layerId);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SpawnAreaSet(int32_t docId,

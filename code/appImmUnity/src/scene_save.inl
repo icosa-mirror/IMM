@@ -186,7 +186,7 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
         }
-        else if (node.image)
+        else if (node.image && node.type == LayerType::Picture)
         {
             append(out, 0u); // Picture descriptor version
             append(out, uint16_t(0)); // Image2D

@@ -3343,6 +3343,46 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetIn
     }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetSpawnAreaLayerId(
+    int32_t docId, int32_t index)
+{
+    if (iRequireAttachedAuthoringDocument(docId) != IMM_AUTHORING_OK || index < -1) return -1;
+    if (index == -1) return iPlayer().GetInitialSpawnAreaLayerId(docId, true);
+    ImmPlayer::Document::SpawnAreaInfo info{};
+    return iPlayer().GetSpawnAreaInfoSnapshot(info, docId, index) ? info.mLayerId : -1;
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SpawnAreaSetThumbnail(
+    int32_t docId, int32_t layerId, const uint8_t * png, uint32_t byteCount)
+{
+    if (layerId < 0 || !png || byteCount < 33 || byteCount > 4u * 1024 * 1024 ||
+        memcmp(png, "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16) != 0)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    // Bound decoded memory before passing the image to the platform decoder.
+    auto validDimension = [](const uint8_t * p) {
+        const unsigned size = (unsigned(p[2]) << 8) | p[3];
+        return !p[0] && !p[1] && size > 0 && size <= 1024;
+    };
+    if (!validDimension(png + 16) || !validDimension(png + 20) || png[24] > 8)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        auto image = std::make_shared<LayerSpawnArea::Thumbnail>();
+        image->png.assign(png, png + byteCount);
+        piTArray<uint8_t> borrowed;
+        borrowed.Init(0, false);
+        borrowed.Set(image->png.data(), byteCount);
+        borrowed.SetLength(byteCount);
+        if (!image->pixels.ReadFromMemory(&borrowed, L"png"))
+            return IMM_AUTHORING_INVALID_ARGUMENT;
+        return iPlayer().QueueSpawnArea(docId, static_cast<uint32_t>(layerId), {},
+            LayerSpawnArea::TrackingLevel::Eye, trans3d::identity(), std::move(image));
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SpawnAreaSet(
     int32_t docId, int32_t layerId, const ImmAuthoringSpawnArea * spawnArea)
 {

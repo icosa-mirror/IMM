@@ -781,6 +781,23 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         10, 73, 68, 65, 84, 120, 156, 99, 96, 0, 0, 0, 2, 0, 1, 72,
         175, 164, 113, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
     };
+    auto thumbnailMatches = [&](int id, int layerId) {
+        for (int i = 0; i < player.GetSpawnAreaCount(id); ++i)
+        {
+            if (ImmAuthoring_GetSpawnAreaLayerId(id, i) != layerId) continue;
+            auto image = player.GetSpawnAreaScreenshot(id, i);
+            if (!image || image->GetXRes() != 1 || image->GetYRes() != 1) return false;
+            auto bytes = static_cast<const uint8_t *>(image->GetData(0));
+            return bytes && bytes[0] == 17 && bytes[1] == 34 && bytes[2] == 51;
+        }
+        return false;
+    };
+    requireRepeat(ImmAuthoring_SpawnAreaSetThumbnail(doc, spawn, picturePng, 8) ==
+        IMM_AUTHORING_INVALID_ARGUMENT, "reject truncated thumbnail");
+    requireRepeat(ImmAuthoring_SpawnAreaSetThumbnail(doc, spawn, picturePng, sizeof(picturePng)) == 0,
+        "queue viewpoint thumbnail");
+    present();
+    requireRepeat(thumbnailMatches(doc, spawn), "present viewpoint thumbnail");
     int32_t pictureId = -1;
     requireRepeat(ImmAuthoring_PictureCreate2D(doc, sceneRoot, -1, "Reference", 9, picturePng,
         sizeof(picturePng), &pictureId) == 0, "queue indexed reference picture");
@@ -952,7 +969,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(player.GetLayerTimeline(scene, moved, restoredTiming) == 0 && restoredTiming.paintFrameRate == 25 &&
         player.GetLayerTimeline(scene, newPaint, restoredTiming) == 0 && restoredTiming.paintFrameRate == 28,
         "restore the individual frame rates of both layers");
-    requireRepeat(player.GetInitialSpawnAreaLayerId(scene) == start, "restored initial spawn");
+    requireRepeat(ImmAuthoring_GetSpawnAreaLayerId(scene, -1) == start, "restored initial spawn");
+    requireRepeat(thumbnailMatches(scene, start), "restore viewpoint thumbnail on the correct layer");
     requireRepeat(ImmAuthoring_LayerGetPivot(scene, moved, &pivot) == 0 && pivot.ty == 0.25f &&
         ImmAuthoring_LayerGetProperties(scene, moved, &props) == 0 && props.opacity == 0.375f && props.tx == 3.5f &&
         ImmAuthoring_FrameGetDrawingHandle(scene, moved, 3, &original) == 0 &&
@@ -2280,6 +2298,8 @@ int wmain(int argc, wchar_t ** argv)
     player.SetTime(defaultDoc, piTick(2000000010), piTick(0));
     requireRepeat(player.GetInitialSpawnAreaLayerId(defaultDoc) == defaultBId && player.GetSpawnArea(defaultDoc) == activeDefaultOrdinal,
         "actual traversal execution order wins over largest key timestamp without selecting a viewpoint");
+    requireRepeat(ImmAuthoring_GetSpawnAreaLayerId(defaultDoc, -1) == defaultBaseId,
+        "authored initial viewpoint is independent of timeline actions");
     const int64_t heldDefaultClock = defaultClock();
     removeDefaultKey(defaultBId, 1000000000); presentDefaultEdit();
     requireRepeat(player.GetInitialSpawnAreaLayerId(defaultDoc) == defaultAId && defaultClock() == heldDefaultClock,
