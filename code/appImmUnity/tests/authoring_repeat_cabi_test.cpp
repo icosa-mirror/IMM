@@ -1080,6 +1080,30 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         player.GetSpawnArea(scene) == alternate && player.GetSpawnAreaSnapshot(scene, snapshot, 2, views) == 2 &&
         player.TrySetActiveSpawnAreaId(scene, home, snapshot.evaluationRevision, viewPose) &&
         player.GetSpawnArea(scene) == home, "switch viewpoint and return");
+    // A future binding version must expose the base scene without interpreting
+    // the mesh. Refuse to remap unknown bindings during structural export.
+    requireRepeat(ImmAuthoring_GetRevisions(scene, &colorRevision) == 0, "bound model revision");
+    const int republished = ImmAuthoring_PublishImmV1(scene, colorRevision.presented, 3, &saved, &savedSize);
+    requireRepeat(!republished, "republish an already bound model");
+    std::vector<uint8_t> future(saved, saved + savedSize);
+    ImmAuthoring_ReleasePaintSave(saved);
+    const char tag[] = "Models  ";
+    auto chunk = std::search(future.begin(), future.end(), tag, tag + 8);
+    requireRepeat(future.end() - chunk >= 40 && chunk[16] == 1, "model binding v1");
+    chunk[16] = 2;
+    requireRepeat(_wfopen_s(&output, L"future-model.imm", L"wb") == 0 &&
+        fwrite(future.data(), 1, future.size(), output) == future.size() && fclose(output) == 0,
+        "write future model fixture");
+    player.UnloadAllSync();
+    const int fallback = player.Load(L"future-model.imm", {false, false, true});
+    requireRepeat(fallback >= 0 && wait([&]() { return ImmAuthoring_Attach(fallback) == 0; }) &&
+        ImmAuthoring_FrameGetDrawingHandle(fallback, moved, 3, &original) == 0 &&
+        wait([&]() { return ImmAuthoring_GetModelInfo(fallback, restoredModel, &meshVersion, &meshBytes,
+            &vertexCount, &faceCount) == IMM_AUTHORING_UNSUPPORTED; }), "future model version skips geometry only");
+    requireRepeat(wait([&]() { return SamplePicture2D(fallback, restoredPicture, 0, 0, &picturePixel); }) &&
+        ImmAuthoring_GetRevisions(fallback, &colorRevision) == 0 &&
+        ImmAuthoring_PublishImmV1(fallback, colorRevision.presented, 3, &saved, &savedSize) ==
+            IMM_AUTHORING_UNSUPPORTED && !saved && !savedSize, "never rewrite future model references");
     std::puts("[IMM_SCENE_SAVE] pass=1");
 }
 

@@ -231,7 +231,7 @@ namespace ImmImporter
 
         std::vector<LayerTime> sortedLayers;
 
-        auto populateLayerNeededRootTime = [sq, &sortedLayers, fp, log, colorSpace, renderingTechnique](Layer* layer, int level, int child, bool instance) -> bool
+        auto populateLayerNeededRootTime = [sq, &sortedLayers, fp, log, colorSpace, renderingTechnique, retainPoints](Layer* layer, int level, int child, bool instance) -> bool
         {
             Layer* root = sq->GetRoot();
             Layer* rootParent = layer;
@@ -280,20 +280,20 @@ namespace ImmImporter
                 if (frames == nullptr || numFrames == 0 || numDrawings == 0)
                 {
                     log->Printf(LT_WARNING, L"Layer %s has no frames (drawings=%u frames=%u)", layer->GetName().GetS(), numDrawings, numFrames);
-                    sortedLayers.push_back({ layer, 0, firstLayerAppearTime });
+                    for (uint32_t i = 0; i < numDrawings && (retainPoints || !i); ++i)
+                        sortedLayers.push_back({layer, i, firstLayerAppearTime});
                     return true;
                 }
-                // Store individual drawings and offset each drawing by first frame appearance
-                for (unsigned int i = 0; i < numDrawings; i++)
+                // Playback only needs exposed drawings. Editors can expose an
+                // unused drawing later and must be able to save the whole layer.
+                for (uint32_t i = 0; i < numDrawings; ++i)
                 {
-                    for (unsigned int j = 0; j < numFrames; j++)
-                    {
-                        if (frames[j] == i)
-                        {
-                            sortedLayers.push_back({ layer, i, firstLayerAppearTime + piTick::FromFrames(j,lp->GetFrameRate()) });
-                            break;
-                        }
-                    }
+                    uint32_t first = 0;
+                    while (first < numFrames && frames[first] != i) ++first;
+                    if (first < numFrames)
+                        sortedLayers.push_back({layer, i, firstLayerAppearTime + piTick::FromFrames(first, lp->GetFrameRate())});
+                    else if (retainPoints)
+                        sortedLayers.push_back({layer, i, firstLayerAppearTime});
                 }
             }
             else
