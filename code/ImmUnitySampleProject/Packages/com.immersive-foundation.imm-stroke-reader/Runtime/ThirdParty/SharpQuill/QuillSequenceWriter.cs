@@ -339,7 +339,8 @@ namespace SharpQuill
 
     private static JArray WriteVector3(Vector3 value)
     {
-      return new JArray(value.X, value.Y, value.Z);
+      // Write the complete value for readers that load transforms into doubles.
+      return new JArray((double)value.X, (double)value.Y, (double)value.Z);
     }
 
     private static JArray WriteVector4(Vector4 value)
@@ -349,7 +350,7 @@ namespace SharpQuill
 
     private static JArray WriteQuaternion(Quaternion value)
     {
-      return new JArray(value.X, value.Y, value.Z, value.W);
+      return new JArray((double)value.X, (double)value.Y, (double)value.Z, (double)value.W);
     }
 
     private static JObject WriteTransform(Transform value)
@@ -357,7 +358,7 @@ namespace SharpQuill
       JObject jT = new JObject();
 
       jT.Add(new JProperty("Rotation", WriteQuaternion(value.Rotation)));
-      jT.Add(new JProperty("Scale", value.Scale));
+      jT.Add(new JProperty("Scale", (double)value.Scale));
       jT.Add(new JProperty("Flip", value.Flip));
       jT.Add(new JProperty("Translation", WriteVector3(value.Translation)));
 
