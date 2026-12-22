@@ -37,7 +37,7 @@ namespace ImmPlayer.Authoring
 
         // Called after normal document attachment. Use a single revision for
         // all drawings, including drawings referenced by multiple frames.
-        public void QueueInitialGeometry()
+        public void QueueInitialGeometry(Action<int, SharpQuill.Layer> restoreLayer = null)
         {
             var native = Document.GetLayersManaged();
             var layers = _layout.Layers;
@@ -45,6 +45,7 @@ namespace ImmPlayer.Authoring
                 throw new InvalidOperationException("Native project hierarchy does not match source.");
             bool queued = false;
             _layers.Add(native[0].Id, _project.Metadata.RootLayer);
+            restoreLayer?.Invoke(native[0].Id, _project.Metadata.RootLayer);
             _initialView = Live.GetSpawnAreaLayerId(Id, -1);
             try
             {
@@ -54,6 +55,7 @@ namespace ImmPlayer.Authoring
                     int id = native[layerIndex + 1].Id;
                     var source = _project.SourceLayer(layer.Id);
                     _layers.Add(id, source);
+                    restoreLayer?.Invoke(id, source);
                     if (source is SharpQuill.LayerCamera) _camerasPending = true;
                     if (layer.Type != ImmAuthoringLayerType.Paint) continue;
                     if (native[layerIndex + 1].Type != ImmDocument.LayerType.Paint)

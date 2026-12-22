@@ -88,7 +88,7 @@ namespace ImmPlayer
                 }
                 documentStatus.text = !owner.canSavePaint ? "Saving is unavailable for this document." :
                     owner.partialProject ? "Partial import. Save creates a new project." :
-                    owner.revisions.Presented != owner.savedRevision ? "Unsaved edits" : "No unsaved edits";
+                    owner.HasUnsavedEdits ? "Unsaved edits" : "No unsaved edits";
                 bool canSave = owner.canSavePaint && Ready;
                 if (quickCopyButton.enabledSelf != canSave)
                 {

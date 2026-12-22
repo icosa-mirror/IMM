@@ -18,6 +18,15 @@ namespace ImmPlayer
         private QuillPaintProject openingProject;
         private QuillPaintBinding boundProject;
         private string projectStamp;
+        private bool projectFlagsChanged;
+        private bool HasUnsavedEdits => projectFlagsChanged || revisions.Presented != savedRevision;
+
+        private void RestoreProjectLayer(int id, Q.Layer layer)
+        {
+            if (layer.Locked) workspaceLocked.Add(id);
+            if (layer.Collapsed) collapsedNodes.Add(id);
+            if (layer.BBoxVisible) workspaceBoxes.Add(id);
+        }
 
         private ImmLiveDrawingEdits.Stroke NewProjectStroke(ImmLiveDrawingEdits.Stroke source)
             => boundProject == null ? source : boundProject.NewStroke(source);
@@ -38,6 +47,9 @@ namespace ImmPlayer
         private void CaptureProjectLayer(int id, Q.Layer layer)
         {
             layer.Name = N.ReadName(Doc, id);
+            layer.Locked = workspaceLocked.Contains(id);
+            layer.Collapsed = collapsedNodes.Contains(id);
+            layer.BBoxVisible = workspaceBoxes.Contains(id);
             var p = N.Properties.Empty;
             N.Check(N.ImmAuthoring_LayerGetProperties(Doc, id, ref p));
             // A viewpoint's Visible flag controls its project gizmo. Exporting

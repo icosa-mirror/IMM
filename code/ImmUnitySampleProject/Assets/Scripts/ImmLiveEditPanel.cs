@@ -602,7 +602,10 @@ namespace ImmPlayer
             if (node.Children.Count > 0)
             {
                 if (GUILayout.Button(expanded ? "▼" : "▶", GUILayout.Width(22)))
-                { if (expanded) collapsedNodes.Add(node.Info.Id); else collapsedNodes.Remove(node.Info.Id); }
+                {
+                    if (expanded) collapsedNodes.Add(node.Info.Id); else collapsedNodes.Remove(node.Info.Id);
+                    if (boundProject != null) projectFlagsChanged = true;
+                }
             }
             else GUILayout.Space(26);
             string label = string.IsNullOrEmpty(node.Info.Name) ? "(unnamed)" : node.Info.Name;
@@ -736,6 +739,7 @@ namespace ImmPlayer
                 partialProject = false;
                 quickCopyBase = folder;
                 savedRevision = revisions.Presented;
+                projectFlagsChanged = false;
             }
             lastCopyPath = path;
             Log($"Saved Quill project to {folder}");
@@ -817,7 +821,7 @@ namespace ImmPlayer
                             {
                                 if (!queued)
                                 {
-                                    boundProject.QueueInitialGeometry();
+                                    boundProject.QueueInitialGeometry(RestoreProjectLayer);
                                     openingProject = null;
                                     queued = true;
                                 }
@@ -861,6 +865,7 @@ namespace ImmPlayer
             openingProject = null;
             boundProject = null;
             projectStamp = null;
+            projectFlagsChanged = false;
             if (importedFile != null)
             {
                 retiredImport = importedFile;

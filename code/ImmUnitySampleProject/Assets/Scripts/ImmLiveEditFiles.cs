@@ -166,7 +166,7 @@ namespace ImmPlayer
             private void ConfirmQuit()
             {
                 if (!BeginPage(SettingsSize)) return;
-                bool edited = owner.revisions.Presented != owner.savedRevision;
+                bool edited = owner.HasUnsavedEdits;
                 var prompt = new Label(edited ? "Quit with unsaved edits?" : "Quit the editor?");
                 prompt.AddToClassList("title");
                 page.Add(prompt);
@@ -177,7 +177,7 @@ namespace ImmPlayer
                 Control(actions, edited ? "Discard edits and quit" : "Quit", () =>
                 {
                     if (owner.loading || owner.awaitingCommit || owner.pending != 0) return;
-                    if (!edited && owner.revisions.Presented != owner.savedRevision)
+                    if (!edited && owner.HasUnsavedEdits)
                     {
                         ClosePage();
                         ConfirmQuit();
@@ -378,7 +378,7 @@ namespace ImmPlayer
                 allowPartial = false;
                 rates.style.display = path == null ? DisplayStyle.Flex : DisplayStyle.None;
                 selectedFile = path;
-                bool edited = owner.revisions.Presented != owner.savedRevision;
+                bool edited = owner.HasUnsavedEdits;
                 message.text = edited ? "You have unsaved edits." : label;
                 string action = path == null ? "Create blank" : "Open";
                 open.text = edited ? $"Discard edits and {action.ToLowerInvariant()}" : action;

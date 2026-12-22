@@ -135,7 +135,7 @@ namespace ImmPlayer
             private double shownStart, shownRange;
             private bool fitOnFirstClock;
             private readonly List<(LayerNode node, int depth)> rows = new();
-            private readonly HashSet<int> folded = new();
+            private HashSet<int> folded => owner.collapsedNodes;
             private readonly Label[] ticks = new Label[16];
             private int rulerRate;
             private bool layersOnly;
@@ -615,6 +615,7 @@ namespace ImmPlayer
                     if (node.Info.Type == ImmDocument.LayerType.SpawnArea) { OpenViewpoint(node); return; }
                     int id = node.Info.Id;
                     if (!folded.Add(id)) folded.Remove(id);
+                    if (owner.boundProject != null) owner.projectFlagsChanged = true;
                     RefreshRows();
                 });
                 fold.generateVisualContent += context =>
@@ -634,6 +635,7 @@ namespace ImmPlayer
                 {
                     int id = ((LayerNode)row.userData).Info.Id;
                     if (!owner.workspaceBoxes.Add(id)) owner.workspaceBoxes.Remove(id);
+                    if (owner.boundProject != null) owner.projectFlagsChanged = true;
                     list.RefreshItems();
                 });
                 box.tooltip = "Show layer bounds";
@@ -781,6 +783,7 @@ namespace ImmPlayer
             {
                 if (Locked(node.Parent)) return;
                 if (!owner.workspaceLocked.Add(node.Info.Id)) owner.workspaceLocked.Remove(node.Info.Id);
+                if (owner.boundProject != null) owner.projectFlagsChanged = true;
                 if (transformLayer >= 0 && SelectionLocked) SetTransformTarget(-1);
                 keyTick = -1;
                 shownSlot = -1;

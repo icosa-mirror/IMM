@@ -223,7 +223,7 @@ namespace ImmPlayer
                     lastFrame = -1;
                 }
                 if (Time.unscaledTime < noticeUntil) return;
-                bool dirty = owner.revisions.Presented != owner.savedRevision;
+                bool dirty = owner.HasUnsavedEdits;
                 if (noticeUntil == 0 && displayedDirty == dirty && !string.IsNullOrEmpty(feedback.text)) return;
                 noticeUntil = 0;
                 displayedDirty = dirty;
