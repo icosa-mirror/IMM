@@ -349,10 +349,13 @@ after save, separately from any display rounding.
    Mixed-resource WARP publication and Unity Edit Mode publication both
    reopened successfully. Unity published all four combinations of camera
    and model settings and reopened a publication through the IMM input path.
-2. [ ] Apply publication choices only to the exported copy. Exercise the
+2. [x] Apply publication choices only to the exported copy. Exercise the
    four camera/model inclusion combinations, both enabled by default, and
    explain the size and older-player implications in the existing export UI.
    Verify base artwork still plays when extensions are ignored.
+   Both the reader predating camera and model extensions (53aad419) and
+   the current reader opened all four Unity publications with seven layers
+   and the same two base strokes. This checks decoding, not headset rendering.
 3. [ ] Verify layer visibility, viewpoint exclusions, timing and media against
    the intended published scene. Keep hidden or excluded authoring data when
    saving the project. Report any remaining publisher restrictions explicitly.
@@ -393,9 +396,13 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    warm load was 1.76 s before and 1.67–1.76 s after. Working sets were
    still growing. These samples cover native work, not headset frame
    pacing, steady streaming memory or managed allocations.
-3. [ ] Check which other targets actually link changed code. For a shared
+3. [x] Check which other targets actually link changed code. For a shared
    WebAssembly change follow the [web investigation procedure](../code/projects/web/performance/INVESTIGATION_PROCEDURE.md).
    Keep editor-specific dependencies out of playback-only targets.
+   The player is shared with the native viewer and Godot. The stroke reader
+   and web decoder also build importer code. The added fields belong only
+   to retained strokes. Managed Quill editing and the Unity project entry
+   points are outside the decoder, and no web performance change is claimed.
 4. [ ] Measure editor load, save and peak memory on a large animated project.
    Compare ordinary append, an edit changing the largest stroke, undo and
    multi-layer edits. Check for copies of the entire document per gesture,
