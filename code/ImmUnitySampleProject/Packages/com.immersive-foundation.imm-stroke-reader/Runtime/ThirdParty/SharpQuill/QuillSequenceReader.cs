@@ -103,6 +103,7 @@ namespace SharpQuill
       if (m == null)
         return metadata;
 
+      metadata.FromProject = true;
       metadata.Title = (string)m["Title"].ToObject(typeof(string));
       metadata.Description = (string)m["Description"].ToObject(typeof(string));
       if (m["ThumbnailCropPosition"] != null)
@@ -164,6 +165,19 @@ namespace SharpQuill
         }
         picture.Payload = bytes;
       }
+    }
+
+    private static long ParseTiming(JToken value)
+    {
+      if (value == null) return 0;
+      if (value.Type == JTokenType.Float)
+      {
+        double number = (double)value;
+        if (number == Math.Truncate(number)) return checked((long)number);
+      }
+      else if (value.Type == JTokenType.String || value.Type == JTokenType.Integer)
+        return value.ToObject<long>();
+      throw new InvalidDataException($"Expected integral timing at {value.Path}.");
     }
 
     private static int ParseInt(JToken v, int def = 0)
@@ -331,10 +345,10 @@ namespace SharpQuill
       if (a == null)
         return animation;
 
-      animation.Duration = ParseFloat(a["Duration"]);
+      animation.Duration = ParseTiming(a["Duration"]);
       animation.Timeline = ParseBool(a["Timeline"]);
-      animation.StartOffset = ParseFloat(a["StartOffset"]);
-      animation.MaxRepeatCount = ParseFloat(a["MaxRepeatCount"]);
+      animation.StartOffset = ParseTiming(a["StartOffset"]);
+      animation.MaxRepeatCount = ParseTiming(a["MaxRepeatCount"]);
       animation.Keys = ParseKeyframes(a["Keys"]);
 
       return animation;

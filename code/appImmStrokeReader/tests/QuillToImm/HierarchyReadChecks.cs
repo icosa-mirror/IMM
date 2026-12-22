@@ -82,12 +82,12 @@ static class HierarchyReadChecks
         Require(rootUpdate.Succeeded, $"Float-boundary root update failed: {rootUpdate.Message}");
         var boundaryExport = ImmAuthoringCompiler.ExportToFile(document, source);
         Require(boundaryExport.Succeeded, $"Float-boundary fixture export failed: {boundaryExport.Message}");
-        var rejected = global::ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(source);
-        Require(!rejected.Succeeded && rejected.Issues.Any(x => x.Code == global::ImmStrokeReader.SharpQuillConversionIssueCode.ValueNotRepresentable), "Duration rounded silently.");
+        var exact = global::ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(source);
+        Require(exact.Succeeded && exact.Sequence.RootLayer.Animation.Duration == 16777217, "Duration rounded silently.");
         root.DurationTicks = 2147483648;
         Require(document.SetRootProperties(root).Succeeded && document.CreateAnimationKey(paint, ImmAuthoringAnimationProperty.Transform, 2147483648,
             ImmAuthoringAnimationValue.FromTransform(properties.Transform)).Succeeded && ImmAuthoringCompiler.ExportToFile(document, source).Succeeded, "Integer-time fixture failed.");
-        rejected = global::ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(source);
+        var rejected = global::ImmStrokeReader.SharpQuillCompat.ReadImmAsHierarchyWithReport(source);
         Require(!rejected.Succeeded && rejected.Issues.Any(x => x.Code == global::ImmStrokeReader.SharpQuillConversionIssueCode.ValueNotRepresentable), "Key time truncated silently.");
         Console.WriteLine("[IMM_SHARPQUILL_HIERARCHY_PROJECT] Passed nested groups, holds, pivots/reflections, five interpolations, pictures, project read-back, legacy quantization baseline, unmapped-key reports and precision guards.");
     }

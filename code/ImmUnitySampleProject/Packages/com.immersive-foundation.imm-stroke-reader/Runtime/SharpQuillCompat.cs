@@ -530,12 +530,10 @@ namespace ImmStrokeReader
             finally { ImmPlayer.ImmStrokeReader.StrokeReader_ReleaseDecodedSoundPcm16(lease); }
         }
 
-        private static float ExactTimingFloat(long value)
+        private static long NonNegativeTiming(long value)
         {
-            float converted = value;
-            if (value < 0 || converted >= 9223372036854775808f || (long)converted != value)
-                throw new NotSupportedException($"Timing value {value} cannot be represented exactly by SharpQuill's float fields.");
-            return converted;
+            if (value < 0) throw new NotSupportedException($"Negative timing value {value}.");
+            return value;
         }
 
         private static Transform AuthoringTransform(StrokeLayerTransform value)
@@ -553,8 +551,8 @@ namespace ImmStrokeReader
             layer.Visible = info.visible != 0; layer.Opacity = info.opacity; layer.Transform = AuthoringTransform(local);
             layer.Pivot = AuthoringTransform(new StrokeLayerTransform { rotX = info.pivotRotX, rotY = info.pivotRotY, rotZ = info.pivotRotZ,
                 rotW = info.pivotRotW, scale = info.pivotScale, flip = info.pivotFlip, transX = info.pivotTransX, transY = info.pivotTransY, transZ = info.pivotTransZ });
-            layer.Animation = new SharpQuill.Animation { Timeline = info.isTimeline != 0, Duration = ExactTimingFloat(info.durationTicks),
-                MaxRepeatCount = ExactTimingFloat(info.maxRepeatCount) };
+            layer.Animation = new SharpQuill.Animation { Timeline = info.isTimeline != 0, Duration = NonNegativeTiming(info.durationTicks),
+                MaxRepeatCount = NonNegativeTiming(info.maxRepeatCount) };
             layer.Animation.Keys.Visibility.Clear(); layer.Animation.Keys.Offset.Clear();
         }
 
@@ -598,7 +596,7 @@ namespace ImmStrokeReader
                     case 8:
                         if (key.intValue > int.MaxValue) throw new NotSupportedException($"Offset {key.intValue} cannot fit SharpQuill's signed integer field.");
                         layer.Animation.Keys.Offset.Add(new Keyframe<int>(time, (int)key.intValue, interpolation));
-                        if (time == 0) layer.Animation.StartOffset = ExactTimingFloat(key.intValue);
+                        if (time == 0) layer.Animation.StartOffset = NonNegativeTiming(key.intValue);
                         break;
                     case 9: layer.Animation.Keys.Transform.Add(new Keyframe<Transform>(time, AuthoringTransform(key.transformValue), interpolation)); break;
                 }

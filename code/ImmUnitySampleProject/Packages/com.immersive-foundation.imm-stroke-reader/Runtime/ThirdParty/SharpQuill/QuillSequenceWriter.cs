@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -74,8 +75,11 @@ namespace SharpQuill
     private static JObject WriteSequence(Sequence seq)
     {
       JObject jSeq = new JObject();
-      jSeq.Add(new JProperty("Metadata", WriteMetadata(seq.Metadata)));
-      jSeq.Add(new JProperty("Gallery", WriteGallery(seq.Gallery)));
+      if (seq.Metadata != null && (seq.Metadata.FromProject || seq.Metadata.Title != "Untitled" ||
+          !string.IsNullOrEmpty(seq.Metadata.Description) || seq.Metadata.ThumbnailCropPosition != 0))
+        jSeq.Add(new JProperty("Metadata", WriteMetadata(seq.Metadata)));
+      if (seq.Gallery != null && (seq.Gallery.Source != null || seq.Gallery.Pictures.Count != 0))
+        jSeq.Add(new JProperty("Gallery", WriteGallery(seq.Gallery)));
       jSeq.Add(new JProperty("BackgroundColor", WriteColor(seq.BackgroundColor)));
       jSeq.Add(new JProperty("DefaultViewpoint", seq.DefaultViewpoint));
       if (seq.TrackingOrigin.HasValue)
@@ -89,6 +93,8 @@ namespace SharpQuill
       jSeq.Add(new JProperty("RootLayer", WriteLayer(seq.RootLayer)));
       return jSeq;
     }
+
+    private static string IntegerText(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static JObject WriteMetadata(Metadata value)
     {
@@ -110,7 +116,7 @@ namespace SharpQuill
         foreach (var picture in value.Pictures)
         {
           var entry = (JObject)picture.Source.DeepClone();
-          entry["DataFileOffset"] = picture.DataFileOffset.ToString("X");
+          entry["DataFileOffset"] = picture.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture);
           pictures.Add(entry);
         }
       jObj["Pictures"] = pictures;
@@ -209,8 +215,8 @@ namespace SharpQuill
       jLayer.Add(new JProperty("Drawings", jDrawings));
 
       JArray jFrames = new JArray();
-      foreach (float frame in layer.Frames)
-        jFrames.Add(frame);
+      foreach (int frame in layer.Frames)
+        jFrames.Add(IntegerText(frame));
 
       jLayer.Add(new JProperty("Frames", jFrames));
       
@@ -234,7 +240,7 @@ namespace SharpQuill
       {
         ["Type"] = WritePictureType(layer.PictureType),
         ["ViewerLocked"] = layer.ViewerLocked,
-        ["DataFileOffset"] = layer.DataFileOffset.ToString("X"),
+        ["DataFileOffset"] = layer.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture),
         ["ImportFilePath"] = layer.ImportFilePath ?? ""
       };
     }
@@ -251,7 +257,7 @@ namespace SharpQuill
       }
       return new JObject
       {
-        ["DataFileOffset"] = layer.DataFileOffset.ToString("X"),
+        ["DataFileOffset"] = layer.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture),
         ["ImportFilePath"] = layer.ImportFilePath ?? "",
         ["Type"] = layer.SoundType.ToString(), ["Gain"] = layer.Gain, ["Loop"] = layer.Loop,
         ["Attenuation"] = new JObject { ["Mode"] = layer.Attenuation.Mode.ToString(), ["Minimum"] = layer.Attenuation.Minimum, ["Maximum"] = layer.Attenuation.Maximum },
@@ -317,7 +323,7 @@ namespace SharpQuill
       jLayer.Add(new JProperty("ShowingVolume", layer.ShowingVolume));
       jLayer.Add(new JProperty("TypeStr", layer.TypeStr));
       if (layer.PreviewData != null)
-        jLayer.Add(new JProperty("DataFileOffset", layer.DataFileOffset.ToString("X")));
+        jLayer.Add(new JProperty("DataFileOffset", layer.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture)));
       return jLayer;
     }
 
@@ -376,10 +382,10 @@ namespace SharpQuill
     {
       JObject jAnimation = new JObject();
 
-      jAnimation.Add(new JProperty("Duration", value.Duration));
+      jAnimation.Add(new JProperty("Duration", IntegerText(value.Duration)));
       jAnimation.Add(new JProperty("Timeline", value.Timeline));
-      jAnimation.Add(new JProperty("StartOffset", value.StartOffset));
-      jAnimation.Add(new JProperty("MaxRepeatCount", value.MaxRepeatCount));
+      jAnimation.Add(new JProperty("StartOffset", IntegerText(value.StartOffset)));
+      jAnimation.Add(new JProperty("MaxRepeatCount", IntegerText(value.MaxRepeatCount)));
 
       if (value.Keys == null)
       {
@@ -402,7 +408,7 @@ namespace SharpQuill
       foreach (var kf in value.Visibility)
       {
         JObject jK = new JObject();
-        jK.Add(new JProperty("Time", kf.Time));
+        jK.Add(new JProperty("Time", IntegerText(kf.Time)));
         jK.Add(new JProperty("Value", kf.Value));
         jK.Add(new JProperty("Interpolation", kf.Interpolation.ToString()));
         jVisibility.Add(jK);
@@ -414,7 +420,7 @@ namespace SharpQuill
       foreach (var kf in value.Offset)
       {
         JObject jK = new JObject();
-        jK.Add(new JProperty("Time", kf.Time));
+        jK.Add(new JProperty("Time", IntegerText(kf.Time)));
         jK.Add(new JProperty("Value", kf.Value));
         jK.Add(new JProperty("Interpolation", kf.Interpolation.ToString()));
         jOffset.Add(jK);
@@ -428,7 +434,7 @@ namespace SharpQuill
         foreach (var kf in value.Opacity)
         {
           JObject jK = new JObject();
-          jK.Add(new JProperty("Time", kf.Time));
+          jK.Add(new JProperty("Time", IntegerText(kf.Time)));
           jK.Add(new JProperty("Value", kf.Value));
           jK.Add(new JProperty("Interpolation", kf.Interpolation.ToString()));
           jOpacity.Add(jK);
@@ -443,7 +449,7 @@ namespace SharpQuill
         foreach (var kf in value.Transform)
         {
           JObject jK = new JObject();
-          jK.Add(new JProperty("Time", kf.Time));
+          jK.Add(new JProperty("Time", IntegerText(kf.Time)));
           jK.Add(new JProperty("Value", WriteTransform(kf.Value)));
           jK.Add(new JProperty("Interpolation", kf.Interpolation.ToString()));
           jTransform.Add(jK);
@@ -455,7 +461,7 @@ namespace SharpQuill
       {
         var actions = new JArray();
         foreach (var key in value.Action)
-          actions.Add(new JObject { ["Time"] = key.Time, ["Value"] = key.Value,
+          actions.Add(new JObject { ["Time"] = IntegerText(key.Time), ["Value"] = key.Value,
             ["Interpolation"] = key.Interpolation.ToString() });
         jKeyframes.Add("Action", actions);
       }
@@ -467,7 +473,7 @@ namespace SharpQuill
       JObject jDrawing = new JObject();
 
       jDrawing.Add(new JProperty("BoundingBox", WriteBoundingBox(drawing.BoundingBox)));
-      jDrawing.Add(new JProperty("DataFileOffset", drawing.DataFileOffset.ToString("X")));
+      jDrawing.Add(new JProperty("DataFileOffset", drawing.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture)));
 
       return jDrawing;
     }

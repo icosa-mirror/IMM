@@ -268,8 +268,6 @@ namespace ImmPlayer.Authoring
                     {
                         double value = (double?)animation[field] ?? 0;
                         ExactNonNegativeInteger(value, path);
-                        if (value != (double)(float)value)
-                            throw new NotSupportedException($"{field} cannot be represented exactly by the source reader at {path}.");
                     }
                 }
                 bool dynamicTiming = (double?)animation["StartOffset"] != null && (double)animation["StartOffset"] != 0;

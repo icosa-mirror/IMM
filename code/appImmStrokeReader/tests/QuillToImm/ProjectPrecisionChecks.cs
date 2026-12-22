@@ -174,6 +174,7 @@ internal static class ProjectPrecisionChecks
             foreach (var stroke in drawing.Data.Strokes) stroke.Id += 100;
         sequence.LastStrokeId += 100;
         var group = new LayerGroup { Name = "Nested" };
+        sequence.RootLayer.Animation.Duration = 45360001;
         sequence.RootLayer.Animation.Keys.Action.Add(new Keyframe<string>(525, "Stop", Interpolation.None));
         sequence.RootLayer.Animation.Keys.Action.Add(new Keyframe<string>(16777217, "Play", Interpolation.None));
         group.Children.Add(hidden);
@@ -205,6 +206,12 @@ internal static class ProjectPrecisionChecks
         compiled.Value.Dispose();
         ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage);
         var reopened = QuillSequenceReader.Read(copy);
+        var manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(copy, "Quill.json")));
+        var root = manifest["Sequence"]!["RootLayer"]!;
+        Require((string)root["Animation"]!["Duration"]! == "45360001" &&
+            root["Animation"]!["Duration"]!.Type == Newtonsoft.Json.Linq.JTokenType.String &&
+            root["Animation"]!["Keys"]!["Action"]![1]!["Time"]!.Type == Newtonsoft.Json.Linq.JTokenType.String &&
+            reopened.RootLayer.Animation.Duration == 45360001, "Project timing changed type or lost ticks.");
         Require(reopened.RootLayer.Animation.Keys.Action.Count == 2 &&
             reopened.RootLayer.Animation.Keys.Action[1].Time == 16777217 &&
             snapshot.RootAnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Action),

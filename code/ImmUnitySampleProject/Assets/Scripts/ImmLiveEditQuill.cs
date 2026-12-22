@@ -32,7 +32,7 @@ namespace ImmPlayer
                 flip switch { 0 => "N", 1 => "X", 2 => "Y", 3 => "Z",
                     _ => throw new InvalidDataException("Invalid transform flip.") }, new Q.Vector3(x, y, z));
 
-        private static int ProjectTicks(double seconds) => checked((int)Math.Round(seconds * 12600));
+        private static long ProjectTicks(double seconds) => checked((long)Math.Round(seconds * 12600));
 
         private void CaptureProjectLayer(int id, Q.Layer layer)
         {
@@ -83,7 +83,7 @@ namespace ImmPlayer
                         3 => Q.Interpolation.EaseIn, 4 => Q.Interpolation.EaseOut,
                         _ => throw new NotSupportedException("Unsupported project key interpolation.")
                     };
-                    int time = ProjectTicks(key.seconds);
+                    int time = checked((int)ProjectTicks(key.seconds));
                     switch (property)
                     {
                         case 0: keys.Visibility.Add(new Q.Keyframe<bool>(time, key.boolean != 0, interpolation)); break;

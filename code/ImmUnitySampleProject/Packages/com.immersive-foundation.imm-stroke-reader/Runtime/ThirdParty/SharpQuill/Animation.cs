@@ -16,7 +16,7 @@ namespace SharpQuill
     /// Duration of the animation for sequence groups.
     /// This value is only relevant for group layers.
     /// </summary>
-    public float Duration { get; set; }
+    public long Duration { get; set; }
 
     /// <summary>
     /// Whether a group is a sequence.
@@ -24,9 +24,9 @@ namespace SharpQuill
     /// </summary>
     public bool Timeline { get; set; }
 
-    public float StartOffset { get; set; }
+    public long StartOffset { get; set; }
 
-    public float MaxRepeatCount { get; set; }
+    public long MaxRepeatCount { get; set; }
 
     /// <summary>
     /// The collection of animated channels and their values.

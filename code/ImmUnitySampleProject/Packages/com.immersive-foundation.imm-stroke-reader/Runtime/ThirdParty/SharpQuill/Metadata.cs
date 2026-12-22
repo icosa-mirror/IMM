@@ -8,6 +8,7 @@ namespace SharpQuill
 {
   public class Metadata
   {
+    internal bool FromProject;
     public string Title;
     public string Description;
     public float ThumbnailCropPosition;
