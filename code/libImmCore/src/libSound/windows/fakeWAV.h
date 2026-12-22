@@ -120,7 +120,11 @@ namespace ImmCore {
         ~FakeWav() {}
         size_t read(void* data, size_t numBytes)
         { 
-            if (mClosed) return 0;
+            // The decoder can probe beyond EOF, or span both the header and
+            // a very short clip in one read. Clamp before either copy.
+            if (mClosed || mPosition >= mSize || numBytes == 0) return 0;
+            if (numBytes > mSize - mPosition)
+                numBytes = static_cast<size_t>(mSize - mPosition);
             const uint8_t *src1 = mHeader;
             const uint8_t *src2 = ((uint8_t*)mBuffer);
                     uint8_t *dst = ((uint8_t*)data);
@@ -141,9 +145,6 @@ namespace ImmCore {
             }
             else
             {
-                if (mPosition + numBytes > mSize)
-                    numBytes = mSize - mPosition;
-
                 memcpy(dst, src2 + (mPosition- mHeaderSize), numBytes );
                 mPosition += numBytes;
             }

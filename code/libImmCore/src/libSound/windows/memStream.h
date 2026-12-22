@@ -32,13 +32,13 @@ namespace ImmCore {
 
         size_t read(void* data, size_t numBytes)
         {
-            if (mClosed) return 0;
+            if (mClosed || mPosition >= mSize || numBytes == 0) return 0;
 
             uint8_t *src = ((uint8_t*)mBuffer);
             uint8_t *dst = ((uint8_t*)data);
 
-            if (mPosition + numBytes > mSize)
-                numBytes = mSize - mPosition;
+            if (numBytes > mSize - mPosition)
+                numBytes = static_cast<size_t>(mSize - mPosition);
 
             memcpy(dst, src+mPosition, numBytes);
             mPosition += numBytes;
