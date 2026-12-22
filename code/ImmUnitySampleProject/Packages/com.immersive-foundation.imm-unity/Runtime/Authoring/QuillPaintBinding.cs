@@ -20,6 +20,20 @@ namespace ImmPlayer.Authoring
         private bool _camerasPending;
         public string SelectedCameraPath { get; private set; }
         public ImmDocument Document { get; }
+
+        // Project export bounds are in 12,600 Hz timeline ticks, independent
+        // of the selected paint layer's frame rate and the playback loop.
+        public (int Start, int End) ExportRange
+        {
+            get => (_project.Metadata.ExportStart, _project.Metadata.ExportEnd);
+            set
+            {
+                if (value.Start < 0 || value.End < value.Start)
+                    throw new ArgumentOutOfRangeException(nameof(value));
+                _project.Metadata.ExportStart = value.Start;
+                _project.Metadata.ExportEnd = value.End;
+            }
+        }
         private int Id => Document.DocumentId;
 
         public QuillPaintBinding(ImmPlayerManager manager, string path, QuillPaintProject project)

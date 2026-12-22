@@ -280,6 +280,9 @@ Neither a scale change nor preview playback modifies project data.
       optional layer settings restore their original types on editor reopen.
    5. [ ] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`.
+      The sample editor restores the project export ticks to the timeline
+      In and Out handles. Moving or clearing the handles marks the project
+      dirty and updates the standard range on save, independently of looping.
       The direct path maps standard camera layers to animated native groups,
       installs the lenses after geometry and writes FOV, camera resolution
       and the selected camera in State.json. Check optical framing in the

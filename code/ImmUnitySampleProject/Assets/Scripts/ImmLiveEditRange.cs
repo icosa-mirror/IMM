@@ -22,6 +22,12 @@ namespace ImmPlayer
 
             private void BuildRange()
             {
+                if (owner.boundProject != null)
+                {
+                    var saved = owner.boundProject.ExportRange;
+                    if (saved.Start >= 0 && saved.End > saved.Start)
+                        (rangeIn, rangeOut) = saved;
+                }
                 rangeBand = Element(ruler, "work-range");
                 rangeBand.pickingMode = PickingMode.Ignore;
                 inHandle = Handle("[");
@@ -53,7 +59,7 @@ namespace ImmPlayer
                 Control(rangeBar, "Clear", () =>
                 {
                     if (loopRange && !ApplyLoop(false, 0, 0)) return;
-                    rangeIn = rangeOut = 0;
+                    StoreRange(0, 0);
                     ToggleRange();
                 });
                 Control(rangeBar, "Keys…", OpenRangeKeys);
@@ -121,10 +127,24 @@ namespace ImmPlayer
                     rangeLabel.text = "Out must follow in";
                     return;
                 }
+                if (owner.boundProject != null && (start < 0 || end > int.MaxValue))
+                {
+                    rangeLabel.text = "Outside project range";
+                    return;
+                }
                 if (loopRange && !ApplyLoop(true, start, end)) return;
+                StoreRange(start, end);
+                RefreshRange();
+            }
+
+            private void StoreRange(long start, long end)
+            {
+                if (start == rangeIn && end == rangeOut) return;
                 rangeIn = start;
                 rangeOut = end;
-                RefreshRange();
+                if (owner.boundProject == null) return;
+                owner.boundProject.ExportRange = (checked((int)start), checked((int)end));
+                owner.projectFlagsChanged = true;
             }
 
             private bool GrabRange(float fraction)
