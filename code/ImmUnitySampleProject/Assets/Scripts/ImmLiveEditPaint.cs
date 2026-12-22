@@ -75,6 +75,7 @@ namespace ImmPlayer
                 int count = checked((int)info.StrokeCount);
                 RecordTimelineBefore(selected, PaintStrokeProperty, drawing, count);
                 artistPanel?.RetainSelectionOnAppend(historyRecording);
+                stroke = NewProjectStroke(stroke);
                 historyRecording.Stroke = stroke;
                 // Keep headroom for full pressure at the current size. A stroke
                 // that was narrowed mid-drag can also contain wider earlier rings.

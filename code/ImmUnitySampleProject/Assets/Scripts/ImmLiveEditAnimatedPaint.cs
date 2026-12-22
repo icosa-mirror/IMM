@@ -89,13 +89,15 @@ namespace ImmPlayer
         }
 
         private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action,
-            bool retainSelection = false, int? createdFrom = null)
+            bool retainSelection = false, int? createdFrom = null, bool moving = false)
         {
             Submit(action, () =>
             {
                 long bytes = 0;
                 foreach (var pass in passes)
                 {
+                    if (!moving && boundProject != null)
+                        pass.Strokes = Array.ConvertAll(pass.Strokes, NewProjectStroke);
                     foreach (var stroke in pass.Strokes)
                     {
                         bytes += stroke.Points.LongLength * 80;

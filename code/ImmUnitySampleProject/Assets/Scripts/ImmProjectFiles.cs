@@ -87,6 +87,13 @@ namespace ImmPlayer
         internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject)
             => StageProject(folder, false, sourceFolder, writeProject);
 
+        internal static void SaveStandard(string folder, bool replace, string sourceFolder, Action<string> writeProject)
+        {
+            if (replace && (File.Exists(Path.Combine(folder, Extra)) || File.Exists(Path.Combine(folder, Index))))
+                throw new IOException("This project contains editor extras. Use Save as.");
+            StageProject(folder, replace, sourceFolder, writeProject);
+        }
+
         private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject)
         {
             folder = Path.GetFullPath(folder);

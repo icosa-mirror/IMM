@@ -130,6 +130,12 @@ internal static class ProjectPrecisionChecks
         var movedDrawing = Paint(QuillSequenceReader.Read(moved)).Drawings[0];
         Require(movedDrawing.BoundingBox.MinX == -0.375f && movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f,
             "A point outside the original bounds must update both drawing and stroke bounds.");
+        File.WriteAllText(Path.Combine(moved, "State.json"), "{}");
+        ImmProjectFiles.SaveStandard(moved, true, moved, edit.WriteToStage);
+        Require(File.ReadAllText(Path.Combine(moved, "State.json")) == "{}" &&
+            !File.Exists(Path.Combine(moved, "ImmEditor.snapshot")) &&
+            Paint(QuillSequenceReader.Read(moved)).Drawings[0].Data.Strokes[1].Vertices[1].Width == changed,
+            "In-place save lost state or introduced an intermediate IMM.");
         // Simulate native capture after erasing ordinal zero, drawing a new
         // stroke and adding a blank exposure. Hold the surviving drawing.
         var added = new ImmAuthoringStrokeSnapshot(0x80000001L, fine.DrawingId,

@@ -423,6 +423,7 @@ namespace ImmPlayer.Authoring
             if (layer is LayerGroup group)
             {
                 long groupId = Require(document.CreateGroupLayer(parentId, properties), path);
+                projectMapping?.Project?.RememberLayer(groupId, group);
                 if (animated) MapAnimation(document, groupId, layer.Animation.Keys, source, path);
                 MapChildren(document, group, source, groupId, path, visible, reader, animated, projectMapping);
                 return;
@@ -470,7 +471,7 @@ namespace ImmPlayer.Authoring
             var paint = (LayerPaint)layer;
             properties.PaintMaxRepeatCount = checked((uint)paint.MaxRepeatCount);
             long paintId = Require(document.CreatePaintLayer(parentId, properties), path);
-            projectMapping?.Project?.RememberPaint(paintId, paint);
+            projectMapping?.Project?.RememberLayer(paintId, paint);
             if (animated) MapAnimation(document, paintId, layer.Animation.Keys, source, path);
             var drawingIds = new List<long>();
             foreach (var drawing in paint.Drawings)

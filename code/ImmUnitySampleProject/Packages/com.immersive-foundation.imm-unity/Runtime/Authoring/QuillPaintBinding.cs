@@ -9,17 +9,17 @@ namespace ImmPlayer.Authoring
 {
     // The authoring graph and native document use the same preorder.
     // Keep the native document hidden until its initial batch is presented.
-    internal sealed class QuillPaintBinding
+    public sealed class QuillPaintBinding
     {
         private readonly QuillPaintProject _project;
         private readonly ImmPlayerManager _manager;
-        private readonly Dictionary<long, int> _layerIds = new Dictionary<long, int>();
+        private readonly Dictionary<int, SharpQuill.Layer> _layers = new Dictionary<int, SharpQuill.Layer>();
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
-        internal ImmDocument Document { get; }
+        public ImmDocument Document { get; }
         private int Id => Document.DocumentId;
 
-        internal QuillPaintBinding(ImmPlayerManager manager, string path, QuillPaintProject project)
+        public QuillPaintBinding(ImmPlayerManager manager, string path, QuillPaintProject project)
         {
             _manager = manager;
             _project = project;
@@ -34,20 +34,21 @@ namespace ImmPlayer.Authoring
 
         // Called after normal document attachment. Use a single revision for
         // all drawings, including drawings referenced by multiple frames.
-        internal void QueueInitialGeometry()
+        public void QueueInitialGeometry()
         {
             var native = Document.GetLayersManaged();
             var layers = _layout.Layers;
             if (native.Length != layers.Count + 1)
                 throw new InvalidOperationException("Native project hierarchy does not match source.");
             bool queued = false;
+            _layers.Add(native[0].Id, _project.Metadata.RootLayer);
             try
             {
                 for (int layerIndex = 0; layerIndex < layers.Count; ++layerIndex)
                 {
                     var layer = layers[layerIndex];
                     int id = native[layerIndex + 1].Id;
-                    _layerIds.Add(layer.Id, id);
+                    _layers.Add(id, _project.SourceLayer(layer.Id));
                     if (layer.Type != ImmAuthoringLayerType.Paint) continue;
                     if (native[layerIndex + 1].Type != ImmDocument.LayerType.Paint)
                         throw new InvalidOperationException("Expected a paint layer at the source index.");
@@ -61,9 +62,7 @@ namespace ImmPlayer.Authoring
                 throw;
             }
             // Native owns the copied points now. Retain IDs and metadata only.
-            _layout = WithLayers(_layout, layers.Select(layer => layer.Type == ImmAuthoringLayerType.Paint
-                ? WithDrawings(layer, Array.Empty<ImmAuthoringDrawingSnapshot>(), Array.Empty<long>())
-                : layer).ToArray());
+            _layout = null;
             _project.ReleaseManagedPoints();
         }
 
@@ -111,7 +110,7 @@ namespace ImmPlayer.Authoring
             return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
         }
 
-        internal bool IsPresented()
+        public bool IsPresented()
         {
             if (_initialRevision == 0) return true;
             Check(Live.GetCommitStatus(Id, _initialRevision, out var status));
@@ -120,63 +119,98 @@ namespace ImmPlayer.Authoring
             return status.State == Live.CommitState.Presented;
         }
 
-        internal ImmAuthoringSnapshot Capture(ulong revision)
+        // Zero denotes an untagged legacy stroke. The high half is reserved
+        // for newly authored strokes and never becomes the on-disk Quill ID.
+        private uint _nextId = 0x80000000;
+        public Live.Stroke NewStroke(Live.Stroke source)
+        {
+            uint id = checked(_nextId++);
+            _project.CopyHeader(source.SourceId, id);
+            return new Live.Stroke(source.Brush, source.Visibility, source.Points, id);
+        }
+
+        public void WriteToStage(string stage, ulong revision, Action<int, SharpQuill.Layer> captureLayer,
+            Color background)
+        {
+            if (_layout != null || !IsPresented()) throw new InvalidOperationException("Project is still loading.");
+            if (System.IO.Directory.EnumerateFileSystemEntries(stage).Any())
+                throw new System.IO.IOException("Choose an empty staging folder.");
+            CheckRevision(revision);
+            var native = Document.GetLayersManaged();
+            var sequence = _project.Metadata;
+            if (native.Length == 0 || native[0].Type != ImmDocument.LayerType.Group)
+                throw new InvalidOperationException("Missing project root.");
+            var active = new Dictionary<int, SharpQuill.Layer>();
+            var ids = new HashSet<uint>();
+            try
+            {
+                sequence.BackgroundColor = new SharpQuill.Color(background.r, background.g, background.b);
+                foreach (var info in native)
+                {
+                    if (!_layers.TryGetValue(info.Id, out var layer))
+                    {
+                        layer = info.Type switch
+                        {
+                            ImmDocument.LayerType.Group => new SharpQuill.LayerGroup(),
+                            ImmDocument.LayerType.Paint => new SharpQuill.LayerPaint(),
+                            _ => throw new NotSupportedException($"Cannot write a {info.Type} layer to this project.")
+                        };
+                        _layers.Add(info.Id, layer);
+                    }
+                    active.Add(info.Id, layer);
+                    if (layer is SharpQuill.LayerGroup group) group.Children.Clear();
+                    if (info.Id != native[0].Id)
+                    {
+                        if (!active.TryGetValue(info.ParentId, out var parent) || !(parent is SharpQuill.LayerGroup owner))
+                            throw new InvalidOperationException("Invalid project parent.");
+                        owner.Children.Add(layer);
+                    }
+                    captureLayer(info.Id, layer);
+                    if (layer is SharpQuill.LayerPaint paint) ReadPaint(info, paint, revision, ids);
+                }
+                CheckRevision(revision);
+                SharpQuill.QuillSequenceWriter.Write(sequence, stage);
+            }
+            finally
+            {
+                foreach (var paint in active.Values.OfType<SharpQuill.LayerPaint>())
+                    foreach (var drawing in paint.Drawings) drawing.Data = null;
+            }
+        }
+
+        private void CheckRevision(ulong revision)
         {
             Check(Live.GetRevisions(Id, out var current));
             if (revision != current.Presented || revision != current.Requested)
                 throw new InvalidOperationException("Wait for the pending paint edit before saving.");
-            var native = Document.GetLayersManaged();
-            if (native.Length != _layout.Layers.Count + 1)
-                throw new NotSupportedException("Layer hierarchy changed during point editing.");
-            var ids = new HashSet<uint>();
-            var layers = _layout.Layers.Select((layer, index) =>
-            {
-                var info = native[index + 1];
-                if (_layerIds[layer.Id] != info.Id)
-                    throw new NotSupportedException("Layer order changed during point editing.");
-                if (layer.Type != ImmAuthoringLayerType.Paint) return layer;
-                var drawings = new ImmAuthoringDrawingSnapshot[info.PaintNumDrawings];
-                var frames = new long[info.PaintNumFrames];
-                for (int i = 0; i < drawings.Length; ++i)
-                {
-                    Check(Live.GetDrawing(Id, info.Id, i, out var drawing));
-                    Check(Live.GetDrawingInfo(Id, info.Id, drawing, revision, out var data));
-                    var strokes = new ImmAuthoringStrokeSnapshot[data.StrokeCount];
-                    for (int s = 0; s < strokes.Length; ++s)
-                    {
-                        Check(Live.ReadStroke(Id, info.Id, drawing, revision, s, out var stroke, out _));
-                        if (stroke.SourceId == 0 || !ids.Add(stroke.SourceId))
-                            throw new InvalidOperationException("A project stroke is missing a unique source ID.");
-                        strokes[s] = new ImmAuthoringStrokeSnapshot(stroke.SourceId, (long)drawing,
-                            stroke.Brush, stroke.Visibility, stroke.Points);
-                    }
-                    drawings[i] = new ImmAuthoringDrawingSnapshot((long)drawing, layer.Id, strokes);
-                }
-                for (int i = 0; i < frames.Length; ++i)
-                {
-                    Check(Live.GetFrameDrawing(Id, info.Id, i, out var drawing));
-                    frames[i] = (long)drawing;
-                }
-                return WithDrawings(layer, drawings, frames);
-            }).ToArray();
-            Check(Live.GetRevisions(Id, out var after));
-            if (revision != after.Presented || revision != after.Requested)
-                throw new InvalidOperationException("The paint document changed during capture.");
-            return WithLayers(_layout, layers);
         }
 
-        internal void WriteToStage(string stage, ulong revision)
-            => _project.WriteToStage(stage, Capture(revision), true);
-
-        private static ImmAuthoringLayerSnapshot WithDrawings(ImmAuthoringLayerSnapshot layer,
-            ImmAuthoringDrawingSnapshot[] drawings, long[] frames) =>
-            new ImmAuthoringLayerSnapshot(layer.Id, layer.ParentId, layer.Order, layer.Type, layer.Properties,
-                layer.ChildIds.ToArray(), drawings, Enumerable.Range(1, frames.Length).Select(i => (long)i).ToArray(),
-                frames, layer.AnimationKeys.ToArray());
-
-        private static ImmAuthoringSnapshot WithLayers(ImmAuthoringSnapshot input, ImmAuthoringLayerSnapshot[] layers)
-            => new ImmAuthoringSnapshot(input.DocumentId, input.Revision, input.SequenceType, input.FrameRate,
-                input.BackgroundColor, input.Requirements, input.RootLayerIds.ToArray(), layers,
-                input.RootProperties, input.RootAnimationKeys.ToArray());
+        private void ReadPaint(ImmDocument.LayerInfo info, SharpQuill.LayerPaint paint,
+            ulong revision, HashSet<uint> ids)
+        {
+            var drawings = new ImmAuthoringDrawingSnapshot[info.PaintNumDrawings];
+            var frames = new long[info.PaintNumFrames];
+            for (int i = 0; i < drawings.Length; ++i)
+            {
+                Check(Live.GetDrawing(Id, info.Id, i, out var drawing));
+                Check(Live.GetDrawingInfo(Id, info.Id, drawing, revision, out var data));
+                var strokes = new ImmAuthoringStrokeSnapshot[data.StrokeCount];
+                for (int s = 0; s < strokes.Length; ++s)
+                {
+                    Check(Live.ReadStroke(Id, info.Id, drawing, revision, s, out var stroke, out _));
+                    if (stroke.SourceId == 0 || !ids.Add(stroke.SourceId))
+                        throw new InvalidOperationException("A project stroke is missing a unique source ID.");
+                    strokes[s] = new ImmAuthoringStrokeSnapshot(stroke.SourceId, (long)drawing,
+                        stroke.Brush, stroke.Visibility, stroke.Points);
+                }
+                drawings[i] = new ImmAuthoringDrawingSnapshot((long)drawing, info.Id, strokes);
+            }
+            for (int i = 0; i < frames.Length; ++i)
+            {
+                Check(Live.GetFrameDrawing(Id, info.Id, i, out var drawing));
+                frames[i] = (long)drawing;
+            }
+            _project.Populate(paint, drawings, frames, true);
+        }
     }
 }

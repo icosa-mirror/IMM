@@ -101,6 +101,8 @@ namespace ImmPlayer
         // Publish geometry and exposure mapping together. Redo reuses the same handle.
         private ulong CreatePaintDrawing(int layer, ImmLiveDrawingEdits.Stroke[] strokes, float width, bool gamma, bool flipped)
         {
+            if (boundProject != null)
+                for (int i = 0; i < strokes.Length; ++i) strokes[i] = NewProjectStroke(strokes[i]);
             N.Check(ImmLiveDrawingEdits.CreateDrawing(Doc, layer, out ulong copy));
             N.Check(ImmLiveDrawingEdits.SetDrawingGeometry(Doc, layer, copy, strokes, width, gamma, flipped));
             return copy;

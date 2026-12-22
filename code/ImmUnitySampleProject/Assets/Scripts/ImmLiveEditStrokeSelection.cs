@@ -695,7 +695,7 @@ namespace ImmPlayer
                         }
                         owner.PublishPass(id, inkRevision, passes,
                             move ? "Move selection to new layer" : "Copy selection to new layer",
-                            createdFrom: originalLayer);
+                            createdFrom: originalLayer, moving: move);
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
                     catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }
@@ -796,7 +796,7 @@ namespace ImmPlayer
                     edit.StrokeIndices = new int[source.Length];
                     edit.Gamma = info.ColorSpace != 0;
                     edit.Flipped = info.Flipped != 0;
-                    edit.StrokeBatch = source;
+                    edit.StrokeBatch = owner.boundProject == null ? source : Array.ConvertAll(source, owner.NewProjectStroke);
                     float width = info.BiggestStroke;
                     for (int i = 0; i < source.Length; i++)
                     {
@@ -910,7 +910,8 @@ namespace ImmPlayer
                             pass.Indices = null; // QueuePass allocates the append indices per drawing.
                             var placement = selectionPlacements[pass.Layer];
                             var motion = placement.inverse * local * placement;
-                            pass.Strokes = Array.ConvertAll(pass.Strokes, stroke => TransformStroke(stroke, motion, scale));
+                            pass.Strokes = Array.ConvertAll(pass.Strokes, stroke =>
+                                owner.NewProjectStroke(TransformStroke(stroke, motion, scale)));
                             foreach (var stroke in pass.Strokes)
                             {
                                 edit.BatchBytes += stroke.Points.LongLength * 80;

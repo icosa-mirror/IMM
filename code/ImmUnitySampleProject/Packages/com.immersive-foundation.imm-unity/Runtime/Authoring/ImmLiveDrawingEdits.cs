@@ -743,6 +743,19 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern int ImmAuthoring_LoadProjectV1(IntPtr sequence);
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_ProjectVersion();
+
+        public static bool SupportsProjectEditing
+        {
+            get
+            {
+                try { return ImmAuthoring_ProjectVersion() >= 1; }
+                catch (EntryPointNotFoundException) { return false; }
+                catch (DllNotFoundException) { return false; }
+            }
+        }
+
         internal static int LoadProject(ImmAuthoringSnapshot layout)
         {
             var result = ImmAuthoringCompiler.CompileLayout(layout);

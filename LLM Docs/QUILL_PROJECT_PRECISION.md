@@ -116,9 +116,13 @@ the caller's sequence, then checks the hierarchy, transform and keyed opacity.
 
 This internal path shares converter validation and its current restrictions,
 including the point-count limit. The graph is a source for the native bridge.
-Do not keep a second editable graph after native handoff. The sample UI still
-uses the existing importer. On-screen comparison, in-place project saves,
-real Quill acceptance and device measurements remain open.
+The sample's **Direct Quill Editing** inspector option opens supported
+standard projects via the native bridge. It stays off by default. Opening a
+project with this option requires a plugin reporting project support.
+After handoff the native drawing owns the points. The sample reads current
+layer properties, hierarchy, keys, exposures and point sources for staged
+Save, Save as and copies. Unsupported channels fail before installation.
+On-screen comparison, real Quill acceptance and device measurements remain open.
 
 1. [ ] Start with one static paint layer. Read a standard Quill drawing with
    SharpQuill, create the editable sources directly, display it, modify one
@@ -145,7 +149,7 @@ real Quill acceptance and device measurements remain open.
    [QuillPaintBinding](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/QuillPaintBinding.cs)
    uses the new load entry point and existing drawing batches. Compiled
    against Unity's editor references. Live capture reads the current drawing
-   and frame tables. It still assumes unchanged layer order and uses a
+   and frame tables and reconstructs the live hierarchy. It uses a
    size query and point transfer per stroke.
 5. [ ] Keep the existing `RetainStrokePoints` default off. Enable retained
    sources explicitly for editable documents. Keep host-owned generated

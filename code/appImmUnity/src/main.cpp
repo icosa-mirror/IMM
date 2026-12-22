@@ -2320,6 +2320,11 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ProjectVersion(void)
+{
+    return 1; // Direct layer layout and tagged source geometry.
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadProjectV1(void *sequenceHandle)
 {
     if (!sequenceHandle) return IMM_AUTHORING_INVALID_ARGUMENT;

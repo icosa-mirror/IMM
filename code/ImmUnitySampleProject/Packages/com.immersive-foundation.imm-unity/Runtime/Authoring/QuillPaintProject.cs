@@ -9,15 +9,15 @@ namespace ImmPlayer.Authoring
 {
     // Internal point-editing path. The graph owns the points. Keep only the
     // Quill properties that cannot be reconstructed from a published stroke.
-    internal sealed class QuillPaintProject : IDisposable
+    public sealed class QuillPaintProject : IDisposable
     {
         private readonly Sequence _metadata;
         private readonly ImmAuthoringDocument _document;
-        private readonly Dictionary<long, LayerPaint> _paints = new Dictionary<long, LayerPaint>();
+        private readonly Dictionary<long, Layer> _layers = new Dictionary<long, Layer>();
         private readonly Dictionary<long, Stroke> _headers = new Dictionary<long, Stroke>();
         private readonly HashSet<long> _edited = new HashSet<long>();
 
-        internal QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
+        public QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
         {
             options = options ?? ImmAuthoringOperationOptions.Default;
             options.CancellationToken.ThrowIfCancellationRequested();
@@ -36,7 +36,17 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        internal void RememberPaint(long id, LayerPaint layer) => _paints.Add(id, layer);
+        internal void RememberLayer(long id, Layer layer) => _layers.Add(id, layer);
+        internal Layer SourceLayer(long id) => _layers[id];
+        internal Sequence Metadata => _metadata;
+
+        internal void CopyHeader(uint source, uint target)
+        {
+            if (!_headers.TryGetValue(source, out var original)) return;
+            var copy = original.Clone();
+            copy.Id = checked(++_metadata.LastStrokeId);
+            _headers.Add(target, copy);
+        }
 
         internal void RememberStroke(long id, Stroke stroke)
         {
@@ -77,22 +87,22 @@ namespace ImmPlayer.Authoring
             {
                 foreach (var layer in snapshot.Layers)
                     if (layer.Type == ImmAuthoringLayerType.Paint)
-                        Populate(_paints[layer.Id], layer, refreshBounds);
+                        Populate((LayerPaint)_layers[layer.Id], layer.Drawings, layer.FrameDrawingIds, refreshBounds);
                 QuillSequenceWriter.Write(_metadata, stage);
             }
             finally
             {
-                foreach (var paint in _paints.Values)
+                foreach (var paint in _layers.Values.OfType<LayerPaint>())
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
             }
         }
 
-        private void Populate(LayerPaint paint, ImmAuthoringLayerSnapshot layer, bool refreshBounds)
+        internal void Populate(LayerPaint paint, IReadOnlyList<ImmAuthoringDrawingSnapshot> drawings,
+            IReadOnlyList<long> frames, bool refreshBounds)
         {
-            var drawings = layer.Drawings;
             var indices = new Dictionary<long, int>();
             for (int i = 0; i < drawings.Count; ++i) indices.Add(drawings[i].Id, i);
-            paint.Frames = layer.FrameDrawingIds.Select(id => indices[id]).ToList();
+            paint.Frames = frames.Select(id => indices[id]).ToList();
             if (refreshBounds)
                 paint.Drawings = drawings.Select(_ => new Drawing()).ToList();
             for (int index = 0; index < drawings.Count; ++index)

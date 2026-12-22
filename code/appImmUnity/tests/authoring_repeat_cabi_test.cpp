@@ -281,6 +281,7 @@ static void checkPreparedStrokeAppend()
 template <typename Wait>
 static void checkProjectLayout(const Wait &wait)
 {
+    requireRepeat(ImmAuthoring_ProjectVersion() == 1, "direct project capability");
     void *source = ImmExporter_CreateSequence(1, 0, 0.12f, 0.25f, 0.4f, 24, 0, 0, 0, 0);
     ImmExporterTransformC pose{0.5f, 0, -2, 0, 0, 0, 1, 1};
     void *group = ImmExporter_CreateGroupLayer(source, nullptr, "Group", 1, 1, &pose, nullptr, 1, 12600, 2);
@@ -305,6 +306,20 @@ static void checkProjectLayout(const Wait &wait)
         ImmAuthoring_LayerGetProperties(doc, 2, &properties) == 0 && !properties.visible && properties.opacity == 0.35f &&
         ImmAuthoring_KeyGetCount(doc, 2, IMM_AUTHORING_ANIM_PROPERTY_OPACITY, &keys) == 0 && keys == 1,
         "preserve parenting, layer name, transforms, hidden paint, opacity and animation");
+    for (int i = 0; i < 3; ++i)
+    {
+        ImmAuthoringLayerPivot pivot{sizeof(ImmAuthoringLayerPivot), 1};
+        uint32_t nameSize = 0, rate, frames, repeats;
+        int timeline;
+        double duration, offset;
+        requireRepeat(ImmAuthoring_LayerGetName(doc, i, nullptr, 0, &nameSize) == 0 && nameSize &&
+            (i == 0 || ImmAuthoring_LayerGetPivot(doc, i, &pivot) == 0) &&
+            ImmAuthoring_LayerGetProperties(doc, i, &properties) == 0 &&
+            ImmAuthoring_LayerGetTimeline(doc, i, &timeline, &duration, &offset, &rate, &frames, &repeats) == 0,
+            "read current project metadata including root");
+        for (int channel = 0; channel <= 9; ++channel)
+            requireRepeat(ImmAuthoring_KeyGetCount(doc, i, channel, &keys) == 0, "read project key counts");
+    }
     iPlayer().UnloadAllSync();
     std::puts("[IMM_DIRECT_PROJECT] hierarchy=1 keys=1 hidden=1");
 }

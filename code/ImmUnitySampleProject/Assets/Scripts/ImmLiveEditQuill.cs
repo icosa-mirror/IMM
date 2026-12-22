@@ -4,6 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using ImmPlayer.Authoring;
 using UnityEngine;
+using N = ImmPlayer.ImmLiveEditNative;
+using Q = SharpQuill;
 
 namespace ImmPlayer
 {
@@ -11,6 +13,91 @@ namespace ImmPlayer
     {
         private CancellationTokenSource quillImport;
         private string importedFile, retiredImport;
+        [SerializeField, Tooltip("Use native source points for standard paint projects. Requires the current editor plugin.")]
+        private bool directQuillEditing;
+        private QuillPaintProject openingProject;
+        private QuillPaintBinding boundProject;
+
+        private ImmLiveDrawingEdits.Stroke NewProjectStroke(ImmLiveDrawingEdits.Stroke source)
+            => boundProject == null ? source : boundProject.NewStroke(source);
+
+        private void WriteProjectStage(string stage)
+        {
+            N.Check(N.ImmAuthoring_GetBackgroundColor(Doc, out float r, out float g, out float b));
+            boundProject.WriteToStage(stage, revisions.Presented, CaptureProjectLayer, new Color(r, g, b));
+        }
+
+        private static Q.Transform ProjectTransform(float x, float y, float z, float qx, float qy, float qz,
+            float qw, float scale, int flip) => new Q.Transform(new Q.Quaternion(qx, qy, qz, qw), scale,
+                flip switch { 0 => "N", 1 => "X", 2 => "Y", 3 => "Z",
+                    _ => throw new InvalidDataException("Invalid transform flip.") }, new Q.Vector3(x, y, z));
+
+        private static int ProjectTicks(double seconds) => checked((int)Math.Round(seconds * 12600));
+
+        private void CaptureProjectLayer(int id, Q.Layer layer)
+        {
+            layer.Name = N.ReadName(Doc, id);
+            var p = N.Properties.Empty;
+            N.Check(N.ImmAuthoring_LayerGetProperties(Doc, id, ref p));
+            layer.Visible = p.visible != 0;
+            layer.Opacity = p.opacity;
+            layer.Transform = ProjectTransform(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, p.scale, p.flip);
+            // The root pivot is immutable in the live API. Retain its exact source value.
+            if (id != 0 && (layer is Q.LayerPaint || layer is Q.LayerGroup || layer is Q.LayerViewpoint))
+            {
+                var pivot = N.Pivot.Empty;
+                N.Check(N.ImmAuthoring_LayerGetPivot(Doc, id, ref pivot));
+                layer.Pivot = ProjectTransform(pivot.tx, pivot.ty, pivot.tz, pivot.qx, pivot.qy, pivot.qz, pivot.qw,
+                    pivot.scale, pivot.flip);
+            }
+            N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, id, out int timeline, out double duration,
+                out double offset, out uint rate, out _, out uint repeat));
+            var animation = layer.Animation;
+            animation.Timeline = timeline != 0;
+            animation.Duration = ProjectTicks(duration);
+            animation.StartOffset = ProjectTicks(offset);
+            // The timeline getter returns the drawing loop count on paint.
+            // Retain the independent timeline repeat from the project.
+            if (layer is Q.LayerPaint paint)
+            {
+                paint.Framerate = checked((int)rate);
+                paint.MaxRepeatCount = checked((int)repeat);
+            }
+            else animation.MaxRepeatCount = repeat;
+
+            var keys = new Q.Keyframes();
+            keys.Visibility.Clear();
+            keys.Offset.Clear();
+            for (int property = 0; property <= 9; ++property)
+            {
+                N.Check(N.ImmAuthoring_KeyGetCount(Doc, id, property, out uint count));
+                for (uint i = 0; i < count; ++i)
+                {
+                    var key = new N.Key { size = 80, version = 1 };
+                    N.Check(N.ImmAuthoring_KeyGet(Doc, id, property, i, ref key));
+                    var interpolation = key.interpolation switch
+                    {
+                        0 => Q.Interpolation.None, 1 => Q.Interpolation.Linear, 2 => Q.Interpolation.Smoothstep,
+                        3 => Q.Interpolation.EaseIn, 4 => Q.Interpolation.EaseOut,
+                        _ => throw new NotSupportedException("Unsupported project key interpolation.")
+                    };
+                    int time = ProjectTicks(key.seconds);
+                    switch (property)
+                    {
+                        case 0: keys.Visibility.Add(new Q.Keyframe<bool>(time, key.boolean != 0, interpolation)); break;
+                        case 1: keys.Opacity.Add(new Q.Keyframe<float>(time, key.value, interpolation)); break;
+                        case 8: keys.Offset.Add(new Q.Keyframe<int>(time, checked((int)key.ticks), interpolation)); break;
+                        case 9:
+                            var transform = ProjectTransform(key.tx, key.ty, key.tz, key.qx, key.qy,
+                                key.qz, key.qw, key.scale, key.flip);
+                            keys.Transform.Add(new Q.Keyframe<Q.Transform>(time, transform, interpolation));
+                            break;
+                        default: throw new NotSupportedException($"Cannot save animation channel {property} on {layer.Name}.");
+                    }
+                }
+            }
+            animation.Keys = keys;
+        }
 
         private static bool IsQuill(string path) =>
             string.Equals(Path.GetFileName(path), "Quill.json", StringComparison.OrdinalIgnoreCase);
@@ -46,6 +133,7 @@ namespace ImmPlayer
             quillImport = job;
             loading = true;
             string output = Path.Combine(Application.temporaryCachePath, $"IMM-import-{Guid.NewGuid():N}.imm");
+            QuillPaintProject project = null;
             try
             {
                 Log($"Importing {DocumentStem(source)}…");
@@ -56,6 +144,13 @@ namespace ImmPlayer
                     string folder = Path.GetDirectoryName(source);
                     if (ImmProjectFiles.Restore(folder, output, out stale)) return null;
                     if (stale && !allowPartial) return null;
+                    if (directQuillEditing && !allowPartial)
+                    {
+                        if (!ImmLiveDrawingEdits.SupportsProjectEditing)
+                            throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
+                        project = new QuillPaintProject(folder, options);
+                        return null;
+                    }
                     return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);
                 }, job.Token);
                 if (job.IsCancellationRequested || this == null) return;
@@ -92,9 +187,17 @@ namespace ImmPlayer
                 picker?.CloseImport();
                 Unload();
                 file = source;
-                importedFile = output;
-                output = null;
-                load = StartCoroutine(LoadFile(importedFile, source, omitted));
+                if (project != null)
+                {
+                    openingProject = project;
+                    project = null;
+                }
+                else
+                {
+                    importedFile = output;
+                    output = null;
+                }
+                load = StartCoroutine(LoadFile(importedFile ?? source, source, omitted));
             }
             catch (OperationCanceledException) when (job.IsCancellationRequested) { }
             catch (Exception error)
@@ -106,6 +209,7 @@ namespace ImmPlayer
             finally
             {
                 if (quillImport == job) { quillImport = null; loading = false; }
+                project?.Dispose();
                 DeleteConversion(output);
             }
         }

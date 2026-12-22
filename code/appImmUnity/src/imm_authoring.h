@@ -319,6 +319,7 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadPaintV1(
 // sequence. Caller keeps ownership and can release it immediately after return.
 // As with LoadPaintV1, submit drawing points separately after attachment.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadProjectV1(void *sequenceHandle);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_ProjectVersion(void);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerSetPivot(int32_t docId,

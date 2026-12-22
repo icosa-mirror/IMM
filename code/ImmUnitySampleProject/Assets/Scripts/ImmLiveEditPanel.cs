@@ -702,13 +702,16 @@ namespace ImmPlayer
             if (!IsQuill(path) || (replace && (!HasSaveTarget || path != loadedPath)))
                 throw new InvalidOperationException("Choose a new Quill project.");
             string folder = Path.GetDirectoryName(path);
-            ImmProjectFiles.Save(folder, replace, destination =>
+            string source = HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null;
+            if (boundProject != null)
+                ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage);
+            else ImmProjectFiles.Save(folder, replace, destination =>
             {
                 int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
                 if (result == -3)
                     throw new InvalidOperationException("Cannot save. Check hidden base layers and legacy timeline formats.");
                 N.Check(result);
-            }, HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null);
+            }, source);
             if (mode != SaveMode.Copy)
             {
                 file = loadedPath = path;
@@ -758,7 +761,12 @@ namespace ImmPlayer
             Run(() =>
             {
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
-                document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
+                if (openingProject != null)
+                {
+                    boundProject = new QuillPaintBinding(manager, path, openingProject);
+                    document = boundProject.Document;
+                }
+                else document = manager.LoadDocument(path, new ImmDocumentLoadOptions { RetainStrokePoints = canSavePaint });
                 savedRevision = 0;
                 quickCopyBase = null;
                 lastCopyPath = null;
@@ -766,17 +774,50 @@ namespace ImmPlayer
                 partialProject = omitted != 0;
                 floorGridVisible = blankTemplates.ContainsValue(source);
             });
-            if (document == null) { loading = false; Log("Native load could not start."); yield break; }
-            document.Show(); document.Resume();
+            if (document == null)
+            {
+                openingProject?.Dispose();
+                openingProject = null;
+                loading = false;
+                Log("Native load could not start.");
+                yield break;
+            }
+            if (boundProject == null) { document.Show(); document.Resume(); }
+            bool queued = false;
             while (document != null)
             {
                 if (document.GetStateInfo().Loading == ImmDocument.LoadingState.Failed) break;
                 if (document.IsSequenceReady())
                 {
-                    int result = ImmLiveDrawingEdits.Attach(Doc);
+                    int result = queued ? 0 : ImmLiveDrawingEdits.Attach(Doc);
                     if (result == 0)
                     {
+                        if (boundProject != null)
+                        {
+                            bool ready;
+                            try
+                            {
+                                if (!queued)
+                                {
+                                    boundProject.QueueInitialGeometry();
+                                    openingProject = null;
+                                    queued = true;
+                                }
+                                ready = boundProject.IsPresented();
+                            }
+                            catch (Exception error)
+                            {
+                                load = null;
+                                Unload();
+                                Log($"Quill load failed. {error.Message}");
+                                yield break;
+                            }
+                            if (!ready) { yield return null; continue; }
+                            document.Show();
+                            document.Resume();
+                        }
                         attached = true; loading = false; Run(Refresh);
+                        if (boundProject != null) savedRevision = revisions.Presented;
                         if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
                         else if (selectedViewpoint >= 0) MoveToViewpoint();
                         else FrameScene();
@@ -798,6 +839,9 @@ namespace ImmPlayer
         private void Unload()
         {
             CancelImport();
+            openingProject?.Dispose();
+            openingProject = null;
+            boundProject = null;
             if (importedFile != null)
             {
                 retiredImport = importedFile;
