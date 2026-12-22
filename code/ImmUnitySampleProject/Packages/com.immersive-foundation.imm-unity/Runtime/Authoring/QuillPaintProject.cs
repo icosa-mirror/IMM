@@ -100,16 +100,35 @@ namespace ImmPlayer.Authoring
         }
 
         public QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
+            : this(folder, options, false, out var issues)
+        {
+            if (_document == null)
+                throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
+        }
+
+        // Keep diagnostics available to the file picker. Only an explicit
+        // retry may omit unsupported layers, and must save to a new folder.
+        public static QuillPaintProject OpenForEditing(string folder, ImmAuthoringOperationOptions options,
+            bool allowOmittedLayers, out IReadOnlyList<QuillToImmIssue> issues)
+        {
+            var project = new QuillPaintProject(folder, options, allowOmittedLayers, out var diagnostics);
+            issues = diagnostics;
+            return project._document == null ? null : project;
+        }
+
+        private QuillPaintProject(string folder, ImmAuthoringOperationOptions options,
+            bool allowOmittedLayers, out List<QuillToImmIssue> issues)
         {
             options = options ?? ImmAuthoringOperationOptions.Default;
             options.CancellationToken.ThrowIfCancellationRequested();
-            var issues = new List<QuillToImmIssue>();
-            _document = QuillToImmConverter.ReadDocument(folder, allowOmittedLayers: false,
+            issues = new List<QuillToImmIssue>();
+            _document = QuillToImmConverter.ReadDocument(folder, allowOmittedLayers,
                 animated: true, includeProjectContent: true, options,
                 issues, this, out _metadata);
-            if (_document == null)
-                throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
+            if (_document == null) return;
             _highestStrokeId = Math.Max(_highestStrokeId, _metadata.LastStrokeId);
+            // Companion layer indices refer to the complete project.
+            if (issues.Any(i => i.Code == "OmittedLayer")) return;
             try
             {
                 ReadCameraSettings(folder);

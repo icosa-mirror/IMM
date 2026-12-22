@@ -297,6 +297,19 @@ internal static class ProjectPrecisionChecks
             restored.Drawings[0].Data.Strokes[1].Id == 129 &&
             File.ReadAllBytes(Path.Combine(copy, "Quill.qbin")).SequenceEqual(File.ReadAllBytes(Path.Combine(source, "Quill.qbin"))),
             "The nested hidden layer lost keys, stroke metadata or source geometry.");
+
+        var partial = Path.Combine(folder, "partial");
+        Directory.CreateDirectory(partial);
+        File.Copy(Path.Combine(copy, "Quill.qbin"), Path.Combine(partial, "Quill.qbin"));
+        ((Newtonsoft.Json.Linq.JArray)root["Implementation"]!["Children"]!).Add(
+            new Newtonsoft.Json.Linq.JObject { ["Type"] = "Unknown", ["Name"] = "Unsupported" });
+        File.WriteAllText(Path.Combine(partial, "Quill.json"), manifest.ToString());
+        using var strict = QuillPaintProject.OpenForEditing(partial, null, false, out var issues);
+        Require(strict == null && issues.Any(i => i.Code == "OmittedLayer"), "Unsupported layer silently omitted.");
+        using var recovered = QuillPaintProject.OpenForEditing(partial, null, true, out var omissions);
+        Require(omissions.Any(i => i.Code == "OmittedLayer") &&
+            recovered.Capture().Layers[0].Drawings[0].Strokes[1].Points[1].Width == 0.00011f,
+            "Opening supported layers lost authored width.");
         Console.WriteLine("[IMM_PRECISION] nested hidden paint and opacity key preserved");
     }
 

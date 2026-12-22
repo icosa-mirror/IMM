@@ -299,6 +299,10 @@ Neither a scale change nor preview playback modifies project data.
    changes. Remap binary offsets and references when rewriting the file.
    If an unsupported feature would be discarded, report the precise feature
    and prevent a destructive overwrite. Do not silently flatten or omit it.
+   The file picker now reports unsupported layers and offers an explicit
+   partial open where the reader supports it. That retry retains source
+   precision and requires Save as. The managed check preserved a 0.00011 m
+   point width alongside a deliberately unsupported layer.
 4. [x] Read existing `ImmEditor.snapshot` and `ImmEditor.snapshot.v1` projects.
    Validate the association. Prefer the standard project for every field it
    carries. Recover only missing editor additions from a valid companion.

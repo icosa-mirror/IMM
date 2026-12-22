@@ -167,33 +167,32 @@ namespace ImmPlayer
                 Log($"Importing {DocumentStem(source)}…");
                 // Desktop direct loading streams strokes and does not create an
                 // intermediate IMM. Keep the default budget on mobile and for conversion.
-                var limits = directQuillEditing && !Application.isMobilePlatform && !allowPartial
+                var limits = directQuillEditing && !Application.isMobilePlatform
                     ? new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024)
                     : ImmAuthoringLimits.Default;
                 var options = new ImmAuthoringOperationOptions(job.Token, limits: limits);
                 bool stale = false, restored = false;
+                System.Collections.Generic.IReadOnlyList<QuillToImmIssue> diagnostics = Array.Empty<QuillToImmIssue>();
                 var result = await Task.Run(() =>
                 {
                     string folder = Path.GetDirectoryName(source);
                     restored = ImmProjectFiles.Restore(folder, output, out stale);
                     if (restored && !directQuillEditing) return null;
-                    if (stale && !allowPartial) return null;
-                    bool supplemental = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile)) ||
-                        File.Exists(Path.Combine(folder, QuillPaintProject.LayerEditsFile));
-                    if (directQuillEditing && (!allowPartial || stale || supplemental))
+                    if (stale && !allowPartial && !directQuillEditing) return null;
+                    if (directQuillEditing)
                     {
                         if (!ImmLiveDrawingEdits.SupportsProjectEditing)
                             throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
                         sourceStamp = ImmProjectFiles.ProjectStamp(folder);
                         job.Token.ThrowIfCancellationRequested();
-                        project = new QuillPaintProject(folder, options);
-                        stale |= project.StaleCameraEdits || project.StaleLayerEdits;
+                        project = QuillPaintProject.OpenForEditing(folder, options, allowPartial, out diagnostics);
+                        if (project != null) stale |= project.StaleCameraEdits || project.StaleLayerEdits;
                         return null;
                     }
                     return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);
                 }, job.Token);
                 if (job.IsCancellationRequested || this == null) return;
-                if (stale && !allowPartial)
+                if (stale && !allowPartial && (!directQuillEditing || project != null))
                 {
                     const string reason = "Project changed. Open Quill files without editor extras?";
                     picker?.ImportError(reason, true);
@@ -203,16 +202,17 @@ namespace ImmPlayer
                 int omitted = stale ? 1 : 0;
                 string first = null;
                 bool failed = false;
-                foreach (var issue in result?.Issues ?? Array.Empty<QuillToImmIssue>())
+                foreach (var issue in result?.Issues ?? diagnostics)
                 {
                     bool omission = issue.Code == "OmittedLayer" || issue.Code == "OmittedStartupMetadata" ||
                         issue.Code == "OmittedDefaultViewpoint";
                     if (omission) ++omitted;
                     if (issue.Severity != QuillToImmIssueSeverity.Error) continue;
-                    if (!omission && !failed) { failed = true; first = issue.Message; }
-                    first ??= issue.Message;
+                    string detail = issue.SourcePath == "/" ? issue.Message : $"{issue.SourcePath} — {issue.Message}";
+                    if (!omission && !failed) { failed = true; first = detail; }
+                    first ??= detail;
                 }
-                if (result != null && !result.Succeeded)
+                if (directQuillEditing ? project == null : result != null && !result.Succeeded)
                 {
                     bool retry = !failed && omitted > 0 && !allowPartial;
                     string reason = retry ? $"{omitted} unsupported item(s). {first}" :
@@ -232,7 +232,7 @@ namespace ImmPlayer
                     openingProject = project;
                     project = null;
                 }
-                if (openingProject == null || restored)
+                if (openingProject == null || (restored && omitted == 0))
                 {
                     importedFile = output;
                     output = null;
