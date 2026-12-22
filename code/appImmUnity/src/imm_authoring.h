@@ -130,7 +130,7 @@ typedef struct ImmAuthoringElementGeometry
     int32_t brush;
     int32_t visibility;
     uint32_t pointCount;
-    uint32_t reserved;
+    uint32_t reserved; // V1 must be zero. V2 carries the host's opaque source ID.
     const ImmAuthoringPoint * points;
 } ImmAuthoringElementGeometry;
 
@@ -588,6 +588,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueryStrokesV1(
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReadStroke(
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points);
+// Same revision and capacity rules as DrawingReadStroke. Zero means untagged.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingReadStrokeV2(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points, uint32_t *sourceId);
 
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_DrawingGetHandle(int32_t docId, int32_t layerId,
     int32_t drawingIndex, uint64_t * drawingIdOut);

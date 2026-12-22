@@ -482,8 +482,7 @@ namespace ImmPlayer
                         {
                             weights = new float[stroke.Points.Length];
                             target.Strength.Add(index, weights);
-                            target.Changes.Add(index, new Stroke(stroke.Brush, stroke.Visibility,
-                                (PaintPoint[])stroke.Points.Clone()));
+                            target.Changes.Add(index, stroke.WithPoints((PaintPoint[])stroke.Points.Clone()));
                         }
                         weights[i] = strength;
                         target.Changes[index].Points[i] = point;

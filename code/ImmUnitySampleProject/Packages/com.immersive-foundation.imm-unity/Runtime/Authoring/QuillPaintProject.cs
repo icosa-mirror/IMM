@@ -27,6 +27,8 @@ namespace ImmPlayer.Authoring
                 issues, this, out _metadata);
             if (_document == null)
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
+            foreach (var stroke in _headers.Values)
+                _metadata.LastStrokeId = Math.Max(_metadata.LastStrokeId, stroke.Id);
             if (_metadata.Gallery?.Pictures.Count > 0)
             {
                 _document.Dispose();
@@ -88,18 +90,35 @@ namespace ImmPlayer.Authoring
         private void Populate(LayerPaint paint, ImmAuthoringLayerSnapshot layer, bool refreshBounds)
         {
             var drawings = layer.Drawings;
-            if (drawings.Count != paint.Drawings.Count)
-                throw new InvalidDataException("The drawing map changed during point editing.");
+            var indices = new Dictionary<long, int>();
+            for (int i = 0; i < drawings.Count; ++i) indices.Add(drawings[i].Id, i);
+            paint.Frames = layer.FrameDrawingIds.Select(id => indices[id]).ToList();
+            if (refreshBounds)
+                paint.Drawings = drawings.Select(_ => new Drawing()).ToList();
             for (int index = 0; index < drawings.Count; ++index)
             {
                 var drawing = paint.Drawings[index];
                 drawing.Data = new DrawingData();
                 var drawingBounds = new BoundingBox();
                 drawingBounds.Reset();
-                bool changed = false;
+                bool changed = refreshBounds;
                 foreach (var source in drawings[index].Strokes)
                 {
-                    var stroke = _headers[source.Id].Clone();
+                    if (!_headers.TryGetValue(source.Id, out var header))
+                    {
+                        header = new Stroke { Id = checked(++_metadata.LastStrokeId) };
+                        _headers.Add(source.Id, header);
+                    }
+                    var stroke = header.Clone();
+                    stroke.BrushType = source.BrushSection switch
+                    {
+                        BrushSectionType.Segment => BrushType.Ribbon,
+                        BrushSectionType.Circle => BrushType.Cylinder,
+                        BrushSectionType.Ellipse => BrushType.Ellipse,
+                        BrushSectionType.Square => BrushType.Cube,
+                        _ => throw new NotSupportedException("Unsupported Quill brush shape.")
+                    };
+                    stroke.DisableRotationalOpacity = source.Visibility == VisibilityType.Always;
                     var bounds = new BoundingBox();
                     bounds.Reset();
                     bool edited = refreshBounds || _edited.Contains(source.Id);
@@ -117,7 +136,7 @@ namespace ImmPlayer.Authoring
                     drawingBounds.Expand(stroke.BoundingBox);
                     drawing.Data.Strokes.Add(stroke);
                 }
-                if (changed) drawing.BoundingBox = drawingBounds;
+                if (changed) drawing.BoundingBox = drawing.Data.Strokes.Count == 0 ? new BoundingBox() : drawingBounds;
             }
         }
 

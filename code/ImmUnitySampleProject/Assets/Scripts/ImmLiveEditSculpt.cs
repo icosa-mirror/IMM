@@ -69,7 +69,7 @@ namespace ImmPlayer
                 if (!target.Changes.TryGetValue(index, out var stroke))
                 {
                     var original = target.Source.Strokes[index].stroke;
-                    stroke = new Stroke(original.Brush, original.Visibility, (PaintPoint[])original.Points.Clone());
+                    stroke = original.WithPoints((PaintPoint[])original.Points.Clone());
                     target.Changes.Add(index, stroke);
                 }
                 return stroke.Points;

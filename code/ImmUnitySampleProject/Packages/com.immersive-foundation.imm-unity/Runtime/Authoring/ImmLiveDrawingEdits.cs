@@ -476,6 +476,12 @@ namespace ImmPlayer.Authoring
         private static extern int ImmAuthoring_DrawingReadStroke(int document, int layer, ulong drawing,
             ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points);
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_DrawingReadStrokeV2(int document, int layer, ulong drawing,
+            ulong revision, uint index, ref StrokeInfo info, uint capacity, [Out] PointNative[] points, out uint sourceId);
+
+        private static bool legacyStrokeReader;
+
         public enum QueryShape : uint { Nearest, Sphere, SweptSphere, Box }
 
         [Flags]
@@ -579,8 +585,19 @@ namespace ImmPlayer.Authoring
             if (result != 0) return result;
             if (info.PointCount > MaxStrokePoints) return Unsupported;
             var source = new PointNative[info.PointCount];
-            result = ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, (uint)index,
-                ref info, info.PointCount, source);
+            uint sourceId = 0;
+            if (!legacyStrokeReader)
+            {
+                try
+                {
+                    result = ImmAuthoring_DrawingReadStrokeV2(document, layer, drawing, revision, (uint)index,
+                        ref info, info.PointCount, source, out sourceId);
+                }
+                catch (EntryPointNotFoundException) { legacyStrokeReader = true; }
+            }
+            if (legacyStrokeReader)
+                result = ImmAuthoring_DrawingReadStroke(document, layer, drawing, revision, (uint)index,
+                    ref info, info.PointCount, source);
             if (result != 0) return result;
             var points = new PaintPoint[source.Length];
             for (int i = 0; i < points.Length; ++i)
@@ -595,7 +612,7 @@ namespace ImmPlayer.Authoring
                     Alpha = p.A, Width = p.Width, Length = p.Length, Time = p.Time
                 };
             }
-            stroke = new Stroke(info.Brush, info.Visibility, points);
+            stroke = new Stroke(info.Brush, info.Visibility, points, sourceId);
             return 0;
         }
 
@@ -687,9 +704,16 @@ namespace ImmPlayer.Authoring
             public readonly BrushSectionType Brush;
             public readonly VisibilityType Visibility;
             public readonly PaintPoint[] Points;
+            internal readonly uint SourceId;
+
+            public Stroke WithPoints(PaintPoint[] points) => new Stroke(Brush, Visibility, points, SourceId);
 
             public Stroke(BrushSectionType brush, VisibilityType visibility, PaintPoint[] points)
+                : this(brush, visibility, points, 0) { }
+
+            internal Stroke(BrushSectionType brush, VisibilityType visibility, PaintPoint[] points, uint sourceId)
             {
+                SourceId = sourceId;
                 Brush = brush;
                 Visibility = visibility;
                 Points = points;
@@ -1141,7 +1165,8 @@ namespace ImmPlayer.Authoring
                     pins[i] = GCHandle.Alloc(points, GCHandleType.Pinned);
                     elements[i] = new Element
                     {
-                        Size = (uint)Marshal.SizeOf<Element>(), Version = 1,
+                        Size = (uint)Marshal.SizeOf<Element>(), Version = stroke.SourceId == 0 ? 1u : 2u,
+                        Reserved = stroke.SourceId,
                         Brush = stroke.Brush, Visibility = stroke.Visibility,
                         Count = (uint)points.Length, Points = pins[i].AddrOfPinnedObject()
                     };

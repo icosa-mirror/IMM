@@ -63,7 +63,7 @@ namespace ImmPlayer
                             if (n < 2 || n >= ImmStrokePreview.MaxPoints) continue;
                             bytes += (n + Math.Min(n * 2 - 1, ImmStrokePreview.MaxPoints)) * 80L;
                             if (bytes > HistoryByteLimit) throw new InvalidOperationException("Too large to undo. Select fewer strokes.");
-                            target.Changes.Add(pair.Key, new Stroke(stroke.Brush, stroke.Visibility, Subdivide(stroke.Points, 2)));
+                            target.Changes.Add(pair.Key, stroke.WithPoints(Subdivide(stroke.Points, 2)));
                         }
                         if (target.Changes.Count > 0) pointTargets.Add(target);
                     }
@@ -140,7 +140,7 @@ namespace ImmPlayer
                 int next = 0;
                 for (int i = 0; i < points.Length; i++)
                     if (keep[i]) result[next++] = points[i];
-                return new Stroke(stroke.Brush, stroke.Visibility, result);
+                return stroke.WithPoints(result);
             }
 
             private void SweepOptimize(PointTarget target, Vector3 tip)

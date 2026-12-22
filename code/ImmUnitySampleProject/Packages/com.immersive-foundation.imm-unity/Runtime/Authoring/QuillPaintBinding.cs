@@ -13,7 +13,6 @@ namespace ImmPlayer.Authoring
     {
         private readonly QuillPaintProject _project;
         private readonly ImmPlayerManager _manager;
-        private readonly Dictionary<long, ulong> _handles = new Dictionary<long, ulong>();
         private readonly Dictionary<long, int> _layerIds = new Dictionary<long, int>();
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
@@ -62,7 +61,9 @@ namespace ImmPlayer.Authoring
                 throw;
             }
             // Native owns the copied points now. Retain IDs and metadata only.
-            _layout = MapStrokes(_layout, (layer, d, s, stroke) => Array.Empty<PaintPoint>());
+            _layout = WithLayers(_layout, layers.Select(layer => layer.Type == ImmAuthoringLayerType.Paint
+                ? WithDrawings(layer, Array.Empty<ImmAuthoringDrawingSnapshot>(), Array.Empty<long>())
+                : layer).ToArray());
             _project.ReleaseManagedPoints();
         }
 
@@ -72,7 +73,6 @@ namespace ImmPlayer.Authoring
             for (int i = 0; i < drawings.Count; ++i)
             {
                 Check(Live.GetDrawing(Id, layer, i, out var handle));
-                _handles.Add(drawings[i].Id, handle);
                 var source = drawings[i].Strokes;
                 if (source.Count == 0) continue;
                 var strokes = new Live.Stroke[source.Count];
@@ -82,7 +82,7 @@ namespace ImmPlayer.Authoring
                     var stroke = source[s];
                     var points = stroke.CopyPoints();
                     scale = Mathf.Max(scale, PreparePoints(points));
-                    strokes[s] = new Live.Stroke(stroke.BrushSection, stroke.Visibility, points);
+                    strokes[s] = new Live.Stroke(stroke.BrushSection, stroke.Visibility, points, checked((uint)stroke.Id));
                 }
                 Check(Live.SetDrawingGeometry(Id, layer, handle, strokes, scale, _manager.UsesGammaPaint));
                 queued = true;
@@ -125,58 +125,58 @@ namespace ImmPlayer.Authoring
             Check(Live.GetRevisions(Id, out var current));
             if (revision != current.Presented || revision != current.Requested)
                 throw new InvalidOperationException("Wait for the pending paint edit before saving.");
-            foreach (var layer in _layout.Layers)
+            var native = Document.GetLayersManaged();
+            if (native.Length != _layout.Layers.Count + 1)
+                throw new NotSupportedException("Layer hierarchy changed during point editing.");
+            var ids = new HashSet<uint>();
+            var layers = _layout.Layers.Select((layer, index) =>
             {
-                if (layer.Type != ImmAuthoringLayerType.Paint) continue;
-                int id = _layerIds[layer.Id];
-                var drawings = layer.Drawings;
-                for (int i = 0; i < drawings.Count; ++i)
+                var info = native[index + 1];
+                if (_layerIds[layer.Id] != info.Id)
+                    throw new NotSupportedException("Layer order changed during point editing.");
+                if (layer.Type != ImmAuthoringLayerType.Paint) return layer;
+                var drawings = new ImmAuthoringDrawingSnapshot[info.PaintNumDrawings];
+                var frames = new long[info.PaintNumFrames];
+                for (int i = 0; i < drawings.Length; ++i)
                 {
-                    Check(Live.GetDrawing(Id, id, i, out var drawing));
-                    Check(Live.GetDrawingInfo(Id, id, drawing, revision, out var info));
-                    if (drawing != _handles[drawings[i].Id] || info.StrokeCount != drawings[i].Strokes.Count)
-                        throw new NotSupportedException("The drawing structure has changed.");
+                    Check(Live.GetDrawing(Id, info.Id, i, out var drawing));
+                    Check(Live.GetDrawingInfo(Id, info.Id, drawing, revision, out var data));
+                    var strokes = new ImmAuthoringStrokeSnapshot[data.StrokeCount];
+                    for (int s = 0; s < strokes.Length; ++s)
+                    {
+                        Check(Live.ReadStroke(Id, info.Id, drawing, revision, s, out var stroke, out _));
+                        if (stroke.SourceId == 0 || !ids.Add(stroke.SourceId))
+                            throw new InvalidOperationException("A project stroke is missing a unique source ID.");
+                        strokes[s] = new ImmAuthoringStrokeSnapshot(stroke.SourceId, (long)drawing,
+                            stroke.Brush, stroke.Visibility, stroke.Points);
+                    }
+                    drawings[i] = new ImmAuthoringDrawingSnapshot((long)drawing, layer.Id, strokes);
                 }
-                var frames = layer.FrameDrawingIds;
-                for (int i = 0; i < frames.Count; ++i)
+                for (int i = 0; i < frames.Length; ++i)
                 {
-                    Check(Live.GetFrameDrawing(Id, id, i, out var drawing));
-                    if (drawing != _handles[frames[i]]) throw new NotSupportedException("The exposure map has changed.");
+                    Check(Live.GetFrameDrawing(Id, info.Id, i, out var drawing));
+                    frames[i] = (long)drawing;
                 }
-            }
-            var snapshot = MapStrokes(_layout, (layer, drawing, s, expected) =>
-            {
-                Check(Live.ReadStroke(Id, _layerIds[layer], _handles[drawing], revision, s, out var stroke, out _));
-                if (stroke.Brush != expected.BrushSection || stroke.Visibility != expected.Visibility)
-                    throw new NotSupportedException("The stroke type has changed.");
-                return stroke.Points;
-            });
+                return WithDrawings(layer, drawings, frames);
+            }).ToArray();
             Check(Live.GetRevisions(Id, out var after));
             if (revision != after.Presented || revision != after.Requested)
                 throw new InvalidOperationException("The paint document changed during capture.");
-            return snapshot;
+            return WithLayers(_layout, layers);
         }
 
         internal void WriteToStage(string stage, ulong revision)
             => _project.WriteToStage(stage, Capture(revision), true);
 
-        private static ImmAuthoringSnapshot MapStrokes(ImmAuthoringSnapshot input,
-            Func<long, long, int, ImmAuthoringStrokeSnapshot, PaintPoint[]> map)
-        {
-            var layers = input.Layers.Select(layer =>
-            {
-                if (layer.Type != ImmAuthoringLayerType.Paint) return layer;
-                var drawings = layer.Drawings.Select(drawing =>
-                    new ImmAuthoringDrawingSnapshot(drawing.Id, layer.Id, drawing.Strokes.Select((stroke, s) =>
-                        new ImmAuthoringStrokeSnapshot(stroke.Id, drawing.Id, stroke.BrushSection, stroke.Visibility,
-                            map(layer.Id, drawing.Id, s, stroke))).ToArray())).ToArray();
-                return new ImmAuthoringLayerSnapshot(layer.Id, layer.ParentId, layer.Order, layer.Type, layer.Properties,
-                    layer.ChildIds.ToArray(), drawings, layer.Frames.Select(f => f.Id).ToArray(),
-                    layer.FrameDrawingIds.ToArray(), layer.AnimationKeys.ToArray());
-            }).ToArray();
-            return new ImmAuthoringSnapshot(input.DocumentId, input.Revision, input.SequenceType, input.FrameRate,
+        private static ImmAuthoringLayerSnapshot WithDrawings(ImmAuthoringLayerSnapshot layer,
+            ImmAuthoringDrawingSnapshot[] drawings, long[] frames) =>
+            new ImmAuthoringLayerSnapshot(layer.Id, layer.ParentId, layer.Order, layer.Type, layer.Properties,
+                layer.ChildIds.ToArray(), drawings, Enumerable.Range(1, frames.Length).Select(i => (long)i).ToArray(),
+                frames, layer.AnimationKeys.ToArray());
+
+        private static ImmAuthoringSnapshot WithLayers(ImmAuthoringSnapshot input, ImmAuthoringLayerSnapshot[] layers)
+            => new ImmAuthoringSnapshot(input.DocumentId, input.Revision, input.SequenceType, input.FrameRate,
                 input.BackgroundColor, input.Requirements, input.RootLayerIds.ToArray(), layers,
                 input.RootProperties, input.RootAnimationKeys.ToArray());
-        }
     }
 }

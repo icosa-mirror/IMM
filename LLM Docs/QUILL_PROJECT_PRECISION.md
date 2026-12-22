@@ -144,8 +144,9 @@ real Quill acceptance and device measurements remain open.
    before opening a project through a lossy fallback.
    [QuillPaintBinding](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/QuillPaintBinding.cs)
    uses the new load entry point and existing drawing batches. Compiled
-   against Unity's editor references. Live capture still assumes unchanged
-   topology and reads one stroke per call.
+   against Unity's editor references. Live capture reads the current drawing
+   and frame tables. It still assumes unchanged layer order and uses a
+   size query and point transfer per stroke.
 5. [ ] Keep the existing `RetainStrokePoints` default off. Enable retained
    sources explicitly for editable documents. Keep host-owned generated
    tracks working without a second copy of all host data.
@@ -163,6 +164,9 @@ fields survive exactly, including a width that rounds to zero on display.
 2. [ ] Preserve stable stroke IDs when an ordinal changes. Allocate new IDs for
    genuinely new strokes and define the retained ID for a split. Restore the
    original IDs on undo. Keep the Quill last-stroke counter valid after reload.
+   Native source tags survive erase and undo through held frames in WARP.
+   A separate writer check covers ordinal changes, a new stroke, a blank
+   exposure, holds and a repeated save with an unchanged last-stroke ID.
 3. [ ] Preserve shared drawing exposures, including holds, duplicates and
    nested animations. Apply the editor's existing rules for editing a shared
    drawing versus creating an independent copy. Invalidate all affected views.

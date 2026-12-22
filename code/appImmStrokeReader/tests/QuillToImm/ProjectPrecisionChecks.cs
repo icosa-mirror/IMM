@@ -130,6 +130,30 @@ internal static class ProjectPrecisionChecks
         var movedDrawing = Paint(QuillSequenceReader.Read(moved)).Drawings[0];
         Require(movedDrawing.BoundingBox.MinX == -0.375f && movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f,
             "A point outside the original bounds must update both drawing and stroke bounds.");
+        // Simulate native capture after erasing ordinal zero, drawing a new
+        // stroke and adding a blank exposure. Hold the surviving drawing.
+        var added = new ImmAuthoringStrokeSnapshot(0x80000001L, fine.DrawingId,
+            fine.BrushSection, fine.Visibility, points);
+        var changedLayer = new ImmAuthoringLayerSnapshot(layer.Id, layer.ParentId, layer.Order, layer.Type,
+            layer.Properties, Array.Empty<long>(), new[] {
+                new ImmAuthoringDrawingSnapshot(fine.DrawingId, layer.Id, new[] { fine, added }),
+                layer.Drawings[1], new ImmAuthoringDrawingSnapshot(400, layer.Id, Array.Empty<ImmAuthoringStrokeSnapshot>())
+            }, new long[] { 101, 102, 103, 104 }, new[] { 400L, fine.DrawingId, fine.DrawingId, layer.Drawings[1].Id },
+            layer.AnimationKeys.ToArray());
+        var scene = new ImmAuthoringSnapshot(initial.DocumentId, initial.Revision, initial.SequenceType,
+            initial.FrameRate, initial.BackgroundColor, initial.Requirements, initial.RootLayerIds.ToArray(),
+            new[] { changedLayer }, initial.RootProperties, initial.RootAnimationKeys.ToArray());
+        for (int save = 0; save < 2; ++save)
+        {
+            string topology = Path.Combine(folder, $"topology-{save}");
+            ImmProjectFiles.SaveStandardCopy(topology, input, stage => edit.WriteToStage(stage, scene, true));
+            var saved = QuillSequenceReader.Read(topology);
+            var paint = Paint(saved);
+            var strokes = paint.Drawings[0].Data.Strokes;
+            Require(paint.Frames.SequenceEqual(new[] { 2, 0, 0, 1 }) && paint.Drawings[2].Data.Strokes.Count == 0 &&
+                strokes[0].Id == 29 && strokes[0].u2 == 7 && strokes[0].u3 == 3 &&
+                strokes[1].Id == 72 && saved.LastStrokeId == 72, "Stroke IDs or exposure map changed.");
+        }
         Console.WriteLine($"[IMM_PRECISION] 10 identical qbin cycles, one point edited, reopened width={changed:R}, published width=0");
     }
 

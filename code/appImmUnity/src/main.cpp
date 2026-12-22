@@ -3902,7 +3902,16 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
     int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
     uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points)
 {
-    if (!info || info->structSize != sizeof(*info) || info->structVersion != 1 ||
+    uint32_t ignored = 0;
+    return ImmAuthoring_DrawingReadStrokeV2(docId, layerId, drawingId, expectedRevision,
+        index, info, capacity, points, &ignored);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_DrawingReadStrokeV2(
+    int32_t docId, int32_t layerId, uint64_t drawingId, uint64_t expectedRevision,
+    uint32_t index, ImmAuthoringStrokeInfo *info, uint32_t capacity, ImmAuthoringPoint *points, uint32_t *sourceId)
+{
+    if (!sourceId || !info || info->structSize != sizeof(*info) || info->structVersion != 1 ||
         layerId < 0 || !drawingId || (capacity && !points))
         return IMM_AUTHORING_INVALID_ARGUMENT;
     const auto state = iRequireAttachedAuthoringDocument(docId);
@@ -3912,6 +3921,7 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Drawi
         ImmPlayer::Document::StrokeSnapshot snapshot;
         const int result = iPlayer().ReadStroke(docId, layerId, drawingId, expectedRevision, index, capacity, snapshot);
         if (result) return result;
+        *sourceId = snapshot.geometry.mSourceId;
         *info = {sizeof(*info), 1, snapshot.strokeCount, snapshot.pointCount,
             static_cast<int32_t>(snapshot.geometry.mBrush), static_cast<int32_t>(snapshot.geometry.mVisibility),
             static_cast<int32_t>(snapshot.colorSpace), snapshot.flipped ? 1 : 0, snapshot.biggestStroke};
@@ -4121,10 +4131,10 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
         for (uint32_t elementIndex = 0; elementIndex < geometry->elementCount; elementIndex++)
         {
             const ImmAuthoringElementGeometry &sourceElement = geometry->elements[elementIndex];
-            if (sourceElement.structVersion != IMM_AUTHORING_STRUCT_VERSION_1)
+            if (sourceElement.structVersion != IMM_AUTHORING_STRUCT_VERSION_1 && sourceElement.structVersion != 2)
                 return IMM_AUTHORING_UNSUPPORTED;
             if (sourceElement.structSize < sizeof(ImmAuthoringElementGeometry) ||
-                sourceElement.reserved != 0 || sourceElement.points == nullptr ||
+                (sourceElement.structVersion == 1 && sourceElement.reserved != 0) || sourceElement.points == nullptr ||
                 sourceElement.pointCount < IMM_AUTHORING_MIN_POINTS_PER_ELEMENT ||
                 sourceElement.pointCount > IMM_AUTHORING_MAX_POINTS_PER_ELEMENT)
                 return IMM_AUTHORING_INVALID_ARGUMENT;
@@ -4140,6 +4150,7 @@ static int32_t iQueueAuthoringGeometry(int32_t docId, int32_t layerId, uint64_t 
                 return IMM_AUTHORING_INVALID_ARGUMENT;
 
             ImmPlayer::Document::AuthoringElementGeometry element;
+            element.mSourceId = sourceElement.reserved;
             if (strokeIndices)
             {
                 element.mStrokeIndex = strokeIndices[elementIndex];

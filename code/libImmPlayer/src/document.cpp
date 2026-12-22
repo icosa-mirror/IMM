@@ -2772,6 +2772,7 @@ namespace ImmPlayer
         out.colorSpace = range->colorSpace;
         out.flipped = range->flipped;
         out.geometry.mBrush = source.mBrush;
+        out.geometry.mSourceId = source.mSourceId;
         out.geometry.mVisibility = source.mVisibility;
         out.pointCount = static_cast<uint32_t>(source.mPoints.size());
         if (!capacity) return 0;
@@ -4435,6 +4436,8 @@ namespace ImmPlayer
                     (edit.mMode == Mode::Append ? i == count - 1 : edit.mElements[add].mStrokeIndex == i)))
                 {
                     auto stroke = std::make_shared<AuthoringElementGeometry>(std::move(edit.mElements[add++]));
+                    if (edit.mMode == Mode::ReplaceStrokes && prior < priorCount)
+                        stroke->mSourceId = (*old)[prior]->mSourceId;
                     if (stroke->mPoints.size() < 2 || stroke->mPoints.size() > Element::kMaxPoints) return -6;
                     stroke->mSourceExtent = maxcomp(getsize(PaintPreview::bounds(*stroke)));
                     if (!std::isfinite(stroke->mSourceExtent)) return -6;

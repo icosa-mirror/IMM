@@ -52,6 +52,8 @@ namespace ImmImporter
             ImmImporter::Element::VisibilityType mVisibility = ImmImporter::Element::VisibilityType::Always;
             std::vector<ImmImporter::Element::PointSource> mPoints;
             uint32_t mStrokeIndex = 0;
+            // Opaque authoring identity, independent of drawing order and packed geometry.
+            uint32_t mSourceId = 0;
             // Used by source-backed edits to find the drawing scale without
             // measuring every unchanged point again. Never part of GPU data.
             float mSourceExtent = 0.0f;

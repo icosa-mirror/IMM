@@ -338,7 +338,7 @@ static void checkDirectPaint(const Wait &wait)
         p.alpha = 0.53421f; p.width = 0.00011f;
     }
     points[0].px = 0.01237f; points[1].px = 0.06237f; points[1].length = 0.05f;
-    const ImmAuthoringElementGeometry element{sizeof(ImmAuthoringElementGeometry), 1, 2, 1, 2, 0, points};
+    ImmAuthoringElementGeometry element{sizeof(ImmAuthoringElementGeometry), 2, 2, 1, 2, 13, points};
     const ImmAuthoringDrawingGeometry geometry{sizeof(ImmAuthoringDrawingGeometry), 1, 1, 0, &element, 10, 0, 0, 0};
     uint64_t revision = 0;
     const auto present = [&]() {
@@ -372,10 +372,27 @@ static void checkDirectPaint(const Wait &wait)
     requireRepeat(fine > 0.05f && fine < 0.051f, "compute fine stroke bounds including width");
     const auto end = points[1];
     points[1].px = 10.01237f;
+    element.reserved = 29;
     requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, first, revision, &geometry) == 0,
         "append larger stroke");
     present();
     requireRepeat(scale(first) > 10 && scale(second) == independent, "only changed drawing becomes coarser");
+    const auto identity = [&](uint32_t ordinal) {
+        ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
+        uint32_t id = 0;
+        requireRepeat(ImmAuthoring_DrawingReadStrokeV2(doc, layer, hold, revision, ordinal, &info,
+            0, nullptr, &id) == 0, "read stroke identity");
+        return id;
+    };
+    requireRepeat(identity(0) == 13 && identity(1) == 29, "appended stroke keeps its own ID");
+    requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, first, revision, 0, 10) == 0, "erase first");
+    present();
+    requireRepeat(identity(0) == 29, "identity follows ordinal change");
+    points[1] = end;
+    element.reserved = 13;
+    requireRepeat(ImmAuthoring_DrawingInsertStroke(doc, layer, first, revision, 0, &geometry) == 0, "undo erase");
+    present();
+    requireRepeat(identity(0) == 13 && identity(1) == 29, "undo restores both identities");
     requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, first, revision, 1, 10) == 0,
         "erase largest stroke");
     present();

@@ -229,7 +229,7 @@ namespace ImmPlayer
                     point.Length *= scale;
                     point.Alpha *= opacity;
                 }
-                return new Stroke(original.Brush, original.Visibility, points);
+                return original.WithPoints(points);
             }
 
         }
