@@ -113,10 +113,12 @@ namespace ImmPlayer.Authoring
         {
             if (authored <= 0) throw new InvalidDataException($"Invalid project frame rate {authored}.");
             if (authored <= 504 && ExportLayerTiming.TicksPerSecond % authored == 0) return authored;
+            // Halfway between supported rates, Quill plays the faster one
+            // (e.g. legacy 11 and 13 fps layers use 12 and 14 fps).
             int closest = 1;
             for (int rate = 2; rate <= 504; ++rate)
                 if (ExportLayerTiming.TicksPerSecond % rate == 0 &&
-                    Math.Abs(authored - rate) < Math.Abs(authored - closest))
+                    Math.Abs(authored - rate) <= Math.Abs(authored - closest))
                     closest = rate;
             return closest;
         }
