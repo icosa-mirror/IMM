@@ -2518,17 +2518,18 @@ namespace ImmPlayer
     int Document::CapturePaintSave(uint64_t revision, PaintSave &out)
     {
         if (!mRetainStrokePoints) return -3;
+        const bool project = mFileType == ImportType::EditablePaint;
         if (!mEditing || mPresentedRevision != revision || HasUnpublishedEdits() ||
-            IsLoadingAsync(&mSequence) || !mMemoryData || !mMemorySize) return -4;
+            IsLoadingAsync(&mSequence) || (!project && (!mMemoryData || !mMemorySize))) return -4;
 
         // Capture under the player lock. No player-owned pointers survive encoding.
-        out.source.assign(mMemoryData, mMemoryData + mMemorySize);
+        if (!project) out.source.assign(mMemoryData, mMemoryData + mMemorySize);
         // Publishing remaps every resource and migrates old inline model descriptors.
-        const bool rewrite = mSceneEdited || out.publish;
+        const bool rewrite = project || mSceneEdited || out.publish;
         if (rewrite && out.includeCameras && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras, CameraTrack::Mapping::File))
             return -4;
-        out.backgroundEdited = mBackgroundEdited;
-        if (mBackgroundEdited) out.background = mSequence.GetBackgroundColor();
+        out.backgroundEdited = project || mBackgroundEdited;
+        if (out.backgroundEdited) out.background = mSequence.GetBackgroundColor();
         if (rewrite)
         {
             const auto *initial = mSequence.GetInitialSpawnAreaBaseline();
@@ -2637,7 +2638,7 @@ namespace ImmPlayer
             }
             for (uint32_t i = 0; i < static_cast<uint32_t>(Layer::AnimProperty::MAX); ++i)
             {
-                if (!(layer->mEditedTracks & (1u << i))) continue;
+                if (!project && !(layer->mEditedTracks & (1u << i))) continue;
                 out.tracks.emplace_back();
                 auto &track = out.tracks.back();
                 track.property = static_cast<Layer::AnimProperty>(i);

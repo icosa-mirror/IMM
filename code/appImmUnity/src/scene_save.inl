@@ -98,17 +98,52 @@ inline void appendSpawn(Bytes &out, const Node &node)
     append(out, static_cast<uint8_t>(node.floor));
 }
 
+inline void appendChunkHeader(Bytes &out, const char (&tag)[9], uint64_t length)
+{
+    out.insert(out.end(), tag, tag + 8);
+    append(out, length);
+}
+
+inline void appendProjectHeader(const Snapshot &snapshot, Bytes &out)
+{
+    appendChunkHeader(out, "Immersiv", 4);
+    append(out, uint32_t(0x00010001));
+    appendChunkHeader(out, "Category", 4);
+    const bool sound = std::any_of(snapshot.nodes.begin(), snapshot.nodes.end(),
+        [](const Node &node) { return node.type == LayerType::Sound; });
+    append(out, uint8_t(1)); // Animated
+    append(out, uint8_t(sound ? 2 : 0));
+    append(out, uint16_t(0));
+    appendChunkHeader(out, "CoordSys", 2);
+    append(out, uint16_t(0));
+    appendChunkHeader(out, "Performa", 32);
+    out.insert(out.end(), 32, 0);
+    appendChunkHeader(out, "Sequence", 0);
+}
+
 inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &assets,
     size_t sequence, size_t sequenceEnd, size_t table, size_t tableEnd, size_t resource, size_t end, Bytes &out)
 {
     const auto &src = snapshot.source;
-    if (sequenceEnd - sequence < 16) return IMM_AUTHORING_VALIDATION_FAILED;
-    const auto spawnLength = read<uint32_t>(src, sequence);
-    if (spawnLength > sequenceEnd - sequence - 16) return IMM_AUTHORING_VALIDATION_FAILED;
-    out.insert(out.end(), src.begin(), src.begin() + sequence);
-    if (!appendName(out, snapshot.initialSpawn)) return IMM_AUTHORING_VALIDATION_FAILED;
-    const auto background = src.begin() + sequence + 4 + spawnLength;
-    out.insert(out.end(), background, background + 12);
+    if (src.empty())
+    {
+        appendProjectHeader(snapshot, out);
+        sequence = out.size();
+        if (!appendName(out, snapshot.initialSpawn)) return IMM_AUTHORING_VALIDATION_FAILED;
+        append(out, snapshot.background.x);
+        append(out, snapshot.background.y);
+        append(out, snapshot.background.z);
+    }
+    else
+    {
+        if (sequenceEnd - sequence < 16) return IMM_AUTHORING_VALIDATION_FAILED;
+        const auto spawnLength = read<uint32_t>(src, sequence);
+        if (spawnLength > sequenceEnd - sequence - 16) return IMM_AUTHORING_VALIDATION_FAILED;
+        out.insert(out.end(), src.begin(), src.begin() + sequence);
+        if (!appendName(out, snapshot.initialSpawn)) return IMM_AUTHORING_VALIDATION_FAILED;
+        const auto background = src.begin() + sequence + 4 + spawnLength;
+        out.insert(out.end(), background, background + 12);
+    }
 
     struct Group { size_t start; uint32_t remaining; };
     std::vector<Group> parents;
@@ -248,8 +283,8 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
     put(out, sequence - 8, static_cast<uint64_t>(out.size() - sequence));
     // Rebuild camera and mesh references against the new preorder. Keep unrelated
     // extension chunks byte-for-byte, and never reinterpret a future version.
-    if (table < 16 || sequenceEnd > table - 16) return IMM_AUTHORING_VALIDATION_FAILED;
-    for (size_t pos = sequenceEnd; pos < table - 16;)
+    if (!src.empty() && (table < 16 || sequenceEnd > table - 16)) return IMM_AUTHORING_VALIDATION_FAILED;
+    for (size_t pos = sequenceEnd; !src.empty() && pos < table - 16;)
     {
         if (table - 16 - pos < 16) return IMM_AUTHORING_VALIDATION_FAILED;
         const auto length = read<uint64_t>(src, pos + 8);
@@ -270,12 +305,12 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
     }
     if (!snapshot.cameras.AppendChunk(out)) return IMM_AUTHORING_VALIDATION_FAILED;
     models.AppendChunk(out);
-    out.insert(out.end(), src.begin() + table - 16, src.begin() + table);
-    put(out, out.size() - 8, uint64_t(4 + resources.size() * 20));
+    appendChunkHeader(out, "Restable", uint64_t(4 + resources.size() * 20));
     append(out, static_cast<uint32_t>(resources.size()));
     size_t entry = out.size();
     out.resize(entry + resources.size() * 20);
-    out.insert(out.end(), src.begin() + tableEnd, src.begin() + resource);
+    if (src.empty()) appendChunkHeader(out, "Resource", 0);
+    else out.insert(out.end(), src.begin() + tableEnd, src.begin() + resource);
     const size_t data = out.size();
     for (auto id : resources)
     {

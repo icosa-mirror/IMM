@@ -217,6 +217,8 @@ namespace ImmPaintSave
     inline int encode(Snapshot &snapshot, Bytes &out)
     {
         auto &src = snapshot.source;
+        if (src.empty() && !snapshot.nodes.empty())
+            return writeScene(snapshot, {}, 0, 0, 0, 0, 0, 0, out);
         size_t sequence = 0, sequenceEnd = 0, table = 0, tableEnd = 0, resource = 0, end = 0;
         for (size_t pos = 0; pos < src.size();)
         {

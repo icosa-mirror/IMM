@@ -259,6 +259,11 @@ after save, separately from any display rounding.
    For a new or Quill-backed project, build the publishable sequence directly
    from the presented source and resources. Reuse the existing exporter.
    Keep the original-byte rewrite path available for imported IMM documents.
+   Native direct paint documents now emit an IMM header and resource chunks
+   without template bytes. The WARP check published, checked exact retained
+   points, unloaded and reopened the output in the regular reader. The
+   separate drawing, held frame, standard width grid and drawing scale survived.
+   Editor routing and mixed-resource coverage remain to be verified.
 2. [ ] Apply publication choices only to the exported copy. Exercise the
    four camera/model inclusion combinations, both enabled by default, and
    explain the size and older-player implications in the existing export UI.

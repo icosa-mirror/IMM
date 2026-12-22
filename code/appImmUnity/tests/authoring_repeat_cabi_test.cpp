@@ -354,8 +354,28 @@ static void checkDirectPaint(const Wait &wait)
     requireRepeat(scale(first) == fine && scale(second) == independent &&
         ImmAuthoring_DrawingReadStroke(doc, layer, first, revision, 0, &info, 2, actual) == 0 &&
         !std::memcmp(actual, points, sizeof(points)), "restore fine scale and preserve source during repacking");
+    const uint8_t *bytes = nullptr;
+    uint64_t size = 0;
+    requireRepeat(ImmAuthoring_PublishImmV1(doc, revision, 3, &bytes, &size) == 0 && bytes && size,
+        "publish from sources without an IMM template");
+    requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, first, revision, 0, &info, 2, actual) == 0 &&
+        !std::memcmp(actual, points, sizeof(points)), "export does not quantize native sources");
     iPlayer().UnloadAllSync();
-    std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1 rescale=1");
+    const int loaded = iPlayer().Load(bytes, size, L"published.imm", {false, false, true});
+    requireRepeat(loaded >= 0 && wait([&]() { return ImmAuthoring_Attach(loaded) == 0; }),
+        "reload published direct document");
+    requireRepeat(ImmAuthoring_FrameGetDrawingHandle(loaded, layer, 0, &first) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(loaded, layer, 1, &hold) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(loaded, layer, 2, &second) == 0 &&
+        first == hold && first != second, "published frame map");
+    ImmAuthoringRevisions revisions{sizeof(ImmAuthoringRevisions), 1};
+    requireRepeat(ImmAuthoring_GetRevisions(loaded, &revisions) == 0 &&
+        ImmAuthoring_DrawingReadStroke(loaded, layer, first, revisions.presented, 0, &info, 2, actual) == 0 &&
+        info.biggestStroke == fine && actual[1].width > 0 && actual[1].width != points[1].width,
+        "published geometry uses the standard paint scale and codec");
+    iPlayer().UnloadAllSync();
+    ImmAuthoring_ReleasePaintSave(bytes);
+    std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1 rescale=1 publication=1");
 }
 
 template <typename Wait>
