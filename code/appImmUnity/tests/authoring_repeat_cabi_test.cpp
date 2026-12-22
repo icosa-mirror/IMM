@@ -476,6 +476,22 @@ static void checkDirectPaint(const Wait &wait)
         "append larger stroke");
     present();
     requireRepeat(scale(first) > 10 && scale(second) == independent, "only changed drawing becomes coarser");
+    const auto picksFirst = [&](uint64_t expected) {
+        ImmStrokeQueryV1 query{};
+        query.shape = IMM_PICK_SPHERE;
+        query.from[0] = 0.04f;
+        query.radius = 0.002f;
+        ImmStrokeHitV1 hits[2]{};
+        ImmStrokeQueryStatsV1 stats{};
+        if (ImmAuthoring_QueryStrokesV1(doc, layer, hold, expected, &query, hits, 2, &stats) != 0)
+            return false;
+        for (uint32_t i = 0; i < stats.count && i < 2; ++i)
+            if (hits[i].ordinal == 0 && hits[i].drawing == first) return true;
+        return false;
+    };
+    const auto coarseRevision = revision;
+    requireRepeat(ImmCore::piQuantize::bits15(points[0].width / (1.7f * scale(first))) == 0 &&
+        picksFirst(revision), "keep a selectable centreline when the grid rounds width to zero");
     const auto identity = [&](uint32_t ordinal) {
         ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
         uint32_t id = 0;
@@ -496,6 +512,8 @@ static void checkDirectPaint(const Wait &wait)
         "erase largest stroke");
     present();
     points[1] = end;
+    requireRepeat(!picksFirst(coarseRevision) && picksFirst(revision),
+        "pick the restored fine stroke through its hold and reject stale picks");
     ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
     ImmAuthoringPoint actual[2]{};
     requireRepeat(scale(first) == fine && scale(second) == independent &&

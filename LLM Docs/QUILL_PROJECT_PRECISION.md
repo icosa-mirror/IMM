@@ -172,7 +172,7 @@ fields survive exactly, including a width that rounds to zero on display.
    transforms, colour edits, grab, inflate, line, animated paint and undo/redo.
    Start each operation from retained sources. Change only intended attributes.
    In particular, do not read a packed alpha or width back into an unchanged field.
-2. [ ] Preserve stable stroke IDs when an ordinal changes. Allocate new IDs for
+2. [x] Preserve stable stroke IDs when an ordinal changes. Allocate new IDs for
    genuinely new strokes and define the retained ID for a split. Restore the
    original IDs on undo. Keep the Quill last-stroke counter valid after reload.
    Native source tags survive erase and undo through held frames in WARP.
@@ -182,18 +182,23 @@ fields survive exactly, including a width that rounds to zero on display.
    an ID above the maximum in use. Managed open, save and reopen on 17 real
    projects matched all 1,725 binary records by manifest path and all 17
    counters. This checks the managed writer independently of the live editor.
-3. [ ] Preserve shared drawing exposures, including holds, duplicates and
+   Copy and animated paint allocate fresh identities. Editing points in
+   place retains the original ID. The sample eraser modifies opacity or
+   removes a whole stroke. It does not currently split a stroke into two.
+3. [x] Preserve shared drawing exposures, including holds, duplicates and
    nested animations. Apply the editor's existing rules for editing a shared
    drawing versus creating an independent copy. Invalidate all affected views.
 4. [ ] Keep source, display, selection and history on the same revision. Reject
    stale edits and captures. Check in-place colour updates for accidental
    mutation of shared undo records. Roll back all affected layers on failure.
-5. [ ] Exercise repeated tiny movements below one display step. Confirm they
+5. [x] Exercise repeated tiny movements below one display step. Confirm they
    accumulate in the source, eventually change the display and undo exactly.
    Retain selection of the edited source even if its rendered width becomes zero.
    WARP verified eight source-readback edits of one eighth of a display step,
    a stale revision rejection, exact undo, redo and a visible grid change
-   in the decoded publication. Zero-width selection remains to check.
+   in the decoded publication. A sphere query hit the original stroke through
+   a held drawing after width rounded to zero and again after restoring
+   the fine scale. It rejected the query at the obsolete revision.
 
 **Exit check** — repeated edits, undo and redo do not gradually snap source
 points to the publication grid. Editing one stroke leaves unrelated strokes
@@ -224,7 +229,7 @@ establish pixel equivalence or VR performance.
    largest stroke grows, shrinks or disappears, rebuild the affected drawing
    from the source if the published grid changes. Handle ties, undo and
    replacement. Keep unrelated drawings and their spatial indices intact.
-4. [ ] Ensure one source stroke can still be identified when packing drops
+4. [x] Ensure one source stroke can still be identified when packing drops
    points or a rendered stroke degenerates. Keep necessary mappings in the
    editing session. Check bounds, hit tests and selection after repacking.
 5. [ ] Compare the settled editor scene with the same published file reopened
@@ -367,6 +372,17 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    frame, median and p95 CPU/GPU frame time and dropped frames. Compare
    plugin and player binary sizes separately. Investigate any repeatable
    regression beyond baseline variation before enabling the new path.
+   Windows D3D11 plugin comparison (SHA-256 prefixes 59016067AD9F and
+   2DEA6FB0CC1A) used the same dependencies, 1024² 8x MSAA and a native
+   host. The DLL grew by 70,144 bytes. On a 19 MiB scene the median of
+   three 360-frame runs with a moving camera was 0.208 / 0.329 ms CPU
+   median / p95 before and 0.203 / 0.317 ms after. GPU timestamps gave
+   0.0367 / 0.0399 ms and 0.0358 / 0.0398 ms. Working sets were 299–301
+   MiB. Two separate startup runs reached the first rendered frame in
+   342–347 ms before and 338–339 ms after. For a 420 MiB streaming scene,
+   warm load was 1.76 s before and 1.67–1.76 s after. Working sets were
+   still growing. These samples cover native work, not headset frame
+   pacing, steady streaming memory or managed allocations.
 3. [ ] Check which other targets actually link changed code. For a shared
    WebAssembly change follow the [web investigation procedure](../code/projects/web/performance/INVESTIGATION_PROCEDURE.md).
    Keep editor-specific dependencies out of playback-only targets.
