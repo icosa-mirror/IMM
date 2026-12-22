@@ -832,6 +832,16 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     uint32_t picturePixel = 0;
     requireRepeat(SamplePicture2D(doc, pictureId, 0, 0, &picturePixel) && picturePixel == 0x80332211u,
         "sample imported picture with palette transparency");
+    int32_t panorama = -1, projection, locked, width, height;
+    requireRepeat(ImmAuthoring_PictureCreate2D(doc, sceneRoot, -1, "Sky", 3, picturePng,
+        sizeof(picturePng), &panorama) == 0, "create panorama");
+    present();
+    requireRepeat(ImmAuthoring_QueuePictureSettings(doc, panorama, 3, 1) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_QueuePictureSettings(doc, panorama, 1, 1) == 0 &&
+        ImmAuthoring_GetPictureSettings(doc, panorama, &projection, &locked, &width, &height) == 0 &&
+        !projection && !locked, "reject mismatched cube faces and defer projection");
+    present();
+    requireRepeat(!SamplePicture2D(doc, panorama, 0, 0, &picturePixel), "exclude panorama from plane sampling");
     requireRepeat(ImmAuthoring_SetInitialSpawnArea(doc, spawn) == 0, "choose initial spawn");
     present();
     props.updateMask = IMM_AUTHORING_LAYER_PROPERTY_VISIBILITY;
@@ -979,6 +989,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         if (!std::wcscmp(info.name, L"New")) newPaint = info.id;
         if (!std::wcscmp(info.name, L"Start")) start = info.id;
         if (!std::wcscmp(info.name, L"Reference")) restoredPicture = info.id;
+        if (!std::wcscmp(info.name, L"Sky")) panorama = info.id;
         requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
     }
     requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
@@ -990,6 +1001,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         cuts[0].layer == lenses[1].layer, "preserve camera bindings and omit removed shots on reload");
     picturePixel = 0;
     requireRepeat(restoredPicture >= 0 && wait([&]() {
+        if (ImmAuthoring_GetPictureSettings(scene, panorama, &projection, &locked, &width, &height) != 0 ||
+            projection != 1 || !locked) return false;
         return SamplePicture2D(scene, restoredPicture, 0, 0, &picturePixel);
     }) && picturePixel == 0x80332211u, "sample saved reference after reload");
     Player::LayerTimeline restoredTiming{};

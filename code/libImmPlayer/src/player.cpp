@@ -1339,6 +1339,20 @@ namespace ImmPlayer
         return doc ? doc->QueueSoundSpatial(layerId, spatial) : -1;
     }
 
+    int32_t Player::GetPictureSettings(int docId, uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetPictureSettings(layerId, projection, locked, width, height) : -1;
+    }
+
+    int32_t Player::QueuePictureSettings(int docId, uint32_t layerId, int32_t projection, int32_t locked)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueuePictureSettings(layerId, projection, locked) : -1;
+    }
+
     int32_t Player::QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop)
     {
         std::lock_guard<std::mutex> guard(mMutex);

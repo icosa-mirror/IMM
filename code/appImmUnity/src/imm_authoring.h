@@ -348,6 +348,10 @@ typedef struct ImmSoundSpatialV1
 } ImmSoundSpatialV1;
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundSpatial(int32_t docId, int32_t layerId, ImmSoundSpatialV1 *settings);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSpatial(int32_t docId, int32_t layerId, const ImmSoundSpatialV1 *settings);
+// Picture projection: plane, mono or stereo equirectangular, cube cross (4:3), vertical strip (1:6).
+// The locked flag selects viewer-relative placement. Dimensions report decoded pixels.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPictureSettings(int32_t docId, int32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSettings(int32_t docId, int32_t layerId, int32_t projection, int32_t locked);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);
 // info[4] receives frame count, sample rate, channel count and loop flag.

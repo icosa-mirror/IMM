@@ -680,8 +680,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    starts at the parent origin. Use layer transforms for placement, opacity
    for tracing and the colour picker to sample it. Scene save embeds the
    original bytes. The first pass accepts up to 32 MiB and 4096 pixels per
-   side using the native image decoder. Panoramas, viewer locking and 3D
-   references remain separate work.
+   side using the native image decoder.
+   Open the picture icon
+   beside the layer name. Choose Plane, 360°, 360° Stereo (top/bottom)
+   or Cubemap (4×3 cross or 1×6 strip). Lock to viewer keeps a panorama
+   centred on the viewer. OK applies projection and lock as one undoable edit.
 2. Open a sound layer with its speaker button. Stop playback and use Test to
    audition the source independently of timeline timing and mute or solo.
    Test supports mono and stereo up to 32 MiB decoded. Reimport replaces
@@ -695,7 +698,6 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    angle and the red shape includes the transition band. Out sets the
    remaining gain beyond that band. Use timeline playback to hear placement.
    Reimport and spatial editing require a plugin built with the sound edit API.
-   Defer isolated audition, reimport, additional formats and spatial audio.
 3. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
 4. Keep reliable IMM Save and Save as part of every authoring change. Schedule

@@ -11,6 +11,7 @@ namespace ImmPlayer
         private const int SoundMixProperty = -13;
         private const int SoundSourceProperty = -21;
         private const int SoundSpatialProperty = -22;
+        private const int PictureProperty = -23;
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
         private const int CameraTrackProperty = -18;
@@ -27,6 +28,8 @@ namespace ImmPlayer
             internal float SoundGain;
             internal ulong SoundVersion;
             internal ImmLiveDrawingEdits.SoundSpatial SoundSpatial;
+            internal ImmLiveDrawingEdits.PictureProjection Projection;
+            internal bool ViewerLocked;
             internal bool SoundLoop;
             internal N.Key[] Keys = Array.Empty<N.Key>();
             internal N.Key[][] GroupTracks;
@@ -223,6 +226,8 @@ namespace ImmPlayer
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
             }
+            else if (property == PictureProperty)
+                N.Check(ImmLiveDrawingEdits.GetPictureSettings(Doc, layer, out state.Projection, out state.ViewerLocked, out _, out _));
             else if (property == SoundSpatialProperty)
                 N.Check(ImmLiveDrawingEdits.GetSoundSpatial(Doc, layer, out state.SoundSpatial));
             else if (property == SoundSourceProperty)
@@ -482,6 +487,7 @@ namespace ImmPlayer
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
             if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop || a.SoundVersion != b.SoundVersion) return false;
             if (!a.SoundSpatial.Equals(b.SoundSpatial)) return false;
+            if (a.Projection != b.Projection || a.ViewerLocked != b.ViewerLocked) return false;
             if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
@@ -618,6 +624,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == PictureProperty)
+                    return ImmLiveDrawingEdits.SetPictureSettings(Doc, entry.Layer, target.Projection, target.ViewerLocked);
                 if (entry.Property == SoundSpatialProperty)
                     return ImmLiveDrawingEdits.SetSoundSpatial(Doc, entry.Layer, target.SoundSpatial);
                 if (entry.Property == SoundSourceProperty)

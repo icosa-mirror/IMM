@@ -303,6 +303,8 @@ namespace ImmPlayer {
                 float soundGain = 1.0f;
                 bool soundLoop = false;
                 bool writeSpatial = false, soundPlay = true;
+                int32_t pictureProjection = -1;
+                bool viewerLocked = false;
                 ImmImporter::LayerSound::Spatial spatial;
                 ImmImporter::LayerSpawnArea::Volume volume{};
             };
@@ -341,6 +343,13 @@ namespace ImmPlayer {
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
         using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
+        struct PictureSettings
+        {
+            int32_t projection = -1;
+            bool viewerLocked = false;
+        };
+        int32_t GetPictureSettings(uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
+        int32_t QueuePictureSettings(uint32_t layerId, int32_t projection, int32_t locked);
         using SoundSpatial = ImmImporter::LayerSound::Spatial;
         struct SoundMix
         {
@@ -499,6 +508,7 @@ namespace ImmPlayer {
             bool mSetBackground = false;
             ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             uint32_t mLayerId = 0;
+            PictureSettings mPicture;
             bool mSetMix = false;
             SoundMix mMix;
             bool mSetVisibility = false;
@@ -649,6 +659,7 @@ namespace ImmPlayer {
             std::unique_ptr<ImmImporter::LayerPaintStatic::PreparedFrameTable> mPreparedFrameTable;
             bool mIsDeletion = false;
             bool mIsLayerPropertyEdit = false;
+            PictureSettings mPicture;
             bool mSetMix = false;
             SoundMix mMix;
             bool mIsAnimationKeyEdit = false;

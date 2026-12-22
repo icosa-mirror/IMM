@@ -45,6 +45,23 @@ namespace ImmImporter
 		void SetGpuId(int id);
 
 		bool GetIsViewerLocked(void) const;
+        void SetProjection(ContentType type, bool viewerLocked)
+        {
+            mType = type;
+            mIsViewerLocked = viewerLocked;
+            iComputeBBox();
+        }
+        static bool Fits(ContentType type, uint32_t width, uint32_t height)
+        {
+            if (!width || !height) return false;
+            switch (type)
+            {
+            case Image360CubemapCrossMono: return width % 4 == 0 && height == width / 4 * 3;
+            case Image360CubemapVstripMono: return height % 6 == 0 && width == height / 6;
+            case Image2D: case Image360EquirectMono: case Image360EquirectStereo: return true;
+            default: return false;
+            }
+        }
 
 	private:
 		void iComputeBBox(void);

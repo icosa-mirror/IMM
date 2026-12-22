@@ -610,6 +610,7 @@ namespace ImmPlayer
                 {
                     var node = (LayerNode)row.userData;
                     if (node.Info.Type == ImmDocument.LayerType.Sound) { OpenSound(node); return; }
+                    if (node.Info.Type == ImmDocument.LayerType.Picture) { OpenPicture(node); return; }
                     if (node.Info.Type == ImmDocument.LayerType.SpawnArea) { OpenViewpoint(node); return; }
                     int id = node.Info.Id;
                     if (!folded.Add(id)) folded.Remove(id);
@@ -618,6 +619,7 @@ namespace ImmPlayer
                 fold.generateVisualContent += context =>
                 {
                     if (fold.ClassListContains("viewpoint")) DrawLayerIcon(context, LayerIcon.Viewpoint);
+                    else if (fold.ClassListContains("picture")) DrawLayerIcon(context, LayerIcon.Picture);
                     else PaintSpeaker(context);
                 };
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
@@ -705,12 +707,15 @@ namespace ImmPlayer
                 eye.MarkDirtyRepaint();
                 var fold = (Button)row[1];
                 bool sound = node.Info.Type == ImmDocument.LayerType.Sound;
+                bool picture = node.Info.Type == ImmDocument.LayerType.Picture;
                 bool viewpoint = node.Info.Type == ImmDocument.LayerType.SpawnArea;
+                bool settings = sound || viewpoint || picture;
                 fold.EnableInClassList("viewpoint", viewpoint);
-                fold.text = sound || viewpoint ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
-                fold.tooltip = sound ? "Sound settings" : viewpoint ? "Viewpoint settings" : "";
+                fold.EnableInClassList("picture", picture);
+                fold.text = settings ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
+                fold.tooltip = settings ? $"{node.Info.Type} settings" : "";
                 fold.EnableInClassList("speaker", sound);
-                fold.style.visibility = sound || viewpoint || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
+                fold.style.visibility = settings || node.Children.Count > 0 ? Visibility.Visible : Visibility.Hidden;
                 fold.MarkDirtyRepaint();
                 // Each icon takes 40 pixels plus its two 3-pixel margins.
                 int width = layersOnly ? DefaultNameWidth - 5 * 46 : nameWidth - 6 * 46;

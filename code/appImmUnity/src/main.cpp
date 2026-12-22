@@ -2529,6 +2529,23 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Queue
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetPictureSettings(int32_t docId, int32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    return iPlayer().GetPictureSettings(docId, layerId, projection, locked, width, height);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueuePictureSettings(int32_t docId, int32_t layerId, int32_t projection, int32_t locked)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try { return iPlayer().QueuePictureSettings(docId, layerId, projection, locked); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop)
 {
     if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;

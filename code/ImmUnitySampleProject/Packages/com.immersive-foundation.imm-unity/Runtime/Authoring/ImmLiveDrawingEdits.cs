@@ -296,6 +296,35 @@ namespace ImmPlayer.Authoring
         private static extern int ImmAuthoring_PictureCreate2D(int document, int parentLayerId, int childIndex,
             byte[] nameUtf8, uint nameLength, [In] byte[] encoded, uint byteCount, out int layerId);
 
+        public enum PictureProjection { Plane, Equirectangular, Stereo, CubeCross, CubeStrip }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_GetPictureSettings(int document, int layer, out PictureProjection projection,
+            out int locked, out int width, out int height);
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_QueuePictureSettings(int document, int layer, PictureProjection projection, int locked);
+
+        public static int GetPictureSettings(int document, int layer, out PictureProjection projection,
+            out bool viewerLocked, out int width, out int height)
+        {
+            projection = default;
+            viewerLocked = false;
+            width = height = 0;
+            try
+            {
+                int result = ImmAuthoring_GetPictureSettings(document, layer, out projection, out int locked, out width, out height);
+                viewerLocked = result == 0 && locked != 0;
+                return result;
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
+        public static int SetPictureSettings(int document, int layer, PictureProjection projection, bool viewerLocked)
+        {
+            try { return ImmAuthoring_QueuePictureSettings(document, layer, projection, viewerLocked ? 1 : 0); }
+            catch (EntryPointNotFoundException) { return Unsupported; }
+        }
+
         /// <summary>Queue a world-space PNG or JPEG. Commit and wait for presentation separately.</summary>
         public static int CreatePictureLayer(int document, int parentLayerId, string name,
             byte[] encoded, out int layerId, int childIndex = -1)

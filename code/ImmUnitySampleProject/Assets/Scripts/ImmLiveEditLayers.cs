@@ -187,7 +187,7 @@ namespace ImmPlayer
                 if (!IsSpatial) addViewpoint.style.display = DisplayStyle.None;
                 addCamera = LayerButton("Create a camera at the current view", LayerIcon.Camera, CreateCamera);
                 if (!IsSpatial) addCamera.style.display = DisplayStyle.None;
-                addPicture = LayerButton("Import a picture", LayerIcon.Picture, () =>
+                addPicture = LayerButton("Import a picture", LayerIcon.AddPicture, () =>
                 {
                     var parent = CreationParent();
                     if (parent == null) return;
@@ -245,7 +245,7 @@ namespace ImmPlayer
 
             private enum LayerIcon
             {
-                Group, Sequence, Picture, Camera, AddViewpoint, Viewpoint, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
+                Group, Sequence, AddPicture, Picture, Camera, AddViewpoint, Viewpoint, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
                 Frames, Visibility, AllKeys, ChildKeys, Reverse, AddKey, AddChildKeys, Paste
             }
 
@@ -272,7 +272,7 @@ namespace ImmPlayer
                 {
                     Start(x, y); To(x + w, y); To(x + w, y + h); To(x, y + h); pen.ClosePath();
                 }
-                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.Picture or LayerIcon.Camera or LayerIcon.AddViewpoint)
+                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.AddPicture or LayerIcon.Camera or LayerIcon.AddViewpoint)
                 {
                     Start(-13, -6); To(-5, -6);
                     Start(-9, -10); To(-9, -2);
@@ -344,6 +344,9 @@ namespace ImmPlayer
                         Start(5, 0); To(12, -4); To(12, 8); To(5, 4);
                         break;
                     case LayerIcon.Picture:
+                        centre.x -= 5;
+                        goto case LayerIcon.AddPicture;
+                    case LayerIcon.AddPicture:
                         Box(-3, -8, 16, 16);
                         Start(-3, 5); To(3, -1); To(6, 2); To(9, -1); To(13, 3);
                         Start(6, -4); To(9, -4);

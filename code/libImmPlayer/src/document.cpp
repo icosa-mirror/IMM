@@ -2003,6 +2003,15 @@ namespace ImmPlayer
                         edited |= PreviewPaintPlayback;
                         ++mEvaluationRevision;
                     }
+                    if (mPendingPresentation.mPicture.projection >= 0)
+                    {
+                        const auto &settings = mPendingPresentation.mPicture;
+                        auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+                        const auto type = static_cast<LayerPicture::ContentType>(settings.projection);
+                        picture->SetProjection(type, settings.viewerLocked);
+                        mSceneEdited = true;
+                        ++mEvaluationRevision;
+                    }
                     if (mPendingPresentation.mSetMix)
                     {
                         const auto & mix = mPendingPresentation.mMix;
@@ -2548,11 +2557,13 @@ namespace ImmPlayer
                     node.soundDuration = sound->GetSourceDuration();
                     node.spatial = sound->GetSpatial();
                 }
-                if (node.type == Layer::Type::Picture && !node.descriptor)
+                if (node.type == Layer::Type::Picture)
                 {
                     auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
-                    if (!picture || !picture->importedImage) return -3;
-                    node.image = picture->importedImage;
+                    if (!picture || (!node.descriptor && !picture->importedImage)) return -3;
+                    node.pictureProjection = static_cast<int32_t>(picture->GetType());
+                    node.viewerLocked = picture->GetIsViewerLocked();
+                    if (!node.descriptor) node.image = picture->importedImage;
                 }
                 if (node.type == Layer::Type::Sound && (!node.descriptor ||
                     (layer->GetImplementation() && static_cast<LayerSound *>(layer->GetImplementation())->SourceVersion())))
@@ -3565,6 +3576,39 @@ namespace ImmPlayer
             for (int c = 0; c < channels; ++c)
                 peaks[bin * channels + c] = maxima[c] / 32768.0f;
         }
+        return 0;
+    }
+
+    int32_t Document::GetPictureSettings(uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
+    {
+        if (!projection || !locked || !width || !height) return -2;
+        if (!mEditing || IsLoadingAsync(&mSequence)) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Picture || !layer->GetLoaded()) return -3;
+        auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+        if (!picture) return -3;
+        *projection = static_cast<int32_t>(picture->GetType());
+        *locked = picture->GetIsViewerLocked();
+        *width = picture->GetImage()->GetXRes();
+        *height = picture->GetImage()->GetYRes();
+        return 0;
+    }
+
+    int32_t Document::QueuePictureSettings(uint32_t layerId, int32_t projection, int32_t locked)
+    {
+        int result = iCheckPropertyQueue(layerId, false);
+        if (result) return result;
+        if (mTimelinePreview) return -7;
+        int32_t previous, wasLocked, width, height;
+        result = GetPictureSettings(layerId, &previous, &wasLocked, &width, &height);
+        if (result) return result;
+        if (projection < 0 || projection > LayerPicture::Image360CubemapVstripMono ||
+            (locked != 0 && locked != 1) ||
+            !LayerPicture::Fits(static_cast<LayerPicture::ContentType>(projection), width, height)) return -2;
+        if (mOpenLayerPropertyEdits.empty()) mOpenLayerPropertyEdits.emplace_back();
+        auto &edit = mOpenLayerPropertyEdits.front();
+        edit.mLayerId = layerId;
+        edit.mPicture = { projection, locked != 0 };
         return 0;
     }
 
@@ -5155,6 +5199,7 @@ namespace ImmPlayer
             mPendingPresentation.mLayerTransform = edit.mTransform;
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;
             mPendingPresentation.mLayerPivot = edit.mPivot;
+            mPendingPresentation.mPicture = edit.mPicture;
             mPendingPresentation.mSetMix = edit.mSetMix;
             mPendingPresentation.mMix = edit.mMix;
             mPendingPresentation.mSetGroupTiming = edit.mSetGroupTiming;

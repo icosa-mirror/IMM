@@ -35,6 +35,7 @@ namespace ImmPlayer
         bool		mFrontFaces;
         LayersState mLayerState;
         LayerPicture::ContentType mType;
+        LayerPicture::ContentType mUploadedType;
         piTexture	mTexture;
         piSampler   mSampler;
         float       mAspectRatio;
@@ -720,6 +721,7 @@ static_assert(sizeof(shader_pip360Equirect_fs_code) / sizeof(shader_pip360Equire
     static bool iUpload(piRenderer* renderer, iLayerDrawInfo* me, piLog* log)
     {
         piImage * image = me->mImage;
+        if (!LayerPicture::Fits(me->mType, image->GetXRes(), image->GetYRes())) return false;
 
         piRenderer::Format format = piRenderer::Format::C1_8_UNORM;
         switch (image->GetFormat(0))
@@ -812,9 +814,9 @@ static_assert(sizeof(shader_pip360Equirect_fs_code) / sizeof(shader_pip360Equire
             }
 
             me->mTexture = renderer->CreateTexture(0, &info, false, piRenderer::TextureFilter::MIPMAP, piRenderer::TextureWrap::REPEAT, 1.0f, cubemapLayoutBuffer);
+            free(cubemapLayoutBuffer);
             if (!me->mTexture)
                 return false;
-            free(cubemapLayoutBuffer);
             break;
         }
 
@@ -841,6 +843,7 @@ static_assert(sizeof(shader_pip360Equirect_fs_code) / sizeof(shader_pip360Equire
                 return false;
             }
         }
+        me->mUploadedType = me->mType;
         me->mUploaded = true;
 
 
@@ -969,6 +972,18 @@ static_assert(sizeof(shader_pip360Equirect_fs_code) / sizeof(shader_pip360Equire
 
             renderer->SetState(piSTATE_FRONT_FACE, me->mFrontFaces);
 
+            // Flat and equirectangular pictures share a texture. Repack only
+            // when switching into or out of a cube layout on the render thread.
+            if (me->mUploaded && me->mType != me->mUploadedType &&
+                (me->mType >= LayerPicture::Image360CubemapCrossMono ||
+                 me->mUploadedType >= LayerPicture::Image360CubemapCrossMono))
+            {
+                renderer->DestroyTexture(me->mTexture);
+                renderer->DestroySampler(me->mSampler);
+                me->mTexture = nullptr;
+                me->mSampler = nullptr;
+                me->mUploaded = false;
+            }
             if (!me->mUploaded)
             {
                 #ifdef NVIDIA_BUG_WORKAROUND

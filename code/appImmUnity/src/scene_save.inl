@@ -186,11 +186,11 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
         }
-        else if (node.image && node.type == LayerType::Picture)
+        else if (node.type == LayerType::Picture && node.pictureProjection >= 0)
         {
             append(out, 0u); // Picture descriptor version
-            append(out, uint16_t(0)); // Image2D
-            append(out, uint8_t(0)); // World space
+            append(out, static_cast<uint16_t>(node.pictureProjection));
+            append(out, static_cast<uint8_t>(node.viewerLocked));
             append(out, uint8_t(0)); // Reserved
         }
         else if (node.writeSpatial || (!node.wav.empty() && !node.descriptor))
