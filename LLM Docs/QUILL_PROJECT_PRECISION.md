@@ -185,9 +185,14 @@ fields survive exactly, including a width that rounds to zero on display.
 3. [x] Preserve shared drawing exposures, including holds, duplicates and
    nested animations. Apply the editor's existing rules for editing a shared
    drawing versus creating an independent copy. Invalidate all affected views.
-4. [ ] Keep source, display, selection and history on the same revision. Reject
+4. [x] Keep source, display, selection and history on the same revision. Reject
    stale edits and captures. Check in-place colour updates for accidental
    mutation of shared undo records. Roll back all affected layers on failure.
+   Windows WARP passed stale recolour and save rejection, partial colour
+   undo and redo on a held drawing, multi-layer selection rollback and
+   paint layer history rollback. Source review confirmed that direct and
+   adopted projects copy the changed strokes before recolouring. The
+   in-place display update is bypassed for those documents.
 5. [x] Exercise repeated tiny movements below one display step. Confirm they
    accumulate in the source, eventually change the display and undo exactly.
    Retain selection of the edited source even if its rendered width becomes zero.
