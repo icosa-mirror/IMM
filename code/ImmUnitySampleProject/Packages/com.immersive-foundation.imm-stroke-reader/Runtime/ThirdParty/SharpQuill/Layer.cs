@@ -11,6 +11,8 @@ namespace SharpQuill
   /// </summary>
   public abstract class Layer
   {
+    internal QuillProjectFields ProjectFields;
+
     /// <summary>
     /// The name of the layer.
     /// </summary>

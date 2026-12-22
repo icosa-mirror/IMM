@@ -66,11 +66,12 @@ namespace ImmPlayer
                     pivot.scale, pivot.flip);
             }
             N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, id, out int timeline, out double duration,
-                out double offset, out uint rate, out _, out uint repeat));
+                out _, out uint rate, out _, out uint repeat));
             var animation = layer.Animation;
             animation.Timeline = timeline != 0;
             animation.Duration = ProjectTicks(duration);
-            animation.StartOffset = ProjectTicks(offset);
+            // GetTimeline reports the evaluated offset at the playhead. The
+            // project StartOffset is independent of the animated offset track.
             // The timeline getter returns the drawing loop count on paint.
             // Retain the independent timeline repeat from the project.
             if (layer is Q.LayerPaint paint)

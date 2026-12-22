@@ -139,7 +139,7 @@ namespace ImmPlayer.Authoring
             if (issues.Any(x => x.Severity == QuillToImmIssueSeverity.Error))
                 return null;
 
-            sequence = QuillSequenceReader.ReadMetadata(projectFolder);
+            sequence = QuillSequenceReader.ReadMetadata(projectFolder, project != null);
             if (sequence?.RootLayer == null)
                 throw new InvalidDataException("Quill hierarchy could not be parsed.");
             options.CancellationToken.ThrowIfCancellationRequested();
@@ -241,7 +241,7 @@ namespace ImmPlayer.Authoring
                 projection != ExportPictureType.Image2D)
             {
                 var metadata = layer["Implementation"]?["Metadata"];
-                if (metadata?["HorizontalFOV"] != null || metadata?["VerticalFOV"] != null)
+                if (!editing && (metadata?["HorizontalFOV"] != null || metadata?["VerticalFOV"] != null))
                     Issue(issues, QuillToImmIssueSeverity.Error, "UnsupportedPictureFov", path,
                         "Explicit panorama field-of-view metadata has no verified native mapping.");
                 Issue(issues, QuillToImmIssueSeverity.Information, "PanoramaLayoutUnverified", path,
@@ -249,7 +249,7 @@ namespace ImmPlayer.Authoring
             }
             if (type == "Sound") SoundSettings((JObject)layer["Implementation"], path);
             string keepAlive = (string)layer["KeepAlive"]?["Type"];
-            if (keepAlive != null && keepAlive != "None")
+            if (!editing && keepAlive != null && keepAlive != "None")
                 Issue(issues, QuillToImmIssueSeverity.Error, "UnsupportedKeepAlive", path,
                     $"KeepAlive {keepAlive} is outside the static profile.");
             foreach (string property in new[] { "Transform", "Pivot" })
@@ -273,12 +273,15 @@ namespace ImmPlayer.Authoring
                 bool dynamicTiming = (double?)animation["StartOffset"] != null && (double)animation["StartOffset"] != 0;
                 if (!isRoot) dynamicTiming |= ((bool?)animation["Timeline"] ?? false) ||
                     ((double?)animation["Duration"] ?? 0) != 0 || ((double?)animation["MaxRepeatCount"] ?? 0) != 0;
-                if (dynamicTiming && (!animated || isRoot))
+                if (!editing && dynamicTiming && (!animated || isRoot))
                     Issue(issues, QuillToImmIssueSeverity.Error, "UnsupportedAnimation", path,
                         "Timeline timing is outside the static profile.");
                 if (animation["Keys"] is JObject keys)
                     foreach (JProperty channel in keys.Properties())
                     {
+                        if (editing && channel.Name != "Visibility" && channel.Name != "Opacity" &&
+                            channel.Name != "Offset" && channel.Name != "Transform" && channel.Name != "Action")
+                            continue; // Unmapped channels remain in the project and have no playback mapping.
                         if (!(channel.Value is JArray values))
                             throw new InvalidDataException($"Invalid key channel at {path}.");
                         bool defaults = values.Count == 0 || (values.Count == 1 && (double?)values[0]["Time"] == 0 &&
@@ -419,7 +422,7 @@ namespace ImmPlayer.Authoring
                 properties.IsTimeline = layer.Animation.Timeline;
                 properties.DurationTicks = ExactNonNegativeInteger(layer.Animation.Duration, path);
                 properties.MaxRepeatCount = checked((uint)ExactNonNegativeInteger(layer.Animation.MaxRepeatCount, path));
-                if (layer.Animation.StartOffset != 0 && !layer.Animation.Keys.Offset.Any(x => x.Value == layer.Animation.StartOffset))
+                if (projectMapping?.Project == null && layer.Animation.StartOffset != 0 && !layer.Animation.Keys.Offset.Any(x => x.Value == layer.Animation.StartOffset))
                     throw new NotSupportedException($"StartOffset without a matching offset key is unsupported at {path}.");
             }
             if (layer is LayerModel model)

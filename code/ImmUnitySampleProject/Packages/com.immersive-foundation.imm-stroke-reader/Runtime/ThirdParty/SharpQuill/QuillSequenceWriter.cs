@@ -77,6 +77,7 @@ namespace SharpQuill
       JObject root = new JObject();
       root.Add(new JProperty("Version", 1));
       root.Add(new JProperty("Sequence", WriteSequence(seq)));
+      seq.ProjectFields?.Restore(root);
       
       // Note: the formatter will fully indent arrays of primitives.
       string json = JsonConvert.SerializeObject(root, Formatting.Indented);
@@ -152,6 +153,7 @@ namespace SharpQuill
       jLayer.Add(new JProperty("Pivot", WriteTransform(layer.Pivot)));
       jLayer.Add(new JProperty("Animation", WriteAnimation(layer.Animation)));
       jLayer.Add(new JProperty("Implementation", WriteLayerImplementation(layer)));
+      layer.ProjectFields?.Restore(jLayer);
       return jLayer;
     }
 
@@ -497,6 +499,7 @@ namespace SharpQuill
       jDrawing.Add(new JProperty("BoundingBox", WriteBoundingBox(drawing.BoundingBox)));
       jDrawing.Add(new JProperty("DataFileOffset", drawing.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture)));
 
+      drawing.ProjectFields?.Restore(jDrawing);
       return jDrawing;
     }
 

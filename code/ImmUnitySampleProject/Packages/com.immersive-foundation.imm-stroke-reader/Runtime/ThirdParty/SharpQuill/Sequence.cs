@@ -12,6 +12,8 @@ namespace SharpQuill
   /// </summary>
   public class Sequence
   {
+    internal QuillProjectFields ProjectFields;
+
 
     public Metadata Metadata { get; set; } = new Metadata();
 

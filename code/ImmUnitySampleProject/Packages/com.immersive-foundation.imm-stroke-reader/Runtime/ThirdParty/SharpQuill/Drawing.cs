@@ -12,6 +12,8 @@ namespace SharpQuill
   /// </summary>
   public class Drawing
   {
+    internal QuillProjectFields ProjectFields;
+
     /// <summary>
     /// The bounding box of the whole drawing.
     /// </summary>

@@ -14,6 +14,10 @@ namespace ImmPlayer.Authoring
         private readonly QuillPaintProject _project;
         private readonly ImmPlayerManager _manager;
         private readonly Dictionary<int, SharpQuill.Layer> _layers = new Dictionary<int, SharpQuill.Layer>();
+        // Live handles survive exposure reordering. Source drawing data is streamed
+        // separately and released by the writer after each drawing.
+        private readonly Dictionary<(int layer, ulong handle), SharpQuill.Drawing> _drawingHeaders =
+            new Dictionary<(int, ulong), SharpQuill.Drawing>();
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
         private int _initialView;
@@ -104,6 +108,8 @@ namespace ImmPlayer.Authoring
             for (int i = 0; i < drawings.Count; ++i)
             {
                 Check(Live.GetDrawing(Id, layer, i, out var handle));
+                var headers = ((SharpQuill.LayerPaint)_layers[layer]).Drawings;
+                if (i < headers.Count) _drawingHeaders.Add((layer, handle), headers[i]);
                 var source = drawings[i].Strokes;
                 if (source.Count == 0) continue;
                 var strokes = new Live.Stroke[source.Count];
@@ -437,6 +443,9 @@ namespace ImmPlayer.Authoring
                 frames[i] = (long)drawing;
             }
             QuillPaintProject.SetExposures(paint, drawings, frames, true);
+            for (int i = 0; i < drawings.Length; ++i)
+                if (_drawingHeaders.TryGetValue((info.Id, (ulong)drawings[i]), out var header))
+                    paint.Drawings[i] = header;
             return drawings;
         }
 

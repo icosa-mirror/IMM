@@ -39,7 +39,9 @@ namespace SharpQuill
     /// Unsupported layer types are still skipped; callers needing strict coverage
     /// must inspect the source JSON before conversion.
     /// </summary>
-    public static Sequence ReadMetadata(string path)
+    public static Sequence ReadMetadata(string path) => ReadMetadata(path, false);
+
+    public static Sequence ReadMetadata(string path, bool retainProjectFields)
     {
       if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
         return null;
@@ -53,8 +55,9 @@ namespace SharpQuill
       try
       {
         string json = File.ReadAllText(sequenceFilename);
-        JToken document = JsonConvert.DeserializeObject<JToken>(json);
-        seq = Parse(document);
+        JToken document = JsonConvert.DeserializeObject<JToken>(json,
+          new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
+        seq = Parse(document, retainProjectFields);
       }
       catch(JsonReaderException e)
       {
@@ -62,6 +65,7 @@ namespace SharpQuill
         // This happened sometimes in the early days of Quill when the transforms exploded and "inf" or "nan" was written in the matrix array.
         Console.WriteLine("JSON parsing error: {0}", e.Message);
       }
+      catch (InvalidDataException) { throw; }
       catch(Exception e)
       {
         Console.WriteLine("Error during the parsing of the Quill.json document: {0}", e.Message);
@@ -70,7 +74,7 @@ namespace SharpQuill
       return seq;
     }
 
-    private static Sequence Parse(JToken s)
+    private static Sequence Parse(JToken s, bool retainProjectFields)
     {
       Sequence seq = new Sequence();
       if (s == null || s["Sequence"] == null)
@@ -91,7 +95,8 @@ namespace SharpQuill
       seq.ExportStart = ParseInt(s["Sequence"]["ExportStart"], seq.ExportStart);
       seq.ExportEnd = ParseInt(s["Sequence"]["ExportEnd"], seq.ExportEnd);
       seq.CameraResolution = ParseSize(s["Sequence"]["CameraResolution"] as JArray, seq.CameraResolution);
-      seq.RootLayer = ParseLayer(s["Sequence"]["RootLayer"]) as LayerGroup;
+      if (retainProjectFields) seq.ProjectFields = QuillProjectFields.Manifest(s);
+      seq.RootLayer = ParseLayer(s["Sequence"]["RootLayer"], retainProjectFields) as LayerGroup;
 
       seq.RootLayer.Animation.Timeline = true;
       return seq;
@@ -104,8 +109,8 @@ namespace SharpQuill
         return metadata;
 
       metadata.FromProject = true;
-      metadata.Title = (string)m["Title"].ToObject(typeof(string));
-      metadata.Description = (string)m["Description"].ToObject(typeof(string));
+      metadata.Title = (string)m["Title"] ?? "";
+      metadata.Description = (string)m["Description"] ?? "";
       if (m["ThumbnailCropPosition"] != null)
         metadata.ThumbnailCropPosition = (float)m["ThumbnailCropPosition"].ToObject(typeof(float));
 
@@ -498,7 +503,7 @@ namespace SharpQuill
     /// <summary>
     /// Parse one layer. Drill down recursively for groups.
     /// </summary>
-    private static Layer ParseLayer(JToken l)
+    private static Layer ParseLayer(JToken l, bool retainProjectFields)
     {
       if (l == null)
         return null;
@@ -513,7 +518,7 @@ namespace SharpQuill
             LayerGroup lg = layer as LayerGroup;
             foreach (var c in l["Implementation"]["Children"])
             {
-              Layer child = ParseLayer(c);
+              Layer child = ParseLayer(c, retainProjectFields);
               if (child != null)
                 lg.Children.Add(child);
             }
@@ -533,6 +538,7 @@ namespace SharpQuill
               foreach (var d in l["Implementation"]["Drawings"])
               {
                 Drawing drawing = ParseDrawing(d);
+                if (retainProjectFields) drawing.ProjectFields = QuillProjectFields.DrawingFields(d);
                 if (drawing != null)
                   lp.Drawings.Add(drawing);
               }
@@ -651,7 +657,10 @@ namespace SharpQuill
       }
 
       if (layer != null)
+      {
         ParseLayerCommon(layer, l);
+        if (retainProjectFields) layer.ProjectFields = QuillProjectFields.LayerFields(l, type);
+      }
 
       return layer;
     }

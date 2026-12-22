@@ -178,6 +178,51 @@ internal static class ProjectPrecisionChecks
         Console.WriteLine($"[IMM_PRECISION] 10 identical qbin cycles, one point edited, reopened width={changed:R}, published width=0");
     }
 
+    private static void CheckProjectFields(string folder)
+    {
+        string source = Path.Combine(folder, "extra-fields"), copy = Path.Combine(folder, "edited-fields");
+        var sequence = Fixture();
+        var paint = Paint(sequence);
+        paint.Animation.Keys.Opacity.Add(new Keyframe<float>(525, 0.25f, Interpolation.Linear));
+        paint.Animation.Keys.Opacity.Add(new Keyframe<float>(1050, 0.5f, Interpolation.Linear));
+        QuillSequenceWriter.Write(sequence, source);
+        string file = Path.Combine(source, "Quill.json");
+        var input = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(file));
+        input["ProjectId"] = "test";
+        input["Sequence"]!["Metadata"] = new Newtonsoft.Json.Linq.JObject { ["Creator"] = "author" };
+        var layer = input["Sequence"]!["RootLayer"]!["Implementation"]!["Children"]![0]!;
+        layer["KeepAlive"]!["Type"] = "FutureMode";
+        layer["Transform"]!["Attribute"] = 7;
+        var drawing = layer["Implementation"]!["Drawings"]![0]!;
+        drawing["Annotation"] = "first";
+        var keys = layer["Animation"]!["Keys"]!;
+        keys["FutureChannel"] = new Newtonsoft.Json.Linq.JArray(1, 2, 3);
+        keys["Opacity"]![0]!["Note"] = "removed";
+        keys["Opacity"]![1]!["Note"] = "retained";
+        File.WriteAllText(file, input.ToString());
+        using var project = new QuillPaintProject(source);
+        var edited = Paint(project.Metadata);
+        edited.Animation.Keys.Opacity.RemoveAt(0);
+        edited.Name = "Edited";
+        Directory.CreateDirectory(copy);
+        project.WriteToStage(copy);
+        var saved = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(copy, "Quill.json")));
+        var result = saved["Sequence"]!["RootLayer"]!["Implementation"]!["Children"]![0]!;
+        var output = result["Animation"]!["Keys"]!;
+        Require((string)saved["ProjectId"]! == "test" && (string)saved["Sequence"]!["Metadata"]!["Creator"]! == "author" &&
+            (string)result["Name"]! == "Edited" && (string)result["KeepAlive"]!["Type"]! == "FutureMode" &&
+            (int)result["Transform"]!["Attribute"]! == 7 &&
+            (string)result["Implementation"]!["Drawings"]![0]!["Annotation"]! == "first" &&
+            Newtonsoft.Json.Linq.JToken.DeepEquals(keys["FutureChannel"], output["FutureChannel"]) &&
+            output["Opacity"]!.Count() == 1 && (string)output["Opacity"]![0]!["Note"]! == "retained",
+            "An unrelated edit lost project fields or resurrected a deleted key.");
+        drawing["Extra"] = new Newtonsoft.Json.Linq.JObject { ["DataFileOffset"] = "0000000000000004" };
+        File.WriteAllText(file, input.ToString());
+        try { using var unsafeProject = new QuillPaintProject(source); }
+        catch (InvalidDataException) { return; }
+        throw new Exception("Accepted an unmapped binary reference that could become stale.");
+    }
+
     private static void CheckHierarchy(string folder)
     {
         var sequence = Fixture();
@@ -335,6 +380,7 @@ internal static class ProjectPrecisionChecks
         ReportFileConversion(layer, decoded);
         CheckDirectPath(folder, original);
         CheckHierarchy(folder);
+        CheckProjectFields(folder);
         using var blank = QuillPaintProject.CreateBlank(30, new UnityEngine.Color(0.3f, 0.3f, 0.3f, 1));
         string firstSave = Path.Combine(folder, "blank");
         ImmProjectFiles.SaveStandard(firstSave, false, null, blank.WriteToStage);
