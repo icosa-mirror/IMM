@@ -169,6 +169,7 @@ namespace ImmPlayer.Authoring
                             ImmDocument.LayerType.Paint => new SharpQuill.LayerPaint(),
                             ImmDocument.LayerType.SpawnArea => SharpQuill.LayerViewpoint.CreateDefault(),
                             ImmDocument.LayerType.Picture => new SharpQuill.LayerPicture(),
+                            ImmDocument.LayerType.Sound => new SharpQuill.LayerSound(),
                             _ => throw new NotSupportedException($"Cannot write a {info.Type} layer to this project.")
                         };
                         _layers.Add(info.Id, layer);
@@ -186,6 +187,7 @@ namespace ImmPlayer.Authoring
                     if (layer is SharpQuill.LayerPaint paint) ReadPaint(info, paint, revision, ids);
                     if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
                     if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
+                    if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
                 }
                 if (initial < 0) sequence.DefaultViewpoint = "";
                 else if (initial != _initialView || !string.IsNullOrEmpty(sequence.DefaultViewpoint))
@@ -204,7 +206,32 @@ namespace ImmPlayer.Authoring
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
                 foreach (var picture in active.Values.OfType<SharpQuill.LayerPicture>())
                     if (picture.Data != null) picture.Data.Pixels = null;
+                foreach (var sound in active.Values.OfType<SharpQuill.LayerSound>()) sound.Data = null;
             }
+        }
+
+        private void ReadSound(int id, SharpQuill.LayerSound sound, ulong revision)
+        {
+            Check(Live.GetSoundMix(Id, id, out var mix));
+            Check(Live.GetSoundSpatial(Id, id, out var spatial));
+            if (spatial.Modifier == Live.SoundSpatial.Shape.Frustum)
+                throw new NotSupportedException("Cannot represent a frustum sound modifier in this project.");
+            Check(ImmSoundSource.Capture(Id, id, revision, int.MaxValue - 44, out var source));
+            sound.Data = SharpQuill.QBinReader.WrapPcm16(source.Rate, source.Channels, source.Samples);
+            sound.Gain = mix.Gain;
+            sound.Loop = mix.Loop;
+            sound.SoundType = spatial.Positional ? SharpQuill.SoundType.Positional : SharpQuill.SoundType.Flat;
+            sound.Attenuation = new SharpQuill.SoundAttenuation
+            {
+                Mode = (SharpQuill.SoundAttenuationMode)spatial.Attenuation,
+                Minimum = spatial.Near, Maximum = spatial.Far
+            };
+            sound.Modifiers.Clear();
+            sound.Modifiers.Add(new SharpQuill.SoundModifier
+            {
+                Type = (SharpQuill.SoundModifierType)spatial.Modifier, AngleIn = spatial.AngleX,
+                AngleBand = spatial.Band, AttenOut = spatial.Outside
+            });
         }
 
         private void ReadPicture(int id, SharpQuill.LayerPicture picture, ulong revision)

@@ -209,8 +209,6 @@ namespace ImmPlayer.Authoring
                     "OmittedLayer", path, $"{type ?? "Unknown"} is outside the selected mapping.");
                 return;
             }
-            if (editing && type != "Group" && type != "Paint" && type != "Viewpoint" && type != "Picture")
-                throw new NotSupportedException($"Direct point editing does not yet support {type} at {path}.");
             if (type == "Viewpoint")
             {
                 var viewSettings = layer["Implementation"] as JObject ?? throw new InvalidDataException($"Missing viewpoint settings at {path}.");
@@ -482,6 +480,7 @@ namespace ImmPlayer.Authoring
                 properties.Sound = SoundSettings((JObject)source["Implementation"], path);
                 properties.SoundAudio = ReadQbinSound(reader, sound.DataFileOffset, path);
                 long soundId = Require(document.CreateSoundLayer(parentId, properties), path);
+                projectMapping?.Project?.RememberLayer(soundId, sound);
                 MapAnimation(document, soundId, layer.Animation.Keys, source, path);
                 return;
             }

@@ -186,13 +186,19 @@ internal static class ProjectPrecisionChecks
             Sphere = view.Sphere, TypeStr = "EyeLevel", AllowTranslationY = true });
         group.Children.Add(new LayerPicture("Backdrop") { PictureType = PictureType.TwoD, ViewerLocked = true,
             Data = new PictureData { Width = 2, Height = 1, Pixels = new byte[] { 1, 2, 3, 249, 250, 251 } } });
+        var audio = new LayerSound("Voice") { SoundType = SoundType.Positional, Gain = 0.375f, Loop = true,
+            Attenuation = new SoundAttenuation { Mode = SoundAttenuationMode.Linear, Minimum = 1, Maximum = 8 },
+            Data = QBinReader.WrapPcm16(48000, 1, new short[] { -32768, -128, 0, 127, 32767 }) };
+        audio.Modifiers.Add(new SoundModifier { Type = SoundModifierType.Cone, AngleIn = 0.2f,
+            AngleBand = 0.3f, AttenOut = 0.1f });
+        group.Children.Add(audio);
         sequence.DefaultViewpoint = $"{sequence.RootLayer.Name}/Nested/Home";
         sequence.RootLayer.Children.Add(group);
         string source = Path.Combine(folder, "nested"), copy = Path.Combine(folder, "nested-copy");
         QuillSequenceWriter.Write(sequence, source);
         using var project = new QuillPaintProject(source);
         var snapshot = project.Capture();
-        Require(snapshot.Layers.Count == 6 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
+        Require(snapshot.Layers.Count == 7 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
             !snapshot.Layers[2].Properties.Visible, "Publishing filters discarded a hidden drawing during Open.");
         var compiled = ImmAuthoringCompiler.CompileLayout(snapshot);
         Require(compiled.Succeeded, compiled.Message);
@@ -211,6 +217,9 @@ internal static class ProjectPrecisionChecks
             reference.TypeStr == "EyeLevel", "Viewpoint metadata or image changed.");
         Require(children[3] is LayerPicture backdrop && backdrop.ViewerLocked && !backdrop.Data.HasAlpha &&
             backdrop.Data.Pixels.SequenceEqual(new byte[] { 1, 2, 3, 249, 250, 251 }), "Picture layer changed.");
+        Require(children[4] is LayerSound voice && voice.Loop && voice.Gain == 0.375f &&
+            voice.Data.AudioBytes.SequenceEqual(audio.Data.AudioBytes) &&
+            voice.Modifiers.Single().Type == SoundModifierType.Cone, "Sound source or spatial settings changed.");
         Require(!restored.Visible && restored.Animation.Keys.Opacity.Single().Value == 0.35f &&
             restored.Drawings[0].Data.Strokes[1].Id == 129 &&
             File.ReadAllBytes(Path.Combine(copy, "Quill.qbin")).SequenceEqual(File.ReadAllBytes(Path.Combine(source, "Quill.qbin"))),

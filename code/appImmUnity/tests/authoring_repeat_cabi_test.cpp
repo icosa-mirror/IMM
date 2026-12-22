@@ -301,6 +301,11 @@ static void checkProjectLayout(const Wait &wait)
     const uint8_t rgba[] = {1,2,3,0, 70,80,90,100, 127,24,37,211, 190,202,255,255};
     requireRepeat(picture && ImmExporter_PictureSetImage(picture, 2, 2, 4, 1, rgba, sizeof(rgba)),
         "add project picture");
+    ImmExporterSoundPropertiesC mix{2, 0.375f, 1, 1, 1, 5, 1, 0.3f, 0, 0.5f, 0.1f};
+    void *audio = ImmExporter_CreateSoundLayer(source, group, "Sound", 1, 1, &pose, nullptr, 0, 0, 0, &mix);
+    const int16_t pcm[] = {-32768, 32767, 256, 0, -1, 1, -127, 128};
+    requireRepeat(audio && ImmExporter_SoundSetPcm16(audio, 48000, 1,
+        reinterpret_cast<const uint8_t *>(pcm), sizeof(pcm)), "add project audio");
     const int doc = ImmAuthoring_LoadProjectV1(source);
     ImmExporter_DestroySequence(source);
     requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }),
@@ -308,7 +313,7 @@ static void checkProjectLayout(const Wait &wait)
     Player::LayerInfo info{};
     uint32_t keys = 0;
     ImmAuthoringLayerProperties properties{sizeof(ImmAuthoringLayerProperties), 1};
-    requireRepeat(iPlayer().GetLayerCount(doc) == 5 && iPlayer().GetLayerInfoByIndex(doc, 2, info) &&
+    requireRepeat(iPlayer().GetLayerCount(doc) == 6 && iPlayer().GetLayerInfoByIndex(doc, 2, info) &&
         info.parentId == 1 && std::wcscmp(info.name, L"Detail") == 0 &&
         ImmAuthoring_LayerGetProperties(doc, 1, &properties) == 0 && properties.tx == 0.5f &&
         ImmAuthoring_LayerGetProperties(doc, 2, &properties) == 0 && !properties.visible && properties.opacity == 0.35f &&
@@ -337,19 +342,26 @@ static void checkProjectLayout(const Wait &wait)
     uint8_t copy[sizeof(rgba)]{};
     requireRepeat(ImmAuthoring_CopyPicturePixelsV1(doc, 4, revision.presented, 4, copy, sizeof(copy)) == 0 &&
         !memcmp(rgba, copy, sizeof(rgba)), "unchanged picture pixels including transparent RGB");
+    int32_t audioInfo[4]{};
+    const int16_t *samples = nullptr;
+    void *lease = nullptr;
+    requireRepeat(ImmAuthoring_CaptureSoundPcm(doc, 5, revision.presented, sizeof(pcm), audioInfo, &samples, &lease) == 0 &&
+        audioInfo[0] == 48000 && audioInfo[1] == 1 && audioInfo[2] == 8 && !memcmp(pcm, samples, sizeof(pcm)),
+        "project sound source retains PCM16 samples");
+    ImmAuthoring_ReleaseSoundPcm(lease);
     const uint32_t exclude = 3;
     const uint8_t *included = nullptr, *excluded = nullptr;
     uint64_t includedSize = 0, excludedSize = 0;
     requireRepeat(ImmAuthoring_PublishImmV2(doc, revision.presented, 3, &exclude, 1, &excluded, &excludedSize) == 0 &&
         ImmAuthoring_PublishImmV1(doc, revision.presented, 3, &included, &includedSize) == 0 &&
-        includedSize > excludedSize && iPlayer().GetLayerCount(doc) == 5, "publish without changing the project");
+        includedSize > excludedSize && iPlayer().GetLayerCount(doc) == 6, "publish without changing the project");
     iPlayer().UnloadAllSync();
     for (int views = 0; views <= 1; ++views)
     {
         const auto *data = views ? included : excluded;
         const int loaded = iPlayer().Load(data, views ? includedSize : excludedSize, L"views.imm", {false, false, true});
         requireRepeat(loaded >= 0 && wait([&]() { return ImmAuthoring_Attach(loaded) == 0; }) &&
-            iPlayer().GetLayerCount(loaded) == 3 + views && iPlayer().GetSpawnAreaCount(loaded) == views,
+            iPlayer().GetLayerCount(loaded) == 4 + views && iPlayer().GetSpawnAreaCount(loaded) == views,
             "excluded viewpoints and hidden paint omitted on reload");
         iPlayer().UnloadAllSync();
         ImmAuthoring_ReleasePaintSave(data);

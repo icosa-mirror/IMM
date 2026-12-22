@@ -2382,6 +2382,40 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
                 node.paintRepeats = paint->GetMaxRepeatCount();
                 node.frames.assign(paint->GetFramesData(), paint->GetFramesData() + paint->GetNumFrames());
             }
+            else if (layer->GetType() == From::Type::Sound)
+            {
+                using Sound = ImmExporter::LayerSound;
+                auto *sound = static_cast<Sound *>(layer->GetImplementation());
+                auto *wave = sound ? sound->GetSound() : nullptr;
+                if (!wave || !wave->mData || wave->mRate <= 0 || wave->mBits != 16 ||
+                    (wave->mNumChannels != 1 && wave->mNumChannels != 2)) return IMM_AUTHORING_UNSUPPORTED;
+                node.type = To::Type::Sound;
+                node.audio = std::make_shared<ImmPlayer::Document::PaintLayout::Node::Audio>();
+                auto &audio = *node.audio;
+                if (!audio.source.wave.InitCopy(wave)) return IMM_AUTHORING_OUT_OF_MEMORY;
+                audio.source.duration = float(double(wave->mNumSamples) / wave->mRate);
+                audio.gain = sound->GetGain();
+                audio.loop = sound->GetLooping();
+                audio.play = sound->GetInitialPlaying();
+                auto &spatial = audio.spatial;
+                spatial.type = int(sound->GetType());
+                Sound::AttenuationParameters attenuation{};
+                sound->GetAttenuation(&attenuation);
+                spatial.attenuation = int(attenuation.mType);
+                spatial.nearDistance = attenuation.mMin;
+                spatial.farDistance = attenuation.mMax;
+                Sound::ModifierParameters modifier{};
+                sound->GetModifier(&modifier);
+                spatial.modifier = int(modifier.mType);
+                if (modifier.mType == Sound::ModifierType::DirectionalCone)
+                {
+                    const auto &cone = modifier.mParams.mDirectionalCone;
+                    spatial.angleX = cone.mAngleIn;
+                    spatial.band = cone.mAngleBand;
+                    spatial.outside = cone.mAttenOut;
+                }
+                else if (modifier.mType != Sound::ModifierType::None) return IMM_AUTHORING_UNSUPPORTED;
+            }
             else if (layer->GetType() == From::Type::Picture)
             {
                 auto *picture = static_cast<ImmExporter::LayerPicture *>(layer->GetImplementation());

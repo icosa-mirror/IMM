@@ -251,6 +251,10 @@ Neither a scale change nor preview playback modifies project data.
       Direct pictures support plane and equirectangular projections. The
       native WARP fixture checks RGBA readback including RGB at zero alpha.
       The converter fixture checks the RGB source layout and viewer lock.
+      PCM16 mono and stereo sources now enter the native document directly.
+      The writer reads the original PCM, gain, loop and spatial settings.
+      WARP checks exact samples and the managed fixture checks a positional
+      sound with cone attenuation. Frustum sound modifiers remain unsupported.
    5. [ ] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`. Verify supported representations using
       standard projects before committing to any additional mapping.

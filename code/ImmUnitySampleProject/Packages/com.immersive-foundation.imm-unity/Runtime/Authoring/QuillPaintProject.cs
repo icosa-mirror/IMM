@@ -86,6 +86,11 @@ namespace ImmPlayer.Authoring
                         Populate((LayerPaint)_layers[layer.Id], layer.Drawings, layer.FrameDrawingIds, refreshBounds);
                     else if (_layers[layer.Id] is LayerPicture picture)
                         picture.Data.Pixels = layer.Properties.PictureImage.CopyData();
+                    else if (_layers[layer.Id] is LayerSound sound)
+                    {
+                        var pcm = layer.Properties.SoundAudio;
+                        sound.Data = QBinReader.WrapPcm16(pcm.SampleRate, pcm.Channels, pcm.CopyData());
+                    }
                 }
                 QuillSequenceWriter.Write(_metadata, stage);
             }
@@ -94,6 +99,7 @@ namespace ImmPlayer.Authoring
                 foreach (var paint in _layers.Values.OfType<LayerPaint>())
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
                 foreach (var image in _layers.Values.OfType<LayerPicture>()) image.Data.Pixels = null;
+                foreach (var sound in _layers.Values.OfType<LayerSound>()) sound.Data = null;
             }
         }
 

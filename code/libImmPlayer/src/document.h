@@ -100,6 +100,14 @@ namespace ImmPlayer {
                     bool initial = false;
                 };
                 std::shared_ptr<Viewpoint> viewpoint;
+                struct Audio
+                {
+                    ImmImporter::LayerSound::SourceSwap source;
+                    ImmImporter::LayerSound::Spatial spatial;
+                    float gain = 1;
+                    bool loop = false, play = false;
+                };
+                std::shared_ptr<Audio> audio;
                 std::shared_ptr<std::vector<uint8_t>> picture;
                 int pictureProjection = 0;
                 bool viewerLocked = false;

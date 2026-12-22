@@ -97,7 +97,35 @@ namespace SharpQuill
       if (BaseStream.CanSeek && byteCount > (ulong)(BaseStream.Length - BaseStream.Position))
         throw new EndOfStreamException("Quill sound samples are truncated.");
 
-      byte[] wav = new byte[44 + (int)byteCount];
+      byte[] wav = CreateWaveBuffer(sampleRate, channels, (int)byteCount);
+      int copied = 0;
+      while (copied < (int)byteCount)
+      {
+        int count = Read(wav, 44 + copied, (int)byteCount - copied);
+        if (count == 0)
+          throw new EndOfStreamException("Quill sound samples are truncated.");
+        copied += count;
+      }
+      return new SoundData { AudioBytes = wav, Length = wav.Length };
+    }
+
+    public static SoundData WrapPcm16(int rate, int channels, Array pcm)
+    {
+      if (rate <= 0 || (channels != 1 && channels != 2) || (!(pcm is byte[]) && !(pcm is short[])))
+        throw new InvalidDataException("Expected mono or stereo PCM16 samples.");
+      int size = Buffer.ByteLength(pcm);
+      if (size == 0 || size % (channels * 2) != 0) throw new InvalidDataException("Incomplete PCM16 frame.");
+      byte[] wav = CreateWaveBuffer((uint)rate, (byte)channels, size);
+      Buffer.BlockCopy(pcm, 0, wav, 44, size);
+      return new SoundData { AudioBytes = wav, Length = wav.Length };
+    }
+
+    private static byte[] CreateWaveBuffer(uint sampleRate, byte channels, int byteCount)
+    {
+      const ushort bitsPerSample = 16;
+      ushort blockAlign = (ushort)(channels * 2);
+      uint byteRate = checked(sampleRate * blockAlign);
+      byte[] wav = new byte[checked(44 + byteCount)];
       using (var stream = new MemoryStream(wav))
       using (var writer = new BinaryWriter(stream))
       {
@@ -115,16 +143,7 @@ namespace SharpQuill
         writer.Write(0x61746164u); // data
         writer.Write((uint)byteCount);
       }
-
-      int copied = 0;
-      while (copied < (int)byteCount)
-      {
-        int count = Read(wav, 44 + copied, (int)byteCount - copied);
-        if (count == 0)
-          throw new EndOfStreamException("Quill sound samples are truncated.");
-        copied += count;
-      }
-      return new SoundData { AudioBytes = wav, Length = wav.Length };
+      return wav;
     }
 
     private Stroke ReadStroke(bool rejectUnknownBrushes)

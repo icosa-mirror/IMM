@@ -6161,6 +6161,16 @@ namespace ImmPlayer
             {
                 if (!iCreatePaintDrawings(sequence, layer, node, layout.frameRate, colorSpace)) return false;
             }
+            else if (node.type == Layer::Type::Sound && node.audio)
+            {
+                auto &audio = *node.audio;
+                auto sound = std::make_unique<LayerSound>();
+                if (!sound->Init(audio.loop, audio.play, audio.gain, {}, {},
+                    static_cast<LayerSound::Type>(audio.spatial.type), audio.source.duration, log)) return false;
+                sound->SetSpatial(audio.spatial);
+                std::swap(*sound->GetSound(), audio.source.wave);
+                layer->SetImplementation(sound.release());
+            }
             else if (node.type == Layer::Type::Picture && node.picture)
             {
                 auto picture = std::make_unique<LayerPicture>();
