@@ -246,6 +246,9 @@ Neither a scale change nor preview playback modifies project data.
       attached to a different drawing reopened with byte-identical payloads,
       thumbnail indices and projection metadata. Creating new depth gallery
       images is outside this preservation path.
+      Direct pictures support plane and equirectangular projections. The
+      native WARP fixture checks RGBA readback including RGB at zero alpha.
+      The converter fixture checks the RGB source layout and viewer lock.
    5. [ ] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`. Verify supported representations using
       standard projects before committing to any additional mapping.

@@ -2382,6 +2382,17 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
                 node.paintRepeats = paint->GetMaxRepeatCount();
                 node.frames.assign(paint->GetFramesData(), paint->GetFramesData() + paint->GetNumFrames());
             }
+            else if (layer->GetType() == From::Type::Picture)
+            {
+                auto *picture = static_cast<ImmExporter::LayerPicture *>(layer->GetImplementation());
+                if (!picture || !picture->GetImage()) return IMM_AUTHORING_INVALID_ARGUMENT;
+                node.type = To::Type::Picture;
+                node.pictureProjection = static_cast<int>(picture->GetType());
+                node.viewerLocked = picture->GetIsViewerLocked();
+                auto png = std::make_shared<std::vector<uint8_t>>();
+                if (!iProjectImage(*picture->GetImage(), *png)) return IMM_AUTHORING_VALIDATION_FAILED;
+                node.picture = std::move(png);
+            }
             else if (layer->GetType() == From::Type::SpawnArea)
             {
                 const auto *spawn = static_cast<const ImmExporter::LayerSpawnArea *>(layer->GetImplementation());
@@ -2670,6 +2681,13 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Queue
     memcpy(&spatial, settings, sizeof(spatial));
     try { return iPlayer().QueueSoundSpatial(docId, layerId, spatial); }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CopyPicturePixelsV1(
+    int32_t docId, int32_t layerId, uint64_t revision, uint32_t channels, uint8_t *pixels, uint64_t size)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    return iPlayer().CopyPicturePixels(docId, layerId, revision, channels, pixels, size);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetPictureSettings(int32_t docId, int32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)

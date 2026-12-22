@@ -209,7 +209,7 @@ namespace ImmPlayer.Authoring
                     "OmittedLayer", path, $"{type ?? "Unknown"} is outside the selected mapping.");
                 return;
             }
-            if (editing && type != "Group" && type != "Paint" && type != "Viewpoint")
+            if (editing && type != "Group" && type != "Paint" && type != "Viewpoint" && type != "Picture")
                 throw new NotSupportedException($"Direct point editing does not yet support {type} at {path}.");
             if (type == "Viewpoint")
             {
@@ -467,6 +467,12 @@ namespace ImmPlayer.Authoring
                 properties.PictureViewerLocked = picture.ViewerLocked;
                 properties.PictureImage = ReadQbinImage(reader, picture.DataFileOffset, path, required: true);
                 long pictureId = Require(document.CreatePictureLayer(parentId, properties), path);
+                if (projectMapping.Project != null)
+                {
+                    projectMapping.Project.RememberLayer(pictureId, picture);
+                    var image = properties.PictureImage;
+                    picture.Data = new PictureData { Width = image.Width, Height = image.Height, HasAlpha = image.Channels == 4 };
+                }
                 MapAnimation(document, pictureId, layer.Animation.Keys, source, path);
                 return;
             }

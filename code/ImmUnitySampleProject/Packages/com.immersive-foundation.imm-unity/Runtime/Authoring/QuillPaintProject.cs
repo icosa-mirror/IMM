@@ -81,14 +81,19 @@ namespace ImmPlayer.Authoring
             try
             {
                 foreach (var layer in snapshot.Layers)
+                {
                     if (layer.Type == ImmAuthoringLayerType.Paint)
                         Populate((LayerPaint)_layers[layer.Id], layer.Drawings, layer.FrameDrawingIds, refreshBounds);
+                    else if (_layers[layer.Id] is LayerPicture picture)
+                        picture.Data.Pixels = layer.Properties.PictureImage.CopyData();
+                }
                 QuillSequenceWriter.Write(_metadata, stage);
             }
             finally
             {
                 foreach (var paint in _layers.Values.OfType<LayerPaint>())
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
+                foreach (var image in _layers.Values.OfType<LayerPicture>()) image.Data.Pixels = null;
             }
         }
 

@@ -299,6 +299,10 @@ namespace ImmPlayer.Authoring
         public enum PictureProjection { Plane, Equirectangular, Stereo, CubeCross, CubeStrip }
 
         [DllImport(Library)]
+        internal static extern int ImmAuthoring_CopyPicturePixelsV1(int document, int layer, ulong revision,
+            uint channels, [Out] byte[] pixels, ulong byteCount);
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_GetPictureSettings(int document, int layer, out PictureProjection projection,
             out int locked, out int width, out int height);
         [DllImport(Library)]

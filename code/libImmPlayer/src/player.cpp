@@ -1339,6 +1339,14 @@ namespace ImmPlayer
         return doc ? doc->QueueSoundSpatial(layerId, spatial) : -1;
     }
 
+    int32_t Player::CopyPicturePixels(int docId, uint32_t layer, uint64_t revision, uint32_t channels, uint8_t *pixels, uint64_t size)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || uint64_t(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto *doc = (Document *)mDocuments.GetAddress(docId);
+        return doc->CopyPicturePixels(layer, revision, channels, pixels, size);
+    }
+
     int32_t Player::GetPictureSettings(int docId, uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
     {
         std::lock_guard<std::mutex> guard(mMutex);

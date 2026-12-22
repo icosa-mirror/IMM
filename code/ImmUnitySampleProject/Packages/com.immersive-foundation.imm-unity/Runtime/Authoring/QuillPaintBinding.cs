@@ -168,6 +168,7 @@ namespace ImmPlayer.Authoring
                             ImmDocument.LayerType.Group => new SharpQuill.LayerGroup(),
                             ImmDocument.LayerType.Paint => new SharpQuill.LayerPaint(),
                             ImmDocument.LayerType.SpawnArea => SharpQuill.LayerViewpoint.CreateDefault(),
+                            ImmDocument.LayerType.Picture => new SharpQuill.LayerPicture(),
                             _ => throw new NotSupportedException($"Cannot write a {info.Type} layer to this project.")
                         };
                         _layers.Add(info.Id, layer);
@@ -184,6 +185,7 @@ namespace ImmPlayer.Authoring
                     paths.Add(info.Id, info.Id == native[0].Id ? layer.Name : $"{paths[info.ParentId]}/{layer.Name}");
                     if (layer is SharpQuill.LayerPaint paint) ReadPaint(info, paint, revision, ids);
                     if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
+                    if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
                 }
                 if (initial < 0) sequence.DefaultViewpoint = "";
                 else if (initial != _initialView || !string.IsNullOrEmpty(sequence.DefaultViewpoint))
@@ -200,7 +202,27 @@ namespace ImmPlayer.Authoring
             {
                 foreach (var paint in active.Values.OfType<SharpQuill.LayerPaint>())
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
+                foreach (var picture in active.Values.OfType<SharpQuill.LayerPicture>())
+                    if (picture.Data != null) picture.Data.Pixels = null;
             }
+        }
+
+        private void ReadPicture(int id, SharpQuill.LayerPicture picture, ulong revision)
+        {
+            Check(Live.GetPictureSettings(Id, id, out var type, out bool locked, out int width, out int height));
+            picture.ViewerLocked = locked;
+            picture.PictureType = type switch
+            {
+                Live.PictureProjection.Plane => SharpQuill.PictureType.TwoD,
+                Live.PictureProjection.Equirectangular => SharpQuill.PictureType.ThreeSixty_Equirect_Mono,
+                Live.PictureProjection.Stereo => SharpQuill.PictureType.ThreeSixty_Equirect_Stereo,
+                _ => throw new NotSupportedException("Cannot represent this cubemap projection in a Quill picture.")
+            };
+            bool alpha = picture.Data?.HasAlpha ?? true;
+            int channels = alpha ? 4 : 3;
+            var pixels = new byte[checked(width * height * channels)];
+            Check(Live.ImmAuthoring_CopyPicturePixelsV1(Id, id, revision, (uint)channels, pixels, (ulong)pixels.Length));
+            picture.Data = new SharpQuill.PictureData { Width = width, Height = height, HasAlpha = alpha, Pixels = pixels };
         }
 
         private void ReadViewpoint(int id, int index, SharpQuill.LayerViewpoint view)

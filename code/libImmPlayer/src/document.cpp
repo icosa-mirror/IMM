@@ -3728,6 +3728,24 @@ namespace ImmPlayer
         return result;
     }
 
+    int32_t Document::CopyPicturePixels(uint32_t layerId, uint64_t revision, uint32_t channels,
+        uint8_t *pixels, uint64_t size)
+    {
+        if (!pixels || (channels != 3 && channels != 4)) return -2;
+        if (!mEditing || mPresentedRevision != revision || IsLoadingAsync(&mSequence)) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Picture || !layer->GetLoaded()) return -3;
+        auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+        auto *image = picture ? picture->GetImage() : nullptr;
+        if (!image || image->GetFormat(0) != piImage::FORMAT_I_RGBA || !image->GetData(0)) return -3;
+        const uint64_t count = uint64_t(image->GetXRes()) * image->GetYRes();
+        if (!count || count > SIZE_MAX / 4 || count * channels != size) return -2;
+        const auto *source = static_cast<const uint8_t *>(image->GetData(0));
+        if (channels == 4) memcpy(pixels, source, size_t(size));
+        else for (size_t i = 0; i < count; ++i) memcpy(pixels + 3 * i, source + 4 * i, 3);
+        return 0;
+    }
+
     int32_t Document::GetPictureSettings(uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
     {
         if (!projection || !locked || !width || !height) return -2;
@@ -6142,6 +6160,23 @@ namespace ImmPlayer
             if (node.type == Layer::Type::Paint)
             {
                 if (!iCreatePaintDrawings(sequence, layer, node, layout.frameRate, colorSpace)) return false;
+            }
+            else if (node.type == Layer::Type::Picture && node.picture)
+            {
+                auto picture = std::make_unique<LayerPicture>();
+                if (!picture->Init(static_cast<LayerPicture::ContentType>(node.pictureProjection), node.viewerLocked, log))
+                    return false;
+                piTArray<uint8_t> data;
+                data.Init(0, false);
+                data.Set(node.picture->data(), node.picture->size());
+                data.SetLength(node.picture->size());
+                if (!picture->LoadAssetMemory(data, log, L"png"))
+                {
+                    picture->Deinit();
+                    return false;
+                }
+                picture->importedImage = node.picture;
+                layer->SetImplementation(picture.release());
             }
             else if (node.type == Layer::Type::SpawnArea && node.viewpoint)
             {

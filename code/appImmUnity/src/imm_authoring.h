@@ -362,6 +362,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetSoundSpatial(int
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSpatial(int32_t docId, int32_t layerId, const ImmSoundSpatialV1 *settings);
 // Picture projection: plane, mono or stereo equirectangular, cube cross (4:3), vertical strip (1:6).
 // The locked flag selects viewer-relative placement. Dimensions report decoded pixels.
+// Supply exactly width * height * channels bytes. RGB8 or RGBA8, no colour or orientation changes.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CopyPicturePixelsV1(int32_t docId, int32_t layerId,
+    uint64_t revision, uint32_t channels, uint8_t *pixels, uint64_t size);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPictureSettings(int32_t docId, int32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSettings(int32_t docId, int32_t layerId, int32_t projection, int32_t locked);
 // Prepare copies XYZ + RGBA floats and zero-based triangles without accessing a document.

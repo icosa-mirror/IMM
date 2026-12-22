@@ -265,6 +265,7 @@ namespace ImmPlayer {
         int32_t QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop);
         int32_t GetModelInfo(int docId, uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
         int32_t QueueModelSwap(int docId, uint32_t layerId, uint64_t version, const Document::ModelSwap &asset);
+        int32_t CopyPicturePixels(int docId, uint32_t layer, uint64_t revision, uint32_t channels, uint8_t *pixels, uint64_t size);
         int32_t GetPictureSettings(int docId, uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
         int32_t QueuePictureSettings(int docId, uint32_t layerId, int32_t projection, int32_t locked);
         int32_t GetSoundSpatial(int docId, uint32_t layerId, Document::SoundSpatial &spatial);

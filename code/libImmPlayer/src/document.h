@@ -100,6 +100,9 @@ namespace ImmPlayer {
                     bool initial = false;
                 };
                 std::shared_ptr<Viewpoint> viewpoint;
+                std::shared_ptr<std::vector<uint8_t>> picture;
+                int pictureProjection = 0;
+                bool viewerLocked = false;
                 ImmImporter::Layer::Type type = ImmImporter::Layer::Type::Group;
                 std::wstring name;
                 bool visible = true, timeline = false;
@@ -395,6 +398,7 @@ namespace ImmPlayer {
             int32_t projection = -1;
             bool viewerLocked = false;
         };
+        int32_t CopyPicturePixels(uint32_t layer, uint64_t revision, uint32_t channels, uint8_t *pixels, uint64_t size);
         int32_t GetPictureSettings(uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
         int32_t QueuePictureSettings(uint32_t layerId, int32_t projection, int32_t locked);
         using SoundSpatial = ImmImporter::LayerSound::Spatial;
