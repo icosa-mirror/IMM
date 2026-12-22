@@ -107,7 +107,8 @@ namespace ImmExporter
 
 			Layer* root = sq->GetRoot();
 
-			if (!tiLayer::ExportLayer(fp, root, &delayed, sq->GetFrameRate()))
+			ModelBindings models;
+            if (!tiLayer::ExportLayer(fp, root, &delayed, sq->GetFrameRate(), models))
 				return false;
 
 			iWriteBack64(fp, seqSizeOffset, fp->Tell() - seqSizeOffset - 8);
@@ -117,6 +118,12 @@ namespace ImmExporter
                 std::vector<uint8_t> chunk;
                 if (!sq->GetCameraTrack().Remap(root, mapped, ImmCore::CameraTrack::Mapping::File) || !mapped.AppendChunk(chunk))
                     return false;
+                fp->Write(chunk.data(), chunk.size());
+            }
+            if (!models.entries.empty())
+            {
+                std::vector<uint8_t> chunk;
+                models.AppendChunk(chunk);
                 fp->Write(chunk.data(), chunk.size());
             }
 		}
@@ -129,7 +136,7 @@ namespace ImmExporter
 			for (uint64_t i = 0; i < num; i++)
 			{
 				tiLayer::DelayedSerialization *ds = (tiLayer::DelayedSerialization*)delayed.GetAddress(i);
-				fp->WriteUInt32( static_cast<uint32_t>(ds->mLayer->GetID())); // layer ID
+				fp->WriteUInt32(ds->mLayer->GetType() == Layer::Type::Model ? ds->mFileLayer : ds->mLayer->GetID());
 				ds->mTableOffset = fp->Tell();
 				fp->WriteUInt64(0); // offset
 				fp->WriteUInt64(0); // size

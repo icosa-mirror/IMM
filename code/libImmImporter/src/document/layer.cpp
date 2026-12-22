@@ -234,7 +234,8 @@ namespace ImmImporter
         }
         
         // don't deinit aync loaded layers not loaded (were not inited)
-        if (!mLoaded) return;
+        // Model implementations are initialized before async resource loading.
+        if (!mLoaded && (mType != Type::Model || !mImplementation)) return;
 
 		if (mType == Type::Paint)
 		{

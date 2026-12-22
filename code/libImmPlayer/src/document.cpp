@@ -2576,6 +2576,8 @@ namespace ImmPlayer
                 {
                     auto *model = static_cast<LayerModel *>(layer->GetImplementation());
                     if (!model) return -3;
+                    node.modelShading = uint32_t(model->GetShadingModel());
+                    node.modelWireframe = uint32_t(model->GetRenderWireframe());
                     if (!node.descriptor || model->MeshVersion() != 0)
                     {
                         piTArray<uint8_t> data;

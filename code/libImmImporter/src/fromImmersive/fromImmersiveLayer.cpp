@@ -311,7 +311,7 @@ namespace ImmImporter
 
             bool res = false;
 
-            if (lt == Layer::Type::Model)          res = fiLayerModel::ReadAsset(lp, fp, log);
+            if (lt == Layer::Type::Model)          res = fiLayerModel::ReadAsset(lp, fp, log, asset->mSize);
             else if (lt == Layer::Type::Paint)     res = fiLayerPaint::ReadAsset(lp, fp, log, colorSpace, renderingTechnique, (me->GetTransformToWorld().mFlip != flip3::N));
             else if (lt == Layer::Type::Picture)   res = fiLayerPicture::ReadAsset(lp, fp, log);
             else if (lt == Layer::Type::Sound)     res = fiLayerSound::ReadAsset(lp, fp, log);

@@ -300,6 +300,7 @@ namespace ImmPlayer {
                 std::wstring name;
                 std::vector<uint8_t> wav;
                 std::vector<uint8_t> model;
+                uint32_t modelShading = 0, modelWireframe = 0;
                 std::shared_ptr<const std::vector<uint8_t>> image;
                 float soundDuration = 0;
                 bool writeMix = false;

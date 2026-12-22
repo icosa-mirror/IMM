@@ -87,18 +87,26 @@ namespace ImmImporter
 
 
 
-    static bool iReadAssetTable(piIStream *fp, Sequence* sq, piLog* log)
+    static bool iReadAssetTable(piIStream *fp, Sequence* sq, uint64_t length, const ModelBindings &models)
     {
         const uint32_t num = fp->ReadUInt32();
+        size_t nextModel = 0;
+        if (!models.entries.empty() && (length != 4ull + 20ull * num || models.entries.back().asset >= num))
+            return false;
         for (uint32_t i = 0; i < num; i++)
         {
             const uint32_t layerID = fp->ReadUInt32();
             const uint64_t offset = fp->ReadUInt64();
             const uint64_t size = fp->ReadUInt64();
+            if (nextModel < models.entries.size() && models.entries[nextModel].asset == i)
+            {
+                if (models.entries[nextModel++].layer != layerID || size <= 8 ||
+                    size > 8 + ModelBindings::MaxMeshBytes || offset > UINT64_MAX - size) return false;
+            }
             if (!sq->AddAsset(offset, size))
                 return false;
         }
-        return true;
+        return sq->BindModels(models);
     }
 
     //---------------------
@@ -127,6 +135,7 @@ namespace ImmImporter
 
     static bool iImportStream(piIStream* fp, const wchar_t* filename, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool retainPoints)
     {
+        ModelBindings models;
         int numChunks = 0;
 
         if (sq->GetImportState().activeWorkers.load() == 0)
@@ -190,13 +199,18 @@ namespace ImmImporter
                     return false;
                 }
             }
+            else if (chunkSignature == ModelBindings::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->GetRoot() ||
+                    !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount())) return false;
+            }
             else if (chunkSignature == CameraTrack::Signature)
             {
                 if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
             }
             else if (chunkSignature == kSig_ResTable)
             {
-                if (!iReadAssetTable(fp, sq, log))
+                if (!iReadAssetTable(fp, sq, chunkSize, models))
                 {
                     return false;
                 }
@@ -418,6 +432,7 @@ namespace ImmImporter
     // Synchronous import with stroke collector - loads all strokes and calls collector callbacks
     static bool iImportStreamWithCollector(piIStream* fp, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector)
     {
+        ModelBindings models;
         int numChunks = 0;
 
         if (sq->GetImportState().activeWorkers.load() == 0)
@@ -481,13 +496,18 @@ namespace ImmImporter
                     return false;
                 }
             }
+            else if (chunkSignature == ModelBindings::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->GetRoot() ||
+                    !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount())) return false;
+            }
             else if (chunkSignature == CameraTrack::Signature)
             {
                 if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
             }
             else if (chunkSignature == kSig_ResTable)
             {
-                if (!iReadAssetTable(fp, sq, log))
+                if (!iReadAssetTable(fp, sq, chunkSize, models))
                 {
                     return false;
                 }
@@ -656,6 +676,7 @@ namespace ImmImporter
     {
         Sequence::Type sqType = Sequence::Type::Still;
         uint16_t sqCaps = 0;
+        ModelBindings models;
         int numChunks = 0;
 
         for (;;)
@@ -694,13 +715,18 @@ namespace ImmImporter
                 if (!iReadSceneGraph(fp, sq, log, sqType, sqCaps, renderingTechnique))
                     return false;
             }
+            else if (chunkSignature == ModelBindings::Signature)
+            {
+                if (chunkSize > UINT64_MAX - currentOffset || !sq->GetRoot() ||
+                    !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount())) return false;
+            }
             else if (chunkSignature == CameraTrack::Signature)
             {
                 if (chunkSize > UINT64_MAX - currentOffset || !sq->ReadCameras(*fp, chunkSize)) return false;
             }
             else if (chunkSignature == kSig_ResTable)
             {
-                return iReadAssetTable(fp, sq, log);
+                return iReadAssetTable(fp, sq, chunkSize, models);
             }
 
             if (!fp->Seek(currentOffset + chunkSize, piIStreamArray::SeekMode::SET))

@@ -13,7 +13,7 @@ namespace ImmImporter
             
         LayerImplementation ReadData(ImmCore::piIStream *fp, ImmCore::piLog* log);
             
-        bool ReadAsset(LayerImplementation me, ImmCore::piIStream *fp, ImmCore::piLog* log);
+        bool ReadAsset(LayerImplementation me, ImmCore::piIStream *fp, ImmCore::piLog* log, uint64_t assetBytes = UINT64_MAX);
     }
 
 }

@@ -1,13 +1,32 @@
-# IMM model layer format
+# IMM optional model bindings v1
 
-Model layers use metadata version 1. All scalar fields use the existing IMM
-little-endian representation.
+Models are ordinary empty `Immersiv.Group` descriptors in `Sequence`, with
+asset ID UINT32_MAX. The group carries name, pivot, transform, opacity and keys.
+Readers that skip unknown top-level chunks see these groups without geometry.
+Neither cameras nor models change the base file version. Writers omit an empty
+extension. A player that cannot skip unknown chunks needs a base-only export.
 
-| Metadata field | Type | Values |
+## Wire format
+
+After `Sequence` and before `Restable`, write the eight ASCII bytes
+`Models  ` (two trailing spaces), uint64 payload length, and the following
+little-endian payload. Bounds include all records. The chunk appears at most
+once. Unknown versions are skipped on playback. A hierarchy rewrite must
+refuse unknown versions because it cannot safely remap their references.
+
+| Field | Type | Values |
 | --- | --- | --- |
 | Version | uint32 | 1 |
-| Shading model | uint32 | 0: Unlit; 1: Smooth |
-| Wireframe | uint32 | 0 or 1 |
+| Count | uint32 | 1 through 65536 |
+| Records | Count × 16 bytes | Four uint32 values per model |
+
+Each record contains the group preorder index (root is zero and forbidden),
+resource table index, shading (0 unlit or 1 smooth) and wireframe (0 or 1).
+Both indices increase strictly. The group must have no children, camera or
+base asset. Its resource must belong to that group in the table, with no
+other layer referencing it. Standard absolute offsets include all chunks.
+A reader attaches the model before loading resources. Never store a raw
+source file or rely on an external path for playback.
 
 The asset contains a uint64 byte length followed by the existing `piMesh`
 version-0 serialized payload. Shading and wireframe flags are preserved; the
@@ -31,5 +50,6 @@ and resets the mesh so repeated cleanup is safe. Exporter model assignment
 copies every stream, index array and the bounds through the mesh representation;
 it does not use the generic single-stream `piMesh::Clone` implementation.
 
-The earlier metadata version 0 implementation had no mesh import/export support.
+Older files from this fork with inline `Quill.Model` metadata v1 remain
+readable. The earlier metadata version 0 implementation had no mesh import/export support.
 It is not accepted as a populated model document by the version-1 implementation.

@@ -30,12 +30,13 @@ namespace ImmImporter
 
 
 
-        bool ReadAsset(LayerImplementation implementation, piIStream *fp, piLog* log)
+        bool ReadAsset(LayerImplementation implementation, piIStream *fp, piLog* log, uint64_t assetBytes)
         {
             auto* model = static_cast<LayerModel*>(implementation);
             uint64_t size = 0;
             if (!model || fp->Read(&size, sizeof(size)) != sizeof(size) ||
-                size == 0 || size > 256ull * 1024 * 1024) return false;
+                size == 0 || size > 256ull * 1024 * 1024 ||
+                (assetBytes != UINT64_MAX && assetBytes != size + 8)) return false;
             piTArray<uint8_t> data;
             if (!data.Init(size, false)) return false;
             bool valid = fp->Read(data.GetAddress(0), size) == size &&

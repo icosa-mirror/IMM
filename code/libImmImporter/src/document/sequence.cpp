@@ -3,6 +3,7 @@
 #include "libImmCore/src/libBasics/piStr.h"
 
 #include "sequence.h"
+#include "layerModel3d.h"
 using namespace ImmCore;
 
 namespace ImmImporter
@@ -12,6 +13,39 @@ namespace ImmImporter
 Sequence::Sequence() {}
 
 Sequence::~Sequence() {}
+
+bool Sequence::BindModels(const ModelBindings &models)
+{
+    if (models.entries.empty()) return true;
+    // Never let a binding take over a normal layer or alias its resource.
+    std::unordered_set<uint32_t> assets;
+    for (const auto &b : models.entries)
+    {
+        if (b.layer >= mLayers.GetLength() || b.asset >= mAssetTable.GetLength()) return false;
+        const auto *layer = mLayers.Get(b.layer);
+        if (layer->GetType() != Layer::Type::Group || layer->GetNumChildren() ||
+            layer->GetAssetID() != UINT32_MAX || mCameras.Find(b.layer)) return false;
+        assets.insert(b.asset);
+    }
+    for (uint64_t i = 0; i < mLayers.GetLength(); ++i)
+        if (assets.count(mLayers.Get(i)->GetAssetID())) return false;
+
+    for (const auto &b : models.entries)
+    {
+        auto *model = new LayerModel();
+        if (!model->Init(b.wireframe != 0, static_cast<LayerModel::ShadingModel>(b.shading)))
+        {
+            delete model;
+            return false;
+        }
+        auto *layer = mLayers.Get(b.layer);
+        layer->mChildren.End();
+        layer->mType = Layer::Type::Model;
+        layer->mAssetID = b.asset;
+        layer->SetImplementation(model);
+    }
+    return true;
+}
 
 bool Sequence::ReadCameras(piIStream &stream, uint64_t size)
 {

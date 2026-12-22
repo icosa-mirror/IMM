@@ -113,6 +113,7 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
     struct Group { size_t start; uint32_t remaining; };
     std::vector<Group> parents;
     std::vector<uint32_t> resources;
+    ImmCore::ModelBindings models;
     const auto close = [&](size_t start) {
         put(out, start + 8, static_cast<uint64_t>(out.size() - start - 16));
     };
@@ -133,6 +134,7 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         append(out, node.repeat);
         if (!appendName(out, node.name)) return IMM_AUTHORING_VALIDATION_FAILED;
         size_t sourceEnd = 0;
+        const bool model = node.type == LayerType::Model;
         if (node.descriptor)
         {
             if (node.descriptor > sequenceEnd || sequenceEnd - node.descriptor < 20)
@@ -145,15 +147,15 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             if (name + 4 > sourceEnd || node.timeline > sourceEnd) return IMM_AUTHORING_VALIDATION_FAILED;
             const auto type = name + 4 + read<uint32_t>(src, name);
             if (type + 8 > node.timeline) return IMM_AUTHORING_VALIDATION_FAILED;
-            out.insert(out.end(), src.begin() + type, src.begin() + node.timeline - 4);
+            if (!model) out.insert(out.end(), src.begin() + type, src.begin() + node.timeline - 4);
         }
-        else
+        if (!node.descriptor || model)
         {
             using T = ImmExporter::Layer::Type;
             const auto type = node.type == LayerType::Group ? T::Group :
                 node.type == LayerType::Paint ? T::Paint :
                 node.type == LayerType::Picture ? T::Picture :
-                node.type == LayerType::Model ? T::Model :
+                model ? T::Group :
                 node.type == LayerType::Sound ? T::Sound : T::SpawnArea;
             const char *name = ImmExporter::tiLayer::LayerTypeName(type);
             append(out, static_cast<uint32_t>(strlen(name)));
@@ -161,7 +163,9 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         }
         const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() || node.image || !node.model.empty() ||
             (!node.descriptor && node.type == LayerType::SpawnArea);
-        append(out, hasAsset ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
+        if (model && (!hasAsset || !models.Add({id, uint32_t(resources.size()), node.modelShading, node.modelWireframe})))
+            return IMM_AUTHORING_VALIDATION_FAILED;
+        append(out, hasAsset && !model ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
         if (hasAsset) resources.push_back(id);
         size_t sourceData = 0;
         if (!appendTimeline(out, snapshot, node, sourceData) || sourceData > sourceEnd)
@@ -187,12 +191,7 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
         }
-        else if (!node.descriptor && node.type == LayerType::Model)
-        {
-            append(out, 1u); // Model descriptor version
-            append(out, 0u); // Unlit
-            append(out, 0u); // Solid
-        }
+        else if (model) append(out, 0u); // Empty fallback group, including migrated inline models.
         else if (node.type == LayerType::Picture && node.pictureProjection >= 0)
         {
             append(out, 0u); // Picture descriptor version
@@ -247,7 +246,7 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
     }
     if (!parents.empty()) return IMM_AUTHORING_VALIDATION_FAILED;
     put(out, sequence - 8, static_cast<uint64_t>(out.size() - sequence));
-    // Rebuild camera references against the new preorder. Keep unrelated
+    // Rebuild camera and mesh references against the new preorder. Keep unrelated
     // extension chunks byte-for-byte, and never reinterpret a future version.
     if (table < 16 || sequenceEnd > table - 16) return IMM_AUTHORING_VALIDATION_FAILED;
     for (size_t pos = sequenceEnd; pos < table - 16;)
@@ -261,10 +260,16 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             if (length < 4 || read<uint32_t>(src, pos + 16) != ImmCore::CameraTrack::Version)
                 return IMM_AUTHORING_UNSUPPORTED;
         }
+        else if (read<uint64_t>(src, pos) == ImmCore::ModelBindings::Signature)
+        {
+            if (length < 4 || read<uint32_t>(src, pos + 16) != ImmCore::ModelBindings::Version)
+                return IMM_AUTHORING_UNSUPPORTED;
+        }
         else out.insert(out.end(), src.begin() + pos, src.begin() + next);
         pos = next;
     }
     if (!snapshot.cameras.AppendChunk(out)) return IMM_AUTHORING_VALIDATION_FAILED;
+    models.AppendChunk(out);
     out.insert(out.end(), src.begin() + table - 16, src.begin() + table);
     put(out, out.size() - 8, uint64_t(4 + resources.size() * 20));
     append(out, static_cast<uint32_t>(resources.size()));

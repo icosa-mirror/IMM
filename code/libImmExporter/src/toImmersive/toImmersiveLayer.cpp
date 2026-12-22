@@ -181,10 +181,11 @@ namespace ImmExporter
         }
 
 
-        static bool iExportLayer(piOStream *fp, Layer* la, piArray *delayed, bool *outWasExported, uint32_t fps)
+        static bool iExportLayer(piOStream *fp, Layer* la, piArray *delayed, bool *outWasExported, uint32_t fps, uint32_t &preorder, ModelBindings &models)
         {
             const Layer::Type lt = la->GetType();
 
+            const uint32_t ordinal = preorder++;
             *outWasExported = true;
 
             fp->WriteUInt64(0x736564726579614c); // "Layerdes"
@@ -211,7 +212,7 @@ namespace ImmExporter
             fp->WriteUInt64(piTick::CastInt(la->GetDuration()));
             fp->WriteUInt32(la->GetMaxRepeatCount());
             iWriteString(fp, &la->GetName());
-            iWriteString(fp, LayerTypeName(lt));
+            iWriteString(fp, LayerTypeName(lt == Layer::Type::Model ? Layer::Type::Group : lt));
             const uint64_t assetIDOffset = iWriteForward32(fp, 0xffffffff);
 
             // --- timeline -------------
@@ -227,7 +228,7 @@ namespace ImmExporter
                 {
                     Layer* lc = la->GetChild(i);
                     bool we = false;
-                    if (!iExportLayer(fp, lc, delayed, &we, fps))
+                    if (!iExportLayer(fp, lc, delayed, &we, fps, preorder, models))
                         return false;
                     if (we)
                         numChildrenExported++;
@@ -237,7 +238,13 @@ namespace ImmExporter
             else if(lt == Layer::Type::Model || lt == Layer::Type::Paint || lt == Layer::Type::Picture || lt == Layer::Type::Sound || lt == Layer::Type::SpawnArea)
             {
                 bool res = false;
-                if (lt == Layer::Type::Model)     res = tiLayerModel::ExportData(fp, imp);
+                if (lt == Layer::Type::Model)
+                {
+                    auto *model = static_cast<LayerModel*>(imp);
+                    fp->WriteUInt32(0); // empty group, no asset in the base sequence
+                    res = model && model->GetMesh() && models.Add({ordinal, uint32_t(delayed->GetLength()),
+                        uint32_t(model->GetShadingModel()), uint32_t(model->GetRenderWireframe())});
+                }
                 else if (lt == Layer::Type::Paint)     res = tiLayerPaint::ExportData(fps, fp, imp);
                 else if (lt == Layer::Type::Picture)   res = tiLayerPicture::ExportData(fp, imp);
                 else if (lt == Layer::Type::Sound)     res = tiLayerSound::ExportData(fp, imp);
@@ -247,9 +254,9 @@ namespace ImmExporter
                     return false;
 
                 const uint32_t assetID = static_cast<uint32_t>(delayed->GetLength());
-                iWriteBack32(fp, assetIDOffset, assetID);
+                if (lt != Layer::Type::Model) iWriteBack32(fp, assetIDOffset, assetID);
 
-                DelayedSerialization ds = { la, 0 };
+                DelayedSerialization ds = { la, ordinal, 0 };
                 delayed->Append(&ds, true);
             }
 
@@ -258,10 +265,11 @@ namespace ImmExporter
             return true;
         }
 
-        bool ExportLayer(piOStream *fp, Layer* la, piArray *delayed, uint32_t fps)
+        bool ExportLayer(piOStream *fp, Layer* la, piArray *delayed, uint32_t fps, ModelBindings &models)
         {
             bool wasExported = true;
-            const bool res = iExportLayer(fp, la, delayed, &wasExported, fps);
+            uint32_t preorder = 0;
+            const bool res = iExportLayer(fp, la, delayed, &wasExported, fps, preorder, models);
             if (!wasExported) return false;
             return res;
         }

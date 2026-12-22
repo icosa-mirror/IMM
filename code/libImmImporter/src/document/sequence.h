@@ -1,5 +1,6 @@
 #pragma once
 #include "libImmCore/src/cameraTrack.h"
+#include "libImmCore/src/modelBindings.h"
 #include "libImmCore/src/libBasics/piStreamI.h"
 #include <atomic>
 #include <cstddef>
@@ -24,6 +25,7 @@ class Sequence
     bool mCameraChunk = false;
 public:
     const ImmCore::CameraTrack& GetCameraTrack() const { return mCameras; }
+    bool BindModels(const ImmCore::ModelBindings &models);
     bool ReadCameras(ImmCore::piIStream &stream, uint64_t size);
     const Layer* EvaluateCamera(uint64_t tick, ImmCore::CameraTrack::Lens &lens, int32_t layerId = -1) const;
 

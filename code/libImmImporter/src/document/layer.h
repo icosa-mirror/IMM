@@ -321,6 +321,7 @@ namespace ImmImporter
 		bool Recurse(VisitorF v, int level, unsigned int child, bool instance, bool doNotRecurseCollapsedGroups, bool doNotRecurseHiddenGroups, bool doNotRecurseLockedGroups, bool doPostExec);
 
 	private:
+        friend class Sequence;
 		bool iCalcFullName(void);
         bool CanEvaluateInContext(const EvaluationContext * context) const;
 
