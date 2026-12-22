@@ -123,6 +123,9 @@ After handoff the native drawing owns the points. The sample reads current
 layer properties, hierarchy, keys, exposures and point sources for staged
 Save, Save as and copies. Unsupported channels fail before installation.
 On-screen comparison, real Quill acceptance and device measurements remain open.
+New also uses the direct path when opted in. The managed test created a
+30 fps blank project in memory and reopened its first standard save with
+the default viewpoint, empty drawing and first exposure intact.
 
 1. [ ] Start with one static paint layer. Read a standard Quill drawing with
    SharpQuill, create the editable sources directly, display it, modify one

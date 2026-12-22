@@ -257,5 +257,13 @@ internal static class ProjectPrecisionChecks
         ReportFileConversion(layer, decoded, saved);
         CheckDirectPath(folder, original);
         CheckHierarchy(folder);
+        using var blank = QuillPaintProject.CreateBlank(30, new UnityEngine.Color(0.3f, 0.3f, 0.3f, 1));
+        string firstSave = Path.Combine(folder, "blank");
+        ImmProjectFiles.SaveStandard(firstSave, false, null, blank.WriteToStage);
+        using var opened = new QuillPaintProject(firstSave);
+        var layout = opened.Capture();
+        Require(layout.FrameRate == 30 && layout.Layers.Count == 2 && layout.Layers[0].Properties.SpawnAreaIsDefault &&
+            layout.Layers[1].Drawings.Single().Strokes.Count == 0 && layout.Layers[1].Frames.Count == 1,
+            "New project did not retain its frame rate, initial viewpoint and empty drawing.");
     }
 }

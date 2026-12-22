@@ -158,6 +158,18 @@ namespace ImmPlayer
         private void NewDocument(int rate)
         {
             // Blank documents always pick a destination before their first save.
+            if (directQuillEditing)
+            {
+                if (!ImmLiveDrawingEdits.SupportsProjectEditing)
+                    throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
+                var project = QuillPaintProject.CreateBlank(rate, new Color(0.6f, 0.6f, 0.6f).linear);
+                Unload();
+                openingProject = project;
+                file = "Untitled";
+                load = StartCoroutine(LoadFile(file, file, blank: true));
+                parkNewDocument = true;
+                return;
+            }
             if (!blankTemplates.TryGetValue(rate, out string template) || !File.Exists(template))
                 blankTemplates[rate] = template = ExportBlankTemplate(rate);
             file = template;
@@ -741,7 +753,7 @@ namespace ImmPlayer
             });
         }
 
-        private IEnumerator LoadFile(string path, string source, int omitted = 0)
+        private IEnumerator LoadFile(string path, string source, int omitted = 0, bool blank = false)
         {
             loading = true;
             // Wait for native retirement of the prior document before reusing IDs.
@@ -774,7 +786,7 @@ namespace ImmPlayer
                 lastCopyPath = null;
                 loadedPath = source;
                 partialProject = omitted != 0;
-                floorGridVisible = blankTemplates.ContainsValue(source);
+                floorGridVisible = blank || blankTemplates.ContainsValue(source);
             });
             if (document == null)
             {

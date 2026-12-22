@@ -18,6 +18,48 @@ namespace ImmPlayer.Authoring
         private readonly HashSet<long> _edited = new HashSet<long>();
         private uint _highestStrokeId;
 
+        public static QuillPaintProject CreateBlank(int frameRate, UnityEngine.Color background)
+            => new QuillPaintProject(frameRate, background);
+
+        private QuillPaintProject(int frameRate, UnityEngine.Color background)
+        {
+            _metadata = Sequence.CreateDefault();
+            _metadata.Framerate = frameRate;
+            _metadata.BackgroundColor = new Color(background.r, background.g, background.b);
+            var root = _metadata.RootLayer;
+            var view = (LayerViewpoint)root.Children[0];
+            view.Name = "Initial viewpoint";
+            _metadata.DefaultViewpoint = $"{root.Name}/{view.Name}";
+            var paint = new LayerPaint("Paint", true) { Framerate = frameRate, MaxRepeatCount = 1 };
+            root.Children.Add(paint);
+            _document = Require(ImmAuthoringDocument.Create(ExportSequenceType.Animated, checked((uint)frameRate), background));
+            try
+            {
+                var group = ImmAuthoringLayerProperties.Default(root.Name);
+                group.IsTimeline = root.Animation.Timeline;
+                group.DurationTicks = (long)root.Animation.Duration;
+                var configured = _document.SetRootProperties(group);
+                if (!configured.Succeeded) throw new InvalidOperationException(configured.Message);
+                var home = ImmAuthoringLayerProperties.Default(view.Name);
+                home.SpawnAreaIsDefault = true;
+                home.SpawnAreaFloorLevel = true;
+                home.SpawnAreaVolumeOffset = new UnityEngine.Vector3(view.Sphere.X, view.Sphere.Y, view.Sphere.Z);
+                home.SpawnAreaVolumeExtent = new UnityEngine.Vector3(view.Sphere.W, view.Sphere.W, view.Sphere.W);
+                home.SpawnAreaAllowTranslationX = view.AllowTranslationX;
+                home.SpawnAreaAllowTranslationY = view.AllowTranslationY;
+                home.SpawnAreaAllowTranslationZ = view.AllowTranslationZ;
+                RememberLayer(Require(_document.CreateSpawnAreaLayer(0, home)), view);
+                long layer = Require(_document.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(paint.Name)));
+                RememberLayer(layer, paint);
+                var frame = _document.AppendFrame(layer, Require(_document.CreateDrawing(layer)));
+                if (!frame.Succeeded) throw new InvalidOperationException(frame.Message);
+            }
+            catch { _document.Dispose(); throw; }
+
+            static T Require<T>(ImmAuthoringResult<T> result) => result.Succeeded ? result.Value :
+                throw new InvalidOperationException(result.Message);
+        }
+
         public QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
         {
             options = options ?? ImmAuthoringOperationOptions.Default;
@@ -64,8 +106,7 @@ namespace ImmPlayer.Authoring
             return result.Value;
         }
 
-        // Restrict edits to point replacement until the project metadata can
-        // follow structural operations such as split, reorder and duplicate.
+        // Pre-handoff edits use the same point storage as the converter.
         internal void ReplacePoints(long strokeId, IReadOnlyList<PaintPoint> points)
         {
             var header = _headers[strokeId];
