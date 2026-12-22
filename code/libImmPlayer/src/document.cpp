@@ -754,6 +754,7 @@ namespace ImmPlayer
         mRequestedPlaybackCommand = 0;
         mCompletedPlaybackCommand = 0;
         mPlaybackRequestStatus = PlaybackRequestStatus::None;
+        mAdoptedPaint = false;
         mRequestedRevision = 0;
         mPreparedRevision = 0;
         mPresentedRevision = 0;
@@ -2420,6 +2421,36 @@ namespace ImmPlayer
         return true;
     }
 
+    int32_t Document::AdoptProjectPaint(uint32_t *frameRate)
+    {
+        // Opt in only for a freshly attached editor. The playback path and
+        // hosts that own their geometry retain the original packing policy.
+        if (!mEditing || mFileType == ImportType::EditablePaint || !mSequence.GetRoot() ||
+            mRequestedRevision || HasUnpublishedEdits() || IsLoadingAsync(&mSequence)) return -4;
+        DrawingStatic::Sources empty;
+        const auto sources = [&empty](const DrawingHandleEntry &entry) -> DrawingStatic::Sources * {
+            auto *paint = static_cast<LayerPaint *>(entry.mLayer->GetImplementation());
+            if (!paint || entry.mDrawingIndex >= paint->GetNumDrawings()) return nullptr;
+            auto *drawing = dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry.mDrawingIndex));
+            if (!drawing) return nullptr;
+            if (!drawing->GetNumStrokes()) return &empty;
+            return drawing->mSources && drawing->mSources->size() == drawing->GetNumStrokes()
+                ? drawing->mSources.get() : nullptr;
+        };
+        uint64_t total = 0;
+        for (const auto &entry : mDrawingHandles)
+        {
+            auto *strokes = sources(entry);
+            if (!strokes || (total += strokes->size()) >= 0x80000000ull) return -3;
+        }
+        uint32_t id = 0;
+        for (const auto &entry : mDrawingHandles)
+            for (auto &stroke : *sources(entry)) stroke->mSourceId = ++id;
+        *frameRate = mSequence.GetFrameRate();
+        mAdoptedPaint = true;
+        return 0;
+    }
+
     bool Document::DetachEditing(void)
     {
         if (!mEditing || !mOpenDrawingCreations.empty() || !mOpenGeometryEdits.empty() ||
@@ -2443,6 +2474,7 @@ namespace ImmPlayer
         mSequence.ResetDefaultActionHistory();
         iUpdateSoundMonitors(mSequence.GetRoot(), false, true);
         mEditing = false;
+        mAdoptedPaint = false;
         return true;
     }
 
@@ -2942,7 +2974,7 @@ namespace ImmPlayer
         auto *drawing = paint != nullptr ? dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry->mDrawingIndex)) : nullptr;
         if (drawing == nullptr)
             return -3;
-        if (mFileType == ImportType::EditablePaint)
+        if (mFileType == ImportType::EditablePaint || mAdoptedPaint)
         {
             // The displayed stroke can have fewer points than the source.
             // Reproject edited strokes so alpha changes can restore a point.
@@ -4589,7 +4621,7 @@ namespace ImmPlayer
         {
             return -4;
         }
-        if (mFileType == ImportType::EditablePaint)
+        if (mFileType == ImportType::EditablePaint || mAdoptedPaint)
             return iBuildProjectGeometry(edit, activeStatic, replacement);
         float packingScale = edit.mBiggestStroke;
         if (incremental && edit.mMode != GeometryEditMode::RemoveAppended)

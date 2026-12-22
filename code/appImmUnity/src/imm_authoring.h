@@ -333,6 +333,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadProjectV2(
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CaptureModelV1(
     int32_t docId, int32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_ProjectVersion(void);
+// Opt into tagged source editing for an existing retained IMM before its first edit.
+// This cannot recover precision already lost when the IMM was encoded.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_AdoptProjectPaintV1(int32_t docId, uint32_t *frameRate);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerSetPivot(int32_t docId,

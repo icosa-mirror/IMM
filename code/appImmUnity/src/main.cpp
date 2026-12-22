@@ -2324,7 +2324,7 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ProjectVersion(void)
 {
-    return 2; // Direct layout, tagged source geometry and embedded project meshes.
+    return 3; // Also supports adopting retained IMM geometry for project editing.
 }
 
 static bool iProjectImage(const ImmCore::piImage &image, std::vector<uint8_t> &png)
@@ -2515,6 +2515,14 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
         return iPlayer().LoadPaint(std::move(layout));
     }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_AdoptProjectPaintV1(
+    int32_t docId, uint32_t *frameRate)
+{
+    if (!frameRate) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int attached = iRequireAttachedAuthoringDocument(docId);
+    return attached ? attached : iPlayer().AdoptProjectPaint(docId, frameRate);
 }
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Attach(int32_t docId)

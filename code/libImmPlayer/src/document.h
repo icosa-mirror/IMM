@@ -273,6 +273,7 @@ namespace ImmPlayer {
         //----------------------------------------------------------------------
 
         bool AttachEditing(void);
+        int32_t AdoptProjectPaint(uint32_t *frameRate);
         bool DetachEditing(void);
         bool DiscardPendingEdits(void);
         bool IsEditing(void) const { return mEditing; }
@@ -485,6 +486,7 @@ namespace ImmPlayer {
 
     private:
         bool mEditing = false;
+        bool mAdoptedPaint = false;
         void GetSpawnAreaPoseState(int spawnAreaId, SpawnAreaPoseState & pose);
         int64_t mRangeStart = 0, mRangeEnd = 0;
         uint64_t mEvaluationRevision = 0;

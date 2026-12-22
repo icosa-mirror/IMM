@@ -147,6 +147,7 @@ namespace ImmPlayer {
         //----------------------------------------------------------------------
 
         bool AttachEditing(int docId);
+        int32_t AdoptProjectPaint(int docId, uint32_t *frameRate);
         bool DetachEditing(int docId);
         bool DiscardPendingEdits(int docId);
         bool IsEditing(int docId);

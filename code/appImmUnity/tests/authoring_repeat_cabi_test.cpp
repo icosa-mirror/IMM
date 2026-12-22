@@ -282,7 +282,7 @@ static void checkPreparedStrokeAppend()
 template <typename Wait>
 static void checkProjectLayout(const Wait &wait)
 {
-    requireRepeat(ImmAuthoring_ProjectVersion() >= 2, "direct project capability");
+    requireRepeat(ImmAuthoring_ProjectVersion() >= 3, "direct project capability");
     void *source = ImmExporter_CreateSequence(1, 0, 0.12f, 0.25f, 0.4f, 24, 0, 0, 0, 0);
     ImmExporterTransformC pose{0.5f, 0, -2, 0, 0, 0, 1, 1};
     void *group = ImmExporter_CreateGroupLayer(source, nullptr, "Group", 1, 1, &pose, nullptr, 1, 12600, 2);
@@ -556,6 +556,10 @@ static void checkDirectPaint(const Wait &wait)
         info.biggestStroke == fine && actual[1].width > 0 && actual[1].width != points[1].width,
         "published geometry uses the standard paint scale and codec");
     requireRepeat(actual[1].py > actual[0].py, "accumulated movement reaches the published grid");
+    uint32_t importedRate = 0, importedId = 0;
+    requireRepeat(ImmAuthoring_AdoptProjectPaintV1(loaded, &importedRate) == 0 &&
+        ImmAuthoring_DrawingReadStrokeV2(loaded, layer, first, revisions.presented, 0, &info, 2, actual, &importedId) == 0 &&
+        importedId != 0, "assign source identities when adopting an imported IMM");
     ImmPlayer::PaintPreview::Stroke sourceStroke, preview;
     for (const auto &p : points)
         sourceStroke.mPoints.push_back({ImmCore::vec3(p.px, p.py, p.pz), ImmCore::vec3(p.nx, p.ny, p.nz),
@@ -577,6 +581,19 @@ static void checkDirectPaint(const Wait &wait)
             ImmCore::piQuantize::ibits15(ImmCore::piQuantize::bits15(p.mWidth / extent)) * extent == decoded.width,
             "live packed opacity and width match publication");
     }
+    actual[1].width = 0.000173913f;
+    element.points = actual;
+    element.reserved = 0;
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(loaded, layer, first, revisions.presented, &zero, &geometry) == 0,
+        "edit an imported stroke");
+    uint64_t edited = 0;
+    requireRepeat(ImmAuthoring_Commit(loaded, &edited) == 0 && wait([&]() {
+        ImmAuthoringCommitStatus status{sizeof(ImmAuthoringCommitStatus), 1};
+        return ImmAuthoring_GetCommitStatus(loaded, edited, &status) == 0 && status.state == IMM_AUTHORING_COMMIT_PRESENTED;
+    }), "present imported stroke edit");
+    uint32_t retainedId = 0;
+    requireRepeat(ImmAuthoring_DrawingReadStrokeV2(loaded, layer, hold, edited, 0, &info, 2, points, &retainedId) == 0 &&
+        retainedId == importedId && !std::memcmp(actual, points, sizeof(points)), "new edits retain full precision after import");
     iPlayer().UnloadAllSync();
     ImmAuthoring_ReleasePaintSave(bytes);
     std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1 rescale=1 publication=1");

@@ -657,6 +657,13 @@ namespace ImmPlayer
         return doc->AttachEditing();
     }
 
+    int32_t Player::AdoptProjectPaint(int docId, uint32_t *frameRate)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document *doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->AdoptProjectPaint(frameRate) : -1;
+    }
+
     bool Player::IsEditing(int docId)
     {
         std::lock_guard<std::mutex> guard(mMutex);
