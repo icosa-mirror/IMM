@@ -2,21 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
-using ImmStrokeReader;
-using SharpQuill;
 
 namespace ImmPlayer
 {
-    // Quill.json and Quill.qbin are the portable project. For features the
-    // Quill writer cannot encode, retain the exact native revision alongside
-    // them. Never use it after a change to either authoritative Quill file.
+    // Install the standard Quill files and optional editor settings together.
     internal static class ImmProjectFiles
     {
         private const string Manifest = "Quill.json", Data = "Quill.qbin", State = "State.json";
-        private const string Extra = "ImmEditor.snapshot", Index = "ImmEditor.snapshot.v1";
         private const string CameraEdits = Authoring.QuillPaintProject.CameraEditsFile;
         private const string LayerEdits = Authoring.QuillPaintProject.LayerEditsFile;
-        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, LayerEdits, Manifest };
+        private static readonly string[] Files = { Data, State, CameraEdits, LayerEdits, Manifest };
 
         private static string Digest(string path)
         {
@@ -36,73 +31,6 @@ namespace ImmPlayer
             return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits} {settings}";
         }
 
-        private static string Stamp(string folder) =>
-            $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {Digest(Path.Combine(folder, Extra))}";
-
-        public static bool Restore(string folder, string destination, out bool stale)
-        {
-            string index = Path.Combine(folder, Index);
-            string extra = Path.Combine(folder, Extra);
-            stale = File.Exists(index) || File.Exists(extra);
-            if (!File.Exists(index) || !File.Exists(extra) || new FileInfo(index).Length > 256 ||
-                File.ReadAllText(index) != Stamp(folder)) return false;
-            File.Copy(extra, destination);
-            stale = false;
-            return true;
-        }
-
-        public static void Save(string folder, bool replace, Action<string> capture, string sourceFolder)
-        {
-            StageProject(folder, replace, sourceFolder, stage =>
-            {
-                if (replace && (File.Exists(Path.Combine(folder, CameraEdits)) ||
-                                File.Exists(Path.Combine(folder, LayerEdits))))
-                    throw new IOException("This project has supplemental edits. Use Save as.");
-                string native = Path.Combine(stage, Extra);
-                capture(native);
-                var result = SharpQuillCompat.ReadEditorHierarchy(native);
-                bool supplement = false;
-                foreach (var issue in result.Issues)
-                {
-                    switch (issue.Code)
-                    {
-                        case SharpQuillConversionIssueCode.RootMetadataNotPreserved:
-                        case SharpQuillConversionIssueCode.StrokeMetadataNotPreserved:
-                        case SharpQuillConversionIssueCode.ViewpointMetadataNotPreserved:
-                            break;
-                        case SharpQuillConversionIssueCode.AnimationNotPreserved:
-                        case SharpQuillConversionIssueCode.SoundMetadataNotPreserved:
-                        case SharpQuillConversionIssueCode.ModelGeometryNotPreserved:
-                        case SharpQuillConversionIssueCode.CameraTrackNotPreserved:
-                            supplement = true;
-                            break;
-                        default:
-                            throw new InvalidDataException(issue.Message);
-                    }
-                }
-                if (!result.Succeeded) throw new InvalidDataException("Unable to read the edited hierarchy.");
-                var project = result.Sequence;
-                if (sourceFolder != null)
-                {
-                    var original = QuillSequenceReader.ReadMetadata(sourceFolder);
-                    if (original.Gallery?.Pictures.Count > 0)
-                    {
-                        using var stream = File.OpenRead(Path.Combine(sourceFolder, Data));
-                        using var reader = new QBinReader(stream);
-                        QuillSequenceReader.ReadGalleryData(original.Gallery, reader);
-                        project.Gallery = original.Gallery;
-                    }
-                    project.Metadata = original.Metadata;
-                    project.ExportStart = original.ExportStart;
-                    project.ExportEnd = original.ExportEnd;
-                    project.CameraResolution = original.CameraResolution;
-                }
-                QuillSequenceWriter.Write(project, stage);
-                if (supplement) File.WriteAllText(Path.Combine(stage, Index), Stamp(stage));
-                else File.Delete(native);
-            });
-        }
-
         internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject,
             Func<string> selectedCamera = null)
             => StageProject(folder, false, sourceFolder, writeProject, selectedCamera);
@@ -116,8 +44,6 @@ namespace ImmPlayer
                 writeProject(stage);
                 nextStamp = ProjectStamp(stage);
                 if (!replace) return;
-                if (File.Exists(Path.Combine(folder, Extra)) || File.Exists(Path.Combine(folder, Index)))
-                    throw new IOException("This project contains editor extras. Use Save as.");
                 if (expectedStamp == null || ProjectStamp(folder) != expectedStamp)
                     throw new IOException("Project changed on disk. Use Save as.");
             }, selectedCamera);

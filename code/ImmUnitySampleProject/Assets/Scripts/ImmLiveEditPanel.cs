@@ -151,53 +151,19 @@ namespace ImmPlayer
 
         private bool parkNewDocument;
 
-        private readonly Dictionary<int, string> blankTemplates = new();
-
         private void NewDocument() => NewDocument(24);
 
         private void NewDocument(int rate)
         {
-            // Blank documents always pick a destination before their first save.
-            if (directQuillEditing)
-            {
-                if (!ImmLiveDrawingEdits.SupportsProjectEditing)
-                    throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
-                var project = QuillPaintProject.CreateBlank(rate, new Color(0.6f, 0.6f, 0.6f).linear);
-                Unload();
-                openingProject = project;
-                file = "Untitled";
-                load = StartCoroutine(LoadFile(file, file, blank: true));
-                parkNewDocument = true;
-                return;
-            }
-            if (!blankTemplates.TryGetValue(rate, out string template) || !File.Exists(template))
-                blankTemplates[rate] = template = ExportBlankTemplate(rate);
-            file = template;
-            BeginLoad();
+            if (!ImmLiveDrawingEdits.SupportsProjectEditing)
+                throw new NotSupportedException("Quill editing requires an updated native IMM plugin.");
+            var project = QuillPaintProject.CreateBlank(rate, new Color(0.6f, 0.6f, 0.6f).linear);
+            Unload();
+            openingProject = project;
+            file = "Untitled";
+            load = StartCoroutine(LoadFile(file, blank: true));
             parkNewDocument = true;
         }
-
-        private static string ExportBlankTemplate(int rate)
-        {
-            var background = new Color(0.6f, 0.6f, 0.6f).linear;
-            using var sequence = ExportSequence.Create(ExportSequenceType.Animated, (uint)rate, background, default);
-            var initial = sequence?.CreateSpawnAreaLayer("Initial viewpoint", floorLevel: true);
-            if (initial == null || !sequence.SetInitialSpawnArea(initial))
-                throw new InvalidOperationException("Could not create the initial viewpoint.");
-            var paint = sequence.CreatePaintLayer("Paint");
-            using (var drawing = paint?.CreateDrawing())
-            {
-                if (drawing == null || !drawing.Init(0))
-                    throw new InvalidOperationException("Could not create a blank drawing.");
-                drawing.AddFrame();
-            }
-            // Load through the same native attach and save-copy path as an existing file.
-            string path = Path.Combine(Application.temporaryCachePath, rate == 24 ? "Untitled.imm" : $"Untitled-{rate}fps.imm");
-            if (!sequence.ExportToFile(path))
-                throw new IOException("Could not write the blank document.");
-            return Path.GetFullPath(path);
-        }
-
 
         private void Update()
         {
@@ -719,21 +685,12 @@ namespace ImmPlayer
             if (!IsQuill(path) || (replace && (!HasSaveTarget || path != loadedPath)))
                 throw new InvalidOperationException("Choose a new Quill project.");
             string folder = Path.GetDirectoryName(path);
-            string source = HasSaveTarget || (boundProject != null && partialProject && IsQuill(loadedPath))
-                ? Path.GetDirectoryName(loadedPath) : null;
-            if (boundProject != null)
-            {
-                string CameraPath() => boundProject.SelectedCameraPath;
-                if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage, CameraPath);
-                else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp, CameraPath);
-            }
-            else ImmProjectFiles.Save(folder, replace, destination =>
-            {
-                int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
-                if (result == -3)
-                    throw new InvalidOperationException("Cannot save. Check hidden base layers and legacy timeline formats.");
-                N.Check(result);
-            }, source);
+            if (boundProject == null)
+                throw new InvalidOperationException("Saving a project requires an editable document.");
+            string source = IsQuill(loadedPath) ? Path.GetDirectoryName(loadedPath) : null;
+            string CameraPath() => boundProject.SelectedCameraPath;
+            if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage, CameraPath);
+            else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp, CameraPath);
             if (mode != SaveMode.Copy)
             {
                 file = loadedPath = path;
@@ -758,11 +715,11 @@ namespace ImmPlayer
                     throw new InvalidDataException("Choose an IMM file or a Quill project.");
                 Unload();
                 file = path;
-                load = StartCoroutine(LoadFile(path, path));
+                load = StartCoroutine(LoadFile(path));
             });
         }
 
-        private IEnumerator LoadFile(string path, string source, int omitted = 0, bool blank = false)
+        private IEnumerator LoadFile(string path, int omitted = 0, bool blank = false)
         {
             loading = true;
             // Wait for native retirement of the prior document before reusing IDs.
@@ -770,8 +727,6 @@ namespace ImmPlayer
             while (retiring >= 0 && ImmNativePlugin.IsDocumentActive(retiring))
             { if (Time.realtimeSinceStartup > deadline) { loading = false; Log("Previous unload is still pending; retry Load."); yield break; } yield return null; }
             retiring = -1;
-            DeleteConversion(retiredImport);
-            retiredImport = null;
             manager = ImmPlayerManager.Instance;
             while ((!manager.IsInitialized || ImmNativePlugin.IsReadyForDocumentLoad() == 0) && Time.realtimeSinceStartup < deadline)
                 yield return null;
@@ -784,7 +739,7 @@ namespace ImmPlayer
             Run(() =>
             {
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
-                if (openingProject != null && importedFile == null)
+                if (openingProject != null)
                 {
                     boundProject = new QuillPaintBinding(manager, path, openingProject);
                     document = boundProject.Document;
@@ -793,10 +748,9 @@ namespace ImmPlayer
                 savedRevision = 0;
                 quickCopyBase = null;
                 lastCopyPath = null;
-                loadedPath = source;
-                // Migrate a matching legacy snapshot into a fresh folder.
-                partialProject = omitted != 0 || (openingProject != null && importedFile != null);
-                floorGridVisible = blank || blankTemplates.ContainsValue(source);
+                loadedPath = path;
+                partialProject = omitted != 0;
+                floorGridVisible = blank;
             });
             if (document == null)
             {
@@ -806,7 +760,7 @@ namespace ImmPlayer
                 Log("Native load could not start.");
                 yield break;
             }
-            if (boundProject == null && openingProject == null) { document.Show(); document.Resume(); }
+            if (boundProject == null) { document.Show(); document.Resume(); }
             bool queued = false;
             while (document != null)
             {
@@ -816,14 +770,13 @@ namespace ImmPlayer
                     int result = queued ? 0 : ImmLiveDrawingEdits.Attach(Doc);
                     if (result == 0)
                     {
-                        if (boundProject != null || openingProject != null)
+                        if (boundProject != null)
                         {
                             bool ready;
                             try
                             {
                                 if (!queued)
                                 {
-                                    boundProject ??= new QuillPaintBinding(manager, document, openingProject);
                                     boundProject.QueueInitialGeometry(RestoreProjectLayer);
                                     openingProject = null;
                                     queued = true;
@@ -841,7 +794,7 @@ namespace ImmPlayer
                             document.Show();
                             document.Resume();
                         }
-                        else if (directQuillEditing && !IsQuill(source) && canSavePaint)
+                        else if (canSavePaint)
                         {
                             try
                             {
@@ -862,7 +815,7 @@ namespace ImmPlayer
                         if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
                         else if (selectedViewpoint >= 0) MoveToViewpoint();
                         else FrameScene();
-                        string name = IsQuill(source) ? DocumentStem(source) : Path.GetFileName(source);
+                        string name = IsQuill(path) ? DocumentStem(path) : Path.GetFileName(path);
                         Log(omitted > 0 ? $"{name} opened with {omitted} omitted item(s)." : $"Attached live session: {name}");
                         yield break;
                     }
@@ -885,11 +838,6 @@ namespace ImmPlayer
             boundProject = null;
             projectStamp = null;
             projectFlagsChanged = false;
-            if (importedFile != null)
-            {
-                retiredImport = importedFile;
-                importedFile = null;
-            }
             navigation = new ImmWorkspaceNavigation();
             RestorePreviewCamera();
             ReleaseTimelineCapture();
@@ -1020,8 +968,6 @@ namespace ImmPlayer
             ReleaseTimelineCapture();
             CancelImport();
             if (document != null && manager != null) Unload();
-            DeleteConversion(retiredImport);
-            DeleteConversion(importedFile);
         }
     }
 }

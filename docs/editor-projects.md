@@ -12,25 +12,20 @@
    Replacing an existing project preserves unrelated files. A failed install
    attempts to restore the old files. A multi-file replacement is not atomic
    across a power failure.
-4. The portable writer preserves supported layer hierarchy, transforms, keys,
-   paint, pictures, sound and viewpoints. Stroke IDs are regenerated and
-   geometry can be requantized. Arbitrary Quill projects cannot be round-tripped
-   losslessly. Keep originals of external projects.
+4. Quill projects retain the original stroke values and stroke IDs for
+   supported artwork. An imported IMM supplies the precision in that file.
+   The editor requires native project API 3.
 
-## Editor companion
+## Optional editor settings
 
-The Quill writer does not yet encode mesh geometry, directed camera lenses
-and cuts, and certain animation or audio properties. The portable hierarchy
-uses groups for camera and model transforms. When these features require it,
-the folder also contains ImmEditor.snapshot (the full native revision) and
-ImmEditor.snapshot.v1 (SHA-256 digests of the manifest, drawing data and
-snapshot). These files can substantially increase project size. Quill itself
-only gets the portable content.
+1. `ImmEditor.cameras.v1` stores camera cuts and per-camera aspect ratios
+   when a single project resolution cannot describe them.
+2. `ImmEditor.layers.v1` stores Draw In Time and Loop keys, box viewpoint
+   limits, cubemap layouts and sound frustum settings.
 
-The editor reopens the exact revision only when all three digests match.
-If a file changed externally, the browser offers to open the Quill content
-without editor extras. Save then requires a new project folder. Removing
-both companion files also leaves only portable content.
+The standard Quill files contain the artwork and supported animation.
+If the project manifest changes externally, the editor offers to open the
+project without stale settings. Save the result in a new folder.
 
 ## Export IMM
 
@@ -47,8 +42,7 @@ not part of the playback file. FBX import and material handling remain open.
 
 ## Regression checks
 
-The Windows native authoring WARP test produces paint.imm and four
-published fixtures, one per extension combination. Run the QuillToImm test
-project with `--editor-projects <exporter-dll> <reader-dll> <warp-output-folder>`
-to exercise project creation, replacement, independent conversion from Quill,
-exact companion recovery and invalidation after an external edit.
+Run the QuillToImm test project with
+`--project-precision <exporter-dll> <reader-dll> <output-folder>` to check
+project creation, editing, repeated saves, partial imports and detection
+of external changes.

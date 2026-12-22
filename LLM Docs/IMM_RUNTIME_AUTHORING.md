@@ -19,9 +19,8 @@ Track implementation in the [Quill project precision checklist](QUILL_PROJECT_PR
 Keep original stroke values through Open, Edit, Undo and Save. Derive the
 editor display and IMM publication from the same quantization rules. Preserve
 the existing playback-only memory layout, loading behaviour and rendering cost.
-The sample editor now defaults to direct Quill projects. New, Open, Save,
-Save as and Quick Copy share the authoring path. Export IMM creates a separate
-playback copy. The inspector retains a legacy fallback for older plugins.
+New, Open, Save, Save as and Quick Copy use the direct Quill project path.
+Export IMM creates a separate playback copy.
 
 ### VR artist workflow checklist
 
@@ -727,7 +726,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
 4. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
 5. Keep Quill project Save and Save as separate from Export IMM. Follow the
-   [project save and migration tasks](QUILL_PROJECT_PRECISION.md#5-save-standard-quill-projects)
+   [project save tasks](QUILL_PROJECT_PRECISION.md#5-save-standard-quill-projects)
    for portable projects and existing editor companions.
 
 ## 1. Current position

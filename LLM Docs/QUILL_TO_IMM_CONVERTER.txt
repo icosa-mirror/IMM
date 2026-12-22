@@ -2,7 +2,7 @@ Quill to IMM converter status and findings
 
 Scope: this document describes the offline converter. The sample editor
 uses a separate direct project path with embedded model and camera support.
-See QUILL_PROJECT_PRECISION.md for current project and migration coverage.
+See QUILL_PROJECT_PRECISION.md for current project coverage.
 Updated 2026-10-21; C0 baseline ee5e02f3, C1 metadata prerequisite 72592ff8
 
 Planning entry point: LLM Docs/IMM_CONTENT_PIPELINE_PLAN.md. It owns shared

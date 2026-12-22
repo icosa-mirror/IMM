@@ -2,9 +2,8 @@
 
 For the editor's Quill project path, follow the
 [full-precision authoring plan and task list](QUILL_PROJECT_PRECISION.md).
-The editor defaults to standard Quill projects. Native project API 3 is
-required for direct editing. Existing IMM and matching legacy project
-companions can be brought into a fresh project with Save as.
+The editor uses standard Quill projects and requires native project API 3.
+Import an IMM and use Save as to create a new project.
 The offline Quill-to-IMM converter remains a publication tool. Its output
 precision does not define the precision of an editable project.
 

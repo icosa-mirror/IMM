@@ -44,20 +44,11 @@ namespace ImmPlayer.Authoring
             Document = manager.CreateEditableProject(path, _layout, project);
         }
 
-        private readonly bool _migrating;
-
-        public QuillPaintBinding(ImmPlayerManager manager, ImmDocument imported, QuillPaintProject standard = null)
+        public QuillPaintBinding(ImmPlayerManager manager, ImmDocument imported)
         {
             _manager = manager;
             Document = imported;
             Check(Live.AdoptProjectPaint(Id, out uint frameRate));
-            if (standard != null)
-            {
-                _migrating = true;
-                _project = standard;
-                _layout = standard.Capture();
-                return;
-            }
             _project = new QuillPaintProject(frameRate);
             _initialView = -1;
             _layers.Add(Document.GetLayersManaged()[0].Id, _project.Metadata.RootLayer);
@@ -77,7 +68,6 @@ namespace ImmPlayer.Authoring
             if (native.Length != layers.Count + 1)
                 throw new InvalidOperationException("Native project hierarchy does not match source.");
             bool queued = false;
-            var parents = _migrating ? new Dictionary<long, int> { [0] = native[0].Id } : null;
             _layers.Add(native[0].Id, _project.Metadata.RootLayer);
             restoreLayer?.Invoke(native[0].Id, _project.Metadata.RootLayer);
             _initialView = Live.GetSpawnAreaLayerId(Id, -1);
@@ -88,27 +78,6 @@ namespace ImmPlayer.Authoring
                     var layer = layers[layerIndex];
                     int id = native[layerIndex + 1].Id;
                     var source = _project.SourceLayer(layer.Id);
-                    if (_migrating)
-                    {
-                        var info = native[layerIndex + 1];
-                        bool match = source switch
-                        {
-                            SharpQuill.LayerGroup _ => info.Type == ImmDocument.LayerType.Group || info.Type == ImmDocument.LayerType.Model,
-                            SharpQuill.LayerViewpoint _ => info.Type == ImmDocument.LayerType.SpawnArea,
-                            SharpQuill.LayerPicture _ => info.Type == ImmDocument.LayerType.Picture,
-                            SharpQuill.LayerSound _ => info.Type == ImmDocument.LayerType.Sound,
-                            SharpQuill.LayerPaint paint => info.Type == ImmDocument.LayerType.Paint &&
-                                info.PaintNumDrawings == paint.Drawings.Count && info.PaintNumFrames == paint.Frames.Count,
-                            _ => false
-                        };
-                        if (!match || info.Name != source.Name || !parents.TryGetValue(layer.ParentId, out int parent) ||
-                            parent != info.ParentId)
-                            throw new InvalidOperationException($"Editor snapshot differs from the project at {source.Name}.");
-                        parents.Add(layer.Id, id);
-                        if (info.Type == ImmDocument.LayerType.Model)
-                            source = new SharpQuill.LayerModel(source.Name) { IsModelTopLayer = true,
-                                Locked = source.Locked, Collapsed = source.Collapsed, BBoxVisible = source.BBoxVisible };
-                    }
                     _layers.Add(id, source);
                     restoreLayer?.Invoke(id, source);
                     if (source is SharpQuill.LayerCamera) _camerasPending = true;

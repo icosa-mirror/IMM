@@ -52,14 +52,13 @@ internal static class ProjectPrecisionChecks
 
     private static LayerPaint Paint(Sequence sequence) => sequence.RootLayer.Children.OfType<LayerPaint>().Single();
 
-    private static void ReportFileConversion(LayerPaint source, LayerPaint decoded, LayerPaint saved)
+    private static void ReportFileConversion(LayerPaint source, LayerPaint decoded)
     {
         var a = source.Drawings[0].Data.Strokes[1];
         var b = decoded.Drawings[0].Data.Strokes[1];
-        var c = saved.Drawings[0].Data.Strokes[1];
-        Require(a.Vertices.Count == b.Vertices.Count && b.Vertices.Count == c.Vertices.Count,
+        Require(a.Vertices.Count == b.Vertices.Count,
             "Cannot compare attributes when the point count changed.");
-        Require(source.Frames.SequenceEqual(decoded.Frames) && source.Frames.SequenceEqual(saved.Frames),
+        Require(source.Frames.SequenceEqual(decoded.Frames),
             "The held frame changed during conversion.");
         string Changes(Stroke first, Stroke second)
         {
@@ -68,8 +67,7 @@ internal static class ProjectPrecisionChecks
             return $"position={Count(v => v.Position)}, normal={Count(v => v.Normal)}, tangent={Count(v => v.Tangent)}, " +
                 $"RGB={Count(v => v.Color)}, opacity={Count(v => v.Opacity)}, width={Count(v => v.Width)}";
         }
-        Console.WriteLine($"[IMM_PRECISION] thin stroke IDs {a.Id}/{b.Id}/{c.Id}, changed points of {a.Vertices.Count} at IMM decode: {Changes(a, b)}");
-        Console.WriteLine($"[IMM_PRECISION] additional changes on legacy Quill save: {Changes(b, c)}");
+        Console.WriteLine($"[IMM_PRECISION] thin stroke IDs {a.Id}/{b.Id}, changed points of {a.Vertices.Count} at IMM decode: {Changes(a, b)}");
     }
 
     private static void CheckDirectPath(string folder, string original)
@@ -83,7 +81,6 @@ internal static class ProjectPrecisionChecks
             ImmProjectFiles.SaveStandardCopy(next, input, project.WriteToStage);
             Require(File.ReadAllBytes(Path.Combine(next, "Quill.qbin")).SequenceEqual(sourceBytes),
                 $"Point or stroke metadata changed in direct save cycle {i}.");
-            Require(!File.Exists(Path.Combine(next, "ImmEditor.snapshot")), "Unexpected project companion.");
             input = next;
         }
 
@@ -152,7 +149,6 @@ internal static class ProjectPrecisionChecks
         catch (IOException ex) when (ex.Message.Contains("changed on disk")) { }
         Require(File.ReadAllText(manifestPath) == external, "Failed save replaced external changes.");
         Require(File.ReadAllText(Path.Combine(moved, "State.json")) == "{}" &&
-            !File.Exists(Path.Combine(moved, "ImmEditor.snapshot")) &&
             Paint(QuillSequenceReader.Read(moved)).Drawings[0].Data.Strokes[1].Vertices[1].Width == changed,
             "In-place save lost state or introduced an intermediate IMM.");
         // Simulate native capture after erasing ordinal zero, drawing a new
@@ -327,20 +323,16 @@ internal static class ProjectPrecisionChecks
         var fine = layer.Drawings[0].Data.Strokes[1];
         Require(fine.Id == 29 && fine.Vertices[1].Width == 0.00011f, "Unexpected source width or ID.");
 
-        // Isolate the two file conversions from interactive renderer and undo behaviour.
+        // Compare authored points with the independently published IMM.
         var result = QuillToImmConverter.ConvertProject(original, published);
         Require(result.Succeeded, string.Join(", ", result.Issues.Select(issue => issue.Message)));
         var decoded = Paint(ImmStrokeReader.SharpQuillCompat.ReadEditorHierarchy(published).Sequence);
-        string legacy = Path.Combine(folder, "legacy");
-        ImmProjectFiles.Save(legacy, false, path => File.Copy(published, path), original);
-        var saved = Paint(QuillSequenceReader.Read(legacy));
         float Peak(LayerPaint paint, int drawing) =>
             paint.Drawings[drawing].Data.Strokes.Last().Vertices.Max(point => point.Width);
         Require(Peak(decoded, 0) == 0 && Peak(decoded, 1) > 0,
             "The fixture must lose the narrow stroke only when it shares a drawing with a large stroke.");
-        Require(Peak(saved, 0) == 0, "The legacy save unexpectedly recovered missing width.");
-        Console.WriteLine($"[IMM_PRECISION] peak width in metres: source={Peak(layer, 0):R}, IMM={Peak(decoded, 0):R}, legacy save={Peak(saved, 0):R}, separate drawing={Peak(decoded, 1):R}");
-        ReportFileConversion(layer, decoded, saved);
+        Console.WriteLine($"[IMM_PRECISION] peak width in metres: source={Peak(layer, 0):R}, IMM={Peak(decoded, 0):R}, separate drawing={Peak(decoded, 1):R}");
+        ReportFileConversion(layer, decoded);
         CheckDirectPath(folder, original);
         CheckHierarchy(folder);
         using var blank = QuillPaintProject.CreateBlank(30, new UnityEngine.Color(0.3f, 0.3f, 0.3f, 1));

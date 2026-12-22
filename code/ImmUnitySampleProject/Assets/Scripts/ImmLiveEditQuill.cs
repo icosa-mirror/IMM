@@ -12,9 +12,6 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private CancellationTokenSource quillImport;
-        private string importedFile, retiredImport;
-        [SerializeField, Tooltip("Use native source points for standard paint projects. Requires the current editor plugin.")]
-        private bool directQuillEditing = true;
         private QuillPaintProject openingProject;
         private QuillPaintBinding boundProject;
         private string projectStamp;
@@ -135,14 +132,6 @@ namespace ImmPlayer
         private static string SourceFolder(string source) => IsQuill(source)
             ? Path.GetDirectoryName(Path.GetDirectoryName(source)) : Path.GetDirectoryName(source);
 
-        private static void DeleteConversion(string path)
-        {
-            if (path == null) return;
-            try { File.Delete(path); }
-            catch (IOException) { /* The native reader may still be retiring. This is a cache file. */ }
-            catch (UnauthorizedAccessException) { }
-        }
-
         private void CancelImport()
         {
             if (quillImport == null) return;
@@ -159,40 +148,28 @@ namespace ImmPlayer
             using var job = new CancellationTokenSource();
             quillImport = job;
             loading = true;
-            string output = Path.Combine(Application.temporaryCachePath, $"IMM-import-{Guid.NewGuid():N}.imm");
             QuillPaintProject project = null;
             string sourceStamp = null;
             try
             {
                 Log($"Importing {DocumentStem(source)}…");
-                // Desktop direct loading streams strokes and does not create an
-                // intermediate IMM. Keep the default budget on mobile and for conversion.
-                var limits = directQuillEditing && !Application.isMobilePlatform
+                if (!ImmLiveDrawingEdits.SupportsProjectEditing)
+                    throw new NotSupportedException("Quill editing requires an updated native IMM plugin.");
+                var limits = !Application.isMobilePlatform
                     ? new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024)
                     : ImmAuthoringLimits.Default;
                 var options = new ImmAuthoringOperationOptions(job.Token, limits: limits);
-                bool stale = false, restored = false;
                 System.Collections.Generic.IReadOnlyList<QuillToImmIssue> diagnostics = Array.Empty<QuillToImmIssue>();
-                var result = await Task.Run(() =>
+                await Task.Run(() =>
                 {
                     string folder = Path.GetDirectoryName(source);
-                    restored = ImmProjectFiles.Restore(folder, output, out stale);
-                    if (restored && !directQuillEditing) return null;
-                    if (stale && !allowPartial && !directQuillEditing) return null;
-                    if (directQuillEditing)
-                    {
-                        if (!ImmLiveDrawingEdits.SupportsProjectEditing)
-                            throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
-                        sourceStamp = ImmProjectFiles.ProjectStamp(folder);
-                        job.Token.ThrowIfCancellationRequested();
-                        project = QuillPaintProject.OpenForEditing(folder, options, allowPartial, out diagnostics);
-                        if (project != null) stale |= project.StaleCameraEdits || project.StaleLayerEdits;
-                        return null;
-                    }
-                    return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);
+                    sourceStamp = ImmProjectFiles.ProjectStamp(folder);
+                    job.Token.ThrowIfCancellationRequested();
+                    project = QuillPaintProject.OpenForEditing(folder, options, allowPartial, out diagnostics);
                 }, job.Token);
                 if (job.IsCancellationRequested || this == null) return;
-                if (stale && !allowPartial && (!directQuillEditing || project != null))
+                bool stale = project != null && (project.StaleCameraEdits || project.StaleLayerEdits);
+                if (stale && !allowPartial)
                 {
                     const string reason = "Project changed. Open Quill files without editor extras?";
                     picker?.ImportError(reason, true);
@@ -202,7 +179,7 @@ namespace ImmPlayer
                 int omitted = stale ? 1 : 0;
                 string first = null;
                 bool failed = false;
-                foreach (var issue in result?.Issues ?? diagnostics)
+                foreach (var issue in diagnostics)
                 {
                     bool omission = issue.Code == "OmittedLayer" || issue.Code == "OmittedStartupMetadata" ||
                         issue.Code == "OmittedDefaultViewpoint";
@@ -212,11 +189,11 @@ namespace ImmPlayer
                     if (!omission && !failed) { failed = true; first = detail; }
                     first ??= detail;
                 }
-                if (directQuillEditing ? project == null : result != null && !result.Succeeded)
+                if (project == null)
                 {
                     bool retry = !failed && omitted > 0 && !allowPartial;
                     string reason = retry ? $"{omitted} unsupported item(s). {first}" :
-                        first ?? "Project conversion failed.";
+                        first ?? "Could not open the Quill project.";
                     picker?.ImportError(reason, retry);
                     Log(reason);
                     return;
@@ -226,18 +203,10 @@ namespace ImmPlayer
                 picker?.CloseImport();
                 Unload();
                 file = source;
-                if (project != null)
-                {
-                    projectStamp = sourceStamp;
-                    openingProject = project;
-                    project = null;
-                }
-                if (openingProject == null || (restored && omitted == 0))
-                {
-                    importedFile = output;
-                    output = null;
-                }
-                load = StartCoroutine(LoadFile(importedFile ?? source, source, omitted));
+                projectStamp = sourceStamp;
+                openingProject = project;
+                project = null;
+                load = StartCoroutine(LoadFile(source, omitted));
             }
             catch (OperationCanceledException) when (job.IsCancellationRequested) { }
             catch (Exception error)
@@ -250,7 +219,6 @@ namespace ImmPlayer
             {
                 if (quillImport == job) { quillImport = null; loading = false; }
                 project?.Dispose();
-                DeleteConversion(output);
             }
         }
     }

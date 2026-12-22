@@ -29,11 +29,11 @@ task and distinguish source review, automated checks and device measurements.
 
 | Area | Current behaviour | Target |
 |---|---|---|
-| [Open](../code/ImmUnitySampleProject/Assets/Scripts/ImmLiveEditQuill.cs) | Restores an editor snapshot or converts Quill to a temporary IMM. | Read standard project data directly and prepare an editable document. |
+| [Open](../code/ImmUnitySampleProject/Assets/Scripts/ImmLiveEditQuill.cs) | Loads standard Quill projects directly. | Retain original point values when creating editable documents. |
 | [Editable strokes](../code/libImmImporter/src/document/layerPaint/drawingStatic.h) | Optional `mSources` stores floating-point points. On IMM load these have already been decoded from the file. | For Quill, populate the retained sources before any packing. Keep metadata keyed to stable source identities. |
 | [Render preparation](../code/libImmImporter/src/document/layerPaint/element.cpp) | Live elements pack width and opacity. Other attributes can differ from the file codec. | Use the publication rules to derive display points from source points. |
 | [Document edits](../code/libImmPlayer/src/document.cpp) | An incremental edit can reuse a previous packing scale. `CapturePaintSave` requires the original IMM bytes. | Keep incremental edits where valid and support a source-backed document with no original IMM buffer. |
-| [Save](../code/ImmUnitySampleProject/Assets/Scripts/ImmProjectFiles.cs) | Builds a native IMM snapshot and reads it back to generate Quill. | Supply the Quill writer directly from a consistent snapshot of the editable project. |
+| [Save](../code/ImmUnitySampleProject/Assets/Scripts/ImmProjectFiles.cs) | Writes the presented project to a staging folder. | Replace only project files and detect concurrent edits. |
 | [Publish](../code/appImmUnity/src/paint_save.h) | Rewrites an existing IMM and calls the paint exporter. | Allow creation from a project with no source IMM. Keep the existing rewrite path for IMM inputs. |
 
 ### Data ownership
@@ -62,11 +62,11 @@ task and distinguish source review, automated checks and device measurements.
    which paths retain points, own source bytes and require the original file.
    Include disk and memory loads and any autosave or recovery path.
    Source review found four paths.
-   1. The current VR project loader restores a companion or converts to a
-      temporary IMM. Normal Save and Quick Copy both capture from this document.
+   1. The VR editor reads the Quill project directly. Save and Quick Copy
+      capture the current authored values from the editable document.
       No independent automatic project save path was found in the sample scripts.
    2. [New](../code/ImmUnitySampleProject/Assets/Scripts/ImmLiveEditPanel.cs)
-      caches a blank IMM template per frame rate and uses the disk loader.
+      creates an empty editable document at the selected frame rate.
    3. The editable disk loader owns a copy in `mEditableFile`. For a
       memory load the Unity manager supplies an unmanaged buffer. Both enable
       retained sources only on request. Current native save needs the original
@@ -82,8 +82,7 @@ task and distinguish source review, automated checks and device measurements.
    [ProjectPrecisionChecks](../code/appImmStrokeReader/tests/QuillToImm/ProjectPrecisionChecks.cs)
    generates the project. On Windows the native converter and reader reproduced
    a peak width of 0.00011 m becoming zero alongside a 10 m stroke and
-   0.00010895109 m in a separate drawing. The legacy file conversion saved
-   the zero back to Quill. This measures file conversion only.
+   0.00010895109 m in a separate drawing. This measures IMM conversion only.
 3. [x] Record the original point fields, IDs, layer hierarchy and frame mapping.
    Compare them after the current Open and Save path. Identify the first
    stage that changes each field. Use the project reader independently of
@@ -116,9 +115,7 @@ the caller's sequence, then checks the hierarchy, transform and keyed opacity.
 
 This internal path shares converter validation and its current restrictions,
 including the point-count limit. The graph is a source for the native bridge.
-The sample's **Direct Quill Editing** inspector option opens supported
-standard projects via the native bridge by default. This requires project
-API 3. Disabling the option explicitly selects the legacy conversion path.
+The sample loads Quill projects directly and requires native project API 3.
 After handoff the native drawing owns the points. The sample reads current
 layer properties, hierarchy, keys, exposures and point sources for staged
 Save, Save as and copies. Unsupported channels fail before installation.
@@ -126,7 +123,7 @@ Windows Unity Edit Mode exercised the panel capture callback and the native
 plugin together. An unchanged project containing two strokes and a model
 retained its entire binary payload. A width change altered only that width
 and its stroke bounds. Visual comparisons and device measurements remain open.
-New also uses the direct path by default. The managed test created a
+New uses the same project path. The managed test created a
 30 fps blank project in memory and reopened its first standard save with
 the default viewpoint, empty drawing and first exposure intact.
 
@@ -303,26 +300,12 @@ Neither a scale change nor preview playback modifies project data.
    partial open where the reader supports it. That retry retains source
    precision and requires Save as. The managed check preserved a 0.00011 m
    point width alongside a deliberately unsupported layer.
-4. [x] Read existing `ImmEditor.snapshot` and `ImmEditor.snapshot.v1` projects.
-   Validate the association. Prefer the standard project for every field it
-   carries. Recover only missing editor additions from a valid companion.
-   Keep stale or conflicting data from replacing newer Quill edits.
-   Do not promise recovery of precision already lost by an earlier save.
-   Direct migration checks hierarchy, layer names, types and paint counts
-   before binding standard drawings to a matching companion. It requires
-   Save as. Cameras attached to a populated group or root become identity
-   children so their motion and the other children survive together.
-5. [x] Verify existing companion-dependent projects before removing legacy
-   writes. Standard Quill features must survive with the companion removed.
-   Record genuinely editor-only data separately and decide its persistence
-   before retiring a companion that contains the only copy.
-   Windows Unity migrated four matching legacy companions and a standalone
-   paint project. All five standard projects reopened and saved again with
-   identical binary payloads and layer types. The supplementary
-   `ImmEditor.layers.v1` carries Draw In Time and Loop keys with their
-   original timing and values. A manifest digest protects layer associations.
-   Without companions, standard animation, artwork, models and cameras remain.
-6. [ ] Open the output with an independent reader and Quill itself. Test
+4. [x] Keep optional editor settings separate from standard project files.
+   `ImmEditor.layers.v1` carries Draw In Time and Loop keys, box viewpoint
+   limits, cubemap layouts and sound frustum settings. A manifest digest
+   protects layer associations. Cameras attached to a populated group or
+   root in an imported IMM become identity children to inherit its motion.
+5. [ ] Open the output with an independent reader and Quill itself. Test
    Save as to a clean folder, repeated Save, Quick Copy, cancellation,
    interrupted writes and externally modified source files. Confirm a failed
    write leaves the original project usable and the document marked dirty.
@@ -330,8 +313,8 @@ Neither a scale change nor preview playback modifies project data.
    after a managed Save as. The resaved drawing matched a control reopened
    and resaved in the original application. A managed regression also covers
    changing the manifest during an in-place save. Unity Edit Mode passed
-   the actual panel Save as, Save and Quick Copy actions on 16 load cycles.
-   They covered blank-then-painted, Quill, imported IMM and legacy projects.
+   the panel Save as, Save and Quick Copy actions for blank-then-painted,
+   Quill and imported IMM documents.
    Quick Copy retained the current path and produced identical binary art.
 
 **Exit check** — a clean folder containing the standard project files and
@@ -427,11 +410,8 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    shipped API, ownership, compatibility or behaviour changes affecting consumers.
    Windows x64 plugins load and expose the new project, publication and
    readback calls. Other platforms still require the native build pipeline.
-6. [x] Default the sample editor to the direct project path and update both
-   roadmaps. Keep legacy reading and explicit IMM export.
-7. [ ] Retire the inspector fallback and old snapshot writer after remaining
-   compatibility and device checks. Never substitute legacy conversion
-   automatically when a required project capability is unavailable.
+6. [x] Use direct Quill editing for all sample projects. Retain IMM import
+   and explicit IMM export. Require project support from the native plugin.
 
 **Completion** — standard Quill artwork retains its authoring precision,
 the editor shows what the corresponding IMM will display, and playback-only
@@ -443,8 +423,7 @@ users pay no measurable runtime cost for editable source data.
    Save → Reopen → Export loop before expanding the project model.
 2. Land source-preserving edits and display parity in separate changes.
    Prioritize functional coverage across the creation workflows.
-3. Expand project handling by the feature groups in task 5, then cover
-   migration and full-scene publication. Keep each group independently verifiable.
+3. Cover the feature groups in task 5 and full-scene publication independently.
 4. Track compatibility and performance follow-up separately from functional
    rollout. Keep each implementation commit focused and
    update this checklist as work lands.
