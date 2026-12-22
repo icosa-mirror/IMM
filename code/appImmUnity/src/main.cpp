@@ -2286,6 +2286,31 @@ static int32_t iRequireAttachedAuthoringDocument(int32_t docId)
 }
 
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadPaintV1(
+    uint32_t rate, uint32_t repeatCount, uint32_t drawingCount, uint32_t frameCount,
+    const uint32_t *frames, float red, float green, float blue)
+{
+    if (!frames || !frameCount || frameCount > IMM_AUTHORING_MAX_FRAMES_PER_SEQUENCE ||
+        !drawingCount || drawingCount > IMM_AUTHORING_MAX_FRAMES_PER_SEQUENCE ||
+        !rate || 12600 % rate || repeatCount > INT32_MAX ||
+        !std::isfinite(red) || !std::isfinite(green) || !std::isfinite(blue))
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    for (uint32_t i = 0; i < frameCount; ++i)
+        if (frames[i] >= drawingCount) return IMM_AUTHORING_INVALID_ARGUMENT;
+    if (!gImmUnityPlugin.mBridge.IsGraphicsInitialized()) return IMM_AUTHORING_INVALID_STATE;
+    try
+    {
+        auto layout = std::make_unique<ImmPlayer::Document::PaintLayout>();
+        layout->frameRate = rate;
+        layout->repeatCount = repeatCount;
+        layout->drawingCount = drawingCount;
+        layout->background = ImmCore::vec3(red, green, blue);
+        layout->frames.assign(frames, frames + frameCount);
+        return iPlayer().LoadPaint(std::move(layout));
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Attach(int32_t docId)
 {
     bool attached = false;

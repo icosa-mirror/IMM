@@ -2956,6 +2956,23 @@ namespace ImmPlayer
         if (data == nullptr || size == 0 || name == nullptr || piwstrlen(name) == 0)
             return -1;
 
+        return iQueueLoad(data, size, name, options, nullptr);
+    }
+
+    int Player::LoadPaint(std::unique_ptr<Document::PaintLayout> layout)
+    {
+        if (!layout || !layout->frameRate || 12600 % layout->frameRate ||
+            !layout->drawingCount || layout->drawingCount > INT32_MAX ||
+            layout->frames.empty() || layout->frames.size() > INT32_MAX ||
+            layout->repeatCount > INT32_MAX) return -1;
+        for (const auto frame : layout->frames)
+            if (frame >= layout->drawingCount) return -1;
+        return iQueueLoad(nullptr, 0, L"Quill.json", {true, false, true}, std::move(layout));
+    }
+
+    int Player::iQueueLoad(const uint8_t* data, uint64_t size, const wchar_t* name, const LoadOptions & options,
+        std::unique_ptr<Document::PaintLayout> layout)
+    {
         mCPULoadStartTimeMS = std::chrono::system_clock::now();
 
         uint64_t id;
@@ -2991,7 +3008,8 @@ namespace ImmPlayer
         newCommand->mCommand.mType = Document::Command::Type::Load;
         newCommand->mCommand.mMemoryData = data;
         newCommand->mCommand.mMemorySize = size;
-        newCommand->mCommand.mFileType = Document::ImportType::IMM_memory;
+        newCommand->mCommand.mFileType = layout ? Document::ImportType::EditablePaint : Document::ImportType::IMM_memory;
+        if (layout) doc->SetInitialPaint(std::move(layout));
         mSynced[id] = false;
         doc->SetCommandId(cmdId);
         return static_cast<int>(id);

@@ -787,7 +787,8 @@ namespace ImmPlayer
         mPendingPresentation = PendingPresentation{};
         delete mMemoryView;
         mMemoryView = nullptr;
-        std::vector<uint8_t>().swap(mEditableFile);
+        mEditableFile.reset();
+        mInitialPaint.reset();
         mFileName.End();
         mState.mMutex.End();
     }
@@ -5922,6 +5923,37 @@ namespace ImmPlayer
         return true;
     }
 
+    static bool iCreatePaintSequence(Sequence &sequence, const Document::PaintLayout &layout,
+        Drawing::ColorSpace colorSpace, piLog *log)
+    {
+        if (!sequence.Init(Sequence::Type::Animated, 0, layout.background)) return false;
+        sequence.SetFrameRate(layout.frameRate);
+        const auto identity = trans3d::identity();
+        const piTick duration(static_cast<int64_t>(layout.frames.size()) * (12600 / layout.frameRate));
+        Layer *root = sequence.GetRoot();
+        if (!root->Init(Layer::Type::Group, L"Root", true, identity, identity, 1.0f,
+            true, duration, 1, UINT32_MAX, log)) return false;
+        Layer *layer = sequence.CreateLayer(root);
+        if (!layer || !layer->Init(Layer::Type::Paint, L"Paint", true, identity, identity,
+            1.0f, false, piTick(0), layout.repeatCount, UINT32_MAX, log)) return false;
+        auto *paint = new LayerPaintStatic();
+        layer->SetImplementation(paint);
+        if (!paint->Init(0, static_cast<int>(layout.frames.size()), static_cast<int>(layout.repeatCount),
+            layout.frameRate, 1)) return false;
+        for (uint32_t i = 0; i < layout.drawingCount; ++i)
+        {
+            if (IsStoppedLoading(&sequence)) return false;
+            auto *drawing = static_cast<DrawingStatic *>(paint->AddDrawing());
+            if (!drawing || !drawing->ReplaceGeometry(nullptr, 0, colorSpace, false, 0.01f)) return false;
+            drawing->mSources.reset(new DrawingStatic::Sources());
+            drawing->SetLoaded(true);
+        }
+        std::copy(layout.frames.begin(), layout.frames.end(), paint->GetFrameBuffer());
+        layer->SetLoaded(true);
+        root->SetLoaded(true);
+        return true;
+    }
+
     bool Document::iLoadCPU( piLog *log, piSoundEngine* soundEngine,
         LayerRendererPaint *layerPaintRender,
         LayerRendererPicture *layerRenderPicture,
@@ -5943,18 +5975,32 @@ namespace ImmPlayer
             piFile file;
             if (!file.Open(mFileName.GetS(), L"rb")) return false;
             const uint64_t size = file.GetLength();
-            if (!size || size > mEditableFile.max_size()) { file.Close(); return false; }
-            try { mEditableFile.resize(static_cast<size_t>(size)); }
-            catch (const std::bad_alloc &) { file.Close(); return false; }
-            const auto bytes = file.Read(mEditableFile.data(), size);
+            if (!size || size > SIZE_MAX / 2) { file.Close(); return false; }
+            mEditableFile.reset(new (std::nothrow) uint8_t[static_cast<size_t>(size)]);
+            if (!mEditableFile) { file.Close(); return false; }
+            const auto bytes = file.Read(mEditableFile.get(), size);
             file.Close();
             if (bytes != size) return false;
-            mMemoryData = mEditableFile.data();
+            mMemoryData = mEditableFile.get();
             mMemorySize = size;
             mFileType = ImportType::IMM_memory;
         }
         switch (mFileType)
         {
+        case ImportType::EditablePaint:
+        {
+            auto layout = std::move(mInitialPaint);
+            if (!layout || renderingTechnique != Drawing::PaintRenderingTechnique::Static) return false;
+            bool created = false;
+            try { created = iCreatePaintSequence(mSequence, *layout, colorSpace, log); }
+            catch (const std::bad_alloc &) {}
+            if (!created)
+            {
+                mSequence.Deinit(log);
+                return false;
+            }
+            break;
+        }
         case ImportType::IMM_disk:
         {
             if (!ImportFromDisk(&mSequence, log, mFileName.GetS(), colorSpace, renderingTechnique, nullptr, mRetainStrokePoints))

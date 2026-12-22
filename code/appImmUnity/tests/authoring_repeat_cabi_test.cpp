@@ -279,6 +279,57 @@ static void checkPreparedStrokeAppend()
 
 // Exercise the frame the paused player actually evaluates, in addition to the stored table.
 template <typename Wait>
+static void checkDirectPaint(const Wait &wait)
+{
+    uint32_t frames[] = {0, 0, 1};
+    requireRepeat(ImmAuthoring_LoadPaintV1(24, 1, 1, 3, frames, 0, 0, 0) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject missing drawing before queuing load");
+    const int doc = ImmAuthoring_LoadPaintV1(24, 1, 2, 3, frames, 0.1f, 0.2f, 0.3f);
+    frames[1] = 1;
+    requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }), "attach direct paint");
+    int layer = -1;
+    for (int i = 0; i < iPlayer().GetLayerCount(doc); ++i)
+    {
+        Player::LayerInfo info{};
+        requireRepeat(iPlayer().GetLayerInfoByIndex(doc, i, info), "direct paint layer info");
+        if (info.parentId >= 0) layer = info.id;
+    }
+    uint64_t first = 0, hold = 0, second = 0;
+    requireRepeat(layer >= 0 && ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &first) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, layer, 1, &hold) == 0 &&
+        ImmAuthoring_FrameGetDrawingHandle(doc, layer, 2, &second) == 0 &&
+        first && second && first == hold && first != second, "preserve direct paint holds");
+    ImmAuthoringPoint points[2]{};
+    for (auto &p : points)
+    {
+        p.ny = 0.8f; p.nz = 0.6f; p.dy = -0.6f; p.dz = 0.8f;
+        p.r = 0.13456f; p.g = 0.39287f; p.b = 0.87123f;
+        p.alpha = 0.53421f; p.width = 0.00011f;
+    }
+    points[0].px = 0.01237f; points[1].px = 10.01237f; points[1].length = 10;
+    const ImmAuthoringElementGeometry element{sizeof(ImmAuthoringElementGeometry), 1, 2, 1, 2, 0, points};
+    const ImmAuthoringDrawingGeometry geometry{sizeof(ImmAuthoringDrawingGeometry), 1, 1, 0, &element, 10, 0, 0, 0};
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        if (pass) points[1].width = 0.00012791f;
+        uint64_t revision = 0;
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &geometry) == 0 &&
+            ImmAuthoring_Commit(doc, &revision) == 0 && revision, "submit direct points");
+        requireRepeat(wait([&]() {
+            ImmAuthoringCommitStatus status{sizeof(ImmAuthoringCommitStatus), 1};
+            return ImmAuthoring_GetCommitStatus(doc, revision, &status) == 0 &&
+                status.state == IMM_AUTHORING_COMMIT_PRESENTED;
+        }), "present direct points");
+        ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
+        ImmAuthoringPoint actual[2]{};
+        requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, hold, revision, 0, &info, 2, actual) == 0 &&
+            !std::memcmp(actual, points, sizeof(points)), "exact native source readback through hold");
+    }
+    iPlayer().UnloadAllSync();
+    std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1");
+}
+
+template <typename Wait>
 static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
 {
     auto & player = iPlayer();
@@ -2549,6 +2600,7 @@ int wmain(int argc, wchar_t ** argv)
     ImmAuthoring_ReleaseSoundPcm(audioOwner);
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
+    checkDirectPaint(wait);
     checkSplitHold(argv[1], wait);
     player.UnloadAllSync();
     gImmUnityPlugin.mBridge.Shutdown();

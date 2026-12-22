@@ -75,6 +75,7 @@ namespace ImmPlayer {
         };
         int  Load(const wchar_t* name, const LoadOptions & options = {});
         int  Load(const uint8_t* data, uint64_t size, const wchar_t* name, const LoadOptions & options = {});
+        int  LoadPaint(std::unique_ptr<Document::PaintLayout> layout);
         bool IsDocumentActive(int id) const;
 
         void Unload(int id);
@@ -470,6 +471,8 @@ namespace ImmPlayer {
 		void GetChapterInfo(size_t& numChapters, ImmCore::piTArray<ImmCore::piTick>& chapterLengths, bool& hasPlays, int id);
 
     private:
+        int iQueueLoad(const uint8_t* data, uint64_t size, const wchar_t* name, const LoadOptions & options,
+            std::unique_ptr<Document::PaintLayout> layout);
         void iGlobalWorkLayer(Layer* la, float masterVolum, bool skipSound = false);
         void iDisplayPreRenderLayer(Layer* la, const ImmCore::trans3d & parentLocation, float parentOpacity, const ImmCore::trans3d & worldToViewer, bool suppress360Backdrops);
         void iUnloadNotInTimeline(Layer* root, ImmCore::piTick now);

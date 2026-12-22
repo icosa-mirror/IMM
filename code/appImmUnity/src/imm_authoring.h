@@ -308,6 +308,13 @@ static_assert(offsetof(ImmAuthoringKey, doubleValue) == 72, "ImmAuthoringKey dou
 static_assert(sizeof(ImmAuthoringSpawnArea) == 112, "ImmAuthoringSpawnArea ABI changed");
 #endif
 
+// Queue a hidden editable document with one paint layer and independent
+// drawing slots. Frame values index those slots and are copied before return.
+// Returns a document ID or a negative error. Attach after load and populate
+// geometry through the revisioned drawing API before revealing the document.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadPaintV1(
+    uint32_t rate, uint32_t repeatCount, uint32_t drawingCount, uint32_t frameCount,
+    const uint32_t *frames, float red, float green, float blue);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerSetPivot(int32_t docId,

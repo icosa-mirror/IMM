@@ -76,7 +76,17 @@ namespace ImmPlayer {
         enum class ImportType : int
         {
             IMM_disk = 1,
-            IMM_memory = 2
+            IMM_memory = 2,
+            EditablePaint = 3
+        };
+
+        // Owned by the load job. Geometry is submitted through the existing
+        // revisioned drawing APIs while the new document is hidden.
+        struct PaintLayout
+        {
+            uint32_t frameRate, repeatCount, drawingCount;
+            ImmCore::vec3 background;
+            std::vector<uint32_t> frames;
         };
 
         struct SpawnAreaInfo
@@ -121,6 +131,7 @@ namespace ImmPlayer {
         };
 
         bool Init(const wchar_t* name, uint32_t id, const LoadOptions & options = {});
+        void SetInitialPaint(std::unique_ptr<PaintLayout> layout) { mInitialPaint = std::move(layout); }
         bool GetSuppress360Backdrops() const { return mSuppress360Backdrops; }
         void End(void);
 
@@ -807,7 +818,8 @@ namespace ImmPlayer {
         bool         mRetainStrokePoints = false;
         bool         mSceneEdited = false;
         bool         mBackgroundEdited = false;
-        std::vector<uint8_t> mEditableFile;
+        std::unique_ptr<uint8_t[]> mEditableFile;
+        std::unique_ptr<PaintLayout> mInitialPaint;
         bool         mWasPaused;
         bool         mHasAudio = false;
         int          mID;
