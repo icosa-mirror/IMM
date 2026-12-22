@@ -2445,7 +2445,13 @@ namespace ImmPlayer
         }
         uint32_t id = 0;
         for (const auto &entry : mDrawingHandles)
-            for (auto &stroke : *sources(entry)) stroke->mSourceId = ++id;
+            for (auto &stroke : *sources(entry))
+            {
+                // The IMM decoder supplies points but no authoring bounds.
+                // The first incremental edit reuses all untouched strokes.
+                stroke->mSourceExtent = maxcomp(getsize(PaintPreview::bounds(*stroke)));
+                stroke->mSourceId = ++id;
+            }
         *frameRate = mSequence.GetFrameRate();
         mAdoptedPaint = true;
         return 0;

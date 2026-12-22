@@ -581,6 +581,18 @@ static void checkDirectPaint(const Wait &wait)
             ImmCore::piQuantize::ibits15(ImmCore::piQuantize::bits15(p.mWidth / extent)) * extent == decoded.width,
             "live packed opacity and width match publication");
     }
+    // A small first append must not shrink the grid below the extent of
+    // the original, untouched stroke.
+    ImmAuthoringPoint tiny[] = { actual[0], actual[0] };
+    tiny[1].px += 0.001f;
+    element.points = tiny;
+    element.reserved = 0;
+    uint64_t appended = 0;
+    requireRepeat(ImmAuthoring_DrawingAppendStroke(loaded, layer, first, revisions.presented, &geometry) == 0 &&
+        ImmAuthoring_Commit(loaded, &appended) == 0 && wait([&]() {
+            return ImmAuthoring_GetRevisions(loaded, &revisions) == 0 && revisions.presented == appended;
+        }) && ImmAuthoring_DrawingReadStroke(loaded, layer, first, appended, 0, &info, 2, points) == 0 &&
+        info.biggestStroke > 0.049f, "initial imported geometry contributes to incremental scale");
     actual[1].width = 0.000173913f;
     element.points = actual;
     element.reserved = 0;
