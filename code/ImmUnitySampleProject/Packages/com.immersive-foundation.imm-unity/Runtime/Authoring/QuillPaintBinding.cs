@@ -191,7 +191,11 @@ namespace ImmPlayer.Authoring
             Check(Live.GetCommitStatus(Id, _initialRevision, out var status));
             if (status.State == Live.CommitState.Rejected)
                 throw new InvalidOperationException("The native player rejected project initialization.");
-            return status.State == Live.CommitState.Presented;
+            if (status.State != Live.CommitState.Presented) return false;
+            // Native status history retains only the most recent 64 commits.
+            // Once presented, initialization must never gate later saves.
+            _initialRevision = 0;
+            return true;
         }
 
         // Zero denotes an untagged legacy stroke. The high half is reserved
