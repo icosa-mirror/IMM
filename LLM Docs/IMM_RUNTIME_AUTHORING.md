@@ -348,7 +348,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    distribute editable points along the full segment,
    so a later sweep can erase, recolour or sculpt the middle. The preview
    and saved stroke share the same points and rounded-end budget.
-   Colorize has 14 blend modes. In Opacity mode Strength sets the target
+   When Colorize is active, State.json records which of the 14 blend modes
+   to restore alongside the colour, strength and inner radius. Selection
+   restores the all-layers setting. All frames stays local to the session.
+   In Opacity mode Strength sets the target
    opacity independently of Paint. Use 100% to restore partially erased
    strokes or a lower value to fade them. The brush centre sets the target
    directly and the soft edge blends towards it.

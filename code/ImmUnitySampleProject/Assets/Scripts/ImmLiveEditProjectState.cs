@@ -172,6 +172,9 @@ namespace ImmPlayer
                 var tool = owner.workspaceTool;
                 if (tool == null || ProjectTools[(int)owner.paintTool] != owner.workspaceToolName) return;
                 if (tool["SelectInAllLayers"]?.Type == JTokenType.Boolean) allLayers = (bool)tool["SelectInAllLayers"];
+                if (owner.paintTool == PaintTool.Recolour && int.TryParse(tool["BrushID"]?.ToString(), out int mode)
+                    && Enum.IsDefined(typeof(BlendMode), mode))
+                    colourMode = (BlendMode)mode;
                 if (UsesPointSweep(owner.paintTool) && Component(tool["Opacity"], out float strength))
                     strengths[owner.paintTool] = strength;
                 if (Component(tool["InnerSize"], out float core))
@@ -185,7 +188,7 @@ namespace ImmPlayer
             {
                 if (owner.paintTool == PaintTool.Selection) tool["SelectInAllLayers"] = allLayers;
                 else tool["Opacity"] = Strength(owner.paintTool);
-                if (owner.paintTool == PaintTool.Recolour) tool["BrushID"] = 0;
+                if (owner.paintTool == PaintTool.Recolour) tool["BrushID"] = (int)colourMode;
                 if (owner.paintTool == PaintTool.Grab || owner.paintTool == PaintTool.Recolour)
                     tool["InnerSize"] = InnerRadius;
             }

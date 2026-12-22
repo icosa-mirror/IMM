@@ -11,8 +11,11 @@ namespace ImmPlayer
             private float grabCore, colourCore;
             private enum BlendMode
             {
-                Normal, Darken, Multiply, Overlay, Burn, Lighten, Screen,
-                Add, Dodge, Hue, Saturation, Colour, Luminosity, Opacity
+                // State.json uses the Colorize BrushID as a blend mode.
+                Normal = 0, Darken = 1, Multiply = 2, Overlay = 3,
+                Burn = 4, Lighten = 5, Screen = 6, Add = 7,
+                Dodge = 8, Hue = 9, Saturation = 10, Colour = 11,
+                Luminosity = 12, Opacity = 13
             }
 
             private BlendMode colourMode;
