@@ -24,14 +24,17 @@ namespace SharpQuill
 
     public DrawingData ReadDrawingData(bool rejectUnknownBrushes)
     {
-      DrawingData pl = new DrawingData();
+      return new DrawingData { Strokes = ReadDrawingStrokes(rejectUnknownBrushes).ToList() };
+    }
 
+    public IEnumerable<Stroke> ReadDrawingStrokes(bool rejectUnknownBrushes, int maxStrokes = int.MaxValue,
+      int maxPointsPerStroke = int.MaxValue)
+    {
       int count = ReadInt32();
-      pl.Strokes = new List<Stroke>();
+      if (count < 0 || count > maxStrokes)
+        throw new InvalidDataException($"Invalid or excessive drawing stroke count {count}.");
       for (int i = 0; i < count; i++)
-        pl.Strokes.Add(ReadStroke(rejectUnknownBrushes));
-      
-      return pl;
+        yield return ReadStroke(rejectUnknownBrushes, maxPointsPerStroke);
     }
 
     public PictureData ReadPictureData()
@@ -146,7 +149,7 @@ namespace SharpQuill
       return wav;
     }
 
-    private Stroke ReadStroke(bool rejectUnknownBrushes)
+    private Stroke ReadStroke(bool rejectUnknownBrushes, int maxPointsPerStroke)
     {
       Stroke stroke = new Stroke();
 
@@ -160,6 +163,11 @@ namespace SharpQuill
       stroke.DisableRotationalOpacity = ReadBoolean();
       stroke.u3 = ReadByte();
       int count = ReadInt32();
+      if (count < 0 || count > maxPointsPerStroke)
+        throw new InvalidDataException($"Invalid or excessive point count {count} on stroke {stroke.Id}.");
+      if (BaseStream.CanSeek && count > (BaseStream.Length - BaseStream.Position) / (14 * sizeof(float)))
+        throw new EndOfStreamException($"Truncated points on stroke {stroke.Id}.");
+      stroke.Vertices.Capacity = Math.Min(count, 8192);
       for (int i = 0; i < count; i++)
         stroke.Vertices.Add(ReadVertex());
       

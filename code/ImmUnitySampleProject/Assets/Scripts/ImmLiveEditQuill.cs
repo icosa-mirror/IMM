@@ -154,7 +154,12 @@ namespace ImmPlayer
             try
             {
                 Log($"Importing {DocumentStem(source)}…");
-                var options = new ImmAuthoringOperationOptions(job.Token);
+                // Desktop direct loading streams strokes and does not create an
+                // intermediate IMM. Keep the default budget on mobile and for conversion.
+                var limits = directQuillEditing && !Application.isMobilePlatform && !allowPartial
+                    ? new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024)
+                    : ImmAuthoringLimits.Default;
+                var options = new ImmAuthoringOperationOptions(job.Token, limits: limits);
                 bool stale = false;
                 var result = await Task.Run(() =>
                 {

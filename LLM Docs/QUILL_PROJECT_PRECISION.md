@@ -357,6 +357,12 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    records. The larger project took 983 ms to open and 819 ms to write.
    The harness peaked at 514 MiB across the two projects. These numbers
    exclude the live native document, display, and Unity runtime.
+   Streaming one drawing at a time on save reduced the same two-project
+   run to 480 MiB. With streaming import and a 512 MiB desktop input
+   budget, 254 and 352 MiB inputs matched all 1,095 records on reopen.
+   The 352 MiB project (6.37 million points) opened in 4.26 s and wrote in
+   3.65 s. The managed process peaked at 1,062 MiB. Mobile retains 256 MiB.
+   The 1.4 GiB project remains outside both budgets.
 5. [ ] Update shared native binaries and bindings together through the normal
    build process. Check older plugin capability handling and generated
    `ImmLivePaintTrack` behaviour. Update the Open Brush handover only for

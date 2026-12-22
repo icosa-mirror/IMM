@@ -363,6 +363,8 @@ namespace ImmPlayer.Authoring
             internal readonly string DefaultPath;
             internal readonly ImmAuthoringOperationOptions Options;
             internal int DefaultMatches;
+            internal int StrokeCount;
+            internal long PointCount;
             internal QuillPaintProject Project;
             internal ProjectMapping(string path, ImmAuthoringOperationOptions options)
             { DefaultPath = (path ?? "").Replace('\\', '/').Trim('/'); Options = options; }
@@ -507,13 +509,22 @@ namespace ImmPlayer.Authoring
                 if (drawing.DataFileOffset < 4 || drawing.DataFileOffset > reader.BaseStream.Length - 4)
                     throw new InvalidDataException($"Drawing offset is outside qbin at {path}.");
                 reader.BaseStream.Position = drawing.DataFileOffset;
-                DrawingData data = reader.ReadDrawingData(rejectUnknownBrushes: true);
+                var limits = projectMapping?.Options.Limits;
+                int remaining = projectMapping == null ? int.MaxValue : limits.MaxStrokes - projectMapping.StrokeCount;
+                if (projectMapping?.Project != null) remaining = Math.Min(remaining, 65536);
+                var strokes = reader.ReadDrawingStrokes(true, remaining, Math.Min(limits?.MaxPointsPerStroke ?? 8192, 8192));
                 long drawingId = Require(document.CreateDrawing(paintId), path);
                 drawingIds.Add(drawingId);
-                foreach (Stroke stroke in data.Strokes)
+                foreach (Stroke stroke in strokes)
                 {
-                    if (stroke.Vertices.Count > 8192)
-                        throw new NotSupportedException($"Stroke {stroke.Id} at {path} exceeds the IMM writer's 8192-point limit.");
+                    if (projectMapping != null)
+                    {
+                        projectMapping.Options.CancellationToken.ThrowIfCancellationRequested();
+                        ++projectMapping.StrokeCount;
+                        projectMapping.PointCount += stroke.Vertices.Count;
+                        if (projectMapping.PointCount > limits.MaxTotalPoints)
+                            throw new InvalidDataException($"Project exceeds the configured point count at {path}.");
+                    }
                     var points = new PaintPoint[stroke.Vertices.Count];
                     for (int i = 0; i < points.Length; i++)
                     {
