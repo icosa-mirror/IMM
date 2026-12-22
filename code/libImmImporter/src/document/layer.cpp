@@ -233,8 +233,7 @@ namespace ImmImporter
             mChildren.End();
         }
         
-        // don't deinit aync loaded layers not loaded (were not inited)
-        // Model implementations are initialized before async resource loading.
+        // Models already own an initialized mesh before async asset loading.
         if (!mLoaded && (mType != Type::Model || !mImplementation)) return;
 
 		if (mType == Type::Paint)

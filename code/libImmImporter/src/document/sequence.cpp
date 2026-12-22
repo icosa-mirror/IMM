@@ -141,6 +141,7 @@ bool Sequence::AddAsset(uint64_t offset, uint64_t size)
 
 const Sequence::Asset* Sequence::GetAsset(uint32_t assetID) const
 {
+    if (assetID >= mAssetTable.GetLength()) return nullptr;
 	return mAssetTable.GetAddress(static_cast<uint64_t>(assetID));
 }
 

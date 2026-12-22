@@ -304,7 +304,7 @@ namespace ImmImporter
 
             const uint64_t offsetCurrent = fp->Tell();
 
-            fp->Seek(asset->mFileOffset, piIStreamArray::SeekMode::SET);
+            if (!asset || !fp->Seek(asset->mFileOffset, piIStreamArray::SeekMode::SET)) return false;
 
             const Layer::Type lt = me->GetType();
             LayerImplementation lp = me->GetImplementation();
