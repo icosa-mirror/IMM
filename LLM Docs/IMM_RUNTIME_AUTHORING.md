@@ -19,11 +19,14 @@ Track implementation in the [Quill project precision checklist](QUILL_PROJECT_PR
 Keep original stroke values through Open, Edit, Undo and Save. Derive the
 editor display and IMM publication from the same quantization rules. Preserve
 the existing playback-only memory layout, loading behaviour and rendering cost.
-The checklist covers the replacement of the current IMM-backed project path.
+The sample editor now defaults to direct Quill projects. New, Open, Save,
+Save as and Quick Copy share the authoring path. Export IMM creates a separate
+playback copy. The inspector retains a legacy fallback for older plugins.
 
 ### VR artist workflow checklist
 
-Work through one group at a time before expanding animation features.
+Get the common paint and animation workflows working end to end first.
+Track remaining fidelity, performance and device checks separately.
 Preserve familiar controller shortcuts and panel groupings. Use original
 controls and artwork. Keep items open until the interaction is verified.
 

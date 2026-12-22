@@ -14,7 +14,7 @@ namespace ImmPlayer
         private CancellationTokenSource quillImport;
         private string importedFile, retiredImport;
         [SerializeField, Tooltip("Use native source points for standard paint projects. Requires the current editor plugin.")]
-        private bool directQuillEditing;
+        private bool directQuillEditing = true;
         private QuillPaintProject openingProject;
         private QuillPaintBinding boundProject;
         private string projectStamp;

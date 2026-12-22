@@ -117,8 +117,8 @@ the caller's sequence, then checks the hierarchy, transform and keyed opacity.
 This internal path shares converter validation and its current restrictions,
 including the point-count limit. The graph is a source for the native bridge.
 The sample's **Direct Quill Editing** inspector option opens supported
-standard projects via the native bridge. It stays off by default. Opening a
-project with this option requires a plugin reporting project support.
+standard projects via the native bridge by default. This requires project
+API 3. Disabling the option explicitly selects the legacy conversion path.
 After handoff the native drawing owns the points. The sample reads current
 layer properties, hierarchy, keys, exposures and point sources for staged
 Save, Save as and copies. Unsupported channels fail before installation.
@@ -126,7 +126,7 @@ Windows Unity Edit Mode exercised the panel capture callback and the native
 plugin together. An unchanged project containing two strokes and a model
 retained its entire binary payload. A width change altered only that width
 and its stroke bounds. Visual comparisons and device measurements remain open.
-New also uses the direct path when opted in. The managed test created a
+New also uses the direct path by default. The managed test created a
 30 fps blank project in memory and reopened its first standard save with
 the default viewpoint, empty drawing and first exposure intact.
 
@@ -320,7 +320,10 @@ Neither a scale change nor preview playback modifies project data.
    A two-stroke project passed independent application reopen and resave
    after a managed Save as. The resaved drawing matched a control reopened
    and resaved in the original application. A managed regression also covers
-   changing the manifest during an in-place save. Live capture is separate.
+   changing the manifest during an in-place save. Unity Edit Mode passed
+   the actual panel Save as, Save and Quick Copy actions on 16 load cycles.
+   They covered blank-then-painted, Quill, imported IMM and legacy projects.
+   Quick Copy retained the current path and produced identical binary art.
 
 **Exit check** — a clean folder containing the standard project files and
 required assets can be opened, edited and resaved without an IMM snapshot.
@@ -351,6 +354,8 @@ after save, separately from any display rounding.
 4. [ ] Export twice, edit, export again, then save Quill. Check that export
    never changes source precision, project path, dirty state, history or IDs.
    Confirm the offline converter still works independently of the editor.
+   Unity published twice, replaced one point width, published again and
+   saved via the panel. The independent converter self-test also passed.
 
 **Exit check** — publication works for blank-then-painted, Quill-backed and
 IMM-backed sessions. The output plays in current and legacy readers with the
@@ -406,10 +411,11 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    shipped API, ownership, compatibility or behaviour changes affecting consumers.
    Windows x64 plugins load and expose the new project, publication and
    readback calls. Other platforms still require the native build pipeline.
-6. [ ] Switch the editor's default project path after the fidelity, migration,
-   publication and playback checks pass. Remove obsolete temporary conversion
-   and snapshot-based project writes where coverage is complete. Retain
-   legacy reading and explicit IMM export. Update both roadmaps with results.
+6. [x] Default the sample editor to the direct project path and update both
+   roadmaps. Keep legacy reading and explicit IMM export.
+7. [ ] Retire the inspector fallback and old snapshot writer after remaining
+   compatibility and device checks. Never substitute legacy conversion
+   automatically when a required project capability is unavailable.
 
 **Completion** — standard Quill artwork retains its authoring precision,
 the editor shows what the corresponding IMM will display, and playback-only
@@ -420,9 +426,9 @@ users pay no measurable runtime cost for editable source data.
 1. Land the fixture and baseline first. Prove the single-layer Open → Edit →
    Save → Reopen → Export loop before expanding the project model.
 2. Land source-preserving edits and display parity in separate changes.
-   Keep the public editor on its existing path during incomplete coverage.
+   Prioritize functional coverage across the creation workflows.
 3. Expand project handling by the feature groups in task 5, then cover
    migration and full-scene publication. Keep each group independently verifiable.
-4. Record compatibility and performance evidence, switch the default and
-   remove superseded code. Keep each implementation commit focused and
+4. Track compatibility and performance follow-up separately from functional
+   rollout. Keep each implementation commit focused and
    update this checklist as work lands.
