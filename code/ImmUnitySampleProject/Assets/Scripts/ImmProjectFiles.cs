@@ -40,15 +40,7 @@ namespace ImmPlayer
 
         public static void Save(string folder, bool replace, Action<string> capture, string sourceFolder)
         {
-            folder = Path.GetFullPath(folder);
-            string parent = Path.GetDirectoryName(folder);
-            if (string.IsNullOrEmpty(parent) || File.Exists(folder) || (!replace && Directory.Exists(folder)))
-                throw new IOException("Choose a new project name.");
-            if (replace && !File.Exists(Path.Combine(folder, Manifest)))
-                throw new IOException("Project moved. Use Save as.");
-            string stage = Path.Combine(parent, $".imm-save-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(stage);
-            try
+            StageProject(folder, replace, sourceFolder, stage =>
             {
                 string native = Path.Combine(stage, Extra);
                 capture(native);
@@ -85,17 +77,60 @@ namespace ImmPlayer
                     project.CameraResolution = original.CameraResolution;
                 }
                 QuillSequenceWriter.Write(project, stage);
-                if (sourceFolder != null && File.Exists(Path.Combine(sourceFolder, State)))
-                    File.Copy(Path.Combine(sourceFolder, State), Path.Combine(stage, State), true);
                 if (supplement) File.WriteAllText(Path.Combine(stage, Index), Stamp(stage));
                 else File.Delete(native);
+            });
+        }
 
+        // A direct project writer supplies the complete standard files. Keep
+        // this path copy-only until migration of existing companions is covered.
+        internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject)
+            => StageProject(folder, false, sourceFolder, writeProject);
+
+        private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject)
+        {
+            folder = Path.GetFullPath(folder);
+            string parent = Path.GetDirectoryName(folder);
+            if (string.IsNullOrEmpty(parent) || File.Exists(folder) || (!replace && Directory.Exists(folder)))
+                throw new IOException("Choose a new project name.");
+            if (replace && !File.Exists(Path.Combine(folder, Manifest)))
+                throw new IOException("Project moved. Use Save as.");
+            string stage = Path.Combine(parent, $".imm-save-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stage);
+            try
+            {
+                writeProject(stage);
+                if (!File.Exists(Path.Combine(stage, Manifest)) || !File.Exists(Path.Combine(stage, Data)))
+                    throw new InvalidDataException("The project writer did not produce both Quill files.");
+                if (sourceFolder != null && File.Exists(Path.Combine(sourceFolder, State)))
+                    File.Copy(Path.Combine(sourceFolder, State), Path.Combine(stage, State), true);
                 if (replace) ReplaceFiles(stage, folder);
-                else Directory.Move(stage, folder);
+                else InstallNewFolder(stage, folder);
             }
             finally
             {
                 if (Directory.Exists(stage)) Directory.Delete(stage, true);
+            }
+        }
+
+        private static void InstallNewFolder(string stage, string folder)
+        {
+            // Windows can briefly deny a directory rename immediately after
+            // the staged files are closed. Retry only the atomic rename, and
+            // never replace a destination created by another writer.
+            for (int retry = 0; ; ++retry)
+            {
+                try
+                {
+                    Directory.Move(stage, folder);
+                    return;
+                }
+                catch (IOException ex) when (Path.DirectorySeparatorChar == '\\' && retry < 3 &&
+                    ((ex.HResult & 0xffff) == 5 || (ex.HResult & 0xffff) == 32) &&
+                    !Directory.Exists(folder) && !File.Exists(folder))
+                {
+                    System.Threading.Thread.Sleep(20 << retry);
+                }
             }
         }
 
