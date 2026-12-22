@@ -515,7 +515,7 @@ namespace ImmPlayer
                 };
             }
             var marker = new ImmLiveDrawingEdits.Stroke(BrushSectionType.Circle, VisibilityType.Always, points);
-            return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, drawing, new[] { marker }, size * 0.04f);
+            return ImmLiveDrawingEdits.SetDrawingGeometry(Doc, selected, drawing, new[] { NewProjectStroke(marker) }, size * 0.04f);
         }
 
         private void CreateLayer(int type)
