@@ -1,5 +1,18 @@
 # Quill to IMM conversion checks
 
+## Project precision
+
+Run from the repository root on Windows with the matching Unity and reader libraries.
+Each run creates a new synthetic Quill project under the requested output directory.
+The check isolates precision loss in the conversion and project save paths from
+interactive painting and rendering.
+
+```powershell
+dotnet run --project code/appImmStrokeReader/tests/QuillToImm -- --project-precision code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/x86_64/ImmUnityPlugin.dll code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/x86_64/ImmStrokeReader.dll build/precision-checks
+```
+
+## Conversion suite
+
 The .NET 8 harness references `code/tools/ImmConversion`, which compiles the shared
 production reader, converter, authoring graph, compiler and native declarations.
 The standalone library owns the Unity compatibility definitions; Unity still uses

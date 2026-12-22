@@ -1,6 +1,6 @@
 # Full-precision Quill projects and matching IMM playback
 
-**Status** — planned. This checklist owns the work under the
+**Status** — in progress. This checklist owns the work under the
 [editor roadmap](IMM_RUNTIME_AUTHORING.md#full-precision-quill-project-editing).
 Tick a task when its acceptance check passes. Record the evidence next to the
 task and distinguish source review, automated checks and device measurements.
@@ -61,11 +61,16 @@ task and distinguish source review, automated checks and device measurements.
    a generated `ImmLivePaintTrack` through creation, edits and save. Record
    which paths retain points, own source bytes and require the original file.
    Include disk and memory loads and any autosave or recovery path.
-2. [ ] Create a small deterministic fixture with non-grid-aligned points,
+2. [x] Create a small deterministic fixture with non-grid-aligned points,
    tiny and zero widths, colour gradients, fractional opacity, different
    normals and tangents, both visibility modes and consecutive points close
    enough to quantize together. Include a large stroke in the same drawing,
    a separate small drawing and two frames that share a drawing.
+   [ProjectPrecisionChecks](../code/appImmStrokeReader/tests/QuillToImm/ProjectPrecisionChecks.cs)
+   generates the project. On Windows the native converter and reader reproduced
+   a peak width of 0.00011 m becoming zero alongside a 10 m stroke and
+   0.00010895109 m in a separate drawing. The legacy file conversion saved
+   the zero back to Quill. This measures file conversion only.
 3. [ ] Record the original point fields, IDs, layer hierarchy and frame mapping.
    Compare them after the current Open and Save path. Identify the first
    stage that changes each field. Use the project reader independently of
