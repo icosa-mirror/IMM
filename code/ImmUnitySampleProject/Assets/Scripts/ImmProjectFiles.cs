@@ -32,11 +32,12 @@ namespace ImmPlayer
         }
 
         internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject,
-            Func<string> selectedCamera = null)
-            => StageProject(folder, false, sourceFolder, writeProject, selectedCamera);
+            Func<string> selectedCamera = null, Action<Newtonsoft.Json.Linq.JObject> updateWorkspace = null)
+            => StageProject(folder, false, sourceFolder, writeProject, selectedCamera, updateWorkspace);
 
         internal static string SaveStandard(string folder, bool replace, string sourceFolder,
-            Action<string> writeProject, string expectedStamp = null, Func<string> selectedCamera = null)
+            Action<string> writeProject, string expectedStamp = null, Func<string> selectedCamera = null,
+            Action<Newtonsoft.Json.Linq.JObject> updateWorkspace = null)
         {
             string nextStamp = null;
             StageProject(folder, replace, sourceFolder, stage =>
@@ -46,12 +47,12 @@ namespace ImmPlayer
                 if (!replace) return;
                 if (expectedStamp == null || ProjectStamp(folder) != expectedStamp)
                     throw new IOException("Project changed on disk. Use Save as.");
-            }, selectedCamera);
+            }, selectedCamera, updateWorkspace);
             return nextStamp;
         }
 
         private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject,
-            Func<string> selectedCamera = null)
+            Func<string> selectedCamera, Action<Newtonsoft.Json.Linq.JObject> updateWorkspace)
         {
             folder = Path.GetFullPath(folder);
             string parent = Path.GetDirectoryName(folder);
@@ -69,17 +70,19 @@ namespace ImmPlayer
                 if (sourceFolder != null && File.Exists(Path.Combine(sourceFolder, State)))
                     File.Copy(Path.Combine(sourceFolder, State), Path.Combine(stage, State), true);
                 string camera = selectedCamera?.Invoke();
-                if (camera != null)
+                if (camera != null || updateWorkspace != null)
                 {
                     string statePath = Path.Combine(stage, State);
-                    var state = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(statePath));
+                    var state = Newtonsoft.Json.JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(
+                        File.ReadAllText(statePath), new Newtonsoft.Json.JsonSerializerSettings
+                        { DateParseHandling = Newtonsoft.Json.DateParseHandling.None }) ?? new Newtonsoft.Json.Linq.JObject();
+                    var before = state.DeepClone();
                     var quill = state["Quill"] as Newtonsoft.Json.Linq.JObject;
                     if (quill == null) state["Quill"] = quill = new Newtonsoft.Json.Linq.JObject();
-                    if ((string)quill["CameraLayer"] != camera)
-                    {
-                        quill["CameraLayer"] = camera;
+                    if (camera != null) quill["CameraLayer"] = camera;
+                    updateWorkspace?.Invoke(quill);
+                    if (!Newtonsoft.Json.Linq.JToken.DeepEquals(state, before))
                         File.WriteAllText(statePath, state.ToString());
-                    }
                 }
                 if (replace) ReplaceFiles(stage, folder);
                 else InstallNewFolder(stage, folder);

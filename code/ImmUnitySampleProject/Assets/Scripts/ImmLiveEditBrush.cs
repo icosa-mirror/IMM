@@ -241,6 +241,7 @@ namespace ImmPlayer
                     allLayers = !allLayers;
                     scopeButton.EnableInClassList("primary", allLayers);
                 });
+                scopeButton.EnableInClassList("primary", allLayers);
                 scopeButton.tooltip = "Include all visible unlocked paint layers";
                 frameScope = Control(scope, "All frames", () =>
                 {

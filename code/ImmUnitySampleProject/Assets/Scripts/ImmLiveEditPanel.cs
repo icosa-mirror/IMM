@@ -614,6 +614,8 @@ namespace ImmPlayer
         private void ReadSelected()
         {
             if (selected < 0) return;
+            if (treeNodes.TryGetValue(selected, out var active) && active.Info.Type == ImmDocument.LayerType.Paint)
+                workspacePaint = selected;
             properties = N.Properties.Empty;
             N.Check(N.ImmAuthoring_LayerGetProperties(Doc, selected, ref properties));
             SyncTransformFields();
@@ -689,8 +691,8 @@ namespace ImmPlayer
                 throw new InvalidOperationException("Saving a project requires an editable document.");
             string source = IsQuill(loadedPath) ? Path.GetDirectoryName(loadedPath) : null;
             string CameraPath() => boundProject.SelectedCameraPath;
-            if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage, CameraPath);
-            else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp, CameraPath);
+            if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage, CameraPath, WriteWorkspace);
+            else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp, CameraPath, WriteWorkspace);
             if (mode != SaveMode.Copy)
             {
                 file = loadedPath = path;
@@ -811,6 +813,7 @@ namespace ImmPlayer
                             }
                         }
                         attached = true; loading = false; Run(Refresh);
+                        if (IsQuill(path)) RestoreWorkspace(Path.GetDirectoryName(path));
                         if (boundProject != null) savedRevision = revisions.Presented;
                         if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
                         else if (selectedViewpoint >= 0) MoveToViewpoint();
@@ -837,6 +840,10 @@ namespace ImmPlayer
             openingProject = null;
             boundProject = null;
             projectStamp = null;
+            workspacePaint = workspaceMove = -1;
+            workspaceTool = null;
+            workspaceToolName = null;
+            originalSwatches = null;
             projectFlagsChanged = false;
             navigation = new ImmWorkspaceNavigation();
             RestorePreviewCamera();

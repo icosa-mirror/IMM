@@ -56,6 +56,7 @@ namespace ImmPlayer
             CloseTimelinePanel();
             ReleaseTimelineCapture();
             artistPanel = new TimelinePanel(this);
+            artistPanel.RestoreMoveTarget();
         }
 
         private void CloseTimelinePanel()
@@ -193,6 +194,7 @@ namespace ImmPlayer
                     if (owner.floorGridVisible) ToggleGrid();
                     timelineTab = Shortcut(header, "Timeline", "clock", () => ShowTab(WorkspaceTab.Timeline));
                     timelineTab.AddToClassList("primary");
+                    RestoreToolSettings();
                     BuildBrushBar();
                     Shortcut(header, "View…", "eye", OpenViewPage);
                     Control(header, "Preview", BeginStoryPreview).tooltip =
