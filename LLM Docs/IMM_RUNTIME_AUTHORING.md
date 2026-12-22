@@ -681,11 +681,24 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    for tracing and the colour picker to sample it. Scene save embeds the
    original bytes. The first pass accepts up to 32 MiB and 4096 pixels per
    side using the native image decoder.
-   Open the picture icon
-   beside the layer name. Choose Plane, 360°, 360° Stereo (top/bottom)
+   Open the picture icon beside the layer name. Choose Plane, 360°, 360° Stereo (top/bottom)
    or Cubemap (4×3 cross or 1×6 strip). Lock to viewer keeps a panorama
    centred on the viewer. OK applies projection and lock as one undoable edit.
-2. Open a sound layer with its speaker button. Stop playback and use Test to
+2. Use the cube with a plus sign in the layer bar to import an OBJ reference.
+   Choose the file's scale unit before importing. The default is centimetres.
+   The mesh is embedded as one unlit layer. Animate the layer transform and
+   opacity as usual. The cube beside the layer name shows vertex and face counts.
+   Reimport reads the same file with the same units during the editing session.
+   Choose OBJ lets you replace it from another file. After reopening an IMM,
+   choose a source again. Replacing the mesh preserves the layer and its keys.
+   Undo and redo are subject to the normal 32 MiB history budget.
+
+   The OBJ reader accepts optional vertex colours, signed position indices and
+   slash-separated face references. Triangulate concave polygons before import.
+   The limits are 32 MiB of OBJ text, one million positions and two million
+   triangles. Material libraries, textures, FBX and lighting or wireframe
+   controls are outside this first pass.
+3. Open a sound layer with its speaker button. Stop playback and use Test to
    audition the source independently of timeline timing and mute or solo.
    Test supports mono and stereo up to 32 MiB decoded. Reimport replaces
    the selected layer’s sound with a PCM16 WAV, preserving animation, timing
@@ -698,9 +711,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    angle and the red shape includes the transition band. Out sets the
    remaining gain beyond that band. Use timeline playback to hear placement.
    Reimport and spatial editing require a plugin built with the sound edit API.
-3. Keep camera views and paths available for shot composition work. Defer
+4. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
-4. Keep reliable IMM Save and Save as part of every authoring change. Schedule
+5. Keep reliable IMM Save and Save as part of every authoring change. Schedule
    Quill-compatible export, on-device video encoding, standalone presentations
    and publishing after the core painting and animation workflows.
 
@@ -1400,11 +1413,11 @@ ordinal snapshots. It does not restart playback/chapter state. CPU lifecycle, in
 cache rejection and pending unload checks pass locally (roadmap 6.58-6.59).
 
 Deletion supports a non-root subtree containing ordinary non-timeline groups, static
-paint and non-timeline spawn layers. Preparation collects every drawing; publication validates all renderer slots
+paint and non-timeline spawn, picture and model layers. Preparation collects every drawing and publication validates all renderer slots
 and reserves retirement capacity before detaching hierarchy/storage. All drawings transfer
 to deferred retirement, including frame-referenced drawings, and their handles are invalidated
 before empty layers are destroyed. Active asynchronous import returns busy; instance links
-into the target subtree reject deletion. Sound, picture, model, instance and timeline
+into the target subtree reject deletion. Sound, instance and timeline
 descendants remain unsupported. Windows DirectX nested-paint deletion, retirement and
 injected rollback pass locally (roadmap 6.53); other backends need replacement evidence.
 Preview-asset construction and media layer creation remain outside the delivered live layer-creation ABI.

@@ -15,6 +15,7 @@
 #include "libImmImporter/src/document/layerPaintStatic.h"
 #include "libImmImporter/src/document/layerSound.h"
 #include "libImmImporter/src/document/layerPicture.h"
+#include "libImmCore/src/libMesh/piMeshSerialized.h"
 #include "libImmCore/src/libWave/formats/piWaveWAV.h"
 #include "libImmImporter/src/document/layerSpawnArea.h"
 #include "libImmImporter/src/document/layerPaint/drawingStatic.h"
@@ -1233,7 +1234,7 @@ namespace ImmPlayer
         }
         else if (st == LoadingState::UnloadingCPU)
         {
-            iUnloadCPU(log, layerPaintRender, layerRenderPicture);
+            iUnloadCPU(log, layerPaintRender, layerRenderPicture, layerRendererModel);
             mState.mLoadingState = LoadingState::UnloadingCompleted;
         }
         else if (st == LoadingState::UnloadingCompleted)
@@ -1570,9 +1571,12 @@ namespace ImmPlayer
                 const auto retiringCount = static_cast<uint32_t>(retiringLayers.size());
                 for (Layer * deleted : retiringLayers)
                 {
-                    if (deleted->GetType() == Layer::Type::Picture &&
+                    if ((deleted->GetType() == Layer::Type::Picture &&
                         static_cast<LayerPicture *>(deleted->GetImplementation())->GetGpuId() != -1 &&
-                        (!layerRenderPicture || !renderer))
+                        (!layerRenderPicture || !renderer)) ||
+                        (deleted->GetType() == Layer::Type::Model &&
+                        static_cast<LayerModel *>(deleted->GetImplementation())->GetGpuId() != -1 &&
+                        (!layerRenderModel || !renderer)))
                     {
                         iRejectCommit(revision, -10, 0, layerId);
                         iDiscardPendingPresentation(layerPaintRender, renderer, log);
@@ -1606,6 +1610,11 @@ namespace ImmPlayer
                         {
                             layerRenderPicture->UnloadInGPU(renderer, nullptr, log, deleted);
                             layerRenderPicture->UnloadInCPU(log, deleted);
+                        }
+                        if (deleted->GetType() == Layer::Type::Model && layerRenderModel && renderer)
+                        {
+                            layerRenderModel->UnloadInGPU(renderer, nullptr, log, deleted);
+                            layerRenderModel->UnloadInCPU(log, deleted);
                         }
                         if (deleted->GetType() == Layer::Type::Paint)
                             static_cast<LayerPaintStatic *>(deleted->GetImplementation())->ReleaseDrawingsForRetirement();
@@ -2001,6 +2010,12 @@ namespace ImmPlayer
                         auto * paint = static_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
                         paint->SetMaxRepeatCount(mPendingPresentation.mPaintRepeat);
                         edited |= PreviewPaintPlayback;
+                        ++mEvaluationRevision;
+                    }
+                    if (mPendingPresentation.mModel)
+                    {
+                        static_cast<LayerModel *>(layer->GetImplementation())->SwapMesh(*mPendingPresentation.mModel);
+                        mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
                     if (mPendingPresentation.mPicture.projection >= 0)
@@ -2556,6 +2571,27 @@ namespace ImmPlayer
                     node.soundPlay = sound->GetSourcePlaying();
                     node.soundDuration = sound->GetSourceDuration();
                     node.spatial = sound->GetSpatial();
+                }
+                if (node.type == Layer::Type::Model)
+                {
+                    auto *model = static_cast<LayerModel *>(layer->GetImplementation());
+                    if (!model) return -3;
+                    if (!node.descriptor || model->MeshVersion() != 0)
+                    {
+                        piTArray<uint8_t> data;
+                        if (!data.Init(0, false)) return -5;
+                        const bool valid = model->GetMesh()->WriteToMemory(&data) &&
+                            data.GetLength() <= 256ull * 1024 * 1024 &&
+                            piMeshValidateSerialized(data.GetAddress(0), data.GetLength());
+                        if (valid)
+                        {
+                            auto *start = data.GetAddress(0);
+                            try { node.model.assign(start, start + data.GetLength()); }
+                            catch (...) { data.End(); throw; }
+                        }
+                        data.End();
+                        if (!valid) return -6;
+                    }
                 }
                 if (node.type == Layer::Type::Picture)
                 {
@@ -3579,6 +3615,56 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces)
+    {
+        if (!version || !bytes || !vertices || !faces) return -2;
+        if (!mEditing || IsLoadingAsync(&mSequence)) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Model || !layer->GetLoaded()) return -3;
+        auto *model = static_cast<LayerModel *>(layer->GetImplementation());
+        if (!model) return -3;
+        *version = model->MeshVersion();
+        auto *mesh = model->GetMesh();
+        *vertices = mesh->mVertexData.mVertexArray[0].mNum;
+        *bytes = 0;
+        *faces = 0;
+        for (int i = 0; i < mesh->mVertexData.mNumVertexArrays; ++i)
+        {
+            const auto &stream = mesh->mVertexData.mVertexArray[i];
+            *bytes += uint64_t(stream.mNum) * stream.mFormat.mStride;
+        }
+        for (int i = 0; i < mesh->mFaceData.mNumIndexArrays; ++i)
+            *faces += mesh->mFaceData.mIndexArray[i].mNum;
+        *bytes += uint64_t(*faces) * sizeof(piMesh::Face32);
+        return 0;
+    }
+
+    int32_t Document::QueueModelSwap(uint32_t layerId, uint64_t version, const ModelSwap &asset)
+    {
+        int result = iCheckPropertyQueue(layerId, false);
+        if (result) return result;
+        if (mTimelinePreview || !mOpenLayerPropertyEdits.empty()) return -7;
+        uint64_t current, bytes;
+        int32_t vertices, faces;
+        result = GetModelInfo(layerId, &current, &bytes, &vertices, &faces);
+        if (result) return result;
+        if (!asset || current != version || current == asset->version) return -4;
+        mOpenLayerPropertyEdits.emplace_back();
+        auto &edit = mOpenLayerPropertyEdits.front();
+        edit.mLayerId = layerId;
+        edit.mModel = asset;
+        return 0;
+    }
+
+    int32_t Document::QueueModelLayer(uint32_t parentId, std::wstring name, int32_t index,
+        const ModelSwap &asset, uint32_t *id)
+    {
+        if (!asset || asset->version != UINT64_MAX) return -2;
+        const int result = iQueueLayerCreation(parentId, std::move(name), Layer::Type::Model, id, index);
+        if (!result) mOpenLayerCreations.back().mModel = asset;
+        return result;
+    }
+
     int32_t Document::GetPictureSettings(uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height)
     {
         if (!projection || !locked || !width || !height) return -2;
@@ -3745,7 +3831,8 @@ namespace ImmPlayer
         std::function<bool(Layer *)> isDeletableGroupSubtree;
         isDeletableGroupSubtree = [&](Layer * current)
         {
-            if ((current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture) &&
+            if ((current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture ||
+                current->GetType() == Layer::Type::Model) &&
                 !current->GetIsTimeline())
                 return current->GetImplementation() != nullptr;
             if (current->GetType() == Layer::Type::Paint && !current->GetIsTimeline())
@@ -4578,7 +4665,8 @@ namespace ImmPlayer
                 {
                     if (current->GetIsTimeline())
                         return false;
-                    if (current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture)
+                    if (current->GetType() == Layer::Type::SpawnArea || current->GetType() == Layer::Type::Picture ||
+                        current->GetType() == Layer::Type::Model)
                     {
                         if (current->GetImplementation() == nullptr)
                             return false;
@@ -4747,6 +4835,20 @@ namespace ImmPlayer
             bool preparedInitialized = false;
             uint64_t rendererToken = 0;
             uint64_t drawingHandle = 0;
+            if (creation.mType == Layer::Type::Model)
+            {
+                auto *model = new (std::nothrow) LayerModel();
+                if (!model || !model->Init(false, LayerModel::ShadingModel::Unlit))
+                {
+                    delete model;
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                model->SwapMesh(*creation.mModel);
+                layer->SetImplementation(model);
+                layer->SetLoaded(true);
+            }
             if (creation.mType == Layer::Type::Picture)
             {
                 std::unique_ptr<LayerPicture> picture(new (std::nothrow) LayerPicture());
@@ -4800,7 +4902,7 @@ namespace ImmPlayer
                 layer->SetLoaded(true);
             }
             if (creation.mType == Layer::Type::Paint || creation.mType == Layer::Type::Group ||
-                creation.mType == Layer::Type::Picture || creation.mType == Layer::Type::Sound)
+                creation.mType == Layer::Type::Picture || creation.mType == Layer::Type::Model || creation.mType == Layer::Type::Sound)
             {
                 // Offline import synthesizes this visibility span for an empty
                 // visibility track. Live creation bypasses that importer fallback.
@@ -5200,6 +5302,7 @@ namespace ImmPlayer
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;
             mPendingPresentation.mLayerPivot = edit.mPivot;
             mPendingPresentation.mPicture = edit.mPicture;
+            mPendingPresentation.mModel = edit.mModel;
             mPendingPresentation.mSetMix = edit.mSetMix;
             mPendingPresentation.mMix = edit.mMix;
             mPendingPresentation.mSetGroupTiming = edit.mSetGroupTiming;
@@ -5919,17 +6022,18 @@ namespace ImmPlayer
 
     void Document::iUnloadCPU(piLog *log,
         LayerRendererPaint *layerPaintRender,
-        LayerRendererPicture *layerRenderPicture)
+        LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel)
     {
         std::chrono::steady_clock::time_point timeStart = std::chrono::steady_clock::now();
 
         // rendering relevant CPU data
         mSequence.Recurse(
-            [this, log, layerPaintRender, layerRenderPicture](Layer* layer, int level, int child, bool instance) -> bool
+            [this, log, layerPaintRender, layerRenderPicture, layerRenderModel](Layer* layer, int level, int child, bool instance) -> bool
         {
             const Layer::Type layerType = layer->GetType();
             if (layerType == Layer::Type::Paint)   layerPaintRender->UnloadInCPU(log, layer);
             if (layerType == Layer::Type::Picture) layerRenderPicture->UnloadInCPU(log, layer);
+            if (layerType == Layer::Type::Model && layer->GetImplementation()) layerRenderModel->UnloadInCPU(log, layer);
             return true;
         }, false, false, false, false);
 
@@ -6110,9 +6214,10 @@ namespace ImmPlayer
         return bbox;
     }
 
-    void Document::UnloadCPU(LayerRendererPaint * layerRendererPaint, LayerRendererPicture * layerRendererPicture, piLog * log)
+    void Document::UnloadCPU(LayerRendererPaint * layerRendererPaint, LayerRendererPicture * layerRendererPicture,
+        LayerRendererModel * layerRendererModel, piLog * log)
     {
-        iUnloadCPU(log, layerRendererPaint, layerRendererPicture);
+        iUnloadCPU(log, layerRendererPaint, layerRendererPicture, layerRendererModel);
     }
 
     void Document::SetCommandId(int id)

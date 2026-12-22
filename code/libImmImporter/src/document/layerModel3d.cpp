@@ -1,6 +1,7 @@
 #include "libImmCore/src/libBasics/piFile.h"
 
 #include "layerModel3d.h"
+#include <utility>
 
 using namespace ImmCore;
 
@@ -14,25 +15,23 @@ namespace ImmImporter
 
 	bool LayerModel::Init(bool renderWireFrame, const LayerModel::ShadingModel shadingModel)
 	{
+        mMesh.mBBox = {};
+        mMesh.mVertexData = {};
+        mMesh.mFaceData = {};
 		mMesh.Init();
 
-		/*
-		if (!piMeshObj_Read(&mMesh, file, true))
-			return false;
-
-		mMesh.CalcBBox(0, 0);
-
-		LayerModel::SurfaceType surfaceType = LayerModel::SurfaceType::SolidColor;
-		if (mMesh.mVertexData.mVertexArray[0].mFormat.mNumElems == 3)
-			surfaceType = LayerModel::SurfaceType::VertexColor;
-
-		mSurfaceType = surfaceType;
-		*/
 		mShadingModel = shadingModel;
 		mRenderWireFrame = renderWireFrame;
 
 		return true;
 	}
+
+    void LayerModel::SwapMesh(Replacement &other)
+    {
+        if (other.version == UINT64_MAX) other.version = mNextVersion++;
+        std::swap(mVersion, other.version);
+        std::swap(mMesh, other.mesh);
+    }
 
 	void LayerModel::Deinit(void)
 	{

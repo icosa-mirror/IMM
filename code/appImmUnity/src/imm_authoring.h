@@ -352,6 +352,14 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundSpatial(i
 // The locked flag selects viewer-relative placement. Dimensions report decoded pixels.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPictureSettings(int32_t docId, int32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSettings(int32_t docId, int32_t layerId, int32_t projection, int32_t locked);
+// Prepare copies XYZ + RGBA floats and zero-based triangles without accessing a document.
+// Queue once for creation, or swap against a single loaded layer, reusing the inactive
+// side for undo. Release after queueing creation or dropping the swap history entry.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PrepareModel(const float *vertices, uint32_t count, const uint32_t *indices, uint32_t triangles, void **handle);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelLayer(int32_t docId, int32_t parentId, int32_t index, const char *nameUtf8, uint32_t nameLength, void *handle, uint32_t *id);
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle);
+IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseModel(void *handle);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetSoundMonitor(int32_t docId, int32_t layerId, int32_t muted, int32_t solo, float previewGain);
 // info[4] receives frame count, sample rate, channel count and loop flag.

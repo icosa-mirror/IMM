@@ -611,6 +611,7 @@ namespace ImmPlayer
                     var node = (LayerNode)row.userData;
                     if (node.Info.Type == ImmDocument.LayerType.Sound) { OpenSound(node); return; }
                     if (node.Info.Type == ImmDocument.LayerType.Picture) { OpenPicture(node); return; }
+                    if (node.Info.Type == ImmDocument.LayerType.Model) { OpenModel(node); return; }
                     if (node.Info.Type == ImmDocument.LayerType.SpawnArea) { OpenViewpoint(node); return; }
                     int id = node.Info.Id;
                     if (!folded.Add(id)) folded.Remove(id);
@@ -620,6 +621,7 @@ namespace ImmPlayer
                 {
                     if (fold.ClassListContains("viewpoint")) DrawLayerIcon(context, LayerIcon.Viewpoint);
                     else if (fold.ClassListContains("picture")) DrawLayerIcon(context, LayerIcon.Picture);
+                    else if (fold.ClassListContains("model")) DrawLayerIcon(context, LayerIcon.Model);
                     else PaintSpeaker(context);
                 };
                 var name = Control(row, "", () => Select((LayerNode)row.userData));
@@ -709,7 +711,9 @@ namespace ImmPlayer
                 bool sound = node.Info.Type == ImmDocument.LayerType.Sound;
                 bool picture = node.Info.Type == ImmDocument.LayerType.Picture;
                 bool viewpoint = node.Info.Type == ImmDocument.LayerType.SpawnArea;
-                bool settings = sound || viewpoint || picture;
+                bool model = node.Info.Type == ImmDocument.LayerType.Model;
+                bool settings = sound || viewpoint || picture || model;
+                fold.EnableInClassList("model", model);
                 fold.EnableInClassList("viewpoint", viewpoint);
                 fold.EnableInClassList("picture", picture);
                 fold.text = settings ? "" : folded.Contains(node.Info.Id) ? "+" : "−";
@@ -1376,6 +1380,7 @@ namespace ImmPlayer
                 addCamera.SetEnabled(canCreate && cameraTrack != null && owner.canSavePaint);
                 addSequence.SetEnabled(canCreate);
                 addPicture.SetEnabled(canCreate && owner.canSavePaint);
+                addModel.SetEnabled(canCreate && owner.canSavePaint);
                 UpdateLayerArrows();
                 deleteClip.SetEnabled(CanDeleteClip(out _));
                 UpdateRecording();

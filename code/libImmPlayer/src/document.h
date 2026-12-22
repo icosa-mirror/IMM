@@ -20,6 +20,7 @@
 #include "../../libImmImporter/src/document/sequence.h"
 #include "../../libImmImporter/src/document/layerSpawnArea.h"
 #include "../../libImmImporter/src/document/layerSound.h"
+#include "../../libImmImporter/src/document/layerModel3d.h"
 #include "../../libImmImporter/src/document/layerPaintStatic.h"
 
 namespace ImmPlayer {
@@ -188,7 +189,8 @@ namespace ImmPlayer {
         void GetTime(ImmCore::piTick now, ImmCore::piTick* timeSinceStart, ImmCore::piTick* timeSinceStop);
         void SetTime(ImmCore::piTick now, ImmCore::piTick timeSinceStart, ImmCore::piTick timeSinceStop);
 
-        void UnloadCPU(LayerRendererPaint * layerRendererPaint, LayerRendererPicture * layerRendererPicture, ImmCore::piLog * log);
+        void UnloadCPU(LayerRendererPaint * layerRendererPaint, LayerRendererPicture * layerRendererPicture,
+            LayerRendererModel * layerRendererModel, ImmCore::piLog * log);
 		bool GetHasPlays(void) const;
         void SetCommandId(int id);
         int  GetCommandId(void);
@@ -297,6 +299,7 @@ namespace ImmPlayer {
                 ImmCore::trans3d transform, pivot;
                 std::wstring name;
                 std::vector<uint8_t> wav;
+                std::vector<uint8_t> model;
                 std::shared_ptr<const std::vector<uint8_t>> image;
                 float soundDuration = 0;
                 bool writeMix = false;
@@ -343,6 +346,10 @@ namespace ImmPlayer {
         static constexpr uint32_t kMaxFrameSequenceLength = 1000000; // Managed MaxFrames default and C ABI ceiling.
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
         using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
+        using ModelSwap = std::shared_ptr<ImmImporter::LayerModel::Replacement>;
+        int32_t GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
+        int32_t QueueModelSwap(uint32_t layerId, uint64_t version, const ModelSwap &asset);
+        int32_t QueueModelLayer(uint32_t parentId, std::wstring name, int32_t index, const ModelSwap &asset, uint32_t *id);
         struct PictureSettings
         {
             int32_t projection = -1;
@@ -509,6 +516,7 @@ namespace ImmPlayer {
             ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             uint32_t mLayerId = 0;
             PictureSettings mPicture;
+            ModelSwap mModel;
             bool mSetMix = false;
             SoundMix mMix;
             bool mSetVisibility = false;
@@ -564,6 +572,7 @@ namespace ImmPlayer {
             uint32_t mRate = 0, mChannels = 0;
             std::vector<uint8_t> mPcm{};
             std::shared_ptr<const std::vector<uint8_t>> mImage{};
+            ModelSwap mModel;
             bool mSequence = false;
         };
 
@@ -660,6 +669,7 @@ namespace ImmPlayer {
             bool mIsDeletion = false;
             bool mIsLayerPropertyEdit = false;
             PictureSettings mPicture;
+            ModelSwap mModel;
             bool mSetMix = false;
             SoundMix mMix;
             bool mIsAnimationKeyEdit = false;
@@ -776,7 +786,8 @@ namespace ImmPlayer {
         bool iLoadSPU(LayerRendererSound *layerRenderSound, ImmCore::piSoundEngine* soundEngine, ImmCore::piLog *log);
         bool iLoadGPU(LayerRendererPaint *layerPaintRender, LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel, ImmCore::piRenderer* renderer,
             ImmCore::piLog *log, ImmImporter::Drawing::ColorSpace colorSpace);
-        void iUnloadCPU(ImmCore::piLog *log, LayerRendererPaint *layerPaintRender, LayerRendererPicture *layerRenderPicture);
+        void iUnloadCPU(ImmCore::piLog *log, LayerRendererPaint *layerPaintRender,
+            LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel);
         bool iUnloadSPU(LayerRendererSound *layerRenderSound, ImmCore::piSoundEngine* soundEngine, ImmCore::piLog *log);
         bool iUnloadGPU(LayerRendererPaint *layerPaintRender, LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel, ImmCore::piRenderer* renderer, ImmCore::piLog *log);
 

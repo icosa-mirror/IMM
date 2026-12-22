@@ -27,6 +27,7 @@ namespace ImmPlayer
 		LayersState  mLayerState;
         piRenderMesh mRenderMesh;
         piMesh      *mMesh;
+        uint64_t     mVersion;
 		bool         mUploaded;
         #ifdef RENDER_BUDGET
         float        mDistance;
@@ -202,6 +203,7 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 			return false;
 
         me->mMesh = lp->GetMesh();
+        me->mVersion = lp->MeshVersion();
         me->mUploaded = false;
 
 		lp->SetGpuId(static_cast<int>(id));
@@ -211,9 +213,11 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 	void LayerRendererModel::UnloadInCPU(piLog* log, Layer* la)
 	{
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-		const LayerModel* lp = (LayerModel*)la->GetImplementation();
+		LayerModel* lp = (LayerModel*)la->GetImplementation();
 		const uint64_t id = lp->GetGpuId();
+        if (id == uint64_t(-1)) return;
 		mLayerInfo.Free(id);
+        lp->SetGpuId(-1);
 	}
 
 
@@ -234,18 +238,14 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 
 	bool LayerRendererModel::LoadInGPU(piRenderer* renderer, piSoundEngine* sound, piLog* log, Layer* la)
 	{
-        std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-        LayerModel* lp = (LayerModel*)la->GetImplementation();
-		const uint64_t id = lp->GetGpuId();
-		iLayerDrawInfo* me = (iLayerDrawInfo*)mLayerInfo.GetAddress(id);
-
+        // Allocation is lazy for layers created after document load.
 		return true;
 	}
 
 	static bool iUpload(piRenderer* renderer, iLayerDrawInfo* me, piLog* log)
 	{
-        bool staticStream = false;
-        if (!me->mRenderMesh.InitFromMesh(renderer, me->mMesh, piRenderer::PrimitiveType::Triangle, &staticStream))
+        bool staticStreams[piMesh_MAXVERTEXARRAYS]{};
+        if (!me->mRenderMesh.InitFromMesh(renderer, me->mMesh, piRenderer::PrimitiveType::Triangle, staticStreams))
             return false;
 
 		me->mUploaded = true;
@@ -268,8 +268,14 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 	{
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
         LayerModel* lp = (LayerModel*)la->GetImplementation();
+        if (!la->GetLoaded() || (lp->GetGpuId() == -1 && !LoadInCPU(log, la))) return;
 		const uint32_t id = lp->GetGpuId();
 		iLayerDrawInfo* me = (iLayerDrawInfo*)mLayerInfo.GetAddress(id);
+        if (me->mVersion != lp->MeshVersion())
+        {
+            UnloadInGPU(renderer, nullptr, log, la);
+            me->mVersion = lp->MeshVersion();
+        }
 
         const bound3 bbox = lp->GetBBox();
 

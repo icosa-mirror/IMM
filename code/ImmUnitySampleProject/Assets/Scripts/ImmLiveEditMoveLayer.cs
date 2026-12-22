@@ -27,7 +27,7 @@ namespace ImmPlayer
                 mergeLayer.tooltip = group ? "Flatten group" : "Merge selected layer with the layer below";
                 deleteLayer.SetEnabled(canMove &&
                     node.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group or
-                        ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture);
+                        ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture or ImmDocument.LayerType.Model);
                 bool canExit = canMove && node.Parent != owner.ScopeNode && node.Parent.Parent != null;
                 layerUp.SetEnabled(canExit || (canMove && node.Parent.Children[0] != node));
                 layerDown.SetEnabled(canExit || (canMove && node.Parent.Children[^1] != node));

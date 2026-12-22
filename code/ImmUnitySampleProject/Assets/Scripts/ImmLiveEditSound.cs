@@ -92,7 +92,7 @@ namespace ImmPlayer
                 reimport = Control(controls, "Reimport", () =>
                 {
                     ClosePage();
-                    OpenFiles(false, layer, replaceSound: true);
+                    OpenFiles(false, layer, ImportKind.ReplaceSound);
                 });
                 BrushSlider(level, value =>
                 {

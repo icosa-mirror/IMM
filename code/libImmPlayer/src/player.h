@@ -262,6 +262,8 @@ namespace ImmPlayer {
             std::wstring name, uint32_t & layerIdOut, int32_t childIndex = -1);
         int32_t GetSoundMix(int docId, uint32_t layerId, float * gain, int32_t * loop, int32_t * muted, int32_t * solo);
         int32_t QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop);
+        int32_t GetModelInfo(int docId, uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
+        int32_t QueueModelSwap(int docId, uint32_t layerId, uint64_t version, const Document::ModelSwap &asset);
         int32_t GetPictureSettings(int docId, uint32_t layerId, int32_t *projection, int32_t *locked, int32_t *width, int32_t *height);
         int32_t QueuePictureSettings(int docId, uint32_t layerId, int32_t projection, int32_t locked);
         int32_t GetSoundSpatial(int docId, uint32_t layerId, Document::SoundSpatial &spatial);
@@ -272,6 +274,8 @@ namespace ImmPlayer {
         int32_t GetSoundPeaks(int docId, uint32_t layerId, uint32_t * info, uint32_t bins, float * peaks, uint32_t capacity);
         int32_t CaptureSoundSource(int docId, int layerId, uint64_t revision, int budget, int & rate,
             int & channels, bool & play, std::vector<int16_t> & pcm, std::vector<uint8_t> & opus);
+        int32_t QueueModelLayer(int docId, uint32_t parentId, std::wstring name, int32_t index,
+            const Document::ModelSwap &asset, uint32_t *id);
         int32_t QueuePictureLayerCreation(int docId, uint32_t parentLayerId, std::wstring name,
             int32_t childIndex, std::shared_ptr<const std::vector<uint8_t>> image, uint32_t & layerIdOut);
 

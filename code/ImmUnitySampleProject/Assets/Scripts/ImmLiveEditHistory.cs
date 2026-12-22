@@ -12,6 +12,7 @@ namespace ImmPlayer
         private const int SoundSourceProperty = -21;
         private const int SoundSpatialProperty = -22;
         private const int PictureProperty = -23;
+        private const int ModelProperty = -24;
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
         private const int CameraTrackProperty = -18;
@@ -27,6 +28,8 @@ namespace ImmPlayer
             internal int InitialViewpoint = -1;
             internal float SoundGain;
             internal ulong SoundVersion;
+            internal ulong ModelVersion;
+            internal (string path, int unit) ModelSource;
             internal ImmLiveDrawingEdits.SoundSpatial SoundSpatial;
             internal ImmLiveDrawingEdits.PictureProjection Projection;
             internal bool ViewerLocked;
@@ -83,6 +86,13 @@ namespace ImmPlayer
             internal DrawingPass[] SelectionBeforeEdit, SelectionAfterEdit;
             internal long BatchBytes;
             internal ImmLiveDrawingEdits.SoundSwap SoundSwap;
+            internal ImmReferenceMesh ModelSwap;
+            internal (string path, int unit) ModelSource;
+            internal void ReleaseAssets()
+            {
+                SoundSwap?.Dispose();
+                ModelSwap?.Dispose();
+            }
             internal bool Erased, Gamma, Flipped, GeometrySweep;
             internal long Bytes => Before.Bytes + After.Bytes + BatchBytes + (RateLayers?.LongLength ?? 0) * sizeof(int) + (Stroke.Points?.LongLength ?? 0) * 80;
         }
@@ -226,6 +236,12 @@ namespace ImmPlayer
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
             }
+            else if (property == ModelProperty)
+            {
+                N.Check(ImmReferenceMesh.GetInfo(Doc, layer, out state.ModelVersion, out ulong bytes, out _, out _));
+                modelSources.TryGetValue(layer, out state.ModelSource);
+                state.MovedBytes = checked((long)bytes);
+            }
             else if (property == PictureProperty)
                 N.Check(ImmLiveDrawingEdits.GetPictureSettings(Doc, layer, out state.Projection, out state.ViewerLocked, out _, out _));
             else if (property == SoundSpatialProperty)
@@ -314,7 +330,7 @@ namespace ImmPlayer
 
         private void ReleaseSuspendedLayer(TimelineEdit entry, bool undone)
         {
-            entry.SoundSwap?.Dispose();
+            entry.ReleaseAssets();
             if (!entry.FallbackLayer.HasValue || document == null) return;
             if (entry.FlattenPair && undone)
                 N.ImmAuthoring_PaintLayerHistory(Doc, entry.FallbackLayer.Value, 3);
@@ -336,7 +352,7 @@ namespace ImmPlayer
             onLayerCreated = null;
             foreach (var edit in timelineUndo) ReleaseSuspendedLayer(edit, false);
             timelineUndo.Clear(); DiscardRedo();
-            historyRecording?.SoundSwap?.Dispose();
+            historyRecording?.ReleaseAssets();
             historyRecording = historyReplay = null;
             historyPresented = revisions.Presented;
             historyNotice = reason;
@@ -344,7 +360,7 @@ namespace ImmPlayer
 
         private void AbandonHistoryRequest()
         {
-            historyRecording?.SoundSwap?.Dispose();
+            historyRecording?.ReleaseAssets();
             continueDrawingCopy = null;
             pendingNewLayer = -1;
             pendingViewpointMetadata = false;
@@ -403,6 +419,7 @@ namespace ImmPlayer
                 if (entry.Property == StrokeColorsProperty && inspectedStroke.revision == historyPresented)
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
+                if (entry.ModelSwap != null) SetModelSource(entry.Layer, expected.ModelSource);
                 FocusHistoryEdit(entry, replayIsUndo);
                 if (!replayIsUndo && entry.LayerMotion.HasValue)
                     artistPanel?.RememberLayerMotion(entry.Layer, entry.LayerMotion.Value);
@@ -418,6 +435,7 @@ namespace ImmPlayer
             { ClearTimelineHistory("History cleared after another document edit."); return; }
             TimelineEdit recorded = historyRecording;
             if (recorded.SoundSwap != null) soundWaves.Remove(recorded.Layer);
+            if (recorded.ModelSwap != null) SetModelSource(recorded.Layer, recorded.ModelSource);
             historyRecording = null;
             recorded.Label = awaitingCommitLabel;
             recorded.After = CaptureTimelineState(recorded);
@@ -442,7 +460,7 @@ namespace ImmPlayer
             DiscardRedo();
             if (recorded.Bytes > HistoryByteLimit)
             {
-                recorded.SoundSwap?.Dispose();
+                recorded.ReleaseAssets();
                 ClearTimelineHistory("This edit exceeds the undo memory limit; history was cleared.");
                 return;
             }
@@ -487,7 +505,7 @@ namespace ImmPlayer
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
             if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop || a.SoundVersion != b.SoundVersion) return false;
             if (!a.SoundSpatial.Equals(b.SoundSpatial)) return false;
-            if (a.Projection != b.Projection || a.ViewerLocked != b.ViewerLocked) return false;
+            if (a.Projection != b.Projection || a.ViewerLocked != b.ViewerLocked || a.ModelVersion != b.ModelVersion) return false;
             if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
             if (a.Placement != b.Placement || a.LayerName != b.LayerName || a.Colors.Length != b.Colors.Length) return false;
@@ -624,6 +642,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == ModelProperty)
+                    return entry.ModelSwap.QueueSwap(Doc, entry.Layer, current.ModelVersion);
                 if (entry.Property == PictureProperty)
                     return ImmLiveDrawingEdits.SetPictureSettings(Doc, entry.Layer, target.Projection, target.ViewerLocked);
                 if (entry.Property == SoundSpatialProperty)

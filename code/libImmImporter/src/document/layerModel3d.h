@@ -29,6 +29,19 @@ namespace ImmImporter
 		const ImmCore::bound3 & GetBBox(void) const;
 		const bool HasBBox(void) const;
         ImmCore::piMesh * GetMesh(void);
+        // Version zero refers to the file-backed asset. A swap retains the
+        // previous mesh for undo without copying vertex or index buffers.
+        struct Replacement
+        {
+            ImmCore::piMesh mesh;
+            uint64_t version = UINT64_MAX;
+            Replacement() { mesh.Init(); }
+            ~Replacement() { mesh.DeInit(); }
+            Replacement(const Replacement &) = delete;
+            Replacement &operator=(const Replacement &) = delete;
+        };
+        void SwapMesh(Replacement &other);
+        uint64_t MeshVersion() const { return mVersion; }
 
 		void SetGpuId(int id);
 		int GetGpuId(void) const;
@@ -37,6 +50,7 @@ namespace ImmImporter
 		ShadingModel mShadingModel;
 		bool         mRenderWireFrame;
         ImmCore::piMesh	     mMesh;
-		int          mGpuId;
+		int          mGpuId = -1;
+        uint64_t mVersion = 0, mNextVersion = 1;
 	};
 }

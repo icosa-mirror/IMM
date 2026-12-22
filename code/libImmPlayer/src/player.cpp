@@ -255,7 +255,7 @@ namespace ImmPlayer
             // Freeing of GPU resources needs to happen on the render thread which may or may not be
             // the same thread as the main thread.
             if(doc->GetLoadingState() == Document::LoadingState::Loaded)
-                doc->UnloadCPU(mLayerPaintRender, &mLayerRenderPicture, mLog);
+                doc->UnloadCPU(mLayerPaintRender, &mLayerRenderPicture, &mLayerRenderModel, mLog);
             doc->End();
 
         }
@@ -1353,6 +1353,20 @@ namespace ImmPlayer
         return doc ? doc->QueuePictureSettings(layerId, projection, locked) : -1;
     }
 
+    int32_t Player::GetModelInfo(int docId, uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->GetModelInfo(layerId, version, bytes, vertices, faces) : -1;
+    }
+
+    int32_t Player::QueueModelSwap(int docId, uint32_t layerId, uint64_t version, const Document::ModelSwap &asset)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document * doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->QueueModelSwap(layerId, version, asset) : -1;
+    }
+
     int32_t Player::QueueSoundMix(int docId, uint32_t layerId, float gain, int32_t loop)
     {
         std::lock_guard<std::mutex> guard(mMutex);
@@ -1405,6 +1419,14 @@ namespace ImmPlayer
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         return doc ? doc->GetSoundPeaks(layerId, info, bins, peaks, capacity) : -1;
+    }
+
+    int32_t Player::QueueModelLayer(int docId, uint32_t parentId, std::wstring name, int32_t index,
+        const Document::ModelSwap &asset, uint32_t *id)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        auto *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        return doc ? doc->QueueModelLayer(parentId, std::move(name), index, asset, id) : -1;
     }
 
     int32_t Player::QueuePictureLayerCreation(int docId, uint32_t parentLayerId, std::wstring name,

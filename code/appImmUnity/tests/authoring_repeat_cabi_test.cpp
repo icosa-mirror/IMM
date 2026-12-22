@@ -842,6 +842,27 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         !projection && !locked, "reject mismatched cube faces and defer projection");
     present();
     requireRepeat(!SamplePicture2D(doc, panorama, 0, 0, &picturePixel), "exclude panorama from plane sampling");
+    const float meshPositions[] = {
+        0,0,0, 1,0,0,1, 1,0,0, 0,1,0,1, 1,1,0, 0,0,1,1, 0,1,0, 1,1,1,1 };
+    const uint32_t triangles[] = {0,1,2, 0,2,3};
+    void *referenceMesh = nullptr;
+    uint32_t modelId;
+    requireRepeat(ImmAuthoring_PrepareModel(meshPositions, 3, triangles, 2, &referenceMesh) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_PrepareModel(meshPositions, 3, triangles, 1, &referenceMesh) == 0 &&
+        ImmAuthoring_QueueModelLayer(doc, sceneRoot, -1, "Guide", 5, referenceMesh, &modelId) == 0, "queue model");
+    ImmAuthoring_ReleaseModel(referenceMesh);
+    present();
+    uint64_t meshVersion, meshBytes;
+    int32_t vertexCount, faceCount;
+    requireRepeat(ImmAuthoring_PrepareModel(meshPositions, 4, triangles, 2, &referenceMesh) == 0, "prepare updated mesh");
+    for (int i = 0; i < 3; ++i)
+    {
+        requireRepeat(ImmAuthoring_GetModelInfo(doc, modelId, &meshVersion, &meshBytes, &vertexCount, &faceCount) == 0 &&
+            vertexCount == 3 + i % 2 && faceCount == 1 + i % 2 &&
+            ImmAuthoring_QueueModelSwap(doc, modelId, meshVersion, referenceMesh) == 0, "reimport model and undo/redo");
+        present();
+    }
+    ImmAuthoring_ReleaseModel(referenceMesh);
     requireRepeat(ImmAuthoring_SetInitialSpawnArea(doc, spawn) == 0, "choose initial spawn");
     present();
     props.updateMask = IMM_AUTHORING_LAYER_PROPERTY_VISIBILITY;
@@ -859,6 +880,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(_wfopen_s(&output, L"scene-save.imm", L"wb") == 0 &&
         fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write scene");
     ImmAuthoring_ReleasePaintSave(saved);
+    requireRepeat(ImmAuthoring_LayerDestroy(doc, modelId) == 0, "queue reference removal");
+    present();
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+        ImmAuthoring_GetModelInfo(doc, modelId, &meshVersion, &meshBytes, &vertexCount, &faceCount) == IMM_AUTHORING_UNSUPPORTED,
+        "retire the removed reference");
     uint64_t first = 0, second = 0;
     requireRepeat(ImmAuthoring_FrameGetDrawingHandle(doc, layer, 0, &first) == 0 &&
         ImmAuthoring_FrameGetDrawingHandle(doc, child, 0, &second) == 0, "resolve two paint layers");
@@ -979,7 +1005,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     const int scene = player.Load(L"scene-save.imm", {false, false, true});
     requireRepeat(scene >= 0 && wait([&]() { return ImmAuthoring_Attach(scene) == 0; }), "reload saved scene");
     requireRepeat(checkBackground(scene), "preserve edited background in saved scene");
-    int parent = -1, moved = -1, newPaint = -1, start = -1, restoredPicture = -1;
+    int parent = -1, moved = -1, newPaint = -1, start = -1, restoredPicture = -1, restoredModel = -1;
     for (int i = 0; i < player.GetLayerCount(scene); ++i)
     {
         Player::LayerInfo info{};
@@ -990,6 +1016,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         if (!std::wcscmp(info.name, L"Start")) start = info.id;
         if (!std::wcscmp(info.name, L"Reference")) restoredPicture = info.id;
         if (!std::wcscmp(info.name, L"Sky")) panorama = info.id;
+        if (!std::wcscmp(info.name, L"Guide")) restoredModel = info.id;
         requireRepeat(std::wcscmp(info.name, L"Deleted") != 0, "deleted node stays deleted");
     }
     requireRepeat(parent >= 0 && moved >= 0 && newPaint >= 0 && start >= 0, "restored hierarchy");
@@ -1005,6 +1032,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
             projection != 1 || !locked) return false;
         return SamplePicture2D(scene, restoredPicture, 0, 0, &picturePixel);
     }) && picturePixel == 0x80332211u, "sample saved reference after reload");
+    requireRepeat(ImmAuthoring_GetModelInfo(scene, restoredModel, &meshVersion, &meshBytes, &vertexCount, &faceCount) == 0 &&
+        !meshVersion && vertexCount == 4 && faceCount == 2, "reopen updated reference mesh");
     Player::LayerTimeline restoredTiming{};
     requireRepeat(player.GetLayerTimeline(scene, moved, restoredTiming) == 0 && restoredTiming.paintFrameRate == 25 &&
         player.GetLayerTimeline(scene, newPaint, restoredTiming) == 0 && restoredTiming.paintFrameRate == 28,

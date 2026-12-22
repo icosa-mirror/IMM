@@ -2546,6 +2546,94 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Queue
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+struct ImmModelHandle
+{
+    ImmPlayer::Document::ModelSwap asset;
+    int32_t doc, layer;
+};
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    return iPlayer().GetModelInfo(docId, layerId, version, bytes, vertices, faces);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PrepareModel(const float *vertices, uint32_t count, const uint32_t *indices, uint32_t triangles, void **handle)
+{
+    if (!handle) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *handle = nullptr;
+    if (!vertices || !indices || count < 3 || count > 1000000 || !triangles || triangles > 2000000)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    for (uint32_t i = 0; i < count * 7; ++i)
+        if (!std::isfinite(vertices[i])) return IMM_AUTHORING_INVALID_ARGUMENT;
+    for (uint32_t i = 0; i < triangles * 3; ++i)
+        if (indices[i] >= count) return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        auto asset = std::make_shared<LayerModel::Replacement>();
+        auto &mesh = asset->mesh;
+        piMesh::VertexFormat format{};
+        format.mNumElems = 2;
+        format.mStride = 7 * sizeof(float);
+        format.mElems[0] = {3, piMesh::VertexElemDataType::Float, false, 0};
+        format.mElems[1] = {4, piMesh::VertexElemDataType::Float, false, 3 * sizeof(float)};
+        if (!mesh.Init(1, count, &format, piMesh::Type::Polys, 1, triangles)) return IMM_AUTHORING_OUT_OF_MEMORY;
+        memcpy(mesh.mVertexData.mVertexArray[0].mBuffer, vertices, size_t(count) * format.mStride);
+        for (uint32_t i = 0; i < triangles; ++i)
+        {
+            auto *v = indices + 3 * i;
+            mesh.SetTriangle(0, i, v[0], v[1], v[2]);
+            mesh.mFaceData.mIndexArray[0].mBuffer[i].mIndex[3] = 0;
+        }
+        mesh.CalcBBox(0, 0);
+        *handle = new ImmModelHandle{std::move(asset), -1, -1};
+        return IMM_AUTHORING_OK;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueModelLayer(int32_t docId, int32_t parentId, int32_t index, const char *nameUtf8, uint32_t nameLength, void *handle, uint32_t *id)
+{
+    auto *model = static_cast<ImmModelHandle *>(handle);
+    if (!model || model->doc != -1 || parentId < 0 || !nameUtf8 || !nameLength || nameLength > 4096 || !id)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        std::wstring name;
+        if (!ImmUnity::DecodeUtf8(nameUtf8, nameLength, name)) return IMM_AUTHORING_INVALID_ARGUMENT;
+        int code = iPlayer().QueueModelLayer(docId, parentId, std::move(name), index, model->asset, id);
+        if (!code) model->doc = docId;
+        return code;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueModelSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle)
+{
+    if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    auto *model = static_cast<ImmModelHandle *>(handle);
+    if (!model || (model->doc != -1 && (model->doc != docId || model->layer != layerId)))
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    try
+    {
+        int code = iPlayer().QueueModelSwap(docId, layerId, version, model->asset);
+        if (!code) { model->doc = docId; model->layer = layerId; }
+        return code;
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleaseModel(void *handle)
+{
+    delete static_cast<ImmModelHandle *>(handle);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueSoundMix(int32_t docId, int32_t layerId, float gain, int32_t loop)
 {
     if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;

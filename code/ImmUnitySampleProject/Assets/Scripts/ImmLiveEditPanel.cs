@@ -829,6 +829,7 @@ namespace ImmPlayer
             collapsedNodes.Clear(); filteredNodes.Clear(); layerScroll = Vector2.zero;
             inspectedStroke = default; pointCount = 0;
             soundWaves.Clear();
+            modelSources.Clear();
             timelineData.Clear(); expandedKeyLayers.Clear(); selectedTimelineKey = null;
             viewpoints = Array.Empty<int>(); selectedViewpoint = -1;
             Log("Unloaded. Reload opens the selected file.");

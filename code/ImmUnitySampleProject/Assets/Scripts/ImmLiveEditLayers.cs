@@ -169,7 +169,7 @@ namespace ImmPlayer
         {
             private bool startAtPlayhead;
             private VisualElement layerBar;
-            private Button addPaint, addGroup, addSequence, addViewpoint, addPicture, layerUp, layerDown, deleteLayer, centreLayer;
+            private Button addPaint, addGroup, addSequence, addViewpoint, addPicture, addModel, layerUp, layerDown, deleteLayer, centreLayer;
             private Button duplicateLayer, mergeLayer;
 
             // ImmAuthoringLayerType values accepted by LayerCreateAt.
@@ -192,7 +192,14 @@ namespace ImmPlayer
                     var parent = CreationParent();
                     if (parent == null) return;
                     if (Playing) owner.document.Pause();
-                    OpenFiles(false, parent.Info.Id, picture: true);
+                    OpenFiles(false, parent.Info.Id, ImportKind.Picture);
+                });
+                addModel = LayerButton("Import a reference model", LayerIcon.AddModel, () =>
+                {
+                    var parent = CreationParent();
+                    if (parent == null) return;
+                    if (Playing) owner.document.Pause();
+                    OpenFiles(false, parent.Info.Id, ImportKind.Model);
                 });
                 centreLayer = LayerButton("Centre selected layer in view", LayerIcon.Centre, () =>
                 {
@@ -245,7 +252,7 @@ namespace ImmPlayer
 
             private enum LayerIcon
             {
-                Group, Sequence, AddPicture, Picture, Camera, AddViewpoint, Viewpoint, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
+                Group, Sequence, AddPicture, Picture, AddModel, Model, Camera, AddViewpoint, Viewpoint, Centre, Duplicate, Merge, Trash, Onion, Transform, Opacity,
                 Frames, Visibility, AllKeys, ChildKeys, Reverse, AddKey, AddChildKeys, Paste
             }
 
@@ -272,7 +279,7 @@ namespace ImmPlayer
                 {
                     Start(x, y); To(x + w, y); To(x + w, y + h); To(x, y + h); pen.ClosePath();
                 }
-                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.AddPicture or LayerIcon.Camera or LayerIcon.AddViewpoint)
+                if (icon is LayerIcon.Group or LayerIcon.Sequence or LayerIcon.AddPicture or LayerIcon.AddModel or LayerIcon.Camera or LayerIcon.AddViewpoint)
                 {
                     Start(-13, -6); To(-5, -6);
                     Start(-9, -10); To(-9, -2);
@@ -342,6 +349,13 @@ namespace ImmPlayer
                     case LayerIcon.Camera:
                         Box(-6, -4, 11, 12);
                         Start(5, 0); To(12, -4); To(12, 8); To(5, 4);
+                        break;
+                    case LayerIcon.Model:
+                    case LayerIcon.AddModel:
+                        if (icon == LayerIcon.AddModel) centre.x += 5;
+                        Start(0, -10); To(8, -5); To(8, 5); To(0, 10); To(-8, 5); To(-8, -5); pen.ClosePath();
+                        Start(-8, -5); To(0, 0); To(8, -5);
+                        Start(0, 0); To(0, 10);
                         break;
                     case LayerIcon.Picture:
                         centre.x -= 5;
@@ -883,7 +897,7 @@ namespace ImmPlayer
                     return true;
                 }
                 return node.Info.Type == ImmDocument.LayerType.Paint ||
-                    node.Info.Type is ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture;
+                    node.Info.Type is ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Picture or ImmDocument.LayerType.Model;
             }
 
             private void DeleteLayer(LayerNode node)

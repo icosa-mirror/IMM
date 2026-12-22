@@ -141,8 +141,20 @@ namespace ImmPlayer
             private string folder, selectedFile;
             private int folderRequest;
             private int? importParent;
-            private bool importingPicture, replacingSound;
-            private string ImportLabel => importingPicture ? "Import picture" : replacingSound ? "Reimport WAV" : "Import WAV";
+            internal enum ImportKind { Sound, ReplaceSound, Picture, Model, ReplaceModel }
+            private ImportKind importKind;
+            private bool ImportingModel => importKind is ImportKind.Model or ImportKind.ReplaceModel;
+            private int modelUnit;
+            private static readonly string[] ModelUnits = { "cm", "m", "mm", "in", "ft" };
+            private static readonly float[] MetresPerUnit = { .01f, 1f, .001f, .0254f, .3048f };
+            private string ImportLabel => importKind switch
+            {
+                ImportKind.Model => "Import OBJ",
+                ImportKind.ReplaceModel => "Reimport OBJ",
+                ImportKind.Picture => "Import picture",
+                ImportKind.ReplaceSound => "Reimport WAV",
+                _ => "Import WAV"
+            };
 
             private bool savingCopy, allowPartial;
             private VisualElement rates;
@@ -179,16 +191,15 @@ namespace ImmPlayer
                 });
             }
 
-            internal void OpenFiles(bool save, int? importInto = null, bool picture = false, bool fromDocument = false,
-                bool newBlank = false, bool snapshot = false, bool replaceSound = false)
+            internal void OpenFiles(bool save, int? importInto = null, ImportKind kind = ImportKind.Sound, bool fromDocument = false,
+                bool newBlank = false, bool snapshot = false)
             {
                 if (!BeginPage(FilesSize, fromDocument)) return;
                 page.AddToClassList("file-browser");
                 savingCopy = save;
                 snapshotOnly = snapshot;
                 importParent = importInto;
-                replacingSound = replaceSound;
-                importingPicture = picture;
+                importKind = kind;
                 var top = Element(page, "bar");
                 Control(top, "Locations", () => Browse(null));
                 up = Control(top, "Up", () => Browse(Directory.GetParent(folder)?.FullName));
@@ -228,6 +239,16 @@ namespace ImmPlayer
                     rates.style.display = DisplayStyle.None;
                 }
                 var footer = Element(page, "bar");
+                if (ImportingModel)
+                {
+                    Button units = null;
+                    units = Control(footer, $"Unit   {ModelUnits[modelUnit]}", () =>
+                    {
+                        modelUnit = (modelUnit + 1) % ModelUnits.Length;
+                        units.text = $"Unit   {ModelUnits[modelUnit]}";
+                    });
+                    units.style.minWidth = 104;
+                }
                 message = new Label { enableRichText = false };
                 message.AddToClassList("file-path");
                 if (!save && !importParent.HasValue) Control(footer, "New blank", () => SelectBlank(blankRate));
@@ -307,7 +328,8 @@ namespace ImmPlayer
                 var entry = (FileEntry)fileList.itemsSource[index];
                 row.userData = entry;
                 row.EnableInClassList("chosen", entry.Path == selectedFile);
-                string type = entry.IsFolder ? "Folder" : importingPicture ? "Picture" : importParent.HasValue ? "WAV" : IsQuill(entry.Path) ? "Quill" : "IMM";
+                string type = entry.IsFolder ? "Folder" : importKind == ImportKind.Picture ? "Picture" :
+                    ImportingModel ? "OBJ" : importParent.HasValue ? "WAV" : IsQuill(entry.Path) ? "Quill" : "IMM";
                 var button = (Button)row[0];
                 button.text = $"{type}     {entry.Name}";
                 button.tooltip = entry.Name;
@@ -378,10 +400,16 @@ namespace ImmPlayer
                 int parentId = importParent.Value;
                 int doc = owner.Doc;
                 string path = selectedFile;
+                if (ImportingModel)
+                {
+                    ImportModel(path, modelUnit, parentId, importKind == ImportKind.ReplaceModel, message, page);
+                    return;
+                }
                 int request = ++folderRequest;
                 open.SetEnabled(false);
                 fileList.SetEnabled(false);
-                bool picture = importingPicture;
+                bool picture = importKind == ImportKind.Picture;
+                bool replacingSound = importKind == ImportKind.ReplaceSound;
                 message.text = picture ? "Reading picture..." : "Reading WAV...";
                 try
                 {
@@ -390,7 +418,7 @@ namespace ImmPlayer
                     if (request != folderRequest) return;
                     if (!Ready || owner.Doc != doc || !owner.treeNodes.TryGetValue(parentId, out var parent) || Locked(parent))
                     {
-                        message.text = replacingSound ? "Choose an editable sound layer." : "Choose an editable group for the import.";
+                        message.text = "The import target is no longer editable.";
                         return;
                     }
                     if (replacingSound)
@@ -487,14 +515,15 @@ namespace ImmPlayer
                     string current = owner.loadedPath;
                     string local = Application.persistentDataPath;
                     bool android = Application.platform == RuntimePlatform.Android;
-                    bool picture = importingPicture;
-                    bool audio = importParent.HasValue && !picture;
+                    bool picture = importKind == ImportKind.Picture;
+                    bool model = ImportingModel;
+                    bool audio = importParent.HasValue && !picture && !model;
                     bool importing = !savingCopy && !importParent.HasValue;
                     var column = fileSort;
                     bool descending = descendingFiles;
                     var entries = await Task.Run(() =>
                     {
-                        var result = Entries(path, current, local, android, importing, audio, picture);
+                        var result = Entries(path, current, local, android, importing, audio, picture, model);
                         if (path != null) SortFiles(result, column, descending);
                         return result;
                     });
@@ -507,9 +536,11 @@ namespace ImmPlayer
                     if (savingCopy) ShowSaveName();
                     else if (!open.enabledSelf) message.text = entries.Count != 0
                         ? picture ? "Choose a PNG or JPEG (up to 4096 px per side, 32 MiB)."
+                        : model ? "Choose an OBJ."
                         : audio ? "Choose a mono or stereo 16-bit PCM WAV." : "Choose an IMM file or Quill project."
                         : android && !HasAllFilesAccess() ? "Shared files may be hidden. Select Allow all files."
-                        : picture ? "No PNG or JPEG files here." : audio ? "No WAV files here." : "No projects or files here.";
+                        : picture ? "No PNG or JPEG files here." : model ? "No OBJ files here." :
+                            audio ? "No WAV files here." : "No projects or files here.";
                 }
                 catch (Exception error)
                 {
@@ -517,7 +548,8 @@ namespace ImmPlayer
                 }
             }
 
-            private static List<FileEntry> Entries(string path, string current, string local, bool android, bool importing, bool audio, bool picture)
+            private static List<FileEntry> Entries(string path, string current, string local, bool android, bool importing,
+                bool audio, bool picture, bool model)
             {
                 var entries = new List<FileEntry>();
                 if (path == null)
@@ -554,7 +586,7 @@ namespace ImmPlayer
                         entries.Add(new FileEntry(manifest, DocumentStem(manifest), false, new FileInfo(manifest)));
                     else if (directory || (picture
                         ? item.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg"
-                        : string.Equals(item.Extension, audio ? ".wav" : ".imm", StringComparison.OrdinalIgnoreCase)))
+                        : string.Equals(item.Extension, model ? ".obj" : audio ? ".wav" : ".imm", StringComparison.OrdinalIgnoreCase)))
                         entries.Add(new FileEntry(item.FullName, item.Name, directory, item));
                 }
                 return entries;

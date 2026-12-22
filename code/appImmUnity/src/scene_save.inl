@@ -153,12 +153,13 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             const auto type = node.type == LayerType::Group ? T::Group :
                 node.type == LayerType::Paint ? T::Paint :
                 node.type == LayerType::Picture ? T::Picture :
+                node.type == LayerType::Model ? T::Model :
                 node.type == LayerType::Sound ? T::Sound : T::SpawnArea;
             const char *name = ImmExporter::tiLayer::LayerTypeName(type);
             append(out, static_cast<uint32_t>(strlen(name)));
             out.insert(out.end(), name, name + strlen(name));
         }
-        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() || node.image ||
+        const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() || node.image || !node.model.empty() ||
             (!node.descriptor && node.type == LayerType::SpawnArea);
         append(out, hasAsset ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
         if (hasAsset) resources.push_back(id);
@@ -185,6 +186,12 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
             append(out, paint.repeat);
             append(out, static_cast<uint32_t>(paint.drawings.size()));
             append(out, static_cast<uint32_t>(paint.frames.size()));
+        }
+        else if (!node.descriptor && node.type == LayerType::Model)
+        {
+            append(out, 1u); // Model descriptor version
+            append(out, 0u); // Unlit
+            append(out, 0u); // Solid
         }
         else if (node.type == LayerType::Picture && node.pictureProjection >= 0)
         {
@@ -273,6 +280,11 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         {
             const int status = encodePaint(snapshot.layers[node.paint], src, out);
             if (status) return status;
+        }
+        else if (!node.model.empty())
+        {
+            append(out, static_cast<uint64_t>(node.model.size()));
+            out.insert(out.end(), node.model.begin(), node.model.end());
         }
         else if (node.image)
         {
