@@ -144,7 +144,7 @@ the default viewpoint, empty drawing and first exposure intact.
    Both the initial submission and a subsequent width edit produced exact
    source point readback after presentation. A second fixture exercises nested
    groups, hidden paint, a viewpoint, an image and PCM audio.
-4. [ ] Extend [the native interface](../code/appImmUnity/src/imm_authoring.h)
+4. [x] Extend [the native interface](../code/appImmUnity/src/imm_authoring.h)
    and [shared Unity bindings](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/ImmLiveDrawingEdits.cs)
    only where needed. Use versioned, additive calls, bounded transfers per
    drawing or batch, explicit lifetimes and capability checks. Avoid one
@@ -188,6 +188,9 @@ fields survive exactly, including a width that rounds to zero on display.
 5. [ ] Exercise repeated tiny movements below one display step. Confirm they
    accumulate in the source, eventually change the display and undo exactly.
    Retain selection of the edited source even if its rendered width becomes zero.
+   WARP verified eight source-readback edits of one eighth of a display step,
+   a stale revision rejection, exact undo, redo and a visible grid change
+   in the decoded publication. Zero-width selection remains to check.
 
 **Exit check** — repeated edits, undo and redo do not gradually snap source
 points to the publication grid. Editing one stroke leaves unrelated strokes
@@ -200,7 +203,9 @@ points in [paintPreview.h](../code/libImmPlayer/src/paintPreview.h).
 The Windows WARP test submits two drawings in one revision, appends a 10 m
 stroke to the first and erases it. The first drawing returned to its original
 scale and exact source values. The second drawing kept its scale throughout.
-The test does not establish pixel equivalence or VR performance.
+Decoded positions, normals, colour, width and opacity matched the live
+projection for a two-point stroke after the repeated edits. This does not
+establish pixel equivalence or VR performance.
 
 1. [ ] Compare live preparation with the [standard paint encoder](../code/libImmExporter/src/toImmersive/toImmersiveLayerPaint.cpp)
    and [decoder](../code/libImmImporter/src/fromImmersive/fromImmersiveLayerPaint.cpp).
@@ -348,10 +353,16 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
    Compare ordinary append, an edit changing the largest stroke, undo and
    multi-layer edits. Check for copies of the entire document per gesture,
    excessive temporary allocations and stalls during revision publication.
+   Managed checks on 99 and 112 MiB projects retained all 1,231 referenced
+   records. The larger project took 983 ms to open and 819 ms to write.
+   The harness peaked at 514 MiB across the two projects. These numbers
+   exclude the live native document, display, and Unity runtime.
 5. [ ] Update shared native binaries and bindings together through the normal
    build process. Check older plugin capability handling and generated
    `ImmLivePaintTrack` behaviour. Update the Open Brush handover only for
    shipped API, ownership, compatibility or behaviour changes affecting consumers.
+   Windows x64 plugins load and expose the new project, publication and
+   readback calls. Other platforms still require the native build pipeline.
 6. [ ] Switch the editor's default project path after the fidelity, migration,
    publication and playback checks pass. Remove obsolete temporary conversion
    and snapshot-based project writes where coverage is complete. Retain

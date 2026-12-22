@@ -2,6 +2,7 @@
 // test initializes their real bridge with a borrowed WARP device, without Unity
 // interfaces, camera targets, private-member access or production test hooks.
 #include "../src/main.cpp"
+#include "libImmPlayer/src/paintPreview.h"
 #include <d3d11.h>
 #include <chrono>
 #include <thread>
@@ -466,6 +467,41 @@ static void checkDirectPaint(const Wait &wait)
     uint64_t size = 0;
     requireRepeat(ImmAuthoring_PublishImmV1(doc, revision, 3, &bytes, &size) == 0 && bytes && size,
         "publish from sources without an IMM template");
+    ImmAuthoring_ReleasePaintSave(bytes);
+    requireRepeat(ImmAuthoring_PublishImmV1(doc, revision, 3, &bytes, &size) == 0 && bytes && size,
+        "repeat publication of the same direct revision");
+    ImmAuthoring_ReleasePaintSave(bytes);
+
+    // Feed each change from live source readback. A round trip through the
+    // display grid here would swallow every one of these movements.
+    const uint32_t zero = 0;
+    const float delta = fine / (8.0f * 32767.0f);
+    const auto beforeMoves = revision;
+    for (int step = 1; step <= 8; ++step)
+    {
+        points[1].py = actual[1].py + delta;
+        requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, first, revision, &zero, &geometry) == 0,
+            "apply sub-grid movement");
+        present();
+        requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, hold, revision, 0, &info, 2, actual) == 0 &&
+            !std::memcmp(actual, points, sizeof(points)) && identity(0) == 13, "exact accumulated edit");
+    }
+    requireRepeat(actual[1].py > 7.9f * delta && scale(second) == independent, "accumulate one display step");
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, first, beforeMoves, &zero, &geometry) != 0,
+        "reject stale move");
+    const auto moved = points[1];
+    points[1] = end;
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, first, revision, &zero, &geometry) == 0,
+        "undo move");
+    present();
+    requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, hold, revision, 0, &info, 2, actual) == 0 &&
+        !std::memcmp(actual, points, sizeof(points)), "exact sub-grid undo");
+    points[1] = moved;
+    requireRepeat(ImmAuthoring_DrawingReplaceStrokes(doc, layer, first, revision, &zero, &geometry) == 0,
+        "redo move");
+    present();
+    requireRepeat(ImmAuthoring_PublishImmV1(doc, revision, 3, &bytes, &size) == 0 && bytes && size,
+        "publish again after movement");
     requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, first, revision, 0, &info, 2, actual) == 0 &&
         !std::memcmp(actual, points, sizeof(points)), "export does not quantize native sources");
     iPlayer().UnloadAllSync();
@@ -481,6 +517,28 @@ static void checkDirectPaint(const Wait &wait)
         ImmAuthoring_DrawingReadStroke(loaded, layer, first, revisions.presented, 0, &info, 2, actual) == 0 &&
         info.biggestStroke == fine && actual[1].width > 0 && actual[1].width != points[1].width,
         "published geometry uses the standard paint scale and codec");
+    requireRepeat(actual[1].py > actual[0].py, "accumulated movement reaches the published grid");
+    ImmPlayer::PaintPreview::Stroke sourceStroke, preview;
+    for (const auto &p : points)
+        sourceStroke.mPoints.push_back({ImmCore::vec3(p.px, p.py, p.pz), ImmCore::vec3(p.nx, p.ny, p.nz),
+            ImmCore::vec3(p.dx, p.dy, p.dz), ImmCore::vec3(p.r, p.g, p.b), p.alpha, p.width, p.length, p.time});
+    ImmPlayer::PaintPreview::project(sourceStroke, fine, preview);
+    requireRepeat(preview.mPoints.size() == 2, "preserve both projected endpoints");
+    for (size_t i = 0; i < preview.mPoints.size(); ++i)
+    {
+        const auto &p = preview.mPoints[i];
+        const auto &decoded = actual[i];
+        requireRepeat(p.mPos.x == decoded.px && p.mPos.y == decoded.py && p.mPos.z == decoded.pz,
+            "live projected positions match publication");
+        requireRepeat(p.mCol.x == decoded.r && p.mCol.y == decoded.g && p.mCol.z == decoded.b,
+            "live projected colour matches publication");
+        requireRepeat(p.mNor.x == decoded.nx && p.mNor.y == decoded.ny && p.mNor.z == decoded.nz,
+            "live projected normals match publication");
+        const float extent = 1.7f * fine;
+        requireRepeat(ImmCore::piQuantize::bits8(p.mAlpha) / 255.0f == decoded.alpha &&
+            ImmCore::piQuantize::ibits15(ImmCore::piQuantize::bits15(p.mWidth / extent)) * extent == decoded.width,
+            "live packed opacity and width match publication");
+    }
     iPlayer().UnloadAllSync();
     ImmAuthoring_ReleasePaintSave(bytes);
     std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1 rescale=1 publication=1");
