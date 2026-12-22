@@ -105,7 +105,7 @@ namespace ImmPlayer
             if (GUILayout.Button("Load / Reload", GUILayout.Width(100))) BeginLoad();
             GUI.enabled = canSavePaint && attached && !loading && pending == 0 && !awaitingCommit;
             if (GUILayout.Button(new GUIContent("Save Copy", canSavePaint
-                ? "Save edits to a new IMM file. Restore hidden base layers first. Animated visibility keys are supported."
+                ? "Save edits to a new Quill project. Restore hidden base layers first. Animated visibility keys are supported."
                 : "A matching native IMM plugin is required."), GUILayout.Width(80))) Run(SavePaintCopy);
             GUI.enabled = document != null || loading;
             if (GUILayout.Button("Unload", GUILayout.Width(60))) Unload();

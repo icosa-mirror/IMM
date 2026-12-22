@@ -4,6 +4,14 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using ImmPlayer.Authoring;
 
+if (args.Length == 4 && args[0] == "--editor-projects")
+{
+    string projectExporter = Path.GetFullPath(args[1]), projectReader = Path.GetFullPath(args[2]);
+    NativeLibrary.SetDllImportResolver(typeof(QuillToImmConverter).Assembly, (name, assembly, searchPath) =>
+        name == "ImmUnityPlugin" ? NativeLibrary.Load(projectExporter) : name == "ImmStrokeReader" ? NativeLibrary.Load(projectReader) : IntPtr.Zero);
+    EditorProjectChecks.Run(Path.GetFullPath(args[3]));
+    return 0;
+}
 if (args.Length == 4 && args[0] == "--hierarchy-sounds")
 {
     string library = Path.GetFullPath(args[2]);

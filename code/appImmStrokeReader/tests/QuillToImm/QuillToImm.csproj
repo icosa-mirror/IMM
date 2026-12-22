@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(ReaderRuntime)/../Editor/ImmToQuillConverterEditor.cs" />
+    <Compile Include="../../../ImmUnitySampleProject/Assets/Scripts/ImmProjectFiles.cs" />
     <ProjectReference Include="../../../tools/ImmConversion/ImmConversion.csproj" />
   </ItemGroup>
 </Project>

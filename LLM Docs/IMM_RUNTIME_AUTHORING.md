@@ -94,11 +94,13 @@ controls and artwork. Keep items open until the interaction is verified.
     Tools, Colour or Timeline. The page shows the source, edit status,
     destination folder and most recent copy. Its position is saved with
     the other floating windows.
-    New opens the frame-rate chooser. Save writes a complete replacement
-    beside the current IMM before switching files. Blank projects and Quill
-    imports first ask for an IMM destination. Save as adopts a new filename.
-    Quick copy writes a timestamped snapshot without changing the active
-    file or clearing unsaved edits. It asks for a location if needed.
+    New opens the frame-rate chooser. Save writes the current Quill project.
+    Blank documents, imported IMM files and partial imports need a new project
+    folder first. Save as adopts the new folder. Quick copy saves a timestamped
+    project without changing the active project or clearing unsaved edits.
+    Export IMM creates a separate playback file. Cameras and 3D models are
+    independent optional extensions, both enabled by default. See
+    [project and playback files](../docs/editor-projects.md).
     Open and Save as from a floating Document page use that same window.
     While a file dialog is open, other panels are disabled and a visible
     timeline continues to show playback progress. Quick copy needs no
@@ -689,7 +691,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    The mesh is embedded as one unlit layer. Animate the layer transform and
    opacity as usual. The cube beside the layer name shows vertex and face counts.
    Reimport reads the same file with the same units during the editing session.
-   Choose OBJ lets you replace it from another file. After reopening an IMM,
+   Choose OBJ lets you replace it from another file. After reopening a project,
    choose a source again. Replacing the mesh preserves the layer and its keys.
    Undo and redo are subject to the normal 32 MiB history budget.
 
@@ -713,9 +715,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Reimport and spatial editing require a plugin built with the sound edit API.
 4. Keep camera views and paths available for shot composition work. Defer
    presentation sequencing, transitions and viewer startup options.
-5. Keep reliable IMM Save and Save as part of every authoring change. Schedule
-   Quill-compatible export, on-device video encoding, standalone presentations
-   and publishing after the core painting and animation workflows.
+5. Keep Quill project Save and Save as separate from Export IMM. Exercise
+   both paths after authoring changes. Extend the portable project writer
+   to cover data that currently needs the editor companion.
 
 ## 1. Current position
 

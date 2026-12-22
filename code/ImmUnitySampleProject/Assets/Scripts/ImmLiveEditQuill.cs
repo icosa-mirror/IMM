@@ -50,13 +50,26 @@ namespace ImmPlayer
             {
                 Log($"Importing {DocumentStem(source)}…");
                 var options = new ImmAuthoringOperationOptions(job.Token);
-                var result = await Task.Run(() => QuillToImmConverter.ConvertProject(
-                    Path.GetDirectoryName(source), output, allowPartial, options), job.Token);
+                bool stale = false;
+                var result = await Task.Run(() =>
+                {
+                    string folder = Path.GetDirectoryName(source);
+                    if (ImmProjectFiles.Restore(folder, output, out stale)) return null;
+                    if (stale && !allowPartial) return null;
+                    return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);
+                }, job.Token);
                 if (job.IsCancellationRequested || this == null) return;
-                int omitted = 0;
+                if (stale && !allowPartial)
+                {
+                    const string reason = "Project changed. Open Quill files without editor extras?";
+                    picker?.ImportError(reason, true);
+                    Log(reason);
+                    return;
+                }
+                int omitted = stale ? 1 : 0;
                 string first = null;
                 bool failed = false;
-                foreach (var issue in result.Issues)
+                foreach (var issue in result?.Issues ?? Array.Empty<QuillToImmIssue>())
                 {
                     bool omission = issue.Code == "OmittedLayer" || issue.Code == "OmittedStartupMetadata" ||
                         issue.Code == "OmittedDefaultViewpoint";
@@ -65,7 +78,7 @@ namespace ImmPlayer
                     if (!omission && !failed) { failed = true; first = issue.Message; }
                     first ??= issue.Message;
                 }
-                if (!result.Succeeded)
+                if (result != null && !result.Succeeded)
                 {
                     bool retry = !failed && omitted > 0 && !allowPartial;
                     string reason = retry ? $"{omitted} unsupported item(s). {first}" :

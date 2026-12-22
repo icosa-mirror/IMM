@@ -106,7 +106,7 @@ namespace ImmPlayer
                 example.UnloadDocument();
                 example.enabled = false;
             }
-            Log("Live edits stay in memory until you save a copy. Reload restores the source file.");
+            Log("Save writes a Quill project. Reload restores the source file.");
         }
 
         private IEnumerator Start()
@@ -663,58 +663,61 @@ namespace ImmPlayer
             }
             string name = $"{DocumentStem(loadedPath)}-edited";
 #if UNITY_EDITOR
-            string path = UnityEditor.EditorUtility.SaveFilePanel("Save IMM copy as a new file",
-                SourceFolder(loadedPath), name, "imm");
-            if (string.IsNullOrEmpty(path)) return;
+            string parent = UnityEditor.EditorUtility.OpenFolderPanel("Choose a folder for the project copy",
+                SourceFolder(loadedPath), "");
+            if (string.IsNullOrEmpty(parent)) return;
 #else
-            string path = Path.Combine(Application.persistentDataPath, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}.imm");
+            string parent = Application.persistentDataPath;
 #endif
-            WriteDocument(path, SaveMode.Copy);
+            WriteDocument(Path.Combine(parent, $"{name}-{DateTime.Now:yyyyMMdd-HHmmss}", "Quill.json"), SaveMode.Copy);
         }
 
         private ulong savedRevision;
-
-        private bool HasSaveTarget => !string.IsNullOrEmpty(loadedPath) &&
-            !blankTemplates.ContainsValue(loadedPath) &&
-            string.Equals(Path.GetExtension(loadedPath), ".imm", StringComparison.OrdinalIgnoreCase);
-
+        private bool partialProject;
+        private bool HasSaveTarget => !partialProject && !string.IsNullOrEmpty(loadedPath) && IsQuill(loadedPath);
         private enum SaveMode { Copy, SaveAs, Current }
+
+        private void CheckSave()
+        {
+            if (loading || awaitingCommit || pending != 0)
+                throw new InvalidOperationException("Wait for the current edit to finish.");
+            ReadRevisions();
+            if (!HistoryReady(revisions)) throw new InvalidOperationException("Wait for the current edit to finish.");
+        }
+
+        private void PublishDocument(string path, bool cameras, bool models)
+        {
+            CheckSave();
+            int result = ImmLiveDrawingEdits.PublishImm(Doc, revisions.Presented, path, cameras, models);
+            if (result == -3)
+                throw new InvalidOperationException("Publishing needs a current native plugin and visible base layers.");
+            N.Check(result);
+            Log($"Published IMM to {path}");
+        }
 
         private void WriteDocument(string path, SaveMode mode)
         {
+            CheckSave();
             bool replace = mode == SaveMode.Current;
-            if (loading || awaitingCommit || pending != 0)
-                throw new InvalidOperationException("Wait for the current edit to finish.");
-            if (replace && (!HasSaveTarget || path != loadedPath))
-                throw new InvalidOperationException("Only the current IMM file can be replaced.");
-            if (!replace && File.Exists(path)) throw new IOException("Choose a new filename.");
-            ReadRevisions();
-            if (!HistoryReady(revisions)) throw new InvalidOperationException("Wait for the current edit to finish.");
-            string destination = replace ? Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName()) : path;
-            int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
-            if (result == -3)
-                throw new InvalidOperationException(ImmLiveDrawingEdits.SupportsSceneSave
-                    ? "Cannot save. Check hidden base layers or edits to legacy paint or timeline formats."
-                    : "Update the native plugin to save scene edits.");
-            N.Check(result);
-            if (replace)
+            if (!IsQuill(path) || (replace && (!HasSaveTarget || path != loadedPath)))
+                throw new InvalidOperationException("Choose a new Quill project.");
+            string folder = Path.GetDirectoryName(path);
+            ImmProjectFiles.Save(folder, replace, destination =>
             {
-                // The writer creates a complete sibling first. Never delete the live file to make room.
-                try
-                {
-                    if (File.Exists(path)) File.Replace(destination, path, null);
-                    else File.Move(destination, path);
-                }
-                finally { if (File.Exists(destination)) File.Delete(destination); }
-            }
+                int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
+                if (result == -3)
+                    throw new InvalidOperationException("Cannot save. Check hidden base layers and legacy timeline formats.");
+                N.Check(result);
+            }, HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null);
             if (mode != SaveMode.Copy)
             {
                 file = loadedPath = path;
-                quickCopyBase = Path.Combine(Path.GetDirectoryName(path), DocumentStem(path));
+                partialProject = false;
+                quickCopyBase = folder;
                 savedRevision = revisions.Presented;
             }
             lastCopyPath = path;
-            Log($"Saved IMM to {path}");
+            Log($"Saved Quill project to {folder}");
         }
 
         private void BeginLoad()
@@ -760,6 +763,7 @@ namespace ImmPlayer
                 quickCopyBase = null;
                 lastCopyPath = null;
                 loadedPath = source;
+                partialProject = omitted != 0;
                 floorGridVisible = blankTemplates.ContainsValue(source);
             });
             if (document == null) { loading = false; Log("Native load could not start."); yield break; }

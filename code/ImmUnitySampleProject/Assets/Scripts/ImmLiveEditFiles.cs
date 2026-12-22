@@ -192,12 +192,13 @@ namespace ImmPlayer
             }
 
             internal void OpenFiles(bool save, int? importInto = null, ImportKind kind = ImportKind.Sound, bool fromDocument = false,
-                bool newBlank = false, bool snapshot = false)
+                bool newBlank = false, bool snapshot = false, bool publish = false)
             {
                 if (!BeginPage(FilesSize, fromDocument)) return;
                 page.AddToClassList("file-browser");
                 savingCopy = save;
                 snapshotOnly = snapshot;
+                publishingImm = publish;
                 importParent = importInto;
                 importKind = kind;
                 var top = Element(page, "bar");
@@ -256,7 +257,7 @@ namespace ImmPlayer
                 if (save)
                 {
                     renameCopy = Control(footer, "Name…", ToggleKeyboard);
-                    open = Control(footer, snapshotOnly ? "Save copy" : "Save", SaveSelectedCopy);
+                    open = Control(footer, SaveAction, SaveSelectedCopy);
                     PrepareSaveName();
                 }
                 else if (importParent.HasValue) open = Control(footer, ImportLabel, ImportAsset);
@@ -503,10 +504,10 @@ namespace ImmPlayer
                 sortBar.style.display = path == null ? DisplayStyle.None : DisplayStyle.Flex;
                 selectedFile = null;
                 if (rates != null) rates.style.display = DisplayStyle.None;
-                location.text = path ?? (savingCopy ? "Save IMM copy" : importParent.HasValue ? ImportLabel : "Open IMM or Quill");
+                location.text = path ?? (savingCopy ? (publishingImm ? "Export IMM" : "Save Quill project") : importParent.HasValue ? ImportLabel : "Open IMM or Quill");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
-                open.text = savingCopy ? (snapshotOnly ? "Save copy" : "Save") : importParent.HasValue ? ImportLabel : "Open";
+                open.text = savingCopy ? SaveAction : importParent.HasValue ? ImportLabel : "Open";
                 fileList.itemsSource = Array.Empty<FileEntry>();
                 message.text = "Reading folder…";
                 try
@@ -562,12 +563,12 @@ namespace ImmPlayer
                     if (android)
                     {
                         Add(local, "App files");
-                        if (importing) Add(Path.Combine(local, "Quill"), "Quill");
+                        if (!audio && !picture && !model) Add(Path.Combine(local, "Quill"), "Quill");
                         if (!string.IsNullOrEmpty(current)) Add(SourceFolder(current), "Current document folder");
                         return entries;
                     }
                     string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                    if (importing && !string.IsNullOrEmpty(documents)) Add(Path.Combine(documents, "Quill"), "Quill");
+                    if (!audio && !picture && !model && !string.IsNullOrEmpty(documents)) Add(Path.Combine(documents, "Quill"), "Quill");
                     Add(documents, "Documents");
                     Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Desktop");
                     string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

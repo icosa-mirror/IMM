@@ -15,7 +15,10 @@ namespace ImmPlayer
             private string suggestedSaveName;
             private VisualElement documentBody, documentHome;
             private Button documentTab, documentClose, quickCopyButton, saveAsButton, saveButton;
-            private bool snapshotOnly;
+            private bool snapshotOnly, publishingImm;
+            private bool includeCameras = true, includeModels = true;
+            private Button exportImm;
+            private string SaveAction => publishingImm ? "Export" : snapshotOnly ? "Save copy" : "Save";
             private Label documentName, documentStatus, copyFolder, copyResult;
             private string displayedSource, displayedCopy;
             private bool DocumentVisible => activeTab == WorkspaceTab.Document || floating.ContainsKey(WorkspaceTab.Document);
@@ -46,10 +49,27 @@ namespace ImmPlayer
                 saveButton.AddToClassList("primary");
                 saveAsButton = Control(actions, "Save as…", () => OpenFiles(true, fromDocument: true));
                 quickCopyButton = Control(actions, "Quick copy", QuickCopy);
-                quickCopyButton.tooltip = "Save a timestamped IMM copy without overwriting previous copies";
+                quickCopyButton.tooltip = "Save a timestamped Quill project without overwriting previous copies";
                 Line("Quick copy destination", "document-heading");
                 copyFolder = Line("", "document-path");
                 copyResult = Line("", "document-path");
+                Line("Optional IMM extensions", "document-heading");
+                var publish = Element(documentHome, "bar");
+                void Option(string name, Func<bool> read, Action toggle)
+                {
+                    Button button = null;
+                    void Refresh()
+                    {
+                        button.text = $"{name}: {(read() ? "On" : "Off")}";
+                        button.EnableInClassList("primary", read());
+                    }
+                    button = Control(publish, name, () => { toggle(); Refresh(); });
+                    Refresh();
+                }
+                Option("Cameras", () => includeCameras, () => includeCameras = !includeCameras);
+                Option("3D models", () => includeModels, () => includeModels = !includeModels);
+                exportImm = Control(publish, "Export IMM…", () => OpenFiles(true, fromDocument: true, publish: true));
+                Line("Included extensions add file size. Older IMM players ignore them.", "document-path");
                 UpdateDocumentPage();
             }
 
@@ -64,9 +84,10 @@ namespace ImmPlayer
                     copyFolder.text = string.IsNullOrEmpty(owner.quickCopyBase)
                         ? owner.HasSaveTarget ? SourceFolder(owner.loadedPath) : "Choose a folder and name on your first quick copy."
                         : Path.GetDirectoryName(owner.quickCopyBase);
-                    copyResult.text = displayedCopy == null ? "" : $"Saved {Path.GetFileName(displayedCopy)}";
+                    copyResult.text = displayedCopy == null ? "" : $"Saved {DocumentStem(displayedCopy)}";
                 }
                 documentStatus.text = !owner.canSavePaint ? "Saving is unavailable for this document." :
+                    owner.partialProject ? "Partial import. Save creates a new project." :
                     owner.revisions.Presented != owner.savedRevision ? "Unsaved edits" : "No unsaved edits";
                 bool canSave = owner.canSavePaint && Ready;
                 if (quickCopyButton.enabledSelf != canSave)
@@ -74,6 +95,7 @@ namespace ImmPlayer
                     quickCopyButton.SetEnabled(canSave);
                     saveAsButton.SetEnabled(canSave);
                     saveButton.SetEnabled(canSave);
+                    exportImm.SetEnabled(canSave);
                 }
             }
 
@@ -87,7 +109,7 @@ namespace ImmPlayer
                 try
                 {
                     owner.WriteDocument(owner.loadedPath, SaveMode.Current);
-                    Notice($"Saved {Path.GetFileName(owner.loadedPath)}");
+                    Notice($"Saved {DocumentStem(owner.loadedPath)}");
                 }
                 catch (Exception error)
                 {
@@ -107,9 +129,9 @@ namespace ImmPlayer
                 }
                 try
                 {
-                    string path = $"{owner.quickCopyBase}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.imm";
+                    string path = Path.Combine($"{owner.quickCopyBase}-{DateTime.Now:yyyyMMdd-HHmmss-fff}", "Quill.json");
                     owner.WriteDocument(path, SaveMode.Copy);
-                    Notice($"Saved {Path.GetFileName(path)}");
+                    Notice($"Saved {DocumentStem(path)}");
                 }
                 catch (Exception error)
                 {
@@ -125,7 +147,9 @@ namespace ImmPlayer
                 if (!string.IsNullOrEmpty(source) && !string.Equals(Path.GetFullPath(source), Path.GetFullPath(Application.temporaryCachePath),
                     StringComparison.OrdinalIgnoreCase)) return source;
                 string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                return string.IsNullOrEmpty(documents) ? Application.persistentDataPath : documents;
+                string root = string.IsNullOrEmpty(documents) ? Application.persistentDataPath : documents;
+                string quill = Path.Combine(root, "Quill");
+                return !publishingImm && Directory.Exists(quill) ? quill : root;
             }
 
             private void PrepareSaveName()
@@ -136,20 +160,29 @@ namespace ImmPlayer
 
             private void ShowSaveName()
             {
-                bool valid = folder != null && !string.IsNullOrWhiteSpace(inputText);
+                string name = inputText.Trim();
+                bool valid = folder != null && name.Length > 0 && name != "." && name != ".." &&
+                    name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && Path.GetFileName(name) == name;
                 message.text = folder == null ? "Choose a destination folder." :
-                    valid ? $"{inputText.Trim()}.imm" : "Enter a filename.";
+                    valid ? (publishingImm ? $"{name}.imm" : $"{name}/Quill.json") : "Enter a name.";
                 renameCopy.SetEnabled(folder != null);
                 open.SetEnabled(valid);
             }
 
             private void SaveSelectedCopy()
             {
-                if (folder == null || string.IsNullOrWhiteSpace(inputText)) return;
+                if (folder == null || !open.enabledSelf || string.IsNullOrWhiteSpace(inputText)) return;
                 try
                 {
-                    string name = $"{inputText.Trim()}.imm";
-                    owner.WriteDocument(Path.Combine(folder, name), snapshotOnly ? SaveMode.Copy : SaveMode.SaveAs);
+                    string name = inputText.Trim();
+                    if (publishingImm)
+                    {
+                        owner.PublishDocument(Path.Combine(folder, $"{name}.imm"), includeCameras, includeModels);
+                        ClosePage();
+                        Notice($"Exported {name}.imm");
+                        return;
+                    }
+                    owner.WriteDocument(Path.Combine(folder, name, "Quill.json"), snapshotOnly ? SaveMode.Copy : SaveMode.SaveAs);
                     if (snapshotOnly)
                     {
                         string stem = inputText.Trim() == suggestedSaveName ? DocumentStem(owner.loadedPath) : inputText.Trim();

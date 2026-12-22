@@ -17,7 +17,7 @@ namespace ImmStrokeReader
         LoadFailed, DiagnosticUnavailable, RootMetadataNotPreserved, FlattenedHierarchy,
         AnimationNotPreserved, LayerOmitted, PictureExcluded, UnsupportedPictureType,
         ChapterSubset, DataReadFailed, UnsupportedBrush, ConversionFailed, ValueNotRepresentable, StrokeMetadataNotPreserved, SoundMetadataNotPreserved, ResourceLimit, ViewpointMetadataNotPreserved,
-        CameraTrackNotPreserved
+        CameraTrackNotPreserved, ModelGeometryNotPreserved
     }
 
     public sealed class SharpQuillConversionIssue
@@ -76,12 +76,20 @@ namespace ImmStrokeReader
 
         /// <summary>Read the authoring hierarchy and supported keys without flattening. Unsupported content is reported; legacy readers are unchanged.</summary>
         public static SharpQuillReadResult ReadImmAsHierarchyWithReport(string path, bool includePictures = true, int maxDecodedSoundBytes = 256 * 1024 * 1024, int maxDecodedPreviewBytes = 256 * 1024 * 1024)
+            => ReadHierarchy(path, includePictures, maxDecodedSoundBytes, maxDecodedPreviewBytes, false);
+
+        /// <summary>Keep model transform tracks as empty groups. The caller must retain the reported mesh data separately.</summary>
+        public static SharpQuillReadResult ReadEditorHierarchy(string path)
+            => ReadHierarchy(path, true, 256 * 1024 * 1024, 256 * 1024 * 1024, true);
+
+        private static SharpQuillReadResult ReadHierarchy(string path, bool includePictures,
+            int maxDecodedSoundBytes, int maxDecodedPreviewBytes, bool modelGroups)
         {
             var issues = new List<SharpQuillConversionIssue>();
             Sequence sequence = null;
             if (maxDecodedSoundBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxDecodedSoundBytes));
             if (maxDecodedPreviewBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxDecodedPreviewBytes));
-            try { sequence = ReadImmAsSequenceCore(path, includePictures, -1, issues, true, maxDecodedSoundBytes, maxDecodedPreviewBytes); }
+            try { sequence = ReadImmAsSequenceCore(path, includePictures, -1, issues, true, maxDecodedSoundBytes, maxDecodedPreviewBytes, modelGroups: modelGroups); }
             catch (EntryPointNotFoundException)
             {
                 issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.DiagnosticUnavailable, -1, "",
@@ -107,8 +115,9 @@ namespace ImmStrokeReader
         // The stroke reader exposes layers, but a directed camera track is a
         // separate top-level chunk. Check only its presence for loss reports.
         // Skip payloads (including Sequence) and never scan resource data.
-        private static void ReportCameraTrack(string path, List<SharpQuillConversionIssue> issues)
+        private static void ReportExtensions(string path, List<SharpQuillConversionIssue> issues)
         {
+            const ulong models = 0x2020736c65646f4dUL; // "Models  "
             const ulong cameras = 0x20736172656d6143UL; // "Cameras "
             const ulong resources = 0x656c626174736552UL; // "Restable"
             try
@@ -124,7 +133,11 @@ namespace ImmStrokeReader
                     {
                         issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.CameraTrackNotPreserved,
                             -1, "", "Converting to editable drawings omits the IMM camera lenses and cuts."));
-                        return;
+                    }
+                    if (signature == models)
+                    {
+                        issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.ModelGeometryNotPreserved,
+                            -1, "", "The Quill writer requires a companion to preserve IMM model geometry."));
                     }
                     stream.Seek((long)size, SeekOrigin.Current);
                 }
@@ -133,12 +146,12 @@ namespace ImmStrokeReader
             {
                 // A second read for diagnostics must not prevent conversion.
                 issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.DiagnosticUnavailable,
-                    -1, "", "Could not check the IMM file for a directed camera track."));
+                    -1, "", "Could not check the IMM file for camera or mesh extensions."));
             }
         }
 
         private static Sequence ReadImmAsSequenceCore(string path, bool includePictures, int chapterIndex,
-            List<SharpQuillConversionIssue> issues, bool preserveHierarchy = false, int maxDecodedSoundBytes = 0, int maxDecodedPreviewBytes = 0, IReadOnlyDictionary<int, FrameLayerState> frame = null)
+            List<SharpQuillConversionIssue> issues, bool preserveHierarchy = false, int maxDecodedSoundBytes = 0, int maxDecodedPreviewBytes = 0, IReadOnlyDictionary<int, FrameLayerState> frame = null, bool modelGroups = false)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -157,7 +170,7 @@ namespace ImmStrokeReader
 
             try
             {
-                if (issues != null) ReportCameraTrack(path, issues);
+                if (issues != null) ReportExtensions(path, issues);
                 if (chapterIndex >= 0)
                 {
                     int chapterCount = ImmPlayer.ImmStrokeReader.StrokeReader_GetChapterCount(docId);
@@ -171,7 +184,7 @@ namespace ImmStrokeReader
                         Debug.LogWarning($"{LogPrefix}StrokeReader_SetChapter({chapterIndex}) failed, using default chapter");
                     }
                 }
-                if (preserveHierarchy) return ConvertHierarchyDocument(docId, includePictures, issues, maxDecodedSoundBytes, maxDecodedPreviewBytes);
+                if (preserveHierarchy) return ConvertHierarchyDocument(docId, includePictures, issues, maxDecodedSoundBytes, maxDecodedPreviewBytes, modelGroups);
                 if (issues != null) CaptureLossReport(docId, includePictures, chapterIndex, issues);
                 return ConvertDocument(docId, includePictures, chapterIndex, issues, frame);
             }
@@ -263,7 +276,7 @@ namespace ImmStrokeReader
             return true;
         }
 
-        private static Sequence ConvertHierarchyDocument(int docId, bool includePictures, List<SharpQuillConversionIssue> issues, int remainingSoundBytes, int remainingPreviewBytes)
+        private static Sequence ConvertHierarchyDocument(int docId, bool includePictures, List<SharpQuillConversionIssue> issues, int remainingSoundBytes, int remainingPreviewBytes, bool modelGroups)
         {
             if (!ImmPlayer.ImmStrokeReader.StrokeReader_GetDocumentInfo(docId, out var document) ||
                 !ImmPlayer.ImmStrokeReader.StrokeReader_GetRootLayerProperties(docId, out var rootInfo, out var rootTransform))
@@ -316,7 +329,8 @@ namespace ImmStrokeReader
                         throw new InvalidDataException($"Missing or cyclic parent chain for '{info.name}'.");
                     ancestorsSupported &= ancestor.type == 0; parent = ancestor.parentId;
                 }
-                if (!ancestorsSupported || (info.type != 0 && info.type != 1 && info.type != 4 && info.type != 5 && info.type != 8))
+                bool model = modelGroups && info.type == 3;
+                if (!ancestorsSupported || (!model && info.type != 0 && info.type != 1 && info.type != 4 && info.type != 5 && info.type != 8))
                 {
                     issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.LayerOmitted, info.id, info.name,
                         ancestorsSupported ? $"Native layer type {info.type} is not mapped in the hierarchy reader." : "The branch has an unsupported parent and was omitted.", info.type));
@@ -328,7 +342,10 @@ namespace ImmStrokeReader
                     continue;
                 }
                 Layer layer;
-                if (info.type == 0) layer = new LayerGroup(info.name);
+                if (model && !issues.Exists(x => x.Code == SharpQuillConversionIssueCode.ModelGeometryNotPreserved))
+                    issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.ModelGeometryNotPreserved,
+                        info.id, info.name, "Model transform preserved as a group. Mesh data requires the editor supplement.", info.type));
+                if (info.type == 0 || model) layer = new LayerGroup(info.name);
                 else if (info.type == 1) layer = ReadAuthoringPaint(docId, record.Index, info, ref nextStrokeId, issues);
                 else if (info.type == 8)
                 {
@@ -684,7 +701,7 @@ namespace ImmStrokeReader
         }
 
         private static Sequence ConvertDocument(int docId, bool includePictures, int chapterIndex = -1,
-            List<SharpQuillConversionIssue> issues = null, IReadOnlyDictionary<int, FrameLayerState> frame = null)
+            List<SharpQuillConversionIssue> issues = null, IReadOnlyDictionary<int, FrameLayerState> frame = null, bool modelGroups = false)
         {
             Sequence sequence = Sequence.CreateDefault();
             if (sequence.RootLayer == null)
