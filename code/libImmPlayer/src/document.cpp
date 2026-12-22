@@ -24,6 +24,7 @@
 #include "libImmCore/src/libBasics/piFile.h"
 
 #include "document.h"
+#include "paintPreview.h"
 using namespace ImmCore;
 using namespace ImmImporter;
 
@@ -2916,6 +2917,38 @@ namespace ImmPlayer
         auto *drawing = paint != nullptr ? dynamic_cast<DrawingStatic *>(paint->GetDrawing(entry->mDrawingIndex)) : nullptr;
         if (drawing == nullptr)
             return -3;
+        if (mFileType == ImportType::EditablePaint)
+        {
+            // The displayed stroke can have fewer points than the source.
+            // Reproject edited strokes so alpha changes can restore a point.
+            if (!drawing->mSources || edits.empty()) return -6;
+            GeometryEdit edit;
+            edit.mMode = GeometryEditMode::ReplaceStrokes;
+            edit.mLayerId = layerId;
+            edit.mDrawingId = drawingId;
+            edit.mExpectedRevision = expectedRevision;
+            for (const auto &color : edits)
+            {
+                if (color.strokeIndex >= drawing->mSources->size()) return -6;
+                const auto &src = *(*drawing->mSources)[color.strokeIndex];
+                if (color.rgba.size() != 4 * src.mPoints.size()) return -6;
+                edit.mElements.push_back(src);
+                auto &stroke = edit.mElements.back();
+                stroke.mStrokeIndex = color.strokeIndex;
+                for (size_t i = 0; i < stroke.mPoints.size(); ++i)
+                {
+                    const auto *rgba = color.rgba.data() + 4 * i;
+                    stroke.mPoints[i].mCol = vec3(rgba[0], rgba[1], rgba[2]);
+                    stroke.mPoints[i].mAlpha = rgba[3];
+                }
+            }
+            std::sort(edit.mElements.begin(), edit.mElements.end(),
+                [](const AuthoringElementGeometry &a, const AuthoringElementGeometry &b) {
+                    return a.mStrokeIndex < b.mStrokeIndex;
+                });
+            mOpenGeometryEdits.push_back(std::move(edit));
+            return 0;
+        }
         for (const auto &colorEdit : edits)
         {
             const auto *range = drawing->GetStrokeRange(colorEdit.strokeIndex);
@@ -4358,6 +4391,125 @@ namespace ImmPlayer
         }
     }
 
+    int32_t Document::iBuildProjectGeometry(GeometryEdit &edit, DrawingStatic *active,
+        std::unique_ptr<DrawingStatic> &replacement)
+    {
+        using Mode = GeometryEditMode;
+        const bool incremental = edit.mMode != Mode::Replace;
+        const auto *old = incremental && active ? active->mSources.get() : nullptr;
+        if (incremental && (!old || old->size() != active->GetNumStrokes())) return -4;
+        try
+        {
+            auto sources = std::make_unique<DrawingStatic::Sources>();
+            auto &next = *sources;
+            const auto &removed = edit.mRemovedStrokes;
+            const size_t priorCount = old ? old->size() : 0;
+            if (removed.size() > priorCount) return -6;
+            if (old && priorCount)
+            {
+                const auto *range = active->GetStrokeRange(0);
+                if (!range) return -4;
+                edit.mColorSpace = range->colorSpace;
+                edit.mFlipped = range->flipped;
+            }
+            size_t count = priorCount + edit.mElements.size() - removed.size();
+            if (edit.mMode == Mode::ReplaceStrokes) count = priorCount;
+            if (edit.mMode == Mode::RemoveAppended)
+            {
+                if (priorCount < 2 || edit.mStrokeIndex != priorCount - 1) return -6;
+                count = priorCount - 1;
+            }
+            if (count > 65536) return -6;
+            next.reserve(count);
+            std::vector<size_t> changed;
+            const bool patch = edit.mMode == Mode::Section || edit.mMode == Mode::ReplaceStrokes;
+            if (patch) changed.reserve(edit.mElements.size());
+            size_t add = 0, remove = 0, prior = 0;
+            size_t pointCount = 0;
+            float scale = 0;
+            for (size_t i = 0; i < count; ++i)
+            {
+                while (remove < removed.size() && removed[remove] == prior) { ++remove; ++prior; }
+                if (add < edit.mElements.size() && (!incremental ||
+                    (edit.mMode == Mode::Append ? i == count - 1 : edit.mElements[add].mStrokeIndex == i)))
+                {
+                    auto stroke = std::make_shared<AuthoringElementGeometry>(std::move(edit.mElements[add++]));
+                    if (stroke->mPoints.size() < 2 || stroke->mPoints.size() > Element::kMaxPoints) return -6;
+                    stroke->mSourceExtent = maxcomp(getsize(PaintPreview::bounds(*stroke)));
+                    if (!std::isfinite(stroke->mSourceExtent)) return -6;
+                    if (patch) changed.push_back(i);
+                    next.push_back(std::move(stroke));
+                    if (edit.mMode == Mode::ReplaceStrokes) ++prior;
+                }
+                else if (old && prior < priorCount) next.push_back((*old)[prior++]);
+                else return -6;
+                scale = std::max(scale, next.back()->mSourceExtent);
+                pointCount += next.back()->mPoints.size();
+                if (pointCount > 1048576) return -6;
+            }
+            while (remove < removed.size() && removed[remove] == prior) { ++remove; ++prior; }
+            if (add != edit.mElements.size() || remove != removed.size() ||
+                prior != priorCount - (edit.mMode == Mode::RemoveAppended ? 1 : 0)) return -6;
+            if (!count) scale = 0.01f;
+            if (!(scale > 0)) return -6;
+
+            auto scratch = std::make_unique<Element>();
+            AuthoringElementGeometry projected;
+            const auto prepare = [&](const AuthoringElementGeometry &stroke) {
+                PaintPreview::project(stroke, scale, projected);
+                return scratch->Set(projected.mPoints.data(), static_cast<int>(projected.mPoints.size()),
+                    stroke.mBrush, stroke.mVisibility, scale);
+            };
+            bool built = false;
+            if (old && scale == active->GetGeometry()->mBiggestStroke)
+            {
+                replacement = std::make_unique<DrawingStatic>();
+                if (!replacement->Init(static_cast<uint32_t>(count))) return -5;
+                if (edit.mMode == Mode::Append && priorCount && prepare(*next.back()))
+                    built = replacement->PrepareStrokeAppend(*active, *scratch, edit.mColorSpace, edit.mFlipped, scale);
+                else if (edit.mMode == Mode::RemoveAppended)
+                    built = replacement->PrepareAppendedStrokeRemoval(*active, edit.mStrokeIndex);
+                else if (patch)
+                {
+                    std::vector<AuthoringElementGeometry> changes;
+                    changes.reserve(changed.size());
+                    for (const auto i : changed)
+                    {
+                        changes.emplace_back();
+                        PaintPreview::project(*next[i], scale, changes.back());
+                    }
+                    built = edit.mMode == Mode::Section
+                        ? replacement->PrepareStrokeSectionEdit(*active, changes, removed, *scratch,
+                            edit.mColorSpace, edit.mFlipped, scale)
+                        : replacement->PrepareStrokeReplacements(*active, changes, *scratch,
+                            edit.mColorSpace, edit.mFlipped);
+                }
+            }
+            if (!built)
+            {
+                // Rescaling or a change in the number of visible points invalidates
+                // packed ranges. Rebuild only this drawing, from its original values.
+                if (replacement) replacement->Deinit();
+                replacement = std::make_unique<DrawingStatic>();
+                if (!replacement->Init(static_cast<uint32_t>(count))) return -5;
+                built = replacement->StartAdding(scale);
+                for (const auto &stroke : next)
+                    if (!built || !prepare(*stroke) || !replacement->Add(scratch.get(), edit.mColorSpace, edit.mFlipped))
+                    { built = false; break; }
+                if (built) replacement->StopAdding();
+            }
+            if (!built) { replacement->Deinit(); return -5; }
+            replacement->mSources = std::move(sources);
+            replacement->SetLoaded(!active || active->GetLoaded());
+            return 0;
+        }
+        catch (const std::bad_alloc &)
+        {
+            if (replacement) replacement->Deinit();
+            return -5;
+        }
+    }
+
     int32_t Document::iBuildGeometry(GeometryEdit & edit, DrawingStatic * activeStatic,
         bool remapping, std::unique_ptr<DrawingStatic> & replacement)
     {
@@ -4368,6 +4520,8 @@ namespace ImmPlayer
         {
             return -4;
         }
+        if (mFileType == ImportType::EditablePaint)
+            return iBuildProjectGeometry(edit, activeStatic, replacement);
         float packingScale = edit.mBiggestStroke;
         if (incremental && edit.mMode != GeometryEditMode::RemoveAppended)
         {

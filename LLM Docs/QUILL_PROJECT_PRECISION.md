@@ -176,6 +176,13 @@ and all untouched attributes unchanged.
 
 ## 4. Make the editor show the published result
 
+**Native checkpoint** — source-backed paint edits now derive the v1 display
+points in [paintPreview.h](../code/libImmPlayer/src/paintPreview.h).
+The Windows WARP test submits two drawings in one revision, appends a 10 m
+stroke to the first and erases it. The first drawing returned to its original
+scale and exact source values. The second drawing kept its scale throughout.
+The test does not establish pixel equivalence or VR performance.
+
 1. [ ] Compare live preparation with the [standard paint encoder](../code/libImmExporter/src/toImmersive/toImmersiveLayerPaint.cpp)
    and [decoder](../code/libImmImporter/src/fromImmersive/fromImmersiveLayerPaint.cpp).
    Reuse their arithmetic in authoring preparation. Account for per-stroke

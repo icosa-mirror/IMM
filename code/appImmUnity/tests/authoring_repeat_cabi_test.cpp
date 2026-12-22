@@ -306,27 +306,56 @@ static void checkDirectPaint(const Wait &wait)
         p.r = 0.13456f; p.g = 0.39287f; p.b = 0.87123f;
         p.alpha = 0.53421f; p.width = 0.00011f;
     }
-    points[0].px = 0.01237f; points[1].px = 10.01237f; points[1].length = 10;
+    points[0].px = 0.01237f; points[1].px = 0.06237f; points[1].length = 0.05f;
     const ImmAuthoringElementGeometry element{sizeof(ImmAuthoringElementGeometry), 1, 2, 1, 2, 0, points};
     const ImmAuthoringDrawingGeometry geometry{sizeof(ImmAuthoringDrawingGeometry), 1, 1, 0, &element, 10, 0, 0, 0};
-    for (int pass = 0; pass < 2; ++pass)
-    {
-        if (pass) points[1].width = 0.00012791f;
-        uint64_t revision = 0;
-        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &geometry) == 0 &&
-            ImmAuthoring_Commit(doc, &revision) == 0 && revision, "submit direct points");
+    uint64_t revision = 0;
+    const auto present = [&]() {
+        requireRepeat(ImmAuthoring_Commit(doc, &revision) == 0 && revision, "submit direct points");
         requireRepeat(wait([&]() {
             ImmAuthoringCommitStatus status{sizeof(ImmAuthoringCommitStatus), 1};
             return ImmAuthoring_GetCommitStatus(doc, revision, &status) == 0 &&
                 status.state == IMM_AUTHORING_COMMIT_PRESENTED;
         }), "present direct points");
+    };
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        if (pass) points[1].width = 0.00012791f;
+        requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, first, &geometry) == 0, "set direct points");
+        if (!pass)
+            requireRepeat(ImmAuthoring_DrawingSetGeometry(doc, layer, second, &geometry) == 0,
+                "queue independent drawing in the same revision");
+        present();
         ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
         ImmAuthoringPoint actual[2]{};
         requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, hold, revision, 0, &info, 2, actual) == 0 &&
             !std::memcmp(actual, points, sizeof(points)), "exact native source readback through hold");
     }
+    const auto scale = [&](uint64_t drawing) {
+        ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
+        requireRepeat(ImmAuthoring_DrawingReadStroke(doc, layer, drawing, revision, UINT32_MAX, &info, 0, nullptr) == 0,
+            "read drawing scale");
+        return info.biggestStroke;
+    };
+    const float fine = scale(first), independent = scale(second);
+    requireRepeat(fine > 0.05f && fine < 0.051f, "compute fine stroke bounds including width");
+    const auto end = points[1];
+    points[1].px = 10.01237f;
+    requireRepeat(ImmAuthoring_DrawingAppendStroke(doc, layer, first, revision, &geometry) == 0,
+        "append larger stroke");
+    present();
+    requireRepeat(scale(first) > 10 && scale(second) == independent, "only changed drawing becomes coarser");
+    requireRepeat(ImmAuthoring_DrawingEraseStroke(doc, layer, first, revision, 1, 10) == 0,
+        "erase largest stroke");
+    present();
+    points[1] = end;
+    ImmAuthoringStrokeInfo info{sizeof(ImmAuthoringStrokeInfo), 1};
+    ImmAuthoringPoint actual[2]{};
+    requireRepeat(scale(first) == fine && scale(second) == independent &&
+        ImmAuthoring_DrawingReadStroke(doc, layer, first, revision, 0, &info, 2, actual) == 0 &&
+        !std::memcmp(actual, points, sizeof(points)), "restore fine scale and preserve source during repacking");
     iPlayer().UnloadAllSync();
-    std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1");
+    std::puts("[IMM_DIRECT_PAINT] exact=1 edits=1 holds=1 rescale=1");
 }
 
 template <typename Wait>

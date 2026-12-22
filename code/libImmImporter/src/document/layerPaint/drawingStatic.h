@@ -52,6 +52,9 @@ namespace ImmImporter
             ImmImporter::Element::VisibilityType mVisibility = ImmImporter::Element::VisibilityType::Always;
             std::vector<ImmImporter::Element::PointSource> mPoints;
             uint32_t mStrokeIndex = 0;
+            // Used by source-backed edits to find the drawing scale without
+            // measuring every unchanged point again. Never part of GPU data.
+            float mSourceExtent = 0.0f;
         };
 
         // Only documents loaded for editing keep decoded points. Unchanged strokes

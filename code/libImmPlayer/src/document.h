@@ -784,6 +784,8 @@ namespace ImmPlayer {
             ImmImporter::Layer ** layerOut);
         int32_t iBuildGeometry(GeometryEdit & edit, ImmImporter::DrawingStatic * activeStatic,
             bool remapping, std::unique_ptr<ImmImporter::DrawingStatic> & replacement);
+        int32_t iBuildProjectGeometry(GeometryEdit &edit, ImmImporter::DrawingStatic *active,
+            std::unique_ptr<ImmImporter::DrawingStatic> &replacement);
         void iPrepareAuthoringCommit(LayerRendererPaint * layerPaintRender, ImmCore::piLog * log);
         void iDiscardPendingPresentation(LayerRendererPaint * layerPaintRender,
             ImmCore::piRenderer * renderer, ImmCore::piLog * log);
