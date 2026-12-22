@@ -1,0 +1,266 @@
+# Full-precision Quill projects and matching IMM playback
+
+**Status** — planned. This checklist owns the work under the
+[editor roadmap](IMM_RUNTIME_AUTHORING.md#full-precision-quill-project-editing).
+Tick a task when its acceptance check passes. Record the evidence next to the
+task and distinguish source review, automated checks and device measurements.
+
+## Decisions and scope
+
+1. Quill is the editable project format. Open, edit and save a standard
+   project without passing its artwork through an IMM file, even in memory.
+   Standard project data must still work if all editor companion files are absent.
+2. Preserve the source precision of the 14 float32 values per Quill point.
+   These are position, normal, tangent and RGB triples, opacity and brush width.
+   Preserve stroke identity, brush and visibility semantics alongside the points.
+   The target is fidelity of the authored values and behaviour. JSON ordering,
+   binary offsets and the complete file byte sequence may change.
+3. Draw the editor scene at IMM playback precision. A change to the derived
+   display must never change the editable values. Do not add a second rendering
+   mode, a new paint codec or a high-precision GPU vertex format.
+4. Export IMM from the same committed source revision used for the display.
+   Continue to support older players, optional camera and model data and
+   existing IMM input. An existing IMM supplies only the detail it contains.
+5. Keep playback-only documents on their current loading and rendering paths.
+   Additional work belongs to authoring sessions, during load, edits and save.
+   Preserve the independent offline converter and host-owned live paint API.
+
+## What has to change
+
+| Area | Current behaviour | Target |
+|---|---|---|
+| [Open](../code/ImmUnitySampleProject/Assets/Scripts/ImmLiveEditQuill.cs) | Restores an editor snapshot or converts Quill to a temporary IMM. | Read standard project data directly and prepare an editable document. |
+| [Editable strokes](../code/libImmImporter/src/document/layerPaint/drawingStatic.h) | Optional `mSources` stores floating-point points. On IMM load these have already been decoded from the file. | For Quill, populate the retained sources before any packing. Keep metadata keyed to stable source identities. |
+| [Render preparation](../code/libImmImporter/src/document/layerPaint/element.cpp) | Live elements pack width and opacity. Other attributes can differ from the file codec. | Use the publication rules to derive display points from source points. |
+| [Document edits](../code/libImmPlayer/src/document.cpp) | An incremental edit can reuse a previous packing scale. `CapturePaintSave` requires the original IMM bytes. | Keep incremental edits where valid and support a source-backed document with no original IMM buffer. |
+| [Save](../code/ImmUnitySampleProject/Assets/Scripts/ImmProjectFiles.cs) | Builds a native IMM snapshot and reads it back to generate Quill. | Supply the Quill writer directly from a consistent snapshot of the editable project. |
+| [Publish](../code/appImmUnity/src/paint_save.h) | Rewrites an existing IMM and calls the paint exporter. | Allow creation from a project with no source IMM. Keep the existing rewrite path for IMM inputs. |
+
+### Data ownership
+
+1. Use one authoritative set of editable points per drawing. Reuse
+   `DrawingStatic::StrokeGeometry`, `Element::PointSource` and the existing
+   floating-point `ImmAuthoringPoint` contract where they suffice. Share
+   unchanged stroke records across revisions. Discard transient conversion
+   buffers once the document owns the data.
+2. Keep Quill-specific identity, authored properties and original resource
+   references in the project layer. Map them to stable layer, drawing and
+   stroke identities. Ordinals and frame indices can change. Define which
+   component owns each field before adding a second representation.
+3. Derive packed drawing geometry, render bounds and picking data from the
+   source. Use visible geometry for hit testing and stable IDs to locate the
+   source for edits. Never reconstruct source values from render vertices.
+4. Capture a single presented revision for Save and Export. Retain immutable
+   source references or copy the necessary values while protected. Do file I/O
+   and encoding outside the player lock. Release on success, failure or cancellation.
+   Keep loaded resources alive until the capture finishes.
+
+## 1. Establish the baseline and a small reproducible project
+
+1. [ ] Trace a standard Quill project, a blank document, an imported IMM and
+   a generated `ImmLivePaintTrack` through creation, edits and save. Record
+   which paths retain points, own source bytes and require the original file.
+   Include disk and memory loads and any autosave or recovery path.
+2. [ ] Create a small deterministic fixture with non-grid-aligned points,
+   tiny and zero widths, colour gradients, fractional opacity, different
+   normals and tangents, both visibility modes and consecutive points close
+   enough to quantize together. Include a large stroke in the same drawing,
+   a separate small drawing and two frames that share a drawing.
+3. [ ] Record the original point fields, IDs, layer hierarchy and frame mapping.
+   Compare them after the current Open and Save path. Identify the first
+   stage that changes each field. Use the project reader independently of
+   editor restoration. An already published IMM cannot establish original loss.
+4. [ ] Capture a playback baseline using the same IMM files, binaries, devices,
+   graphics settings and camera path intended for the final comparison. Use
+   the [runtime acceptance budget](IMM_RUNTIME_AUTHORING.md#4-measured-motivation-and-acceptance-budget)
+   for editing. Record variability before setting regression thresholds.
+
+**Exit check** — the fixture demonstrates the current precision loss and
+distinguishes source values, displayed values and values decoded from publication.
+
+## 2. Build the smallest complete project path
+
+1. [ ] Start with one static paint layer. Read a standard Quill drawing with
+   SharpQuill, create the editable sources directly, display it, modify one
+   point, save a standard Quill project, reopen it and publish an IMM.
+   Keep this path internal until the remaining project types are covered.
+2. [ ] Separate project construction from `QuillToImmConverter.ConvertProject`
+   and `ImmAuthoringCompiler.ExportToFile`. Reuse hierarchy traversal and
+   validation where appropriate. Keep publication filters out of project load.
+3. [ ] Add an authoring-only document creation path that accepts the hierarchy,
+   resources, drawing references and source points without requiring
+   `mMemoryData` or an IMM placeholder. Reuse existing prepared and presented
+   revision handling, renderer registration, cancellation and disposal.
+4. [ ] Extend [the native interface](../code/appImmUnity/src/imm_authoring.h)
+   and [shared Unity bindings](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/ImmLiveDrawingEdits.cs)
+   only where needed. Use versioned, additive calls, bounded transfers per
+   drawing or batch, explicit lifetimes and capability checks. Avoid one
+   native call per point. Older plugins must report unavailable editing
+   before opening a project through a lossy fallback.
+5. [ ] Keep the existing `RetainStrokePoints` default off. Enable retained
+   sources explicitly for editable documents. Keep host-owned generated
+   tracks working without a second copy of all host data.
+
+**Exit check** — the static project completes the full loop with no source
+IMM, no snapshot and no change to the ordinary IMM player. Untouched point
+fields survive exactly, including a width that rounds to zero on display.
+
+## 3. Make edits preserve source precision
+
+1. [ ] Audit readback, append, replacement, erase, split, duplication,
+   transforms, colour edits, grab, inflate, line, animated paint and undo/redo.
+   Start each operation from retained sources. Change only intended attributes.
+   In particular, do not read a packed alpha or width back into an unchanged field.
+2. [ ] Preserve stable stroke IDs when an ordinal changes. Allocate new IDs for
+   genuinely new strokes and define the retained ID for a split. Restore the
+   original IDs on undo. Keep the Quill last-stroke counter valid after reload.
+3. [ ] Preserve shared drawing exposures, including holds, duplicates and
+   nested animations. Apply the editor's existing rules for editing a shared
+   drawing versus creating an independent copy. Invalidate all affected views.
+4. [ ] Keep source, display, selection and history on the same revision. Reject
+   stale edits and captures. Check in-place colour updates for accidental
+   mutation of shared undo records. Roll back all affected layers on failure.
+5. [ ] Exercise repeated tiny movements below one display step. Confirm they
+   accumulate in the source, eventually change the display and undo exactly.
+   Retain selection of the edited source even if its rendered width becomes zero.
+
+**Exit check** — repeated edits, undo and redo do not gradually snap source
+points to the publication grid. Editing one stroke leaves unrelated strokes
+and all untouched attributes unchanged.
+
+## 4. Make the editor show the published result
+
+1. [ ] Compare live preparation with the [standard paint encoder](../code/libImmExporter/src/toImmersive/toImmersiveLayerPaint.cpp)
+   and [decoder](../code/libImmImporter/src/fromImmersive/fromImmersiveLayerPaint.cpp).
+   Reuse their arithmetic in authoring preparation. Account for per-stroke
+   origins, drawing scale, position and width rounding, colour space, opacity,
+   normal and directional encoding, duplicate-point filtering and endpoints.
+   Do not serialize and re-read an IMM on each edit.
+2. [ ] Compute the same scale from source stroke bounds as publication.
+   For v1, position spacing is `B / 32767` and width spacing is
+   `1.7 × B / 32767`, where B is the largest single stroke extent in the
+   drawing. Cover empty drawings, degenerate strokes and zero-width tips.
+3. [ ] Preserve incremental packing while the scale stays valid. When the
+   largest stroke grows, shrinks or disappears, rebuild the affected drawing
+   from the source if the published grid changes. Handle ties, undo and
+   replacement. Keep unrelated drawings and their spatial indices intact.
+4. [ ] Ensure one source stroke can still be identified when packing drops
+   points or a rendered stroke degenerates. Keep necessary mappings in the
+   editing session. Check bounds, hit tests and selection after repacking.
+5. [ ] Compare the settled editor scene with the same published file reopened
+   in a clean player at identical frame, transform, viewpoint and colour space.
+   Compare decoded geometry before checking rendered images. Exclude tool
+   overlays and transient input indicators. Check both eyes in VR.
+
+**Exit check** — tiny details may disappear from both displays together.
+Removing the large stroke must recover detail from the retained source.
+Neither a scale change nor preview playback modifies project data.
+
+## 5. Save standard Quill projects
+
+1. [ ] Replace the `SavePaintCopy` → `ReadEditorHierarchy` project path with
+   a revision-consistent source capture for `QuillSequenceWriter`.
+   Keep Save, Save as and Quick Copy on the same writer. Preserve staged
+   replacement, rollback, unrelated files and current-project selection.
+2. [ ] Cover the portable project in independently reviewable groups.
+   For each group test an untouched project, an unrelated edit and a direct
+   edit. Track unsupported properties explicitly until covered.
+   1. [ ] Paint layers, stroke metadata, tangents even for always-visible
+      strokes, width, opacity, brush section, drawing references and bounds.
+   2. [ ] Hidden and locked layers, hierarchy, pivots, transforms, timeline
+      channels, interpolation, frame rate, nested timing, repeats and holds.
+   3. [ ] Viewpoints including those excluded from publication, preview images,
+      default viewpoint, navigation, chapters, pause actions and startup state.
+   4. [ ] Pictures, gallery assets, sound payloads and sound properties.
+      Preserve original media bytes when unchanged and avoid needless transcoding.
+   5. [ ] Standard camera and model data where supported, project identifiers,
+      export settings and `State.json`. Verify supported representations using
+      standard projects before committing to any additional mapping.
+3. [ ] Preserve unedited standard fields and resources through unrelated
+   changes. Remap binary offsets and references when rewriting the file.
+   If an unsupported feature would be discarded, report the precise feature
+   and prevent a destructive overwrite. Do not silently flatten or omit it.
+4. [ ] Read existing `ImmEditor.snapshot` and `ImmEditor.snapshot.v1` projects.
+   Validate the association. Prefer the standard project for every field it
+   carries. Recover only missing editor additions from a valid companion.
+   Keep stale or conflicting data from replacing newer Quill edits.
+   Do not promise recovery of precision already lost by an earlier save.
+5. [ ] Verify existing companion-dependent projects before removing legacy
+   writes. Standard Quill features must survive with the companion removed.
+   Record genuinely editor-only data separately and decide its persistence
+   before retiring a companion that contains the only copy.
+6. [ ] Open the output with an independent reader and Quill itself. Test
+   Save as to a clean folder, repeated Save, Quick Copy, cancellation,
+   interrupted writes and externally modified source files. Confirm a failed
+   write leaves the original project usable and the document marked dirty.
+
+**Exit check** — a clean folder containing the standard project files and
+required assets can be opened, edited and resaved without an IMM snapshot.
+Across ten no-op cycles compare all untouched finite point fields bit for bit.
+For intentional edits compare the resulting authored float32 values before and
+after save, separately from any display rounding.
+
+## 6. Publish IMM independently of project saving
+
+1. [ ] Split capture of current scene data from rewriting an existing IMM.
+   For a new or Quill-backed project, build the publishable sequence directly
+   from the presented source and resources. Reuse the existing exporter.
+   Keep the original-byte rewrite path available for imported IMM documents.
+2. [ ] Apply publication choices only to the exported copy. Exercise the
+   four camera/model inclusion combinations, both enabled by default, and
+   explain the size and older-player implications in the existing export UI.
+   Verify base artwork still plays when extensions are ignored.
+3. [ ] Verify layer visibility, viewpoint exclusions, timing and media against
+   the intended published scene. Keep hidden or excluded authoring data when
+   saving the project. Report any remaining publisher restrictions explicitly.
+4. [ ] Export twice, edit, export again, then save Quill. Check that export
+   never changes source precision, project path, dirty state, history or IDs.
+   Confirm the offline converter still works independently of the editor.
+
+**Exit check** — publication works for blank-then-painted, Quill-backed and
+IMM-backed sessions. The output plays in current and legacy readers with the
+expected extension behaviour. No new mandatory IMM chunks or codec changes.
+
+## 7. Protect playback and finish rollout
+
+1. [ ] Review the player-only path for additional fields, retained arrays,
+   conversions, callbacks and per-frame branches. Keep the current packed
+   vertex stride, shaders, draw submission and default streaming behaviour.
+   Confirm ordinary loads allocate no editable point collections.
+2. [ ] Run matched before/after playback measurements on Quest and Windows.
+   Reuse the same scenes and replay path from task 1. Measure cold load,
+   time to first frame, peak and steady memory, managed allocations per
+   frame, median and p95 CPU/GPU frame time and dropped frames. Compare
+   plugin and player binary sizes separately. Investigate any repeatable
+   regression beyond baseline variation before enabling the new path.
+3. [ ] Check which other targets actually link changed code. For a shared
+   WebAssembly change follow the [web investigation procedure](../code/projects/web/performance/INVESTIGATION_PROCEDURE.md).
+   Keep editor-specific dependencies out of playback-only targets.
+4. [ ] Measure editor load, save and peak memory on a large animated project.
+   Compare ordinary append, an edit changing the largest stroke, undo and
+   multi-layer edits. Check for copies of the entire document per gesture,
+   excessive temporary allocations and stalls during revision publication.
+5. [ ] Update shared native binaries and bindings together through the normal
+   build process. Check older plugin capability handling and generated
+   `ImmLivePaintTrack` behaviour. Update the Open Brush handover only for
+   shipped API, ownership, compatibility or behaviour changes affecting consumers.
+6. [ ] Switch the editor's default project path after the fidelity, migration,
+   publication and playback checks pass. Remove obsolete temporary conversion
+   and snapshot-based project writes where coverage is complete. Retain
+   legacy reading and explicit IMM export. Update both roadmaps with results.
+
+**Completion** — standard Quill artwork retains its authoring precision,
+the editor shows what the corresponding IMM will display, and playback-only
+users pay no measurable runtime cost for editable source data.
+
+## Delivery order
+
+1. Land the fixture and baseline first. Prove the single-layer Open → Edit →
+   Save → Reopen → Export loop before expanding the project model.
+2. Land source-preserving edits and display parity in separate changes.
+   Keep the public editor on its existing path during incomplete coverage.
+3. Expand project handling by the feature groups in task 5, then cover
+   migration and full-scene publication. Keep each group independently verifiable.
+4. Record compatibility and performance evidence, switch the default and
+   remove superseded code. Keep each implementation commit focused and
+   update this checklist as work lands.

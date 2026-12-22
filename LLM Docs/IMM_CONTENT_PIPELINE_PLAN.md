@@ -1,5 +1,10 @@
 # IMM content pipeline: shared roadmap
 
+For the editor's Quill project path, follow the
+[full-precision authoring plan and task list](QUILL_PROJECT_PRECISION.md).
+The offline Quill-to-IMM converter remains a publication tool. Its output
+precision does not define the precision of an editable project.
+
 Baseline source review: `ee5e02f3` on 2026-10-21; subsequent implementation and
 validation revisions are recorded below.
 This is the planning entry point for Quill conversion, IMM content extraction and
