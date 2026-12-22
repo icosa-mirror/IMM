@@ -68,10 +68,17 @@ namespace ImmPlayer
             N.Check(N.ImmAuthoring_LayerGetTimeline(Doc, id, out int timeline, out double duration,
                 out _, out uint rate, out _, out uint repeat));
             var animation = layer.Animation;
-            animation.Timeline = timeline != 0;
-            animation.Duration = ProjectTicks(duration);
-            // GetTimeline reports the evaluated offset at the playhead. The
-            // project StartOffset is independent of the animated offset track.
+            long durationTicks = ProjectTicks(duration);
+            // A static root uses a synthetic timeline for playback. Keep its
+            // authored timing unless the user actually changed the duration.
+            bool staticRoot = id == 0 && !animation.Timeline &&
+                (animation.Duration == durationTicks || (animation.Duration == 0 &&
+                    durationTicks == Q.LayerGroup.CreateDefault().Animation.Duration));
+            if (!staticRoot)
+            {
+                animation.Timeline = timeline != 0;
+                animation.Duration = durationTicks;
+            }
             // The timeline getter returns the drawing loop count on paint.
             // Retain the independent timeline repeat from the project.
             if (layer is Q.LayerPaint paint)
@@ -121,6 +128,11 @@ namespace ImmPlayer
                     }
                 }
             }
+            // The native start offset follows the playhead. Only update the
+            // authored offset when the corresponding first offset key changed.
+            var prior = animation.Keys.Offset;
+            if (prior.Count != 0 && animation.StartOffset == prior[0].Value)
+                animation.StartOffset = keys.Offset.Count == 0 ? 0 : keys.Offset[0].Value;
             animation.Keys = keys;
         }
 

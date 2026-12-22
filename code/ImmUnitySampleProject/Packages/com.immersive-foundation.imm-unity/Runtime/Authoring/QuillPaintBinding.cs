@@ -21,6 +21,8 @@ namespace ImmPlayer.Authoring
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
         private int _initialView;
+        private readonly List<int> _rateLayers = new List<int>();
+        private readonly List<uint> _rates = new List<uint>();
         private bool _camerasPending;
         public string SelectedCameraPath { get; private set; }
         public ImmDocument Document { get; }
@@ -88,6 +90,13 @@ namespace ImmPlayer.Authoring
                     if (layer.Type != ImmAuthoringLayerType.Paint) continue;
                     if (native[layerIndex + 1].Type != ImmDocument.LayerType.Paint)
                         throw new InvalidOperationException("Expected a paint layer at the source index.");
+                    var paint = (SharpQuill.LayerPaint)source;
+                    int rate = QuillPaintProject.PlaybackRate(paint.Framerate);
+                    if (rate != _layout.FrameRate)
+                    {
+                        _rateLayers.Add(id);
+                        _rates.Add((uint)rate);
+                    }
                     queued |= QueueDrawings(id, layer.Drawings);
                 }
                 if (queued) Check(Live.Commit(Id, out _initialRevision));
@@ -151,6 +160,25 @@ namespace ImmPlayer.Authoring
         public bool TryFinishLoading()
         {
             if (!IsPresented()) return false;
+            // Layout creation supplies the sequence rate to every drawing. The
+            // property queue requires a separate commit after geometry settles.
+            if (_rateLayers.Count != 0)
+            {
+                try
+                {
+                    Check(Live.ImmAuthoring_PaintSetFrameRates(Id, _rateLayers.ToArray(), _rates.ToArray(),
+                        (uint)_rates.Count));
+                    Check(Live.Commit(Id, out _initialRevision));
+                    _rateLayers.Clear();
+                    _rates.Clear();
+                    return false;
+                }
+                catch
+                {
+                    Live.DiscardPending(Id);
+                    throw;
+                }
+            }
             if (!_camerasPending) return true;
             var edits = _project.CameraEdits;
             var lenses = Document.GetLayersManaged().Where(info => _layers[info.Id] is SharpQuill.LayerCamera)
@@ -282,7 +310,11 @@ namespace ImmPlayer.Authoring
                             throw new InvalidOperationException("Invalid project parent.");
                         owner.Children.Add(layer);
                     }
+                    int authoredRate = layer is SharpQuill.LayerPaint original ? original.Framerate : 0;
                     captureLayer(info.Id, layer);
+                    if (layer is SharpQuill.LayerPaint captured && authoredRate > 0 &&
+                        captured.Framerate == QuillPaintProject.PlaybackRate(authoredRate))
+                        captured.Framerate = authoredRate;
                     paths.Add(info.Id, info.Id == native[0].Id ? layer.Name : $"{paths[info.ParentId]}/{layer.Name}");
                     if (inherits) inheritedCameras.Add(info.Id);
                     else if (hasLens) cameraPaths.Add(info.Id, paths[info.Id]);
@@ -333,16 +365,25 @@ namespace ImmPlayer.Authoring
         private void ReadSound(int id, SharpQuill.LayerSound sound, ulong revision, QuillLayerEdits extras)
         {
             Check(Live.GetSoundMix(Id, id, out var mix));
+            Check(ImmSoundSource.Capture(Id, id, revision, int.MaxValue - 44, out var source));
+            sound.Data = SharpQuill.QBinReader.WrapPcm16(source.Rate, source.Channels, source.Samples);
+            sound.Gain = mix.Gain;
+            sound.Loop = mix.Loop;
+            // Spatial controls are mono-only. Keep a stereo source's original
+            // attenuation settings and give newly imported stereo a flat mix.
+            if (source.Channels == 2)
+            {
+                sound.SoundType = SharpQuill.SoundType.Flat;
+                sound.Modifiers.Clear();
+                sound.Modifiers.Add(new SharpQuill.SoundModifier { Type = SharpQuill.SoundModifierType.None });
+                return;
+            }
             Check(Live.GetSoundSpatial(Id, id, out var spatial));
             if (spatial.Modifier == Live.SoundSpatial.Shape.Frustum)
             {
                 extras.Frustum(sound, spatial.AngleY);
                 spatial.Modifier = Live.SoundSpatial.Shape.Cone;
             }
-            Check(ImmSoundSource.Capture(Id, id, revision, int.MaxValue - 44, out var source));
-            sound.Data = SharpQuill.QBinReader.WrapPcm16(source.Rate, source.Channels, source.Samples);
-            sound.Gain = mix.Gain;
-            sound.Loop = mix.Loop;
             sound.SoundType = spatial.Positional ? SharpQuill.SoundType.Positional : SharpQuill.SoundType.Flat;
             sound.Attenuation = new SharpQuill.SoundAttenuation
             {

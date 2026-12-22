@@ -98,7 +98,8 @@ namespace SharpQuill
       if (retainProjectFields) seq.ProjectFields = QuillProjectFields.Manifest(s);
       seq.RootLayer = ParseLayer(s["Sequence"]["RootLayer"], retainProjectFields) as LayerGroup;
 
-      seq.RootLayer.Animation.Timeline = true;
+      if (!retainProjectFields || s["Sequence"]["RootLayer"]["Animation"]?["Timeline"] == null)
+        seq.RootLayer.Animation.Timeline = true;
       return seq;
     }
 

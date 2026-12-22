@@ -26,6 +26,10 @@ namespace ImmPlayer.Authoring
         private const int Unsupported = -3;
 
         [DllImport(Library)]
+        internal static extern int ImmAuthoring_PaintSetFrameRates(int document,
+            [In] int[] layers, [In] uint[] frameRates, uint count);
+
+        [DllImport(Library)]
         private static extern int ImmAuthoring_SetCameraTrackV1(int doc, int defaultLayer,
             [In] ImmCameraLens[] cameras, uint count, [In] ImmCameraCut[] cuts, uint cutCount);
 

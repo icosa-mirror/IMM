@@ -145,7 +145,8 @@ namespace ImmPlayer.Authoring
             options.CancellationToken.ThrowIfCancellationRequested();
             var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) { Project = project } : null;
             if (!animated) CheckRoot(sequence.RootLayer);
-            var created = ImmAuthoringDocument.Create(animated ? ExportSequenceType.Animated : ExportSequenceType.Still, checked((uint)sequence.Framerate),
+            int rate = project == null ? sequence.Framerate : QuillPaintProject.PlaybackRate(sequence.Framerate);
+            var created = ImmAuthoringDocument.Create(animated ? ExportSequenceType.Animated : ExportSequenceType.Still, checked((uint)rate),
                 new UnityEngine.Color(sequence.BackgroundColor.R, sequence.BackgroundColor.G, sequence.BackgroundColor.B, 1f));
             var document = Require(created, "/");
             try
@@ -157,7 +158,9 @@ namespace ImmPlayer.Authoring
                     rootProperties.Opacity = sequence.RootLayer.Opacity;
                     rootProperties.Transform = Transform(sequence.RootLayer.Transform);
                     rootProperties.Pivot = Transform(sequence.RootLayer.Pivot);
-                    rootProperties.IsTimeline = sequence.RootLayer.Animation.Timeline;
+                    // The player always needs a root timeline. The editable
+                    // manifest keeps the original flag for static projects.
+                    rootProperties.IsTimeline = true;
                     rootProperties.DurationTicks = ExactNonNegativeInteger(sequence.RootLayer.Animation.Duration, "/");
                     if (rootProperties.DurationTicks == 0 && (bool?)root["Animation"]?["Timeline"] == false)
                     {

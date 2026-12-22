@@ -99,6 +99,20 @@ namespace ImmPlayer.Authoring
                 throw new InvalidOperationException(result.Message);
         }
 
+        // Live paint timing requires an integral number of ticks per frame.
+        // Older projects can use other rates. Resolve only the playback rate.
+        internal static int PlaybackRate(int authored)
+        {
+            if (authored <= 0) throw new InvalidDataException($"Invalid project frame rate {authored}.");
+            if (authored <= 504 && ExportLayerTiming.TicksPerSecond % authored == 0) return authored;
+            int closest = 1;
+            for (int rate = 2; rate <= 504; ++rate)
+                if (ExportLayerTiming.TicksPerSecond % rate == 0 &&
+                    Math.Abs(authored - rate) < Math.Abs(authored - closest))
+                    closest = rate;
+            return closest;
+        }
+
         public QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
             : this(folder, options, false, out var issues)
         {
