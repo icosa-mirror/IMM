@@ -451,6 +451,14 @@ namespace SharpQuill
         jKeyframes.Add(new JProperty("Transform", jTransform));
       }
 
+      if (value.Action.Count > 0)
+      {
+        var actions = new JArray();
+        foreach (var key in value.Action)
+          actions.Add(new JObject { ["Time"] = key.Time, ["Value"] = key.Value,
+            ["Interpolation"] = key.Interpolation.ToString() });
+        jKeyframes.Add("Action", actions);
+      }
       return jKeyframes;
     }
 

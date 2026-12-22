@@ -17,6 +17,17 @@ namespace SharpQuill
   /// </summary>
   public class Keyframes
   {
+    private static readonly string[] ActionNames = { "Stop", "Play", "Loop", "MakeDefault" };
+
+    public static string ActionName(uint value) => value < ActionNames.Length
+      ? ActionNames[value] : throw new NotSupportedException($"Unsupported action value {value}.");
+
+    public static uint ActionValue(string name)
+    {
+      int index = Array.IndexOf(ActionNames, name);
+      if (index < 0) throw new NotSupportedException($"Unsupported action '{name}'.");
+      return (uint)index;
+    }
     /// <summary>
     /// List of visibility keyframes. Not clear if this is really animable.
     /// </summary>

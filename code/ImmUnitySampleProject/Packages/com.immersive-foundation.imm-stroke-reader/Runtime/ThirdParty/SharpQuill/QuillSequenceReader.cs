@@ -396,7 +396,7 @@ namespace SharpQuill
         foreach (var kf in kkff["Visibility"])
         {
           Keyframe<bool> keyframe = new Keyframe<bool>();
-          keyframe.Time = (int)kf["Time"].ToObject<float>();
+          keyframe.Time = kf["Time"].ToObject<int>();
           keyframe.Value = kf["Value"].ToObject<bool>();
           keyframe.Interpolation = ParseEnum<Interpolation>(kf["Interpolation"]);
           keyframes.Visibility.Add(keyframe);
@@ -409,7 +409,7 @@ namespace SharpQuill
         foreach (var kf in kkff["Offset"])
         {
           Keyframe<int> keyframe = new Keyframe<int>();
-          keyframe.Time = (int)kf["Time"].ToObject<float>();
+          keyframe.Time = kf["Time"].ToObject<int>();
           keyframe.Value = kf["Value"].ToObject<int>();
           keyframe.Interpolation = ParseEnum<Interpolation>(kf["Interpolation"]);
           keyframes.Offset.Add(keyframe);
@@ -422,7 +422,7 @@ namespace SharpQuill
         foreach (var kf in kkff["Opacity"])
         {
           Keyframe<float> keyframe = new Keyframe<float>();
-          keyframe.Time = (int)kf["Time"].ToObject<float>();
+          keyframe.Time = kf["Time"].ToObject<int>();
           keyframe.Value = kf["Value"].ToObject<float>();
           keyframe.Interpolation = ParseEnum<Interpolation>(kf["Interpolation"]);
           keyframes.Opacity.Add(keyframe);
@@ -435,7 +435,7 @@ namespace SharpQuill
         foreach (var kf in kkff["Transform"])
         {
           Keyframe<Transform> keyframe = new Keyframe<Transform>();
-          keyframe.Time = (int)kf["Time"].ToObject<float>();
+          keyframe.Time = kf["Time"].ToObject<int>();
           keyframe.Value = ParseTransform(kf["Value"]);
           keyframe.Interpolation = ParseEnum<Interpolation>(kf["Interpolation"]);
           keyframes.Transform.Add(keyframe);
@@ -448,7 +448,7 @@ namespace SharpQuill
         foreach (var kf in kkff["Action"])
         {
           Keyframe<string> keyframe = new Keyframe<string>();
-          keyframe.Time = (int)kf["Time"].ToObject<float>();
+          keyframe.Time = kf["Time"].ToObject<int>();
           keyframe.Value = kf["Value"].ToObject<string>();
           keyframe.Interpolation = ParseEnum<Interpolation>(kf["Interpolation"]);
           keyframes.Action.Add(keyframe);

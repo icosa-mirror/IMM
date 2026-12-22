@@ -289,8 +289,9 @@ namespace ImmPlayer.Authoring
                             ((channel.Name == "Visibility" && (bool?)values[0]["Value"] == true) ||
                              (channel.Name == "Offset" && (double?)values[0]["Value"] == 0))) ||
                             (isRoot && channel.Name == "Opacity" && IsIdentityRootOpacity(values, layer));
-                        bool supported = animated && !isRoot &&
-                            (channel.Name == "Visibility" || channel.Name == "Opacity" || channel.Name == "Transform" || channel.Name == "Offset");
+                        bool supported = animated && (!isRoot || editing || channel.Name == "Action") &&
+                            (channel.Name == "Visibility" || channel.Name == "Opacity" || channel.Name == "Transform" ||
+                             channel.Name == "Offset" || (includeProjectContent && channel.Name == "Action"));
                         if (supported)
                             foreach (JToken key in values)
                             {
@@ -612,6 +613,10 @@ namespace ImmPlayer.Authoring
         private static void MapAnimation(ImmAuthoringDocument document, long layerId, Keyframes keys, JObject source, string path)
         {
             var channels = source["Animation"]?["Keys"];
+            if (channels?["Action"] != null)
+                foreach (var key in keys.Action)
+                    Add(ImmAuthoringAnimationProperty.Action, key.Time,
+                        ImmAuthoringAnimationValue.FromUInt(Keyframes.ActionValue(key.Value)), key.Interpolation);
             if (channels?["Visibility"] != null)
                 foreach (var key in keys.Visibility)
                     Add(ImmAuthoringAnimationProperty.Visibility, key.Time, ImmAuthoringAnimationValue.FromBool(key.Value), key.Interpolation);

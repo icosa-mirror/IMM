@@ -174,6 +174,8 @@ internal static class ProjectPrecisionChecks
             foreach (var stroke in drawing.Data.Strokes) stroke.Id += 100;
         sequence.LastStrokeId += 100;
         var group = new LayerGroup { Name = "Nested" };
+        sequence.RootLayer.Animation.Keys.Action.Add(new Keyframe<string>(525, "Stop", Interpolation.None));
+        sequence.RootLayer.Animation.Keys.Action.Add(new Keyframe<string>(16777217, "Play", Interpolation.None));
         group.Children.Add(hidden);
         var view = LayerViewpoint.CreateDefault();
         view.Name = "Home";
@@ -197,6 +199,10 @@ internal static class ProjectPrecisionChecks
         compiled.Value.Dispose();
         ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage);
         var reopened = QuillSequenceReader.Read(copy);
+        Require(reopened.RootLayer.Animation.Keys.Action.Count == 2 &&
+            reopened.RootLayer.Animation.Keys.Action[1].Time == 16777217 &&
+            snapshot.RootAnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Action),
+            "Project action keys lost their channel or tick precision.");
         var children = ((LayerGroup)reopened.RootLayer.Children[1]).Children;
         var restored = children.OfType<LayerPaint>().Single();
         Require(reopened.DefaultViewpoint == sequence.DefaultViewpoint &&

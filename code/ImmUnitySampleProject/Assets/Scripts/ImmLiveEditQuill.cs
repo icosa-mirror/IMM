@@ -88,6 +88,7 @@ namespace ImmPlayer
                     {
                         case 0: keys.Visibility.Add(new Q.Keyframe<bool>(time, key.boolean != 0, interpolation)); break;
                         case 1: keys.Opacity.Add(new Q.Keyframe<float>(time, key.value, interpolation)); break;
+                        case 6: keys.Action.Add(new Q.Keyframe<string>(time, Q.Keyframes.ActionName(key.ticks), interpolation)); break;
                         case 8: keys.Offset.Add(new Q.Keyframe<int>(time, checked((int)key.ticks), interpolation)); break;
                         case 9:
                             var transform = ProjectTransform(key.tx, key.ty, key.tz, key.qx, key.qy,

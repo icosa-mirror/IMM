@@ -579,7 +579,7 @@ namespace ImmStrokeReader
                             $"Key property {key.property} at {key.timeTicks} uses unsupported interpolation {key.interpolation} and was omitted.", info.type));
                         continue;
                 }
-                if (key.property != 0 && key.property != 1 && key.property != 8 && key.property != 9)
+                if (key.property != 0 && key.property != 1 && key.property != 6 && key.property != 8 && key.property != 9)
                 {
                     issues.Add(new SharpQuillConversionIssue(SharpQuillConversionIssueCode.AnimationNotPreserved, info.id, info.name,
                         $"Native animation property {key.property} at {key.timeTicks} has no verified SharpQuill mapping and was omitted.", info.type));
@@ -591,6 +591,7 @@ namespace ImmStrokeReader
                 switch (key.property)
                 {
                     case 0: layer.Animation.Keys.Visibility.Add(new Keyframe<bool>(time, key.boolValue != 0, interpolation)); break;
+                    case 6: layer.Animation.Keys.Action.Add(new Keyframe<string>(time, Keyframes.ActionName(key.intValue), interpolation)); break;
                     case 1:
                         if (float.IsNaN(key.floatValue) || float.IsInfinity(key.floatValue)) throw new InvalidDataException("Nonfinite opacity key.");
                         layer.Animation.Keys.Opacity.Add(new Keyframe<float>(time, key.floatValue, interpolation)); break;

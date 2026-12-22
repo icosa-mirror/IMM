@@ -238,8 +238,10 @@ Neither a scale change nor preview playback modifies project data.
       The direct bridge retains viewpoint layers, translation settings and
       previews. A managed fixture checks the default path, an RGBA preview
       and an excluded eye-level viewpoint. WARP checked publication with
-      and without a viewpoint and reopened both results. Action keys and
-      live preview edits need further coverage.
+      and without a viewpoint and reopened both results. Project import,
+      live capture and standard save map Stop, Play, Loop and MakeDefault.
+      The fixture preserves an action at tick 16777217. Evaluated playback
+      and live preview edits need further coverage.
    4. [ ] Pictures, gallery assets, sound payloads and sound properties.
       Preserve original media bytes when unchanged and avoid needless transcoding.
       Gallery records are relocated intact. A real RGB and depth gallery
