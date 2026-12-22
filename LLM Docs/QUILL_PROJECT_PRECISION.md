@@ -264,7 +264,12 @@ Neither a scale change nor preview playback modifies project data.
       WARP checks exact samples and the managed fixture checks a positional
       sound with cone attenuation. Frustum sound modifiers remain unsupported.
    5. [ ] Standard camera and model data where supported, project identifiers,
-      export settings and `State.json`. Verify supported representations using
+      export settings and `State.json`.
+      The direct path maps standard camera layers to animated native groups,
+      installs the lenses after geometry and writes FOV, camera resolution
+      and the selected camera in State.json. Check optical framing in the
+      live monitor and keep camera cuts distinct from standard project data.
+      Verify project identifiers and export settings using
       standard projects before committing to any additional mapping.
 3. [ ] Preserve unedited standard fields and resources through unrelated
    changes. Remap binary offsets and references when rewriting the file.
@@ -283,6 +288,10 @@ Neither a scale change nor preview playback modifies project data.
    Save as to a clean folder, repeated Save, Quick Copy, cancellation,
    interrupted writes and externally modified source files. Confirm a failed
    write leaves the original project usable and the document marked dirty.
+   A two-stroke project passed independent application reopen and resave
+   after a managed Save as. The resaved drawing matched a control reopened
+   and resaved in the original application. A managed regression also covers
+   changing the manifest during an in-place save. Live capture is separate.
 
 **Exit check** — a clean folder containing the standard project files and
 required assets can be opened, edited and resaved without an IMM snapshot.

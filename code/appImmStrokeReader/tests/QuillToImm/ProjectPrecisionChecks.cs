@@ -207,18 +207,23 @@ internal static class ProjectPrecisionChecks
         audio.Modifiers.Add(new SoundModifier { Type = SoundModifierType.Cone, AngleIn = 0.2f,
             AngleBand = 0.3f, AttenOut = 0.1f });
         group.Children.Add(audio);
+        group.Children.Add(new LayerCamera("Camera") { FOV = 37 });
+        sequence.CameraResolution = new Size(1280, 960);
         sequence.DefaultViewpoint = $"{sequence.RootLayer.Name}/Nested/Home";
         sequence.RootLayer.Children.Add(group);
         string source = Path.Combine(folder, "nested"), copy = Path.Combine(folder, "nested-copy");
         QuillSequenceWriter.Write(sequence, source);
         using var project = new QuillPaintProject(source);
         var snapshot = project.Capture();
-        Require(snapshot.Layers.Count == 7 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
+        Require(snapshot.Layers.Count == 8 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
             !snapshot.Layers[2].Properties.Visible, "Publishing filters discarded a hidden drawing during Open.");
         var compiled = ImmAuthoringCompiler.CompileLayout(snapshot);
         Require(compiled.Succeeded, compiled.Message);
         compiled.Value.Dispose();
-        ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage);
+        ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage,
+            () => $"{sequence.RootLayer.Name}/Nested/Camera");
+        using var cameraCopy = new QuillPaintProject(copy);
+        Require(cameraCopy.SelectedCamera?.FOV == 37 && cameraCopy.CameraAspect == 4f / 3, "Selected camera lost.");
         var reopened = QuillSequenceReader.Read(copy);
         var manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(copy, "Quill.json")));
         var root = manifest["Sequence"]!["RootLayer"]!;
@@ -231,6 +236,10 @@ internal static class ProjectPrecisionChecks
             snapshot.RootAnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Action),
             "Project action keys lost their channel or tick precision.");
         var children = ((LayerGroup)reopened.RootLayer.Children[1]).Children;
+        Require(children.Last() is LayerCamera camera && camera.FOV == 37 &&
+            reopened.CameraResolution.Width == 1280 && reopened.CameraResolution.Height == 960 &&
+            snapshot.Layers.Last().Type == ImmAuthoringLayerType.Group,
+            "Camera became an ordinary group or lost its lens or output dimensions.");
         var restored = children.OfType<LayerPaint>().Single();
         Require(reopened.DefaultViewpoint == sequence.DefaultViewpoint &&
             ((LayerViewpoint)children[1]).PreviewData.Pixels.SequenceEqual(view.PreviewData.Pixels) &&

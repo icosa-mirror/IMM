@@ -18,6 +18,28 @@ namespace ImmPlayer.Authoring
         private readonly HashSet<long> _edited = new HashSet<long>();
         private uint _highestStrokeId;
 
+        internal LayerCamera SelectedCamera { get; private set; }
+        internal float CameraAspect
+        {
+            get
+            {
+                var size = _metadata.CameraResolution;
+                if (size.Width <= 0 || size.Height <= 0)
+                    throw new InvalidDataException("Invalid project camera resolution.");
+                return (float)size.Width / size.Height;
+            }
+        }
+
+        internal void SetCameraAspect(float aspect)
+        {
+            if (aspect == CameraAspect) return;
+            // Keep the output height when the selected aspect changes.
+            var size = _metadata.CameraResolution;
+            int width = checked((int)Math.Round(size.Height * (double)aspect));
+            if (width < 1) throw new InvalidDataException("Invalid camera aspect.");
+            _metadata.CameraResolution = new Size(width, size.Height);
+        }
+
         public static QuillPaintProject CreateBlank(int frameRate, UnityEngine.Color background)
             => new QuillPaintProject(frameRate, background);
 
@@ -71,6 +93,22 @@ namespace ImmPlayer.Authoring
             if (_document == null)
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
             _highestStrokeId = Math.Max(_highestStrokeId, _metadata.LastStrokeId);
+            if (_layers.Values.Any(l => l is LayerCamera))
+            {
+                string state = Path.Combine(folder, "State.json");
+                string selected = File.Exists(state)
+                    ? (string)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(state))["Quill"]?["CameraLayer"] : null;
+                SelectedCamera = FindCamera(_metadata.RootLayer, selected?.TrimStart('/'));
+            }
+        }
+
+        private static LayerCamera FindCamera(Layer layer, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (layer is LayerCamera camera && layer.Name == path) return camera;
+            if (!(layer is LayerGroup group) || !path.StartsWith($"{layer.Name}/", StringComparison.Ordinal)) return null;
+            string tail = path.Substring(layer.Name.Length + 1);
+            return group.Children.Select(child => FindCamera(child, tail)).FirstOrDefault(c => c != null);
         }
 
         internal void RememberLayer(long id, Layer layer) => _layers.Add(id, layer);

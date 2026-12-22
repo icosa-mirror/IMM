@@ -719,8 +719,9 @@ namespace ImmPlayer
             string source = HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null;
             if (boundProject != null)
             {
-                if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage);
-                else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp);
+                string CameraPath() => boundProject.SelectedCameraPath;
+                if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage, CameraPath);
+                else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp, CameraPath);
             }
             else ImmProjectFiles.Save(folder, replace, destination =>
             {
@@ -820,7 +821,7 @@ namespace ImmPlayer
                                     openingProject = null;
                                     queued = true;
                                 }
-                                ready = boundProject.IsPresented();
+                                ready = boundProject.TryFinishLoading();
                             }
                             catch (Exception error)
                             {

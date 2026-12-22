@@ -92,11 +92,12 @@ namespace ImmPlayer
             });
         }
 
-        internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject)
-            => StageProject(folder, false, sourceFolder, writeProject);
+        internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject,
+            Func<string> selectedCamera = null)
+            => StageProject(folder, false, sourceFolder, writeProject, selectedCamera);
 
         internal static string SaveStandard(string folder, bool replace, string sourceFolder,
-            Action<string> writeProject, string expectedStamp = null)
+            Action<string> writeProject, string expectedStamp = null, Func<string> selectedCamera = null)
         {
             string nextStamp = null;
             StageProject(folder, replace, sourceFolder, stage =>
@@ -108,11 +109,12 @@ namespace ImmPlayer
                     throw new IOException("This project contains editor extras. Use Save as.");
                 if (expectedStamp == null || ProjectStamp(folder) != expectedStamp)
                     throw new IOException("Project changed on disk. Use Save as.");
-            });
+            }, selectedCamera);
             return nextStamp;
         }
 
-        private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject)
+        private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject,
+            Func<string> selectedCamera = null)
         {
             folder = Path.GetFullPath(folder);
             string parent = Path.GetDirectoryName(folder);
@@ -129,6 +131,19 @@ namespace ImmPlayer
                     throw new InvalidDataException("The project writer did not produce both Quill files.");
                 if (sourceFolder != null && File.Exists(Path.Combine(sourceFolder, State)))
                     File.Copy(Path.Combine(sourceFolder, State), Path.Combine(stage, State), true);
+                string camera = selectedCamera?.Invoke();
+                if (camera != null)
+                {
+                    string statePath = Path.Combine(stage, State);
+                    var state = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(statePath));
+                    var quill = state["Quill"] as Newtonsoft.Json.Linq.JObject;
+                    if (quill == null) state["Quill"] = quill = new Newtonsoft.Json.Linq.JObject();
+                    if ((string)quill["CameraLayer"] != camera)
+                    {
+                        quill["CameraLayer"] = camera;
+                        File.WriteAllText(statePath, state.ToString());
+                    }
+                }
                 if (replace) ReplaceFiles(stage, folder);
                 else InstallNewFolder(stage, folder);
             }

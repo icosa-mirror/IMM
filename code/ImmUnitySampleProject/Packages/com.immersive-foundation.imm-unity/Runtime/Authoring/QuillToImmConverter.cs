@@ -203,7 +203,7 @@ namespace ImmPlayer.Authoring
             string path = $"{parentPath}/{(string)layer["Name"]}";
             string type = (string)layer["Type"];
             bool visible = parentVisible && PotentiallyVisible(layer, animated);
-            if (!IsMappedType(type, includeProjectContent))
+            if (!IsMappedType(type, includeProjectContent, editing))
             {
                 Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
                     "OmittedLayer", path, $"{type ?? "Unknown"} is outside the selected mapping.");
@@ -368,8 +368,9 @@ namespace ImmPlayer.Authoring
             { DefaultPath = (path ?? "").Replace('\\', '/').Trim('/'); Options = options; }
         }
 
-        private static bool IsMappedType(string type, bool includeProjectContent) =>
-            type == "Group" || type == "Paint" || (includeProjectContent && (type == "Viewpoint" || type == "Picture" || type == "Sound"));
+        private static bool IsMappedType(string type, bool includeProjectContent, bool editing) =>
+            type == "Group" || type == "Paint" || (editing && type == "Camera") ||
+            (includeProjectContent && (type == "Viewpoint" || type == "Picture" || type == "Sound"));
 
         private static bool TryPictureType(JToken type, out ExportPictureType projection)
         {
@@ -388,9 +389,10 @@ namespace ImmPlayer.Authoring
             string path, bool visible, QBinReader reader, bool animated, ProjectMapping projectMapping)
         {
             var layers = group.Children.Where(x => x is LayerGroup || x is LayerPaint ||
+                (projectMapping?.Project != null && x is LayerCamera) ||
                 (projectMapping != null && (x is LayerViewpoint || x is LayerPicture || x is LayerSound))).ToArray();
             var declarations = ((JArray)source["Implementation"]["Children"]).OfType<JObject>()
-                .Where(x => IsMappedType((string)x["Type"], projectMapping != null)).ToArray();
+                .Where(x => IsMappedType((string)x["Type"], projectMapping != null, projectMapping?.Project != null)).ToArray();
             if (layers.Length != declarations.Length) throw new InvalidDataException($"Parsed hierarchy differs at {path}.");
             for (int i = 0; i < layers.Length; i++)
                 MapLayer(document, layers[i], declarations[i], parentId, path, visible, reader, animated, projectMapping);
@@ -417,6 +419,17 @@ namespace ImmPlayer.Authoring
                 properties.MaxRepeatCount = checked((uint)ExactNonNegativeInteger(layer.Animation.MaxRepeatCount, path));
                 if (layer.Animation.StartOffset != 0 && !layer.Animation.Keys.Offset.Any(x => x.Value == layer.Animation.StartOffset))
                     throw new NotSupportedException($"StartOffset without a matching offset key is unsupported at {path}.");
+            }
+            // Camera placement and animation use a group in the native graph.
+            // The direct project binding installs the lenses on those group IDs.
+            if (layer is LayerCamera camera)
+            {
+                if (!(camera.FOV > 0 && camera.FOV < 180))
+                    throw new InvalidDataException($"Invalid camera FOV at {path}.");
+                long cameraId = Require(document.CreateGroupLayer(parentId, properties), path);
+                projectMapping.Project.RememberLayer(cameraId, camera);
+                if (animated) MapAnimation(document, cameraId, layer.Animation.Keys, source, path);
+                return;
             }
             if (layer is LayerGroup group)
             {

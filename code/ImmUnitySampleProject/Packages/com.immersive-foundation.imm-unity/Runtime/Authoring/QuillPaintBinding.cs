@@ -17,6 +17,8 @@ namespace ImmPlayer.Authoring
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
         private int _initialView;
+        private bool _camerasPending;
+        public string SelectedCameraPath { get; private set; }
         public ImmDocument Document { get; }
         private int Id => Document.DocumentId;
 
@@ -50,7 +52,9 @@ namespace ImmPlayer.Authoring
                 {
                     var layer = layers[layerIndex];
                     int id = native[layerIndex + 1].Id;
-                    _layers.Add(id, _project.SourceLayer(layer.Id));
+                    var source = _project.SourceLayer(layer.Id);
+                    _layers.Add(id, source);
+                    if (source is SharpQuill.LayerCamera) _camerasPending = true;
                     if (layer.Type != ImmAuthoringLayerType.Paint) continue;
                     if (native[layerIndex + 1].Type != ImmDocument.LayerType.Paint)
                         throw new InvalidOperationException("Expected a paint layer at the source index.");
@@ -112,12 +116,35 @@ namespace ImmPlayer.Authoring
             return Mathf.Max(size.x, Mathf.Max(size.y, size.z));
         }
 
-        public bool IsPresented()
+        public bool TryFinishLoading()
+        {
+            if (!IsPresented()) return false;
+            if (!_camerasPending) return true;
+            var lenses = _layers.Where(pair => pair.Value is SharpQuill.LayerCamera)
+                .Select(pair => new ImmCameraLens { Layer = pair.Key,
+                    VerticalFovDegrees = ((SharpQuill.LayerCamera)pair.Value).FOV,
+                    Aspect = _project.CameraAspect }).ToArray();
+            int first = Array.FindIndex(lenses, lens => _layers[lens.Layer] == _project.SelectedCamera);
+            try
+            {
+                Check(Live.SetCameraTrack(Id, lenses[Math.Max(0, first)].Layer, lenses, Array.Empty<ImmCameraCut>()));
+                Check(Live.Commit(Id, out _initialRevision));
+                _camerasPending = false;
+                return false;
+            }
+            catch
+            {
+                Live.DiscardPending(Id);
+                throw;
+            }
+        }
+
+        private bool IsPresented()
         {
             if (_initialRevision == 0) return true;
             Check(Live.GetCommitStatus(Id, _initialRevision, out var status));
             if (status.State == Live.CommitState.Rejected)
-                throw new InvalidOperationException("The native player rejected initial paint geometry.");
+                throw new InvalidOperationException("The native player rejected project initialization.");
             return status.State == Live.CommitState.Presented;
         }
 
@@ -149,6 +176,17 @@ namespace ImmPlayer.Authoring
             var sequence = _project.Metadata;
             if (native.Length == 0 || native[0].Type != ImmDocument.LayerType.Group)
                 throw new InvalidOperationException("Missing project root.");
+            if (!Document.TryGetCameraTrack(out int firstCamera, out var lenses, out var cuts))
+                throw new InvalidOperationException("Unable to read the current camera track.");
+            var cameras = lenses.ToDictionary(lens => lens.Layer);
+            SelectedCameraPath = null;
+            if (lenses.Length > 0)
+            {
+                float aspect = cameras[firstCamera].Aspect;
+                if (cuts.Length > 0 || lenses.Any(lens => lens.Aspect != aspect))
+                    throw new NotSupportedException("Camera cuts and mixed camera aspects require editor project data.");
+                _project.SetCameraAspect(aspect);
+            }
             var active = new Dictionary<int, SharpQuill.Layer>();
             int initial = Live.GetSpawnAreaLayerId(Id, -1);
             var views = new Dictionary<int, int>();
@@ -174,6 +212,16 @@ namespace ImmPlayer.Authoring
                         };
                         _layers.Add(info.Id, layer);
                     }
+                    if (cameras.TryGetValue(info.Id, out var lens))
+                    {
+                        if (info.Type != ImmDocument.LayerType.Group || info.Id == native[0].Id)
+                            throw new NotSupportedException("A camera needs its own layer.");
+                        var camera = layer as SharpQuill.LayerCamera ?? new SharpQuill.LayerCamera();
+                        camera.FOV = lens.VerticalFovDegrees;
+                        layer = _layers[info.Id] = camera;
+                    }
+                    else if (layer is SharpQuill.LayerCamera)
+                        layer = _layers[info.Id] = new SharpQuill.LayerGroup();
                     active.Add(info.Id, layer);
                     if (layer is SharpQuill.LayerGroup group) group.Children.Clear();
                     if (info.Id != native[0].Id)
@@ -189,6 +237,7 @@ namespace ImmPlayer.Authoring
                     if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
                     if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
                 }
+                if (lenses.Length > 0) SelectedCameraPath = paths[firstCamera];
                 if (initial < 0) sequence.DefaultViewpoint = "";
                 else if (initial != _initialView || !string.IsNullOrEmpty(sequence.DefaultViewpoint))
                 {
