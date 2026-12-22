@@ -15,6 +15,20 @@
 4. Quill projects retain the original stroke values and stroke IDs for
    supported artwork. An imported IMM supplies the precision in that file.
    The editor requires native project API 3.
+5. Opening a project restores its paint and transform targets, active tool,
+   supported brush settings and palette from State.json.
+
+## Import a project into the current scene
+
+1. Pause playback, choose Open and select a Quill project. Choose **Import
+   Project** to add its root as a group at the bottom of the layer tree.
+   **Open** replaces the current scene.
+2. Import keeps unsaved artwork, the current save destination, workspace and
+   default viewpoint. New strokes get unique IDs. The incoming project's
+   workspace, camera cuts and editor-only layer settings stay with the source.
+3. The combined document loads alongside the current one. Cancelling or
+   failing leaves the current scene open. A successful import starts a fresh
+   undo history. Save to keep the result.
 
 ## Optional editor settings
 

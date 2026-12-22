@@ -137,7 +137,7 @@ namespace ImmPlayer
 
             private ListView fileList;
             private Label location, message;
-            private Button up, open;
+            private Button up, open, importProject;
             private string folder, selectedFile;
             private int folderRequest;
             private int? importParent;
@@ -261,7 +261,12 @@ namespace ImmPlayer
                     PrepareSaveName();
                 }
                 else if (importParent.HasValue) open = Control(footer, ImportLabel, ImportAsset);
-                else open = Control(footer, "Open", OpenSelectedFile);
+                else
+                {
+                    importProject = Control(footer, "Import Project", ImportSelectedProject);
+                    importProject.tooltip = "Add as a group and start a new undo history";
+                    open = Control(footer, "Open", OpenSelectedFile);
+                }
                 open.AddToClassList("primary");
                 Browse(save ? SaveFolder() : owner.lastFolder);
                 if (newBlank) SelectBlank(blankRate);
@@ -378,8 +383,10 @@ namespace ImmPlayer
                 allowPartial = false;
                 rates.style.display = path == null ? DisplayStyle.Flex : DisplayStyle.None;
                 selectedFile = path;
+                bool canImport = IsQuill(path) && owner.attached && owner.boundProject != null;
+                importProject.style.display = canImport ? DisplayStyle.Flex : DisplayStyle.None;
                 bool edited = owner.HasUnsavedEdits;
-                message.text = edited ? "You have unsaved edits." : label;
+                message.text = canImport ? "Import clears undo history." : edited ? "You have unsaved edits." : label;
                 string action = path == null ? "Create blank" : "Open";
                 open.text = edited ? $"Discard edits and {action.ToLowerInvariant()}" : action;
                 open.SetEnabled(true);
@@ -458,6 +465,21 @@ namespace ImmPlayer
                 }
             }
 
+            private void ImportSelectedProject()
+            {
+                if (!Ready || Playing)
+                {
+                    message.text = "Pause playback and finish editing first.";
+                    return;
+                }
+                if (!IsQuill(selectedFile)) return;
+                importProject.SetEnabled(false);
+                open.SetEnabled(false);
+                fileList.SetEnabled(false);
+                message.text = $"Importing {DocumentStem(selectedFile)}…";
+                owner.ImportIntoScene(selectedFile, this);
+            }
+
             private void OpenSelectedFile()
             {
                 if (owner.loading || owner.awaitingCommit || owner.pending != 0) return;
@@ -470,10 +492,11 @@ namespace ImmPlayer
                 if (!File.Exists(selectedFile)) { message.text = "File no longer available."; return; }
                 if (IsQuill(selectedFile))
                 {
+                    importProject.SetEnabled(false);
                     open.SetEnabled(false);
                     fileList.SetEnabled(false);
-                    message.text = $"Importing {DocumentStem(selectedFile)}…";
-                    owner.ImportProject(selectedFile, this, allowPartial);
+                    message.text = $"Opening {DocumentStem(selectedFile)}…";
+                    owner.OpenQuillProject(selectedFile, this, allowPartial);
                     return;
                 }
                 owner.file = selectedFile;
@@ -481,12 +504,13 @@ namespace ImmPlayer
                 owner.BeginLoad();
             }
 
-            internal void ImportError(string reason, bool retry)
+            internal void ImportError(string reason, bool retry, bool merging = false)
             {
                 fileList.SetEnabled(true);
                 message.text = reason;
                 allowPartial = retry;
-                open.text = retry ? "Open supported content" : "Retry";
+                importProject.SetEnabled(true);
+                if (!merging) open.text = retry ? "Open supported content" : "Retry";
                 open.SetEnabled(true);
             }
 
@@ -507,6 +531,11 @@ namespace ImmPlayer
                 location.text = path ?? (savingCopy ? (publishingImm ? "Export IMM" : "Save Quill project") : importParent.HasValue ? ImportLabel : "Open IMM or Quill");
                 up.SetEnabled(path != null);
                 open.SetEnabled(false);
+                if (importProject != null)
+                {
+                    importProject.SetEnabled(true);
+                    importProject.style.display = DisplayStyle.None;
+                }
                 open.text = savingCopy ? SaveAction : importParent.HasValue ? ImportLabel : "Open";
                 fileList.itemsSource = Array.Empty<FileEntry>();
                 message.text = "Reading folder…";

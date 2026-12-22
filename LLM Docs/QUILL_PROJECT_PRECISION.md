@@ -264,9 +264,9 @@ Neither a scale change nor preview playback modifies project data.
    2. [x] Hidden and locked layers, hierarchy, pivots, transforms, timeline
       channels, interpolation, frame rate, nested timing, repeats and holds.
       The live binding applies individual paint rates after geometry and
-      before camera setup. Quill retains authored rates, including 11 and
+      before camera setup. The project writer retains unedited rates, including 11 and
       13 fps. Live playback and IMM publication use the nearest supported
-      integer divisor of 12,600 (ties round down). A static root retains
+      integer divisor of 12,600 (ties round up). A static root retains
       its authored flag and duration even with a running preview timeline.
    3. [x] Viewpoints including those excluded from publication, preview images,
       default viewpoint, navigation, chapters, pause actions and startup state.
@@ -299,6 +299,10 @@ Neither a scale change nor preview playback modifies project data.
       decoder reads at the end of the source.
    5. [x] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`.
+      The project workspace restores the active tool and palette, paint layer,
+      transform target and supported brush settings. Import Project appends a
+      named root group from a second standard project. It keeps the current
+      save destination and starts fresh undo history after the swap.
       The sample editor restores the project export ticks to the timeline
       In and Out handles. Moving or clearing the handles marks the project
       dirty and updates the standard range on save, independently of looping.

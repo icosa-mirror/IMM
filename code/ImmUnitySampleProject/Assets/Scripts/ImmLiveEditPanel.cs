@@ -712,7 +712,7 @@ namespace ImmPlayer
                 string path = Path.GetFullPath(file);
                 if (Directory.Exists(path)) path = Path.Combine(path, "Quill.json");
                 if (!File.Exists(path)) throw new FileNotFoundException("Document not found", path);
-                if (IsQuill(path)) { ImportProject(path, null, false); return; }
+                if (IsQuill(path)) { OpenQuillProject(path, null, false); return; }
                 if (!string.Equals(Path.GetExtension(path), ".imm", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Choose an IMM file or a Quill project.");
                 Unload();

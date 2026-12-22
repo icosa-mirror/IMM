@@ -153,9 +153,11 @@ namespace ImmPlayer
             loading = false;
         }
 
-        // Keep the current session attached until a new file has been exported.
-        // The source path remains the project, including for Reload and Save Copy.
-        private async void ImportProject(string source, TimelinePanel picker, bool allowPartial)
+        private static ImmAuthoringOperationOptions ProjectOptions(CancellationToken token) =>
+            new ImmAuthoringOperationOptions(token, limits: Application.isMobilePlatform
+                ? ImmAuthoringLimits.Default : new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024));
+
+        private async void OpenQuillProject(string source, TimelinePanel picker, bool allowPartial)
         {
             if (loading || awaitingCommit || pending != 0) return;
             using var job = new CancellationTokenSource();
@@ -165,13 +167,10 @@ namespace ImmPlayer
             string sourceStamp = null;
             try
             {
-                Log($"Importing {DocumentStem(source)}…");
+                Log($"Opening {DocumentStem(source)}…");
                 if (!ImmLiveDrawingEdits.SupportsProjectEditing)
                     throw new NotSupportedException("Quill editing requires an updated native IMM plugin.");
-                var limits = !Application.isMobilePlatform
-                    ? new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024)
-                    : ImmAuthoringLimits.Default;
-                var options = new ImmAuthoringOperationOptions(job.Token, limits: limits);
+                var options = ProjectOptions(job.Token);
                 System.Collections.Generic.IReadOnlyList<QuillToImmIssue> diagnostics = Array.Empty<QuillToImmIssue>();
                 await Task.Run(() =>
                 {
