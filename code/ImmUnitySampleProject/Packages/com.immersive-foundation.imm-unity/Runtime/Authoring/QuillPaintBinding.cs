@@ -216,7 +216,7 @@ namespace ImmPlayer.Authoring
         }
 
         public void WriteToStage(string stage, ulong revision, Action<int, SharpQuill.Layer> captureLayer,
-            Color background)
+            Color background, QuillAnimationEdits supplementalKeys = null)
         {
             if (_layout != null || !IsPresented()) throw new InvalidOperationException("Project is still loading.");
             if (System.IO.Directory.EnumerateFileSystemEntries(stage).Any())
@@ -329,6 +329,7 @@ namespace ImmPlayer.Authoring
                 });
                 CheckRevision(revision);
                 cameraEdits?.Write(stage, _project.CameraAspect);
+                supplementalKeys?.Write(stage, sequence.RootLayer);
             }
             finally
             {

@@ -15,7 +15,8 @@ namespace ImmPlayer
         private const string Manifest = "Quill.json", Data = "Quill.qbin", State = "State.json";
         private const string Extra = "ImmEditor.snapshot", Index = "ImmEditor.snapshot.v1";
         private const string CameraEdits = Authoring.QuillPaintProject.CameraEditsFile;
-        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, Manifest };
+        private const string AnimationEdits = Authoring.QuillPaintProject.AnimationEditsFile;
+        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, AnimationEdits, Manifest };
 
         private static string Digest(string path)
         {
@@ -30,7 +31,9 @@ namespace ImmPlayer
         {
             string cameras = Path.Combine(folder, CameraEdits);
             string edits = File.Exists(cameras) ? Digest(cameras) : "";
-            return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits}";
+            string animation = Path.Combine(folder, AnimationEdits);
+            string keys = File.Exists(animation) ? Digest(animation) : "";
+            return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits} {keys}";
         }
 
         private static string Stamp(string folder) =>
@@ -52,8 +55,9 @@ namespace ImmPlayer
         {
             StageProject(folder, replace, sourceFolder, stage =>
             {
-                if (replace && File.Exists(Path.Combine(folder, CameraEdits)))
-                    throw new IOException("This project has camera edits. Use Save as.");
+                if (replace && (File.Exists(Path.Combine(folder, CameraEdits)) ||
+                                File.Exists(Path.Combine(folder, AnimationEdits))))
+                    throw new IOException("This project has supplemental edits. Use Save as.");
                 string native = Path.Combine(stage, Extra);
                 capture(native);
                 var result = SharpQuillCompat.ReadEditorHierarchy(native);

@@ -30,7 +30,7 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        private static byte[] ManifestDigest(string folder)
+        internal static byte[] ManifestDigest(string folder)
         {
             using var sha = SHA256.Create();
             using var stream = File.OpenRead(Path.Combine(folder, "Quill.json"));

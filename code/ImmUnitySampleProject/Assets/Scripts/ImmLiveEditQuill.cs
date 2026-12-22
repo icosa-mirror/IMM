@@ -34,7 +34,9 @@ namespace ImmPlayer
         private void WriteProjectStage(string stage)
         {
             N.Check(N.ImmAuthoring_GetBackgroundColor(Doc, out float r, out float g, out float b));
-            boundProject.WriteToStage(stage, revisions.Presented, CaptureProjectLayer, new Color(r, g, b));
+            var supplemental = new QuillAnimationEdits();
+            boundProject.WriteToStage(stage, revisions.Presented,
+                (id, layer) => CaptureProjectLayer(id, layer, supplemental), new Color(r, g, b), supplemental);
         }
 
         private static Q.Transform ProjectTransform(float x, float y, float z, float qx, float qy, float qz,
@@ -44,7 +46,7 @@ namespace ImmPlayer
 
         private static long ProjectTicks(double seconds) => checked((long)Math.Round(seconds * 12600));
 
-        private void CaptureProjectLayer(int id, Q.Layer layer)
+        private void CaptureProjectLayer(int id, Q.Layer layer, QuillAnimationEdits supplemental)
         {
             layer.Name = N.ReadName(Doc, id);
             layer.Locked = workspaceLocked.Contains(id);
@@ -91,6 +93,14 @@ namespace ImmPlayer
                 {
                     var key = new N.Key { size = 80, version = 1 };
                     N.Check(N.ImmAuthoring_KeyGet(Doc, id, property, i, ref key));
+                    if (property == (int)ImmAuthoringAnimationProperty.DrawInTime ||
+                        property == (int)ImmAuthoringAnimationProperty.Loop)
+                    {
+                        supplemental.Add(layer, (ImmAuthoringAnimationProperty)property,
+                            (ImmAuthoringInterpolation)key.interpolation, ProjectTicks(key.seconds),
+                            property == (int)ImmAuthoringAnimationProperty.Loop ? key.boolean : key.doubleValue);
+                        continue;
+                    }
                     var interpolation = key.interpolation switch
                     {
                         0 => Q.Interpolation.None, 1 => Q.Interpolation.Linear, 2 => Q.Interpolation.Smoothstep,
@@ -168,15 +178,16 @@ namespace ImmPlayer
                     restored = ImmProjectFiles.Restore(folder, output, out stale);
                     if (restored && !directQuillEditing) return null;
                     if (stale && !allowPartial) return null;
-                    bool cameraEdits = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile));
-                    if (directQuillEditing && (!allowPartial || stale || cameraEdits))
+                    bool supplemental = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile)) ||
+                        File.Exists(Path.Combine(folder, QuillPaintProject.AnimationEditsFile));
+                    if (directQuillEditing && (!allowPartial || stale || supplemental))
                     {
                         if (!ImmLiveDrawingEdits.SupportsProjectEditing)
                             throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
                         sourceStamp = ImmProjectFiles.ProjectStamp(folder);
                         job.Token.ThrowIfCancellationRequested();
                         project = new QuillPaintProject(folder, options);
-                        stale |= project.StaleCameraEdits;
+                        stale |= project.StaleCameraEdits || project.StaleAnimationEdits;
                         return null;
                     }
                     return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);
