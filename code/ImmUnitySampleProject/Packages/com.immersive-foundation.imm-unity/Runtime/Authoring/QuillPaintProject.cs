@@ -19,6 +19,9 @@ namespace ImmPlayer.Authoring
         private uint _highestStrokeId;
 
         internal LayerCamera SelectedCamera { get; private set; }
+        public const string CameraEditsFile = QuillCameraEdits.FileName;
+        public bool StaleCameraEdits { get; private set; }
+        internal QuillCameraEdits CameraEdits { get; private set; }
         internal float CameraAspect
         {
             get
@@ -93,7 +96,16 @@ namespace ImmPlayer.Authoring
             if (_document == null)
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
             _highestStrokeId = Math.Max(_highestStrokeId, _metadata.LastStrokeId);
-            if (_layers.Values.Any(l => l is LayerCamera))
+            try { ReadCameraSettings(folder); }
+            catch { _document.Dispose(); throw; }
+        }
+
+        private void ReadCameraSettings(string folder)
+        {
+            int cameraCount = _layers.Values.Count(l => l is LayerCamera);
+            CameraEdits = QuillCameraEdits.Read(folder, cameraCount);
+            StaleCameraEdits = CameraEdits == null && File.Exists(Path.Combine(folder, CameraEditsFile));
+            if (cameraCount != 0)
             {
                 string state = Path.Combine(folder, "State.json");
                 string selected = File.Exists(state)
@@ -177,6 +189,7 @@ namespace ImmPlayer.Authoring
                     }
                 }
                 QuillSequenceWriter.Write(_metadata, stage);
+                CameraEdits?.Write(stage, CameraAspect);
             }
             finally
             {

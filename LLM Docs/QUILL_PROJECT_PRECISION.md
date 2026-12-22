@@ -268,7 +268,10 @@ Neither a scale change nor preview playback modifies project data.
       The direct path maps standard camera layers to animated native groups,
       installs the lenses after geometry and writes FOV, camera resolution
       and the selected camera in State.json. Check optical framing in the
-      live monitor and keep camera cuts distinct from standard project data.
+      live monitor. The optional `ImmEditor.cameras.v1` carries only cuts
+      and aspect ratios that cannot share a single project resolution.
+      It identifies cameras by hierarchy order and is ignored if the
+      manifest changes. Deleting it leaves all standard camera layers.
       Verify project identifiers and export settings using
       standard projects before committing to any additional mapping.
 3. [ ] Preserve unedited standard fields and resources through unrelated

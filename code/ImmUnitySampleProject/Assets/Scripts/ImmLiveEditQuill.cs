@@ -149,13 +149,15 @@ namespace ImmPlayer
                     string folder = Path.GetDirectoryName(source);
                     if (ImmProjectFiles.Restore(folder, output, out stale)) return null;
                     if (stale && !allowPartial) return null;
-                    if (directQuillEditing && !allowPartial)
+                    bool cameraEdits = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile));
+                    if (directQuillEditing && (!allowPartial || stale || cameraEdits))
                     {
                         if (!ImmLiveDrawingEdits.SupportsProjectEditing)
                             throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
                         sourceStamp = ImmProjectFiles.ProjectStamp(folder);
                         job.Token.ThrowIfCancellationRequested();
                         project = new QuillPaintProject(folder, options);
+                        stale |= project.StaleCameraEdits;
                         return null;
                     }
                     return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);

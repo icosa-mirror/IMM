@@ -14,7 +14,8 @@ namespace ImmPlayer
     {
         private const string Manifest = "Quill.json", Data = "Quill.qbin", State = "State.json";
         private const string Extra = "ImmEditor.snapshot", Index = "ImmEditor.snapshot.v1";
-        private static readonly string[] Files = { Data, State, Extra, Index, Manifest };
+        private const string CameraEdits = Authoring.QuillPaintProject.CameraEditsFile;
+        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, Manifest };
 
         private static string Digest(string path)
         {
@@ -25,8 +26,12 @@ namespace ImmPlayer
 
         // State.json belongs to the local session. Copy its current contents on
         // save, but only a change to the authored files invalidates the edit.
-        internal static string ProjectStamp(string folder) =>
-            $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))}";
+        internal static string ProjectStamp(string folder)
+        {
+            string cameras = Path.Combine(folder, CameraEdits);
+            string edits = File.Exists(cameras) ? Digest(cameras) : "";
+            return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits}";
+        }
 
         private static string Stamp(string folder) =>
             $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {Digest(Path.Combine(folder, Extra))}";
@@ -47,6 +52,8 @@ namespace ImmPlayer
         {
             StageProject(folder, replace, sourceFolder, stage =>
             {
+                if (replace && File.Exists(Path.Combine(folder, CameraEdits)))
+                    throw new IOException("This project has camera edits. Use Save as.");
                 string native = Path.Combine(stage, Extra);
                 capture(native);
                 var result = SharpQuillCompat.ReadEditorHierarchy(native);

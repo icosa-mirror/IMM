@@ -207,6 +207,7 @@ internal static class ProjectPrecisionChecks
         audio.Modifiers.Add(new SoundModifier { Type = SoundModifierType.Cone, AngleIn = 0.2f,
             AngleBand = 0.3f, AttenOut = 0.1f });
         group.Children.Add(audio);
+        group.Children.Add(new LayerCamera("Wide") { FOV = 60 });
         group.Children.Add(new LayerCamera("Camera") { FOV = 37 });
         sequence.CameraResolution = new Size(1280, 960);
         sequence.DefaultViewpoint = $"{sequence.RootLayer.Name}/Nested/Home";
@@ -215,7 +216,7 @@ internal static class ProjectPrecisionChecks
         QuillSequenceWriter.Write(sequence, source);
         using var project = new QuillPaintProject(source);
         var snapshot = project.Capture();
-        Require(snapshot.Layers.Count == 8 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
+        Require(snapshot.Layers.Count == 9 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
             !snapshot.Layers[2].Properties.Visible, "Publishing filters discarded a hidden drawing during Open.");
         var compiled = ImmAuthoringCompiler.CompileLayout(snapshot);
         Require(compiled.Succeeded, compiled.Message);
@@ -223,7 +224,22 @@ internal static class ProjectPrecisionChecks
         ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage,
             () => $"{sequence.RootLayer.Name}/Nested/Camera");
         using var cameraCopy = new QuillPaintProject(copy);
-        Require(cameraCopy.SelectedCamera?.FOV == 37 && cameraCopy.CameraAspect == 4f / 3, "Selected camera lost.");
+        Require(cameraCopy.SelectedCamera?.FOV == 37 && cameraCopy.CameraAspect == 4f / 3 &&
+            !File.Exists(Path.Combine(copy, QuillPaintProject.CameraEditsFile)), "Selected camera lost.");
+        string cutFolder = Path.Combine(folder, "camera-cuts");
+        ImmProjectFiles.SaveStandardCopy(cutFolder, copy, stage =>
+        {
+            cameraCopy.WriteToStage(stage);
+            var track = new QuillCameraEdits(new[] { 16f / 9, 4f / 3 }, new[] { (16800001L, 1), (16800002L, 0) });
+            track.Write(stage, cameraCopy.CameraAspect);
+        });
+        using var withCuts = new QuillPaintProject(cutFolder);
+        Require(withCuts.CameraEdits.Cuts[0] == (16800001L, 1) && withCuts.CameraEdits.Aspects[0] == 16f / 9 &&
+            withCuts.SelectedCamera?.FOV == 37, "Camera overrides changed the standard project lens.");
+        File.AppendAllText(Path.Combine(cutFolder, "Quill.json"), " ");
+        using var stale = new QuillPaintProject(cutFolder);
+        Require(stale.StaleCameraEdits && stale.CameraEdits == null && stale.SelectedCamera?.FOV == 37,
+            "Applied stale project camera cuts after a manifest change.");
         var reopened = QuillSequenceReader.Read(copy);
         var manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(copy, "Quill.json")));
         var root = manifest["Sequence"]!["RootLayer"]!;

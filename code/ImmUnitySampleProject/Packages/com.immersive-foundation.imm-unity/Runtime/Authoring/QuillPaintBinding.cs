@@ -120,14 +120,17 @@ namespace ImmPlayer.Authoring
         {
             if (!IsPresented()) return false;
             if (!_camerasPending) return true;
-            var lenses = _layers.Where(pair => pair.Value is SharpQuill.LayerCamera)
-                .Select(pair => new ImmCameraLens { Layer = pair.Key,
-                    VerticalFovDegrees = ((SharpQuill.LayerCamera)pair.Value).FOV,
-                    Aspect = _project.CameraAspect }).ToArray();
+            var edits = _project.CameraEdits;
+            var lenses = Document.GetLayersManaged().Where(info => _layers[info.Id] is SharpQuill.LayerCamera)
+                .Select((info, index) => new ImmCameraLens { Layer = info.Id,
+                    VerticalFovDegrees = ((SharpQuill.LayerCamera)_layers[info.Id]).FOV,
+                    Aspect = edits?.Aspects[index] ?? _project.CameraAspect }).ToArray();
+            var cuts = edits == null ? Array.Empty<ImmCameraCut>() :
+                Array.ConvertAll(edits.Cuts, cut => new ImmCameraCut { Tick = cut.Tick, Layer = lenses[cut.Camera].Layer });
             int first = Array.FindIndex(lenses, lens => _layers[lens.Layer] == _project.SelectedCamera);
             try
             {
-                Check(Live.SetCameraTrack(Id, lenses[Math.Max(0, first)].Layer, lenses, Array.Empty<ImmCameraCut>()));
+                Check(Live.SetCameraTrack(Id, lenses[Math.Max(0, first)].Layer, lenses, cuts));
                 Check(Live.Commit(Id, out _initialRevision));
                 _camerasPending = false;
                 return false;
@@ -179,13 +182,16 @@ namespace ImmPlayer.Authoring
             if (!Document.TryGetCameraTrack(out int firstCamera, out var lenses, out var cuts))
                 throw new InvalidOperationException("Unable to read the current camera track.");
             var cameras = lenses.ToDictionary(lens => lens.Layer);
-            SelectedCameraPath = null;
+            SelectedCameraPath = _layers.Values.Any(layer => layer is SharpQuill.LayerCamera) ? "" : null;
+            QuillCameraEdits cameraEdits = null;
             if (lenses.Length > 0)
             {
                 float aspect = cameras[firstCamera].Aspect;
-                if (cuts.Length > 0 || lenses.Any(lens => lens.Aspect != aspect))
-                    throw new NotSupportedException("Camera cuts and mixed camera aspects require editor project data.");
                 _project.SetCameraAspect(aspect);
+                var ordered = native.Where(info => cameras.ContainsKey(info.Id)).Select(info => cameras[info.Id]).ToArray();
+                var indices = ordered.Select((lens, i) => (lens.Layer, i)).ToDictionary(pair => pair.Layer, pair => pair.i);
+                cameraEdits = new QuillCameraEdits(Array.ConvertAll(ordered, lens => lens.Aspect),
+                    Array.ConvertAll(cuts, cut => (cut.Tick, indices[cut.Layer])));
             }
             var active = new Dictionary<int, SharpQuill.Layer>();
             int initial = Live.GetSpawnAreaLayerId(Id, -1);
@@ -248,6 +254,7 @@ namespace ImmPlayer.Authoring
                 }
                 CheckRevision(revision);
                 SharpQuill.QuillSequenceWriter.Write(sequence, stage);
+                cameraEdits?.Write(stage, _project.CameraAspect);
             }
             finally
             {
