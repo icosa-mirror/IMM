@@ -299,10 +299,15 @@ namespace ImmPlayer.Authoring
             }
         }
 
+        // The native authoring loader copies hierarchy and exposure metadata
+        // directly. Avoid allocating and copying every point into this template.
+        internal static ImmAuthoringResult<ExportSequence> CompileLayout(ImmAuthoringSnapshot snapshot)
+            => Compile(snapshot, new ImmAuthoringExportStatistics(), ImmAuthoringOperationOptions.Default, true);
+
         private static ImmAuthoringResult<ExportSequence> Compile(
             ImmAuthoringSnapshot snapshot,
             ImmAuthoringExportStatistics statistics,
-            ImmAuthoringOperationOptions options)
+            ImmAuthoringOperationOptions options, bool layoutOnly = false)
         {
             long totalUnits = snapshot.Layers.Count;
             foreach (ImmAuthoringLayerSnapshot item in snapshot.Layers)
@@ -449,7 +454,7 @@ namespace ImmPlayer.Authoring
 
                     if (layer.Type == ImmAuthoringLayerType.Paint)
                     {
-                        ImmAuthoringResult paintResult = CompilePaintLayer(layer, handle, statistics, options, ref completedUnits, totalUnits);
+                        ImmAuthoringResult paintResult = CompilePaintLayer(layer, handle, statistics, options, ref completedUnits, totalUnits, layoutOnly);
                         if (!paintResult.Succeeded)
                             return CompileFailure(sequence, paintResult.Message, paintResult.ObjectId);
                     }
@@ -489,7 +494,7 @@ namespace ImmPlayer.Authoring
             ImmAuthoringExportStatistics statistics,
             ImmAuthoringOperationOptions options,
             ref long completedUnits,
-            long totalUnits)
+            long totalUnits, bool layoutOnly)
         {
             Dictionary<long, uint> drawingIndices = new Dictionary<long, uint>();
             if (!Native.ImmExporter_PaintSetMaxRepeatCount(layerHandle, layer.Properties.PaintMaxRepeatCount))
@@ -503,9 +508,10 @@ namespace ImmPlayer.Authoring
                 try
                 {
                     drawingIndices.Add(drawing.Id, Native.ImmExporter_GetDrawingIndex(drawingHandle));
-                    if (!Native.ImmExporter_DrawingInit(drawingHandle, (uint)drawing.Strokes.Count, 0))
+                    if (!Native.ImmExporter_DrawingInit(drawingHandle, layoutOnly ? 0u : (uint)drawing.Strokes.Count, 0))
                         return ImmAuthoringResult.Failure(ImmAuthoringErrorCode.NativeExportFailed, "Native drawing initialization failed.", drawing.Id);
                     statistics.DrawingCount++;
+                    if (layoutOnly) continue;
 
                     for (int strokeIndex = 0; strokeIndex < drawing.Strokes.Count; strokeIndex++)
                     {

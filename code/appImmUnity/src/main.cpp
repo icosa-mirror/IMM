@@ -2302,10 +2302,81 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
     {
         auto layout = std::make_unique<ImmPlayer::Document::PaintLayout>();
         layout->frameRate = rate;
-        layout->repeatCount = repeatCount;
-        layout->drawingCount = drawingCount;
         layout->background = ImmCore::vec3(red, green, blue);
-        layout->frames.assign(frames, frames + frameCount);
+        layout->nodes.resize(2);
+        auto &root = layout->nodes[0];
+        root.name = L"Root";
+        root.timeline = true;
+        root.duration = piTick(static_cast<int64_t>(frameCount) * (12600 / rate));
+        auto &paint = layout->nodes[1];
+        paint.name = L"Paint";
+        paint.type = ImmImporter::Layer::Type::Paint;
+        paint.parent = 0;
+        paint.paintRepeats = repeatCount;
+        paint.drawingCount = drawingCount;
+        paint.frames.assign(frames, frames + frameCount);
+        return iPlayer().LoadPaint(std::move(layout));
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadProjectV1(void *sequenceHandle)
+{
+    if (!sequenceHandle) return IMM_AUTHORING_INVALID_ARGUMENT;
+    if (!gImmUnityPlugin.mBridge.IsGraphicsInitialized()) return IMM_AUTHORING_INVALID_STATE;
+    try
+    {
+        using From = ImmExporter::Layer;
+        using To = ImmImporter::Layer;
+        auto *sequence = static_cast<ImmExporter::Sequence *>(sequenceHandle);
+        auto layout = std::make_unique<ImmPlayer::Document::PaintLayout>();
+        layout->frameRate = sequence->GetFrameRate();
+        layout->background = sequence->GetBackgroundColor();
+        const auto count = sequence->GetNumLayers();
+        if (!count || count > INT32_MAX) return IMM_AUTHORING_INVALID_ARGUMENT;
+        layout->nodes.resize(static_cast<size_t>(count));
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            auto *layer = sequence->GetLayer(i);
+            if (!layer || layer->GetID() != i) return IMM_AUTHORING_INVALID_ARGUMENT;
+            auto &node = layout->nodes[i];
+            if (layer->GetParent()) node.parent = layer->GetParent()->GetID();
+            node.name = layer->GetName().GetS();
+            node.visible = layer->GetVisible();
+            node.opacity = layer->GetOpacity();
+            node.transform = layer->GetTransform();
+            node.pivot = layer->GetPivot();
+            node.timeline = layer->GetIsTimeline();
+            node.duration = layer->GetDuration();
+            node.repeats = layer->GetMaxRepeatCount();
+            if (layer->GetType() == From::Type::Paint)
+            {
+                node.type = To::Type::Paint;
+                const auto *paint = static_cast<const ImmExporter::LayerPaint *>(layer->GetImplementation());
+                if (!paint || !paint->GetNumFrames() || !paint->GetNumDrawings() ||
+                    paint->GetNumFrames() > IMM_AUTHORING_MAX_FRAMES_PER_SEQUENCE ||
+                    paint->GetNumDrawings() > IMM_AUTHORING_MAX_FRAMES_PER_SEQUENCE)
+                    return IMM_AUTHORING_INVALID_ARGUMENT;
+                node.drawingCount = paint->GetNumDrawings();
+                node.paintRepeats = paint->GetMaxRepeatCount();
+                node.frames.assign(paint->GetFramesData(), paint->GetFramesData() + paint->GetNumFrames());
+            }
+            else if (layer->GetType() != From::Type::Group) return IMM_AUTHORING_UNSUPPORTED;
+            static_assert(int(From::AnimProperty::MAX) == int(To::AnimProperty::MAX), "Animation channel mismatch");
+            for (uint32_t channel = 0; channel < uint32_t(From::AnimProperty::MAX); ++channel)
+            {
+                const auto property = static_cast<From::AnimProperty>(channel);
+                const uint32_t keys = layer->GetNumAnimKeys(property);
+                for (uint32_t k = 0; k < keys; ++k)
+                {
+                    const auto &key = *layer->GetAnimKey(property, k);
+                    const auto &v = key.mValue;
+                    To::AnimValue value{v.mBool, v.mInt, v.mFloat, v.mDouble, v.mTransform};
+                    node.keys.push_back({static_cast<To::AnimProperty>(channel),
+                        {key.mTime, value, static_cast<To::InterpolationType>(key.mInterpolation)}});
+                }
+            }
+        }
         return iPlayer().LoadPaint(std::move(layout));
     }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }

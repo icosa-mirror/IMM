@@ -2961,12 +2961,18 @@ namespace ImmPlayer
 
     int Player::LoadPaint(std::unique_ptr<Document::PaintLayout> layout)
     {
-        if (!layout || !layout->frameRate || 12600 % layout->frameRate ||
-            !layout->drawingCount || layout->drawingCount > INT32_MAX ||
-            layout->frames.empty() || layout->frames.size() > INT32_MAX ||
-            layout->repeatCount > INT32_MAX) return -1;
-        for (const auto frame : layout->frames)
-            if (frame >= layout->drawingCount) return -1;
+        if (!layout || !layout->frameRate || 12600 % layout->frameRate || layout->nodes.empty() ||
+            layout->nodes[0].type != Layer::Type::Group) return -1;
+        for (size_t i = 0; i < layout->nodes.size(); ++i)
+        {
+            const auto &node = layout->nodes[i];
+            if (i && (node.parent >= i || layout->nodes[node.parent].type != Layer::Type::Group)) return -1;
+            if (node.type != Layer::Type::Paint) continue;
+            if (!node.drawingCount || node.drawingCount > INT32_MAX ||
+                node.frames.empty() || node.frames.size() > INT32_MAX || node.paintRepeats > INT32_MAX) return -1;
+            for (const auto frame : node.frames)
+                if (frame >= node.drawingCount) return -1;
+        }
         return iQueueLoad(nullptr, 0, L"Quill.json", {true, false, true}, std::move(layout));
     }
 

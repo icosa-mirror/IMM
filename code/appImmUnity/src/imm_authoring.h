@@ -315,6 +315,10 @@ static_assert(sizeof(ImmAuthoringSpawnArea) == 112, "ImmAuthoringSpawnArea ABI c
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadPaintV1(
     uint32_t rate, uint32_t repeatCount, uint32_t drawingCount, uint32_t frameCount,
     const uint32_t *frames, float red, float green, float blue);
+// Copy the hierarchy, animation and exposure tables of an in-memory exporter
+// sequence. Caller keeps ownership and can release it immediately after return.
+// As with LoadPaintV1, submit drawing points separately after attachment.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadProjectV1(void *sequenceHandle);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerSetPivot(int32_t docId,

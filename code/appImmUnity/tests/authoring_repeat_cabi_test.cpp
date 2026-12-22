@@ -279,6 +279,37 @@ static void checkPreparedStrokeAppend()
 
 // Exercise the frame the paused player actually evaluates, in addition to the stored table.
 template <typename Wait>
+static void checkProjectLayout(const Wait &wait)
+{
+    void *source = ImmExporter_CreateSequence(1, 0, 0.12f, 0.25f, 0.4f, 24, 0, 0, 0, 0);
+    ImmExporterTransformC pose{0.5f, 0, -2, 0, 0, 0, 1, 1};
+    void *group = ImmExporter_CreateGroupLayer(source, nullptr, "Group", 1, 1, &pose, nullptr, 1, 12600, 2);
+    void *paint = ImmExporter_CreatePaintLayer(source, group, "Detail", 0, 0.35f, nullptr, nullptr, 0, 0, 1);
+    void *drawing = ImmExporter_CreateDrawing(paint);
+    requireRepeat(source && group && paint && drawing && ImmExporter_DrawingInit(drawing, 0, 0),
+        "build native project layout without point buffers");
+    ImmExporter_DestroyDrawing(drawing);
+    ImmExporter_PaintAddFrame(paint, 0);
+    requireRepeat(ImmExporter_LayerAddAnimationKey(paint, 1, 525, 1, 0, 0, 0.72f, 0, nullptr),
+        "add source opacity key");
+    const int doc = ImmAuthoring_LoadProjectV1(source);
+    ImmExporter_DestroySequence(source);
+    requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }),
+        "load copied authoring hierarchy after releasing source");
+    Player::LayerInfo info{};
+    uint32_t keys = 0;
+    ImmAuthoringLayerProperties properties{sizeof(ImmAuthoringLayerProperties), 1};
+    requireRepeat(iPlayer().GetLayerCount(doc) == 3 && iPlayer().GetLayerInfoByIndex(doc, 2, info) &&
+        info.parentId == 1 && std::wcscmp(info.name, L"Detail") == 0 &&
+        ImmAuthoring_LayerGetProperties(doc, 1, &properties) == 0 && properties.tx == 0.5f &&
+        ImmAuthoring_LayerGetProperties(doc, 2, &properties) == 0 && !properties.visible && properties.opacity == 0.35f &&
+        ImmAuthoring_KeyGetCount(doc, 2, IMM_AUTHORING_ANIM_PROPERTY_OPACITY, &keys) == 0 && keys == 1,
+        "preserve parenting, layer name, transforms, hidden paint, opacity and animation");
+    iPlayer().UnloadAllSync();
+    std::puts("[IMM_DIRECT_PROJECT] hierarchy=1 keys=1 hidden=1");
+}
+
+template <typename Wait>
 static void checkDirectPaint(const Wait &wait)
 {
     uint32_t frames[] = {0, 0, 1};
@@ -2649,6 +2680,7 @@ int wmain(int argc, wchar_t ** argv)
     ImmAuthoring_ReleaseSoundPcm(audioOwner);
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
+    checkProjectLayout(wait);
     checkDirectPaint(wait);
     checkSplitHold(argv[1], wait);
     player.UnloadAllSync();

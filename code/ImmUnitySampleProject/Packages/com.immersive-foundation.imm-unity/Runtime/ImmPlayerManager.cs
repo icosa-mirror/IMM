@@ -705,11 +705,10 @@ namespace ImmPlayer
 
         // The document starts hidden. Its owner submits the editable drawing
         // sources after attachment and shows it only after presentation.
-        internal ImmDocument CreateEditablePaint(string projectPath, uint rate, uint repeatCount,
-            uint drawingCount, uint[] frames, Color background)
+        internal ImmDocument CreateEditableProject(string projectPath, Authoring.ImmAuthoringSnapshot layout)
         {
             if (!_isInitialized) throw new InvalidOperationException("IMM Player is not initialized.");
-            int id = Authoring.ImmLiveDrawingEdits.LoadPaint(rate, repeatCount, drawingCount, frames, background);
+            int id = Authoring.ImmLiveDrawingEdits.LoadProject(layout);
             if (id < 0) throw new InvalidOperationException($"Cannot create an editable paint document ({id}).");
             return RegisterDocument(id, projectPath);
         }

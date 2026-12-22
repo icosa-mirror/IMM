@@ -6078,23 +6078,13 @@ namespace ImmPlayer
         return true;
     }
 
-    static bool iCreatePaintSequence(Sequence &sequence, const Document::PaintLayout &layout,
-        Drawing::ColorSpace colorSpace, piLog *log)
+    static bool iCreatePaintDrawings(Sequence &sequence, Layer *layer, const Document::PaintLayout::Node &layout,
+        uint32_t frameRate, Drawing::ColorSpace colorSpace)
     {
-        if (!sequence.Init(Sequence::Type::Animated, 0, layout.background)) return false;
-        sequence.SetFrameRate(layout.frameRate);
-        const auto identity = trans3d::identity();
-        const piTick duration(static_cast<int64_t>(layout.frames.size()) * (12600 / layout.frameRate));
-        Layer *root = sequence.GetRoot();
-        if (!root->Init(Layer::Type::Group, L"Root", true, identity, identity, 1.0f,
-            true, duration, 1, UINT32_MAX, log)) return false;
-        Layer *layer = sequence.CreateLayer(root);
-        if (!layer || !layer->Init(Layer::Type::Paint, L"Paint", true, identity, identity,
-            1.0f, false, piTick(0), layout.repeatCount, UINT32_MAX, log)) return false;
         auto *paint = new LayerPaintStatic();
         layer->SetImplementation(paint);
-        if (!paint->Init(0, static_cast<int>(layout.frames.size()), static_cast<int>(layout.repeatCount),
-            layout.frameRate, 1)) return false;
+        if (!paint->Init(0, static_cast<int>(layout.frames.size()), static_cast<int>(layout.paintRepeats),
+            frameRate, 1)) return false;
         for (uint32_t i = 0; i < layout.drawingCount; ++i)
         {
             if (IsStoppedLoading(&sequence)) return false;
@@ -6104,8 +6094,33 @@ namespace ImmPlayer
             drawing->SetLoaded(true);
         }
         std::copy(layout.frames.begin(), layout.frames.end(), paint->GetFrameBuffer());
-        layer->SetLoaded(true);
-        root->SetLoaded(true);
+        return true;
+    }
+
+    static bool iCreatePaintSequence(Sequence &sequence, const Document::PaintLayout &layout,
+        Drawing::ColorSpace colorSpace, piLog *log)
+    {
+        if (!sequence.Init(Sequence::Type::Animated, 0, layout.background)) return false;
+        sequence.SetFrameRate(layout.frameRate);
+        std::vector<Layer *> layers;
+        layers.reserve(layout.nodes.size());
+        for (const auto &node : layout.nodes)
+        {
+            if (IsStoppedLoading(&sequence)) return false;
+            Layer *layer = layers.empty() ? sequence.GetRoot() : sequence.CreateLayer(layers[node.parent]);
+            if (!layer || !layer->Init(node.type, node.name.c_str(), node.visible, node.transform, node.pivot,
+                node.opacity, node.timeline, node.duration, node.repeats, UINT32_MAX, log)) return false;
+            for (const auto &entry : node.keys)
+                if (!layer->AddKey(entry.key.mTime, entry.channel, entry.key.mValue, entry.key.mInterpolation))
+                    return false;
+            if (node.type == Layer::Type::Paint)
+            {
+                if (!iCreatePaintDrawings(sequence, layer, node, layout.frameRate, colorSpace)) return false;
+            }
+            else if (node.type != Layer::Type::Group) return false;
+            layer->SetLoaded(true);
+            layers.push_back(layer);
+        }
         return true;
     }
 

@@ -118,7 +118,7 @@ namespace ImmPlayer.Authoring
         // Build the editable graph before the optional IMM compilation step.
         internal static ImmAuthoringDocument ReadDocument(string projectFolder, bool allowOmittedLayers,
             bool animated, bool includeProjectContent, ImmAuthoringOperationOptions options,
-            List<QuillToImmIssue> issues, Action<long, Stroke> captureStroke, out Sequence sequence)
+            List<QuillToImmIssue> issues, QuillPaintProject project, out Sequence sequence)
         {
             sequence = null;
             string sourceJson = Path.Combine(projectFolder, "Quill.json");
@@ -132,12 +132,8 @@ namespace ImmPlayer.Authoring
             if ((int?)json["Version"] != 1 || !(json["Sequence"] is JObject settings) ||
                 !(settings["RootLayer"] is JObject root) || (string)root["Type"] != "Group")
                 throw new InvalidDataException("Expected a Version 1 Quill project with a Group root.");
-            if (captureStroke != null && (!(root["Implementation"]?["Children"] is JArray children) ||
-                children.Count != 1 || !(children[0] is JObject paint) || (string)paint["Type"] != "Paint" ||
-                !PotentiallyVisible(root, animated) || !PotentiallyVisible(paint, animated)))
-                throw new NotSupportedException("Direct point editing requires a single visible paint layer.");
-            Preflight(root, "", true, true, issues, allowOmittedLayers, animated, includeProjectContent);
-            if (settings["AnimateOnStart"] != null || settings["TrackingOrigin"] != null)
+            Preflight(root, "", true, true, issues, allowOmittedLayers, animated, includeProjectContent, project != null);
+            if (project == null && (settings["AnimateOnStart"] != null || settings["TrackingOrigin"] != null))
                 Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
                     "OmittedStartupMetadata", "/", "Startup/tracking metadata is outside the paint profiles.");
             if (issues.Any(x => x.Severity == QuillToImmIssueSeverity.Error))
@@ -147,7 +143,7 @@ namespace ImmPlayer.Authoring
             if (sequence?.RootLayer == null)
                 throw new InvalidDataException("Quill hierarchy could not be parsed.");
             options.CancellationToken.ThrowIfCancellationRequested();
-            var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) { CaptureStroke = captureStroke } : null;
+            var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) { Project = project } : null;
             if (!animated) CheckRoot(sequence.RootLayer);
             var created = ImmAuthoringDocument.Create(animated ? ExportSequenceType.Animated : ExportSequenceType.Still, checked((uint)sequence.Framerate),
                 new UnityEngine.Color(sequence.BackgroundColor.R, sequence.BackgroundColor.G, sequence.BackgroundColor.B, 1f));
@@ -178,7 +174,7 @@ namespace ImmPlayer.Authoring
                 using (var stream = File.OpenRead(sourceBinary))
                 using (var reader = new QBinReader(stream))
                 {
-                    if (captureStroke != null) sequence.LastStrokeId = reader.ReadUInt32();
+                    if (project != null) sequence.LastStrokeId = reader.ReadUInt32();
                     MapChildren(document, sequence.RootLayer, root, 0, $"/{sequence.RootLayer.Name}", true, reader, animated, projectMapping);
                 }
                 if (projectMapping != null && projectMapping.DefaultPath.Length != 0 && projectMapping.DefaultMatches != 1)
@@ -201,7 +197,7 @@ namespace ImmPlayer.Authoring
         }
 
         private static void Preflight(JObject layer, string parentPath, bool parentVisible, bool isRoot,
-            List<QuillToImmIssue> issues, bool allowOmittedLayers, bool animated, bool includeProjectContent)
+            List<QuillToImmIssue> issues, bool allowOmittedLayers, bool animated, bool includeProjectContent, bool editing)
         {
             string path = $"{parentPath}/{(string)layer["Name"]}";
             string type = (string)layer["Type"];
@@ -212,6 +208,8 @@ namespace ImmPlayer.Authoring
                     "OmittedLayer", path, $"{type ?? "Unknown"} is outside the selected mapping.");
                 return;
             }
+            if (editing && type != "Group" && type != "Paint")
+                throw new NotSupportedException($"Direct point editing does not yet support {type} at {path}.");
             if (type == "Viewpoint")
             {
                 var viewSettings = layer["Implementation"] as JObject ?? throw new InvalidDataException($"Missing viewpoint settings at {path}.");
@@ -228,7 +226,7 @@ namespace ImmPlayer.Authoring
                         throw new InvalidDataException($"Invalid viewpoint preview offset at {path}.");
                 }
             }
-            if ((type == "Paint" || type == "Picture") && !visible)
+            if (!editing && (type == "Paint" || type == "Picture") && !visible)
             {
                 Issue(issues, QuillToImmIssueSeverity.Information, type == "Paint" ? "HiddenPaintExcluded" : "HiddenPictureExcluded", path,
                     "Statically hidden content is excluded, matching the inspected Quill exports.");
@@ -311,7 +309,7 @@ namespace ImmPlayer.Authoring
             {
                 if (!(implementation["Children"] is JArray children))
                     throw new InvalidDataException($"Missing group children at {path}.");
-                foreach (JObject child in children) Preflight(child, path, visible, false, issues, allowOmittedLayers, animated, includeProjectContent);
+                foreach (JObject child in children) Preflight(child, path, visible, false, issues, allowOmittedLayers, animated, includeProjectContent, editing);
             }
             else if (type == "Paint" && implementation["Drawings"] is JArray drawings)
             {
@@ -367,7 +365,7 @@ namespace ImmPlayer.Authoring
             internal readonly string DefaultPath;
             internal readonly ImmAuthoringOperationOptions Options;
             internal int DefaultMatches;
-            internal Action<long, Stroke> CaptureStroke;
+            internal QuillPaintProject Project;
             internal ProjectMapping(string path, ImmAuthoringOperationOptions options)
             { DefaultPath = (path ?? "").Replace('\\', '/').Trim('/'); Options = options; }
         }
@@ -407,7 +405,7 @@ namespace ImmPlayer.Authoring
             projectMapping?.Options.CancellationToken.ThrowIfCancellationRequested();
             bool visible = parentVisible && PotentiallyVisible(source, animated);
             if (layer is LayerViewpoint excluded && !excluded.Exporting) return;
-            if ((layer is LayerPaint || layer is LayerPicture) && !visible) return;
+            if (projectMapping?.Project == null && (layer is LayerPaint || layer is LayerPicture) && !visible) return;
             if (layer is LayerPicture && !TryPictureType(source["Implementation"]?["Type"], out _)) return;
             var properties = ImmAuthoringLayerProperties.Default(layer.Name);
             properties.Visible = layer.Visible;
@@ -472,6 +470,7 @@ namespace ImmPlayer.Authoring
             var paint = (LayerPaint)layer;
             properties.PaintMaxRepeatCount = checked((uint)paint.MaxRepeatCount);
             long paintId = Require(document.CreatePaintLayer(parentId, properties), path);
+            projectMapping?.Project?.RememberPaint(paintId, paint);
             if (animated) MapAnimation(document, paintId, layer.Animation.Keys, source, path);
             var drawingIds = new List<long>();
             foreach (var drawing in paint.Drawings)
@@ -500,7 +499,7 @@ namespace ImmPlayer.Authoring
                     }
                     long strokeId = Require(document.CreateStroke(drawingId, Brush(stroke.BrushType),
                         stroke.DisableRotationalOpacity ? VisibilityType.Always : VisibilityType.FadePow2, points), path);
-                    projectMapping?.CaptureStroke?.Invoke(strokeId, stroke);
+                    projectMapping?.Project?.RememberStroke(strokeId, stroke);
                 }
             }
             foreach (int frame in paint.Frames)

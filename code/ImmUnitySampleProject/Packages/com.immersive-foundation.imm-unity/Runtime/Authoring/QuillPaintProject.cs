@@ -13,6 +13,7 @@ namespace ImmPlayer.Authoring
     {
         private readonly Sequence _metadata;
         private readonly ImmAuthoringDocument _document;
+        private readonly Dictionary<long, LayerPaint> _paints = new Dictionary<long, LayerPaint>();
         private readonly Dictionary<long, Stroke> _headers = new Dictionary<long, Stroke>();
         private readonly HashSet<long> _edited = new HashSet<long>();
 
@@ -23,18 +24,19 @@ namespace ImmPlayer.Authoring
             var issues = new List<QuillToImmIssue>();
             _document = QuillToImmConverter.ReadDocument(folder, allowOmittedLayers: false,
                 animated: true, includeProjectContent: true, options,
-                issues, RememberStroke, out _metadata);
+                issues, this, out _metadata);
             if (_document == null)
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
-            if (_metadata.Gallery?.Pictures.Count > 0 || _metadata.RootLayer.Children.Count != 1 ||
-                !(_metadata.RootLayer.Children[0] is LayerPaint))
+            if (_metadata.Gallery?.Pictures.Count > 0)
             {
                 _document.Dispose();
-                throw new NotSupportedException("Direct point editing requires one paint layer without gallery pictures.");
+                throw new NotSupportedException("Direct point editing does not yet support gallery pictures.");
             }
         }
 
-        private void RememberStroke(long id, Stroke stroke)
+        internal void RememberPaint(long id, LayerPaint layer) => _paints.Add(id, layer);
+
+        internal void RememberStroke(long id, Stroke stroke)
         {
             _headers.Add(id, new Stroke
             {
@@ -69,47 +71,53 @@ namespace ImmPlayer.Authoring
         {
             if (Directory.EnumerateFileSystemEntries(stage).Any())
                 throw new IOException("Choose an empty staging folder.");
-            var layer = snapshot.Layers.Single();
-            var paint = (LayerPaint)_metadata.RootLayer.Children[0];
-            var drawings = layer.Drawings;
-            if (drawings.Count != paint.Drawings.Count)
-                throw new InvalidDataException("The drawing map changed during point editing.");
             try
             {
-                for (int index = 0; index < drawings.Count; ++index)
-                {
-                    var drawing = paint.Drawings[index];
-                    drawing.Data = new DrawingData();
-                    var drawingBounds = new BoundingBox();
-                    drawingBounds.Reset();
-                    bool changed = false;
-                    foreach (var source in drawings[index].Strokes)
-                    {
-                        var stroke = _headers[source.Id].Clone();
-                        var bounds = new BoundingBox();
-                        bounds.Reset();
-                        bool edited = refreshBounds || _edited.Contains(source.Id);
-                        foreach (var p in source.Points)
-                        {
-                            var position = Vector(p.Position);
-                            if (edited) bounds.Expand(position);
-                            stroke.Vertices.Add(new Vertex(position, Vector(p.Normal), Vector(p.Direction),
-                                new Color(p.Color.r, p.Color.g, p.Color.b), p.Alpha, p.Width));
-                        }
-                        // BoundingBox is a struct. Mutating a copy returned by
-                        // the property would leave stale bounds in the project.
-                        if (edited) stroke.BoundingBox = bounds;
-                        changed |= edited;
-                        drawingBounds.Expand(stroke.BoundingBox);
-                        drawing.Data.Strokes.Add(stroke);
-                    }
-                    if (changed) drawing.BoundingBox = drawingBounds;
-                }
+                foreach (var layer in snapshot.Layers)
+                    if (layer.Type == ImmAuthoringLayerType.Paint)
+                        Populate(_paints[layer.Id], layer, refreshBounds);
                 QuillSequenceWriter.Write(_metadata, stage);
             }
             finally
             {
-                foreach (var drawing in paint.Drawings) drawing.Data = null;
+                foreach (var paint in _paints.Values)
+                    foreach (var drawing in paint.Drawings) drawing.Data = null;
+            }
+        }
+
+        private void Populate(LayerPaint paint, ImmAuthoringLayerSnapshot layer, bool refreshBounds)
+        {
+            var drawings = layer.Drawings;
+            if (drawings.Count != paint.Drawings.Count)
+                throw new InvalidDataException("The drawing map changed during point editing.");
+            for (int index = 0; index < drawings.Count; ++index)
+            {
+                var drawing = paint.Drawings[index];
+                drawing.Data = new DrawingData();
+                var drawingBounds = new BoundingBox();
+                drawingBounds.Reset();
+                bool changed = false;
+                foreach (var source in drawings[index].Strokes)
+                {
+                    var stroke = _headers[source.Id].Clone();
+                    var bounds = new BoundingBox();
+                    bounds.Reset();
+                    bool edited = refreshBounds || _edited.Contains(source.Id);
+                    foreach (var p in source.Points)
+                    {
+                        var position = Vector(p.Position);
+                        if (edited) bounds.Expand(position);
+                        stroke.Vertices.Add(new Vertex(position, Vector(p.Normal), Vector(p.Direction),
+                            new Color(p.Color.r, p.Color.g, p.Color.b), p.Alpha, p.Width));
+                    }
+                    // BoundingBox is a struct. Mutating a copy returned by
+                    // the property would leave stale bounds in the project.
+                    if (edited) stroke.BoundingBox = bounds;
+                    changed |= edited;
+                    drawingBounds.Expand(stroke.BoundingBox);
+                    drawing.Data.Strokes.Add(stroke);
+                }
+                if (changed) drawing.BoundingBox = drawingBounds;
             }
         }
 

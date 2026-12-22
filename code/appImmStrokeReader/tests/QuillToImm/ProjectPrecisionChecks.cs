@@ -133,6 +133,37 @@ internal static class ProjectPrecisionChecks
         Console.WriteLine($"[IMM_PRECISION] 10 identical qbin cycles, one point edited, reopened width={changed:R}, published width=0");
     }
 
+    private static void CheckHierarchy(string folder)
+    {
+        var sequence = Fixture();
+        var hidden = Paint(Fixture());
+        hidden.Visible = false;
+        hidden.Name = "Hidden";
+        hidden.Animation.Keys.Opacity.Add(new Keyframe<float>(525, 0.35f, Interpolation.Linear));
+        foreach (var drawing in hidden.Drawings)
+            foreach (var stroke in drawing.Data.Strokes) stroke.Id += 100;
+        sequence.LastStrokeId += 100;
+        var group = new LayerGroup { Name = "Nested" };
+        group.Children.Add(hidden);
+        sequence.RootLayer.Children.Add(group);
+        string source = Path.Combine(folder, "nested"), copy = Path.Combine(folder, "nested-copy");
+        QuillSequenceWriter.Write(sequence, source);
+        using var project = new QuillPaintProject(source);
+        var snapshot = project.Capture();
+        Require(snapshot.Layers.Count == 3 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
+            !snapshot.Layers[2].Properties.Visible, "Publishing filters discarded a hidden drawing during Open.");
+        var compiled = ImmAuthoringCompiler.CompileLayout(snapshot);
+        Require(compiled.Succeeded, compiled.Message);
+        compiled.Value.Dispose();
+        ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage);
+        var restored = (LayerPaint)((LayerGroup)QuillSequenceReader.Read(copy).RootLayer.Children[1]).Children.Single();
+        Require(!restored.Visible && restored.Animation.Keys.Opacity.Single().Value == 0.35f &&
+            restored.Drawings[0].Data.Strokes[1].Id == 129 &&
+            File.ReadAllBytes(Path.Combine(copy, "Quill.qbin")).SequenceEqual(File.ReadAllBytes(Path.Combine(source, "Quill.qbin"))),
+            "The nested hidden layer lost keys, stroke metadata or source geometry.");
+        Console.WriteLine("[IMM_PRECISION] nested hidden paint and opacity key preserved");
+    }
+
     public static void Run(string root)
     {
         string folder = Path.Combine(root, $"project-{Guid.NewGuid():N}");
@@ -162,5 +193,6 @@ internal static class ProjectPrecisionChecks
         Console.WriteLine($"[IMM_PRECISION] peak width in metres: source={Peak(layer, 0):R}, IMM={Peak(decoded, 0):R}, legacy save={Peak(saved, 0):R}, separate drawing={Peak(decoded, 1):R}");
         ReportFileConversion(layer, decoded, saved);
         CheckDirectPath(folder, original);
+        CheckHierarchy(folder);
     }
 }

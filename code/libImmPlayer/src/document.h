@@ -84,9 +84,27 @@ namespace ImmPlayer {
         // revisioned drawing APIs while the new document is hidden.
         struct PaintLayout
         {
-            uint32_t frameRate, repeatCount, drawingCount;
+            struct Key
+            {
+                ImmImporter::Layer::AnimProperty channel;
+                ImmImporter::Layer::AnimKey key;
+            };
+            struct Node
+            {
+                uint32_t parent = UINT32_MAX;
+                ImmImporter::Layer::Type type = ImmImporter::Layer::Type::Group;
+                std::wstring name;
+                bool visible = true, timeline = false;
+                float opacity = 1.0f;
+                ImmCore::trans3d transform = ImmCore::trans3d::identity(), pivot = ImmCore::trans3d::identity();
+                ImmCore::piTick duration = ImmCore::piTick(0);
+                uint32_t repeats = 1, paintRepeats = 1, drawingCount = 0;
+                std::vector<uint32_t> frames;
+                std::vector<Key> keys;
+            };
+            uint32_t frameRate = 0;
             ImmCore::vec3 background;
-            std::vector<uint32_t> frames;
+            std::vector<Node> nodes;
         };
 
         struct SpawnAreaInfo

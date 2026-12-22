@@ -104,12 +104,15 @@ distinguishes source values, displayed values and values decoded from publicatio
 ## 2. Build the smallest complete project path
 
 **File and graph checkpoint** — [QuillPaintProject](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/QuillPaintProject.cs)
-opens a single visible paint layer into the managed authoring graph. It
+opens nested paint layers, including hidden layers, into the managed authoring graph. It
 supports point replacement and a staged copy to a new folder. The Windows
 converter self-test passed ten byte-identical qbin cycles, a single-width
 edit from 0.00011 to 0.00012791 m, reopening and publication. IMM decoded
 the edited width as zero while the source retained 0.00012791 m. Moving a
 point outside the drawing also updated both saved bounding boxes.
+The Windows tests cover a nested hidden layer and an opacity key. The native
+WARP test loads group and paint metadata from an in-memory sequence, releases
+the caller's sequence, then checks the hierarchy, transform and keyed opacity.
 
 This internal path shares converter validation and its current restrictions,
 including the point-count limit. The graph is a source for the native bridge.
