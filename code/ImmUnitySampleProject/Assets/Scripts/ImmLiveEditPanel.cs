@@ -718,7 +718,10 @@ namespace ImmPlayer
             string folder = Path.GetDirectoryName(path);
             string source = HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null;
             if (boundProject != null)
-                ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage);
+            {
+                if (mode == SaveMode.Copy) ImmProjectFiles.SaveStandardCopy(folder, source, WriteProjectStage);
+                else projectStamp = ImmProjectFiles.SaveStandard(folder, replace, source, WriteProjectStage, projectStamp);
+            }
             else ImmProjectFiles.Save(folder, replace, destination =>
             {
                 int result = ImmLiveDrawingEdits.SavePaintCopy(Doc, revisions.Presented, destination);
@@ -856,6 +859,7 @@ namespace ImmPlayer
             openingProject?.Dispose();
             openingProject = null;
             boundProject = null;
+            projectStamp = null;
             if (importedFile != null)
             {
                 retiredImport = importedFile;

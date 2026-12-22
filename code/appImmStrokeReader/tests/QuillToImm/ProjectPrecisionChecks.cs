@@ -131,7 +131,21 @@ internal static class ProjectPrecisionChecks
         Require(movedDrawing.BoundingBox.MinX == -0.375f && movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f,
             "A point outside the original bounds must update both drawing and stroke bounds.");
         File.WriteAllText(Path.Combine(moved, "State.json"), "{}");
-        ImmProjectFiles.SaveStandard(moved, true, moved, edit.WriteToStage);
+        string stamp = ImmProjectFiles.ProjectStamp(moved);
+        stamp = ImmProjectFiles.SaveStandard(moved, true, moved, edit.WriteToStage, stamp);
+        string manifestPath = Path.Combine(moved, "Quill.json");
+        string external = $"{File.ReadAllText(manifestPath)} ";
+        try
+        {
+            ImmProjectFiles.SaveStandard(moved, true, moved, stage =>
+            {
+                edit.WriteToStage(stage);
+                File.WriteAllText(manifestPath, external);
+            }, stamp);
+            throw new Exception("An external change during save was overwritten.");
+        }
+        catch (IOException ex) when (ex.Message.Contains("changed on disk")) { }
+        Require(File.ReadAllText(manifestPath) == external, "Failed save replaced external changes.");
         Require(File.ReadAllText(Path.Combine(moved, "State.json")) == "{}" &&
             !File.Exists(Path.Combine(moved, "ImmEditor.snapshot")) &&
             Paint(QuillSequenceReader.Read(moved)).Drawings[0].Data.Strokes[1].Vertices[1].Width == changed,

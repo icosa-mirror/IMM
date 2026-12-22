@@ -23,6 +23,11 @@ namespace ImmPlayer
             return Convert.ToBase64String(sha.ComputeHash(stream));
         }
 
+        // State.json belongs to the local session. Copy its current contents on
+        // save, but only a change to the authored files invalidates the edit.
+        internal static string ProjectStamp(string folder) =>
+            $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))}";
+
         private static string Stamp(string folder) =>
             $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {Digest(Path.Combine(folder, Extra))}";
 
@@ -87,16 +92,24 @@ namespace ImmPlayer
             });
         }
 
-        // A direct project writer supplies the complete standard files. Keep
-        // this path copy-only until migration of existing companions is covered.
         internal static void SaveStandardCopy(string folder, string sourceFolder, Action<string> writeProject)
             => StageProject(folder, false, sourceFolder, writeProject);
 
-        internal static void SaveStandard(string folder, bool replace, string sourceFolder, Action<string> writeProject)
+        internal static string SaveStandard(string folder, bool replace, string sourceFolder,
+            Action<string> writeProject, string expectedStamp = null)
         {
-            if (replace && (File.Exists(Path.Combine(folder, Extra)) || File.Exists(Path.Combine(folder, Index))))
-                throw new IOException("This project contains editor extras. Use Save as.");
-            StageProject(folder, replace, sourceFolder, writeProject);
+            string nextStamp = null;
+            StageProject(folder, replace, sourceFolder, stage =>
+            {
+                writeProject(stage);
+                nextStamp = ProjectStamp(stage);
+                if (!replace) return;
+                if (File.Exists(Path.Combine(folder, Extra)) || File.Exists(Path.Combine(folder, Index)))
+                    throw new IOException("This project contains editor extras. Use Save as.");
+                if (expectedStamp == null || ProjectStamp(folder) != expectedStamp)
+                    throw new IOException("Project changed on disk. Use Save as.");
+            });
+            return nextStamp;
         }
 
         private static void StageProject(string folder, bool replace, string sourceFolder, Action<string> writeProject)

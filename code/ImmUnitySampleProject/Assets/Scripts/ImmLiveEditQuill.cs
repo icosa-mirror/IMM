@@ -17,6 +17,7 @@ namespace ImmPlayer
         private bool directQuillEditing;
         private QuillPaintProject openingProject;
         private QuillPaintBinding boundProject;
+        private string projectStamp;
 
         private ImmLiveDrawingEdits.Stroke NewProjectStroke(ImmLiveDrawingEdits.Stroke source)
             => boundProject == null ? source : boundProject.NewStroke(source);
@@ -137,6 +138,7 @@ namespace ImmPlayer
             loading = true;
             string output = Path.Combine(Application.temporaryCachePath, $"IMM-import-{Guid.NewGuid():N}.imm");
             QuillPaintProject project = null;
+            string sourceStamp = null;
             try
             {
                 Log($"Importing {DocumentStem(source)}…");
@@ -151,6 +153,8 @@ namespace ImmPlayer
                     {
                         if (!ImmLiveDrawingEdits.SupportsProjectEditing)
                             throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
+                        sourceStamp = ImmProjectFiles.ProjectStamp(folder);
+                        job.Token.ThrowIfCancellationRequested();
                         project = new QuillPaintProject(folder, options);
                         return null;
                     }
@@ -192,6 +196,7 @@ namespace ImmPlayer
                 file = source;
                 if (project != null)
                 {
+                    projectStamp = sourceStamp;
                     openingProject = project;
                     project = null;
                 }
