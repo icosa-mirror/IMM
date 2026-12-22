@@ -43,6 +43,17 @@ namespace ImmPlayer.Authoring
             _metadata.CameraResolution = new Size(width, size.Height);
         }
 
+        // An imported IMM already has a live graph. Only the write-side
+        // metadata is needed, and IDs are allocated on the first save.
+        internal QuillPaintProject(uint importedRate)
+        {
+            _metadata = new Sequence
+            {
+                RootLayer = new LayerGroup("Root"),
+                Framerate = importedRate == 0 ? 24 : checked((int)importedRate)
+            };
+        }
+
         public static QuillPaintProject CreateBlank(int frameRate, UnityEngine.Color background)
             => new QuillPaintProject(frameRate, background);
 
@@ -263,7 +274,7 @@ namespace ImmPlayer.Authoring
         // of point storage has moved to the live document.
         internal void ReleaseManagedPoints()
         {
-            _document.Dispose();
+            _document?.Dispose();
             foreach (var model in _layers.Values.OfType<LayerModel>()) model.MeshData = null;
         }
         public void Dispose() => ReleaseManagedPoints();

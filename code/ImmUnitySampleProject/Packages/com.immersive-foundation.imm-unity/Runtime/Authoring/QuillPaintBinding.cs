@@ -30,6 +30,16 @@ namespace ImmPlayer.Authoring
             Document = manager.CreateEditableProject(path, _layout, project);
         }
 
+        public QuillPaintBinding(ImmPlayerManager manager, ImmDocument imported)
+        {
+            _manager = manager;
+            Document = imported;
+            Check(Live.AdoptProjectPaint(Id, out uint frameRate));
+            _project = new QuillPaintProject(frameRate);
+            _initialView = -1;
+            _layers.Add(Document.GetLayersManaged()[0].Id, _project.Metadata.RootLayer);
+        }
+
         private static void Check(int result)
         {
             if (result != 0) throw new InvalidOperationException($"Direct paint operation failed ({result}).");

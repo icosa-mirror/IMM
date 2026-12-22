@@ -757,11 +757,14 @@ namespace ImmPlayer.Authoring
         [DllImport(Library)]
         private static extern int ImmAuthoring_ProjectVersion();
 
+        [DllImport(Library, EntryPoint = "ImmAuthoring_AdoptProjectPaintV1")]
+        internal static extern int AdoptProjectPaint(int document, out uint frameRate);
+
         public static bool SupportsProjectEditing
         {
             get
             {
-                try { return ImmAuthoring_ProjectVersion() >= 1; }
+                try { return ImmAuthoring_ProjectVersion() >= 3; }
                 catch (EntryPointNotFoundException) { return false; }
                 catch (DllNotFoundException) { return false; }
             }

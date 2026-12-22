@@ -838,6 +838,22 @@ namespace ImmPlayer
                             document.Show();
                             document.Resume();
                         }
+                        else if (directQuillEditing && !IsQuill(source) && canSavePaint)
+                        {
+                            try
+                            {
+                                if (!ImmLiveDrawingEdits.SupportsProjectEditing)
+                                    throw new NotSupportedException("Project editing requires an updated native IMM plugin.");
+                                boundProject = new QuillPaintBinding(manager, document);
+                            }
+                            catch (Exception error)
+                            {
+                                load = null;
+                                Unload();
+                                Log($"IMM import failed. {error.Message}");
+                                yield break;
+                            }
+                        }
                         attached = true; loading = false; Run(Refresh);
                         if (boundProject != null) savedRevision = revisions.Presented;
                         if (startInWorkspace || UnityEngine.XR.XRSettings.isDeviceActive) Run(ShowTimelinePanel);
