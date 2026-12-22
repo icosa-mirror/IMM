@@ -254,7 +254,12 @@ namespace ImmPlayer.Authoring
                 foreach (var p in source.Points)
                 {
                     var position = Vector(p.Position);
-                    if (edited) bounds.Expand(position);
+                    if (edited)
+                    {
+                        float radius = p.Width;
+                        bounds.Expand(new Vector3(position.X - radius, position.Y - radius, position.Z - radius));
+                        bounds.Expand(new Vector3(position.X + radius, position.Y + radius, position.Z + radius));
+                    }
                     stroke.Vertices.Add(new Vertex(position, Vector(p.Normal), Vector(p.Direction),
                         new Color(p.Color.r, p.Color.g, p.Color.b), p.Alpha, p.Width));
                 }

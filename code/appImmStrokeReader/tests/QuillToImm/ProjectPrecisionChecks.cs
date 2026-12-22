@@ -107,6 +107,10 @@ internal static class ProjectPrecisionChecks
         var modified = vertices[1];
         modified.Width = changed;
         vertices[1] = modified;
+        var expectedStroke = Paint(expected).Drawings[0].Data.Strokes[1];
+        var oldBox = expectedStroke.BoundingBox;
+        expectedStroke.BoundingBox = new BoundingBox(oldBox.MinX, oldBox.MaxX,
+            modified.Position.Y - changed, modified.Position.Y + changed, oldBox.MinZ, oldBox.MaxZ);
         string expectedFolder = Path.Combine(folder, "expected");
         QuillSequenceWriter.Write(expected, expectedFolder);
         Require(File.ReadAllBytes(Path.Combine(expectedFolder, "Quill.qbin")).SequenceEqual(
@@ -128,8 +132,9 @@ internal static class ProjectPrecisionChecks
         string moved = Path.Combine(folder, "moved");
         ImmProjectFiles.SaveStandardCopy(moved, input, edit.WriteToStage);
         var movedDrawing = Paint(QuillSequenceReader.Read(moved)).Drawings[0];
-        Require(movedDrawing.BoundingBox.MinX == -0.375f && movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f,
-            "A point outside the original bounds must update both drawing and stroke bounds.");
+        Require(movedDrawing.BoundingBox.MinX == -0.375f - changed &&
+            movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f - changed,
+            "Drawing and stroke bounds must include the width of an outlying point.");
         File.WriteAllText(Path.Combine(moved, "State.json"), "{}");
         string stamp = ImmProjectFiles.ProjectStamp(moved);
         stamp = ImmProjectFiles.SaveStandard(moved, true, moved, edit.WriteToStage, stamp);
