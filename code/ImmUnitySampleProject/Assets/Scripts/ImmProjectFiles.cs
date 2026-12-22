@@ -69,8 +69,13 @@ namespace ImmPlayer
                 if (sourceFolder != null)
                 {
                     var original = QuillSequenceReader.ReadMetadata(sourceFolder);
-                    if (replace && original.Gallery?.Pictures.Count > 0)
-                        throw new NotSupportedException("This project has gallery pictures. Use Save as to preserve the original.");
+                    if (original.Gallery?.Pictures.Count > 0)
+                    {
+                        using var stream = File.OpenRead(Path.Combine(sourceFolder, Data));
+                        using var reader = new QBinReader(stream);
+                        QuillSequenceReader.ReadGalleryData(original.Gallery, reader);
+                        project.Gallery = original.Gallery;
+                    }
                     project.Metadata = original.Metadata;
                     project.ExportStart = original.ExportStart;
                     project.ExportEnd = original.ExportEnd;

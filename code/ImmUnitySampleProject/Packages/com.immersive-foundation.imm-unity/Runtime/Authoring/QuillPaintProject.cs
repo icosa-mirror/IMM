@@ -29,11 +29,6 @@ namespace ImmPlayer.Authoring
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
             foreach (var stroke in _headers.Values)
                 _metadata.LastStrokeId = Math.Max(_metadata.LastStrokeId, stroke.Id);
-            if (_metadata.Gallery?.Pictures.Count > 0)
-            {
-                _document.Dispose();
-                throw new NotSupportedException("Direct point editing does not yet support gallery pictures.");
-            }
         }
 
         internal void RememberLayer(long id, Layer layer) => _layers.Add(id, layer);

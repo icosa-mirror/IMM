@@ -8,6 +8,7 @@ namespace SharpQuill
 {
   public class Gallery
   {
+    internal Newtonsoft.Json.Linq.JObject Source { get; set; }
     public Thumbnails Thumbnails { get; set; }
     public List<Picture> Pictures { get; set; } = new List<Picture>();
   }

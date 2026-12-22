@@ -175,6 +175,7 @@ namespace ImmPlayer.Authoring
                 using (var reader = new QBinReader(stream))
                 {
                     if (project != null) sequence.LastStrokeId = reader.ReadUInt32();
+                    if (project != null) QuillSequenceReader.ReadGalleryData(sequence.Gallery, reader);
                     MapChildren(document, sequence.RootLayer, root, 0, $"/{sequence.RootLayer.Name}", true, reader, animated, projectMapping);
                 }
                 if (projectMapping != null && projectMapping.DefaultPath.Length != 0 && projectMapping.DefaultMatches != 1)

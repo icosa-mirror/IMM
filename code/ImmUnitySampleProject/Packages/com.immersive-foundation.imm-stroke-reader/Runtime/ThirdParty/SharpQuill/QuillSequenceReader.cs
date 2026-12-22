@@ -26,6 +26,7 @@ namespace SharpQuill
       {
         QBinReader qbinReader = new QBinReader(stream);
         seq.LastStrokeId = qbinReader.ReadUInt32();
+        ReadGalleryData(seq.Gallery, qbinReader);
         ReadLayerData(seq.RootLayer, qbinReader);
       }
       return seq;
@@ -116,12 +117,53 @@ namespace SharpQuill
       if (g == null)
         return gallery;
 
-      // TODO.
-      // ParseThumbnails: object.
-      // ParsePictures: list.
-      // Picture: Type, DataFileOffset, Metadata: VerticalFOV, HorizontalFOV.
+      if (!(g is JObject source)) throw new InvalidDataException("Invalid project gallery.");
+      gallery.Source = (JObject)source.DeepClone();
+      gallery.Source.Remove("Pictures");
+      if (g["Thumbnails"] is JObject thumbnails)
+        gallery.Thumbnails = new Thumbnails { Picture_3D_Type3 = (int?)thumbnails["Picture_3D_Type3"] ?? 0 };
+      if (g["Pictures"] == null) return gallery;
+      if (!(g["Pictures"] is JArray pictures)) throw new InvalidDataException("Invalid gallery pictures.");
+      if (pictures.Count == 0) return gallery;
+      // Only the offsets delimit complete records, including compound depth images.
+      var offsets = g.Root.SelectTokens("$..DataFileOffset").Select(t => ParseHexLong(t, -1))
+        .Where(o => o >= 4).Distinct().OrderBy(o => o).ToArray();
+      foreach (var value in pictures)
+      {
+        if (!(value is JObject entry)) throw new InvalidDataException("Invalid gallery picture.");
+        long start = ParseHexLong(entry["DataFileOffset"], -1);
+        int i = Array.BinarySearch(offsets, start);
+        if (i < 0) throw new InvalidDataException("Invalid gallery picture offset.");
+        gallery.Pictures.Add(new Picture
+        {
+          Source = (JObject)entry.DeepClone(), Type = ParsePictureType(entry["Type"]),
+          Metadata = entry["Metadata"]?.ToObject<PictureMetadata>(), DataFileOffset = start,
+          NextOffset = i + 1 == offsets.Length ? 0 : offsets[i + 1]
+        });
+      }
 
       return gallery;
+    }
+
+    public static void ReadGalleryData(Gallery gallery, QBinReader reader)
+    {
+      if (gallery == null) return;
+      var records = new Dictionary<long, byte[]>();
+      foreach (var picture in gallery.Pictures)
+      {
+        long start = picture.DataFileOffset;
+        long end = picture.NextOffset == 0 ? reader.BaseStream.Length : picture.NextOffset;
+        if (start < 4 || end > reader.BaseStream.Length || end - start < 20 || end - start > int.MaxValue)
+          throw new InvalidDataException("Gallery picture is outside Quill.qbin.");
+        if (!records.TryGetValue(start, out var bytes))
+        {
+          reader.BaseStream.Position = start;
+          bytes = reader.ReadBytes((int)(end - start));
+          if (bytes.Length != end - start) throw new EndOfStreamException("Truncated gallery picture.");
+          records.Add(start, bytes);
+        }
+        picture.Payload = bytes;
+      }
     }
 
     private static int ParseInt(JToken v, int def = 0)
@@ -326,6 +368,7 @@ namespace SharpQuill
         case "2D":
           return PictureType.TwoD;
         case "2DDepth":
+        case "2D_Depth":
           return PictureType.TwoDDepth;
         case "360_Equirect_Mono":
         case "360 Equirectangular Mono":

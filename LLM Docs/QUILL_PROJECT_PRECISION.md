@@ -242,6 +242,10 @@ Neither a scale change nor preview playback modifies project data.
       live preview edits need further coverage.
    4. [ ] Pictures, gallery assets, sound payloads and sound properties.
       Preserve original media bytes when unchanged and avoid needless transcoding.
+      Gallery records are relocated intact. A real RGB and depth gallery
+      attached to a different drawing reopened with byte-identical payloads,
+      thumbnail indices and projection metadata. Creating new depth gallery
+      images is outside this preservation path.
    5. [ ] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`. Verify supported representations using
       standard projects before committing to any additional mapping.

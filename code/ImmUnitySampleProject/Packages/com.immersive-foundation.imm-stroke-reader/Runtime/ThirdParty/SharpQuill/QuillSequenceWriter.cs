@@ -21,8 +21,8 @@ namespace SharpQuill
 
       if (seq == null || seq.RootLayer == null)
         throw new InvalidDataException("A Quill project requires a root layer.");
-      if (seq.Gallery != null && seq.Gallery.Pictures.Count != 0)
-        throw new NotSupportedException("Writing Gallery pictures is not supported.");
+      if (seq.Gallery?.Pictures.Any(p => p.Source == null || p.Payload == null || p.Payload.Length < 20) == true)
+        throw new InvalidDataException("Load the complete gallery records before saving.");
       ValidateLayerData(seq.RootLayer);
 
       if (!Directory.Exists(path))
@@ -38,6 +38,20 @@ namespace SharpQuill
         QBinWriter qbinWriter = new QBinWriter(qbinStream);
         WriteLastStrokeId(seq, qbinWriter);
         WriteLayerData(seq.RootLayer, qbinWriter);
+        if (seq.Gallery != null)
+        {
+          var offsets = new Dictionary<byte[], long>();
+          foreach (var picture in seq.Gallery.Pictures)
+          {
+            if (!offsets.TryGetValue(picture.Payload, out long offset))
+            {
+              offset = qbinStream.Position;
+              offsets.Add(picture.Payload, offset);
+              qbinWriter.Write(picture.Payload);
+            }
+            picture.DataFileOffset = offset;
+          }
+        }
         qbinWriter.Flush();
       }
 
@@ -89,17 +103,17 @@ namespace SharpQuill
 
     private static JObject WriteGallery(Gallery value)
     {
-      JObject jObj = new JObject();
-
-      if (value.Pictures.Count == 0)
-      {
-        jObj.Add(new JProperty("Thumbnails", new JObject()));
-        jObj.Add(new JProperty("Pictures", new JArray()));
-      }
-      else
-      {
-        throw new NotImplementedException();
-      }
+      var jObj = value?.Source == null ? new JObject() : (JObject)value.Source.DeepClone();
+      if (jObj["Thumbnails"] == null) jObj["Thumbnails"] = new JObject();
+      var pictures = new JArray();
+      if (value != null)
+        foreach (var picture in value.Pictures)
+        {
+          var entry = (JObject)picture.Source.DeepClone();
+          entry["DataFileOffset"] = picture.DataFileOffset.ToString("X");
+          pictures.Add(entry);
+        }
+      jObj["Pictures"] = pictures;
       
       return jObj;
     }
