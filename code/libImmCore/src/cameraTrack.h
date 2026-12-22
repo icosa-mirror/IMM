@@ -71,6 +71,12 @@ namespace ImmCore
         template<class Layer>
         bool Remap(Layer *root, CameraTrack &out, Mapping mode) const
         {
+            return Remap(root, out, mode, [](const Layer *) { return true; });
+        }
+
+        template<class Layer, class Include>
+        bool Remap(Layer *root, CameraTrack &out, Mapping mode, Include include) const
+        {
             if (!root || !Valid()) return false;
             out = {};
             if (cameras.empty()) return true;
@@ -87,7 +93,7 @@ namespace ImmCore
                     auto it = indices.find(node->GetID());
                     if (it != indices.end()) it->second = mode == Mapping::Live ? node->GetID() : index;
                     for (uint32_t i = node->GetNumChildren(); i > 0; --i)
-                        pending.push_back(node->GetChild(i-1));
+                        if (include(node->GetChild(i-1))) pending.push_back(node->GetChild(i-1));
                 }
                 ++index;
             }

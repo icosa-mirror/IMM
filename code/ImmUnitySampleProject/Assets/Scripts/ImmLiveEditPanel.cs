@@ -688,7 +688,9 @@ namespace ImmPlayer
         private void PublishDocument(string path, bool cameras, bool models)
         {
             CheckSave();
-            int result = ImmLiveDrawingEdits.PublishImm(Doc, revisions.Presented, path, cameras, models);
+            int result = boundProject == null
+                ? ImmLiveDrawingEdits.PublishImm(Doc, revisions.Presented, path, cameras, models)
+                : boundProject.PublishImm(revisions.Presented, path, cameras, models);
             if (result == -3)
                 throw new InvalidOperationException("Publishing needs a current native plugin and visible base layers.");
             N.Check(result);

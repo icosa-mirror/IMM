@@ -103,6 +103,7 @@
 #include "libImmExporter/src/document/layerPaint.h"
 #include "libImmExporter/src/document/layerPaint/element.h"
 #include "libImmExporter/src/document/layerSpawnArea.h"
+#include "libImmCore/src/libBasics/piStreamArrayO.h"
 #include "libImmExporter/src/document/layerPicture.h"
 #include "libImmExporter/src/document/layerSound.h"
 #include "libImmCore/src/libWave/piEncodedAudio.h"
@@ -2325,6 +2326,21 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Proje
     return 1; // Direct layer layout and tagged source geometry.
 }
 
+static bool iProjectImage(const ImmCore::piImage &image, std::vector<uint8_t> &png)
+{
+    struct Storage
+    {
+        ImmCore::piTArray<uint8_t> data;
+        ~Storage() { if (data.IsInitialized()) data.End(); }
+    } storage;
+    if (!storage.data.Init(4096, false)) return false;
+    ImmCore::piOStreamArray stream(&storage.data);
+    if (!image.WriteToStream(stream, 0, L"png") || !stream.Tell()) return false;
+    const auto *start = storage.data.GetAddress(0);
+    png.assign(start, start + stream.Tell());
+    return true;
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadProjectV1(void *sequenceHandle)
 {
     if (!sequenceHandle) return IMM_AUTHORING_INVALID_ARGUMENT;
@@ -2365,6 +2381,32 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
                 node.drawingCount = paint->GetNumDrawings();
                 node.paintRepeats = paint->GetMaxRepeatCount();
                 node.frames.assign(paint->GetFramesData(), paint->GetFramesData() + paint->GetNumFrames());
+            }
+            else if (layer->GetType() == From::Type::SpawnArea)
+            {
+                const auto *spawn = static_cast<const ImmExporter::LayerSpawnArea *>(layer->GetImplementation());
+                if (!spawn) return IMM_AUTHORING_INVALID_ARGUMENT;
+                node.type = To::Type::SpawnArea;
+                node.viewpoint = std::make_shared<ImmPlayer::Document::PaintLayout::Node::Viewpoint>();
+                auto &view = *node.viewpoint;
+                view.initial = sequence->GetInitialSpawnArea() == layer;
+                view.tracking = static_cast<ImmImporter::LayerSpawnArea::TrackingLevel>(spawn->GetTracking());
+                const auto &v = spawn->GetVolume();
+                view.volume.mType = static_cast<ImmImporter::LayerSpawnArea::Volume::Type>(v.mType);
+                if (v.mType == ImmExporter::LayerSpawnArea::Volume::Type::Sphere)
+                    view.volume.mShape.mSphere = v.mShape.mSphere;
+                else view.volume.mShape.mBox = v.mShape.mBox;
+                view.volume.mAllowTranslationX = v.mAllowTranslationX;
+                view.volume.mAllowTranslationY = v.mAllowTranslationY;
+                view.volume.mAllowTranslationZ = v.mAllowTranslationZ;
+                if (const auto *image = spawn->GetScreenshot())
+                {
+                    auto preview = std::make_shared<ImmImporter::LayerSpawnArea::Thumbnail>();
+                    if (!preview->pixels.InitCopy(image) || !iProjectImage(*image, preview->png))
+                        return IMM_AUTHORING_VALIDATION_FAILED;
+                    view.preview = std::move(preview);
+                }
+                else if (!spawn->GetEncodedAsset().empty()) return IMM_AUTHORING_UNSUPPORTED;
             }
             else if (layer->GetType() != From::Type::Group) return IMM_AUTHORING_UNSUPPORTED;
             static_assert(int(From::AnimProperty::MAX) == int(To::AnimProperty::MAX), "Animation channel mismatch");
@@ -3832,7 +3874,7 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Paint
 }
 
 static int32_t iSaveImm(int32_t docId, uint64_t expectedRevision, bool publish, uint32_t flags,
-    const uint8_t **bytes, uint64_t *size)
+    const uint8_t **bytes, uint64_t *size, const uint32_t *excluded = nullptr, uint32_t count = 0)
 {
     if (!bytes || !size) return IMM_AUTHORING_INVALID_ARGUMENT;
     *bytes = nullptr;
@@ -3844,6 +3886,12 @@ static int32_t iSaveImm(int32_t docId, uint64_t expectedRevision, bool publish, 
         if (flags & ~(IMM_PUBLISH_CAMERAS | IMM_PUBLISH_MODELS)) return IMM_AUTHORING_INVALID_ARGUMENT;
         ImmPlayer::Document::PaintSave snapshot;
         snapshot.publish = publish;
+        if (count)
+        {
+            if (!excluded || count > INT32_MAX) return IMM_AUTHORING_INVALID_ARGUMENT;
+            snapshot.excludedViewpoints.assign(excluded, excluded + count);
+            std::sort(snapshot.excludedViewpoints.begin(), snapshot.excludedViewpoints.end());
+        }
         snapshot.includeCameras = (flags & IMM_PUBLISH_CAMERAS) != 0;
         snapshot.includeModels = (flags & IMM_PUBLISH_MODELS) != 0;
         int result = iPlayer().CapturePaintSave(docId, expectedRevision, snapshot);
@@ -3872,6 +3920,13 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Publi
     int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint8_t **bytes, uint64_t *size)
 {
     return iSaveImm(docId, expectedRevision, true, flags, bytes, size);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PublishImmV2(
+    int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint32_t *excluded,
+    uint32_t count, const uint8_t **bytes, uint64_t *size)
+{
+    return iSaveImm(docId, expectedRevision, true, flags, bytes, size, excluded, count);
 }
 
 extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleasePaintSave(const uint8_t *bytes)

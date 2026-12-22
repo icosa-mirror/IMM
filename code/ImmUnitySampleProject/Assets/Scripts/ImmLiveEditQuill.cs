@@ -39,7 +39,9 @@ namespace ImmPlayer
             layer.Name = N.ReadName(Doc, id);
             var p = N.Properties.Empty;
             N.Check(N.ImmAuthoring_LayerGetProperties(Doc, id, ref p));
-            layer.Visible = p.visible != 0;
+            // A viewpoint's Visible flag controls its project gizmo. Exporting
+            // determines inclusion in the published story.
+            if (!(layer is Q.LayerViewpoint)) layer.Visible = p.visible != 0;
             layer.Opacity = p.opacity;
             layer.Transform = ProjectTransform(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, p.scale, p.flip);
             // The root pivot is immutable in the live API. Retain its exact source value.

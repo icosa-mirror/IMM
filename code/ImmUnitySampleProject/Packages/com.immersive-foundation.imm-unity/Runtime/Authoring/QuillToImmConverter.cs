@@ -208,12 +208,12 @@ namespace ImmPlayer.Authoring
                     "OmittedLayer", path, $"{type ?? "Unknown"} is outside the selected mapping.");
                 return;
             }
-            if (editing && type != "Group" && type != "Paint")
+            if (editing && type != "Group" && type != "Paint" && type != "Viewpoint")
                 throw new NotSupportedException($"Direct point editing does not yet support {type} at {path}.");
             if (type == "Viewpoint")
             {
                 var viewSettings = layer["Implementation"] as JObject ?? throw new InvalidDataException($"Missing viewpoint settings at {path}.");
-                if ((bool?)viewSettings["Exporting"] == false)
+                if (!editing && (bool?)viewSettings["Exporting"] == false)
                 {
                     Issue(issues, QuillToImmIssueSeverity.Information, "ViewpointNotExported", path, "Source Exporting=false excludes this viewpoint.");
                     return;
@@ -404,7 +404,7 @@ namespace ImmPlayer.Authoring
             string path = $"{parentPath}/{layer.Name}";
             projectMapping?.Options.CancellationToken.ThrowIfCancellationRequested();
             bool visible = parentVisible && PotentiallyVisible(source, animated);
-            if (layer is LayerViewpoint excluded && !excluded.Exporting) return;
+            if (projectMapping?.Project == null && layer is LayerViewpoint excluded && !excluded.Exporting) return;
             if (projectMapping?.Project == null && (layer is LayerPaint || layer is LayerPicture) && !visible) return;
             if (layer is LayerPicture && !TryPictureType(source["Implementation"]?["Type"], out _)) return;
             var properties = ImmAuthoringLayerProperties.Default(layer.Name);
@@ -446,6 +446,15 @@ namespace ImmPlayer.Authoring
                 properties.SpawnAreaIsDefault = path.Trim('/') == projectMapping.DefaultPath;
                 if (properties.SpawnAreaIsDefault) projectMapping.DefaultMatches++;
                 long viewpointId = Require(document.CreateSpawnAreaLayer(parentId, properties), path);
+                if (projectMapping.Project != null)
+                {
+                    projectMapping.Project.RememberLayer(viewpointId, viewpoint);
+                    var image = properties.SpawnAreaPreview;
+                    if (image != null) viewpoint.PreviewData = new PictureData
+                    {
+                        Width = image.Width, Height = image.Height, HasAlpha = image.Channels == 4, Pixels = image.CopyData()
+                    };
+                }
                 MapAnimation(document, viewpointId, layer.Animation.Keys, source, path);
                 return;
             }

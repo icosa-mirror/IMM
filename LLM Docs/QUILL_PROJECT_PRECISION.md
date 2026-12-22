@@ -235,6 +235,11 @@ Neither a scale change nor preview playback modifies project data.
       channels, interpolation, frame rate, nested timing, repeats and holds.
    3. [ ] Viewpoints including those excluded from publication, preview images,
       default viewpoint, navigation, chapters, pause actions and startup state.
+      The direct bridge retains viewpoint layers, translation settings and
+      previews. A managed fixture checks the default path, an RGBA preview
+      and an excluded eye-level viewpoint. WARP checked publication with
+      and without a viewpoint and reopened both results. Action keys and
+      live preview edits need further coverage.
    4. [ ] Pictures, gallery assets, sound payloads and sound properties.
       Preserve original media bytes when unchanged and avoid needless transcoding.
    5. [ ] Standard camera and model data where supported, project identifiers,

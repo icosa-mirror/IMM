@@ -92,6 +92,14 @@ namespace ImmPlayer {
             struct Node
             {
                 uint32_t parent = UINT32_MAX;
+                struct Viewpoint
+                {
+                    ImmImporter::LayerSpawnArea::Volume volume{};
+                    ImmImporter::LayerSpawnArea::TrackingLevel tracking{};
+                    std::shared_ptr<const ImmImporter::LayerSpawnArea::Thumbnail> preview;
+                    bool initial = false;
+                };
+                std::shared_ptr<Viewpoint> viewpoint;
                 ImmImporter::Layer::Type type = ImmImporter::Layer::Type::Group;
                 std::wstring name;
                 bool visible = true, timeline = false;
@@ -297,6 +305,7 @@ namespace ImmPlayer {
         {
             ImmCore::CameraTrack cameras;
             bool publish = false, includeCameras = true, includeModels = true;
+            std::vector<uint32_t> excludedViewpoints;
             bool backgroundEdited = false;
             ImmCore::vec3 background = ImmCore::vec3(0.0f);
             struct Drawing

@@ -628,6 +628,10 @@ namespace ImmPlayer.Authoring
             out IntPtr bytes, out ulong size);
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_PublishImmV2(int document, ulong revision, uint flags,
+            [In] int[] excluded, uint count, out IntPtr bytes, out ulong size);
+
+        [DllImport(Library)]
         private static extern void ImmAuthoring_ReleasePaintSave(IntPtr bytes);
 
         public static bool SupportsPaintSave => SaveVersion >= 1;
@@ -654,7 +658,7 @@ namespace ImmPlayer.Authoring
         public static int PublishImm(int document, ulong revision, string path, bool cameras = true, bool models = true)
             => SaveCopy(document, revision, path, (cameras ? 1u : 0u) | (models ? 2u : 0u));
 
-        private static int SaveCopy(int document, ulong revision, string path, uint? publishFlags)
+        internal static int SaveCopy(int document, ulong revision, string path, uint? publishFlags, int[] excluded = null)
         {
             if (string.IsNullOrWhiteSpace(path)) return InvalidArgument;
             if (!SupportsPaintSave) return Unsupported;
@@ -665,7 +669,10 @@ namespace ImmPlayer.Authoring
             int result;
             try
             {
-                result = publishFlags.HasValue
+                result = publishFlags.HasValue && excluded?.Length > 0
+                    ? ImmAuthoring_PublishImmV2(document, revision, publishFlags.Value, excluded,
+                        (uint)excluded.Length, out bytes, out size)
+                    : publishFlags.HasValue
                     ? ImmAuthoring_PublishImmV1(document, revision, publishFlags.Value, out bytes, out size)
                     : ImmAuthoring_SavePaintToMemory(document, revision, out bytes, out size);
             }

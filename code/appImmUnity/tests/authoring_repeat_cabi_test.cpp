@@ -293,6 +293,10 @@ static void checkProjectLayout(const Wait &wait)
     ImmExporter_PaintAddFrame(paint, 0);
     requireRepeat(ImmExporter_LayerAddAnimationKey(paint, 1, 525, 1, 0, 0, 0.72f, 0, nullptr),
         "add source opacity key");
+    void *view = ImmExporter_CreateSpawnAreaLayer(source, group, "Home", &pose, 1);
+    const uint8_t pixels[] = {255,0,0, 0,255,0, 0,0,255, 255,255,255};
+    requireRepeat(view && ImmExporter_SpawnAreaSetPreview(view, 2, 2, 3, 0, 2, pixels, sizeof(pixels)),
+        "add project viewpoint preview");
     const int doc = ImmAuthoring_LoadProjectV1(source);
     ImmExporter_DestroySequence(source);
     requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }),
@@ -300,13 +304,17 @@ static void checkProjectLayout(const Wait &wait)
     Player::LayerInfo info{};
     uint32_t keys = 0;
     ImmAuthoringLayerProperties properties{sizeof(ImmAuthoringLayerProperties), 1};
-    requireRepeat(iPlayer().GetLayerCount(doc) == 3 && iPlayer().GetLayerInfoByIndex(doc, 2, info) &&
+    requireRepeat(iPlayer().GetLayerCount(doc) == 4 && iPlayer().GetLayerInfoByIndex(doc, 2, info) &&
         info.parentId == 1 && std::wcscmp(info.name, L"Detail") == 0 &&
         ImmAuthoring_LayerGetProperties(doc, 1, &properties) == 0 && properties.tx == 0.5f &&
         ImmAuthoring_LayerGetProperties(doc, 2, &properties) == 0 && !properties.visible && properties.opacity == 0.35f &&
         ImmAuthoring_KeyGetCount(doc, 2, IMM_AUTHORING_ANIM_PROPERTY_OPACITY, &keys) == 0 && keys == 1,
         "preserve parenting, layer name, transforms, hidden paint, opacity and animation");
-    for (int i = 0; i < 3; ++i)
+    ImmAuthoringSpawnArea home{sizeof(ImmAuthoringSpawnArea), 1};
+    requireRepeat(ImmAuthoring_GetSpawnAreaLayerId(doc, -1) == 3 &&
+        ImmAuthoring_SpawnAreaGet(doc, 3, &home) == 0 && iPlayer().GetSpawnAreaCount(doc) == 1,
+        "retain default viewpoint after releasing project layout");
+    for (int i = 0; i < 4; ++i)
     {
         ImmAuthoringLayerPivot pivot{sizeof(ImmAuthoringLayerPivot), 1};
         uint32_t nameSize = 0, rate, frames, repeats;
@@ -320,8 +328,26 @@ static void checkProjectLayout(const Wait &wait)
         for (int channel = 0; channel <= 9; ++channel)
             requireRepeat(ImmAuthoring_KeyGetCount(doc, i, channel, &keys) == 0, "read project key counts");
     }
+    ImmAuthoringRevisions revision{sizeof(ImmAuthoringRevisions), 1};
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &revision) == 0, "read publication revision");
+    const uint32_t exclude = 3;
+    const uint8_t *included = nullptr, *excluded = nullptr;
+    uint64_t includedSize = 0, excludedSize = 0;
+    requireRepeat(ImmAuthoring_PublishImmV2(doc, revision.presented, 3, &exclude, 1, &excluded, &excludedSize) == 0 &&
+        ImmAuthoring_PublishImmV1(doc, revision.presented, 3, &included, &includedSize) == 0 &&
+        includedSize > excludedSize && iPlayer().GetLayerCount(doc) == 4, "publish without changing the project");
     iPlayer().UnloadAllSync();
-    std::puts("[IMM_DIRECT_PROJECT] hierarchy=1 keys=1 hidden=1");
+    for (int views = 0; views <= 1; ++views)
+    {
+        const auto *data = views ? included : excluded;
+        const int loaded = iPlayer().Load(data, views ? includedSize : excludedSize, L"views.imm", {false, false, true});
+        requireRepeat(loaded >= 0 && wait([&]() { return ImmAuthoring_Attach(loaded) == 0; }) &&
+            iPlayer().GetLayerCount(loaded) == 2 + views && iPlayer().GetSpawnAreaCount(loaded) == views,
+            "excluded viewpoints and hidden paint omitted on reload");
+        iPlayer().UnloadAllSync();
+        ImmAuthoring_ReleasePaintSave(data);
+    }
+    std::puts("[IMM_DIRECT_PROJECT] hierarchy=1 keys=1 hidden=1 viewpoint=1");
 }
 
 template <typename Wait>

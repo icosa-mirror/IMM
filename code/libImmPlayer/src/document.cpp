@@ -2526,25 +2526,48 @@ namespace ImmPlayer
         if (!project) out.source.assign(mMemoryData, mMemoryData + mMemorySize);
         // Publishing remaps every resource and migrates old inline model descriptors.
         const bool rewrite = project || mSceneEdited || out.publish;
-        if (rewrite && out.includeCameras && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras, CameraTrack::Mapping::File))
+        const auto include = [&](const Layer *layer) {
+            if (!out.publish) return true;
+            if (layer->GetType() == Layer::Type::SpawnArea &&
+                std::binary_search(out.excludedViewpoints.begin(), out.excludedViewpoints.end(), layer->GetID()))
+                return false;
+            if (!project || layer->GetCanonicalVisible()) return true;
+            // An initial default key does not make a statically hidden branch visible.
+            // Do not silently drop a branch with animated visibility.
+            const auto channel = Layer::AnimProperty::Visibility;
+            const auto count = layer->GetNumAnimKeys(channel);
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                const auto *key = layer->GetAnimKey(channel, i);
+                if (key->mValue.mBool && (count > 1 || piTick::CastInt(key->mTime) != 0 ||
+                    key->mInterpolation != Layer::InterpolationType::None)) return true;
+            }
+            return false;
+        };
+        if (rewrite && out.includeCameras && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras,
+            CameraTrack::Mapping::File, include))
             return -4;
         out.backgroundEdited = project || mBackgroundEdited;
         if (out.backgroundEdited) out.background = mSequence.GetBackgroundColor();
-        if (rewrite)
-        {
-            const auto *initial = mSequence.GetInitialSpawnAreaBaseline();
-            if (initial) out.initialSpawn = initial->GetFullName()->GetS();
-        }
+        const auto *initial = rewrite ? mSequence.GetInitialSpawnAreaBaseline() : nullptr;
         std::vector<Layer *> pending{mSequence.GetRoot()};
         while (!pending.empty())
         {
             auto *layer = pending.back();
             pending.pop_back();
             if (!layer) return -4;
+            if (layer == initial) out.initialSpawn = layer->GetFullName()->GetS();
+            uint32_t children = 0;
             if (layer->GetType() == Layer::Type::Group)
             {
                 for (uint32_t i = layer->GetNumChildren(); i > 0; --i)
-                    pending.push_back(layer->GetChild(i - 1));
+                {
+                    auto *child = layer->GetChild(i - 1);
+                    if (!child) return -4;
+                    if (!include(child)) continue;
+                    pending.push_back(child);
+                    ++children;
+                }
             }
             if (rewrite)
             {
@@ -2554,7 +2577,7 @@ namespace ImmPlayer
                 out.nodes.emplace_back();
                 auto &node = out.nodes.back();
                 node.type = layer->GetType();
-                node.children = node.type == Layer::Type::Group ? layer->GetNumChildren() : 0;
+                node.children = children;
                 node.descriptor = layer->mSourceDescriptor;
                 node.timeline = layer->mSourceTimeline;
                 node.asset = layer->GetAssetID();
@@ -6119,6 +6142,15 @@ namespace ImmPlayer
             if (node.type == Layer::Type::Paint)
             {
                 if (!iCreatePaintDrawings(sequence, layer, node, layout.frameRate, colorSpace)) return false;
+            }
+            else if (node.type == Layer::Type::SpawnArea && node.viewpoint)
+            {
+                const auto &source = *node.viewpoint;
+                auto spawn = std::make_unique<LayerSpawnArea>();
+                if (!spawn->Init(source.volume, source.tracking)) return false;
+                spawn->editedThumbnail = source.preview;
+                layer->SetImplementation(spawn.release());
+                if (source.initial) sequence.SetInitialSpawnArea(layer);
             }
             else if (node.type != Layer::Type::Group) return false;
             layer->SetLoaded(true);

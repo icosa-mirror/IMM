@@ -16,6 +16,7 @@ namespace ImmPlayer.Authoring
         private readonly Dictionary<int, SharpQuill.Layer> _layers = new Dictionary<int, SharpQuill.Layer>();
         private ImmAuthoringSnapshot _layout;
         private ulong _initialRevision;
+        private int _initialView;
         public ImmDocument Document { get; }
         private int Id => Document.DocumentId;
 
@@ -42,6 +43,7 @@ namespace ImmPlayer.Authoring
                 throw new InvalidOperationException("Native project hierarchy does not match source.");
             bool queued = false;
             _layers.Add(native[0].Id, _project.Metadata.RootLayer);
+            _initialView = Live.GetSpawnAreaLayerId(Id, -1);
             try
             {
                 for (int layerIndex = 0; layerIndex < layers.Count; ++layerIndex)
@@ -129,6 +131,13 @@ namespace ImmPlayer.Authoring
             return new Live.Stroke(source.Brush, source.Visibility, source.Points, id);
         }
 
+        public int PublishImm(ulong revision, string path, bool cameras, bool models)
+        {
+            var excluded = _layers.Where(p => p.Value is SharpQuill.LayerViewpoint view && !view.Exporting)
+                .Select(p => p.Key).ToArray();
+            return Live.SaveCopy(Id, revision, path, (cameras ? 1u : 0u) | (models ? 2u : 0u), excluded);
+        }
+
         public void WriteToStage(string stage, ulong revision, Action<int, SharpQuill.Layer> captureLayer,
             Color background)
         {
@@ -141,6 +150,11 @@ namespace ImmPlayer.Authoring
             if (native.Length == 0 || native[0].Type != ImmDocument.LayerType.Group)
                 throw new InvalidOperationException("Missing project root.");
             var active = new Dictionary<int, SharpQuill.Layer>();
+            int initial = Live.GetSpawnAreaLayerId(Id, -1);
+            var views = new Dictionary<int, int>();
+            for (int i = 0, count = Document.GetSpawnAreaCount(); i < count; ++i)
+                views.Add(Live.GetSpawnAreaLayerId(Id, i), i);
+            var paths = new Dictionary<int, string>();
             var ids = new HashSet<uint>();
             try
             {
@@ -153,6 +167,7 @@ namespace ImmPlayer.Authoring
                         {
                             ImmDocument.LayerType.Group => new SharpQuill.LayerGroup(),
                             ImmDocument.LayerType.Paint => new SharpQuill.LayerPaint(),
+                            ImmDocument.LayerType.SpawnArea => SharpQuill.LayerViewpoint.CreateDefault(),
                             _ => throw new NotSupportedException($"Cannot write a {info.Type} layer to this project.")
                         };
                         _layers.Add(info.Id, layer);
@@ -166,7 +181,17 @@ namespace ImmPlayer.Authoring
                         owner.Children.Add(layer);
                     }
                     captureLayer(info.Id, layer);
+                    paths.Add(info.Id, info.Id == native[0].Id ? layer.Name : $"{paths[info.ParentId]}/{layer.Name}");
                     if (layer is SharpQuill.LayerPaint paint) ReadPaint(info, paint, revision, ids);
+                    if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
+                }
+                if (initial < 0) sequence.DefaultViewpoint = "";
+                else if (initial != _initialView || !string.IsNullOrEmpty(sequence.DefaultViewpoint))
+                {
+                    string path = paths[initial];
+                    if (views.Keys.Count(id => paths[id] == path) != 1)
+                        throw new InvalidOperationException("The default viewpoint needs a unique path.");
+                    sequence.DefaultViewpoint = path;
                 }
                 CheckRevision(revision);
                 SharpQuill.QuillSequenceWriter.Write(sequence, stage);
@@ -176,6 +201,36 @@ namespace ImmPlayer.Authoring
                 foreach (var paint in active.Values.OfType<SharpQuill.LayerPaint>())
                     foreach (var drawing in paint.Drawings) drawing.Data = null;
             }
+        }
+
+        private void ReadViewpoint(int id, int index, SharpQuill.LayerViewpoint view)
+        {
+            Check(Live.GetSpawnArea(Id, id, out var area));
+            if (area.VolumeType != 0) throw new NotSupportedException("Quill requires a spherical viewpoint volume.");
+            view.Sphere = new SharpQuill.Vector4(area.SphereX, area.SphereY, area.SphereZ, area.SphereRadius);
+            view.TypeStr = area.FloorLevel ? "FloorLevel" : "EyeLevel";
+            view.AllowTranslationX = (area.TranslationMask & 1) != 0;
+            view.AllowTranslationY = (area.TranslationMask & 2) != 0;
+            view.AllowTranslationZ = (area.TranslationMask & 4) != 0;
+            var info = Document.GetSpawnAreaInfo(index) ?? throw new InvalidOperationException("Viewpoint unavailable.");
+            var shot = info.screenshot;
+            if (shot.pData == IntPtr.Zero) return;
+            int channels = shot.format == 6 ? 3 : shot.format == 7 ? 4 :
+                throw new NotSupportedException("Unsupported viewpoint preview format.");
+            int width = checked((int)shot.width), height = checked((int)shot.height);
+            var pixels = new byte[checked(width * height * channels)];
+            System.Runtime.InteropServices.Marshal.Copy(shot.pData, pixels, 0, pixels.Length);
+            // The publishing preview uses RGB. Retain source alpha if that
+            // preview still matches the original image.
+            var prior = view.PreviewData;
+            if (channels == 3 && prior?.HasAlpha == true && prior.Width == width && prior.Height == height)
+            {
+                int i = 0;
+                while (i < pixels.Length && pixels[i] == prior.Pixels[i + i / 3]) ++i;
+                if (i == pixels.Length) return;
+            }
+            view.PreviewData = new SharpQuill.PictureData
+                { Width = width, Height = height, HasAlpha = channels == 4, Pixels = pixels };
         }
 
         private void CheckRevision(ulong revision)

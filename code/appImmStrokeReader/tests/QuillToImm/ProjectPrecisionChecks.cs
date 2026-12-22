@@ -175,18 +175,32 @@ internal static class ProjectPrecisionChecks
         sequence.LastStrokeId += 100;
         var group = new LayerGroup { Name = "Nested" };
         group.Children.Add(hidden);
+        var view = LayerViewpoint.CreateDefault();
+        view.Name = "Home";
+        view.PreviewData = new PictureData { Width = 2, Height = 1, HasAlpha = true,
+            Pixels = new byte[] { 0, 127, 255, 123, 120, 121, 122, 255 } };
+        group.Children.Add(view);
+        group.Children.Add(new LayerViewpoint("Reference") { Exporting = false,
+            Sphere = view.Sphere, TypeStr = "EyeLevel", AllowTranslationY = true });
+        sequence.DefaultViewpoint = $"{sequence.RootLayer.Name}/Nested/Home";
         sequence.RootLayer.Children.Add(group);
         string source = Path.Combine(folder, "nested"), copy = Path.Combine(folder, "nested-copy");
         QuillSequenceWriter.Write(sequence, source);
         using var project = new QuillPaintProject(source);
         var snapshot = project.Capture();
-        Require(snapshot.Layers.Count == 3 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
+        Require(snapshot.Layers.Count == 5 && snapshot.Layers[2].ParentId == snapshot.Layers[1].Id &&
             !snapshot.Layers[2].Properties.Visible, "Publishing filters discarded a hidden drawing during Open.");
         var compiled = ImmAuthoringCompiler.CompileLayout(snapshot);
         Require(compiled.Succeeded, compiled.Message);
         compiled.Value.Dispose();
         ImmProjectFiles.SaveStandardCopy(copy, source, project.WriteToStage);
-        var restored = (LayerPaint)((LayerGroup)QuillSequenceReader.Read(copy).RootLayer.Children[1]).Children.Single();
+        var reopened = QuillSequenceReader.Read(copy);
+        var children = ((LayerGroup)reopened.RootLayer.Children[1]).Children;
+        var restored = children.OfType<LayerPaint>().Single();
+        Require(reopened.DefaultViewpoint == sequence.DefaultViewpoint &&
+            ((LayerViewpoint)children[1]).PreviewData.Pixels.SequenceEqual(view.PreviewData.Pixels) &&
+            children[2] is LayerViewpoint reference && !reference.Exporting && reference.AllowTranslationY &&
+            reference.TypeStr == "EyeLevel", "Viewpoint metadata or image changed.");
         Require(!restored.Visible && restored.Animation.Keys.Opacity.Single().Value == 0.35f &&
             restored.Drawings[0].Data.Strokes[1].Id == 129 &&
             File.ReadAllBytes(Path.Combine(copy, "Quill.qbin")).SequenceEqual(File.ReadAllBytes(Path.Combine(source, "Quill.qbin"))),

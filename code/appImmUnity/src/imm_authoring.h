@@ -561,6 +561,10 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
 enum { IMM_PUBLISH_CAMERAS = 1, IMM_PUBLISH_MODELS = 2 };
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PublishImmV1(
     int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint8_t **bytes, uint64_t *size);
+// Exclude the specified live viewpoint layer IDs only in the published file.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PublishImmV2(
+    int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint32_t *excludedViewpoints,
+    uint32_t count, const uint8_t **bytes, uint64_t *size);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleasePaintSave(const uint8_t *bytes);
 
 // Available on static paint loaded with source retention. UINT32_MAX queries drawing
