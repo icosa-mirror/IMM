@@ -16,6 +16,7 @@ namespace ImmPlayer.Authoring
         private readonly Dictionary<long, Layer> _layers = new Dictionary<long, Layer>();
         private readonly Dictionary<long, Stroke> _headers = new Dictionary<long, Stroke>();
         private readonly HashSet<long> _edited = new HashSet<long>();
+        private uint _highestStrokeId;
 
         public QuillPaintProject(string folder, ImmAuthoringOperationOptions options = null)
         {
@@ -27,24 +28,28 @@ namespace ImmPlayer.Authoring
                 issues, this, out _metadata);
             if (_document == null)
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
-            foreach (var stroke in _headers.Values)
-                _metadata.LastStrokeId = Math.Max(_metadata.LastStrokeId, stroke.Id);
+            _highestStrokeId = Math.Max(_highestStrokeId, _metadata.LastStrokeId);
         }
 
         internal void RememberLayer(long id, Layer layer) => _layers.Add(id, layer);
         internal Layer SourceLayer(long id) => _layers[id];
         internal Sequence Metadata => _metadata;
 
+        // Some projects store zero even when the drawing already has IDs.
+        // Preserve that header until allocating a new ID.
+        private uint AllocateId() => _metadata.LastStrokeId = checked(++_highestStrokeId);
+
         internal void CopyHeader(uint source, uint target)
         {
             if (!_headers.TryGetValue(source, out var original)) return;
             var copy = original.Clone();
-            copy.Id = checked(++_metadata.LastStrokeId);
+            copy.Id = AllocateId();
             _headers.Add(target, copy);
         }
 
         internal void RememberStroke(long id, Stroke stroke)
         {
+            _highestStrokeId = Math.Max(_highestStrokeId, stroke.Id);
             _headers.Add(id, new Stroke
             {
                 Id = stroke.Id, u2 = stroke.u2, u3 = stroke.u3, BoundingBox = stroke.BoundingBox,
@@ -122,7 +127,7 @@ namespace ImmPlayer.Authoring
                 {
                     if (!_headers.TryGetValue(source.Id, out var header))
                     {
-                        header = new Stroke { Id = checked(++_metadata.LastStrokeId) };
+                        header = new Stroke { Id = AllocateId() };
                         _headers.Add(source.Id, header);
                     }
                     var stroke = header.Clone();

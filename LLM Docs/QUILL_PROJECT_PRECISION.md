@@ -128,10 +128,10 @@ On-screen comparison, real Quill acceptance and device measurements remain open.
    SharpQuill, create the editable sources directly, display it, modify one
    point, save a standard Quill project, reopen it and publish an IMM.
    Keep this path internal until the remaining project types are covered.
-2. [ ] Separate project construction from `QuillToImmConverter.ConvertProject`
+2. [x] Separate project construction from `QuillToImmConverter.ConvertProject`
    and `ImmAuthoringCompiler.ExportToFile`. Reuse hierarchy traversal and
    validation where appropriate. Keep publication filters out of project load.
-3. [ ] Add an authoring-only document creation path that accepts the hierarchy,
+3. [x] Add an authoring-only document creation path that accepts the hierarchy,
    resources, drawing references and source points without requiring
    `mMemoryData` or an IMM placeholder. Reuse existing prepared and presented
    revision handling, renderer registration, cancellation and disposal.
@@ -139,7 +139,8 @@ On-screen comparison, real Quill acceptance and device measurements remain open.
    passed for a hidden single-layer document created without IMM bytes.
    The copied frame map retained a held drawing and a separate drawing.
    Both the initial submission and a subsequent width edit produced exact
-   source point readback after presentation. General hierarchy support remains open.
+   source point readback after presentation. A second fixture exercises nested
+   groups, hidden paint, a viewpoint, an image and PCM audio.
 4. [ ] Extend [the native interface](../code/appImmUnity/src/imm_authoring.h)
    and [shared Unity bindings](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/ImmLiveDrawingEdits.cs)
    only where needed. Use versioned, additive calls, bounded transfers per
@@ -171,6 +172,10 @@ fields survive exactly, including a width that rounds to zero on display.
    Native source tags survive erase and undo through held frames in WARP.
    A separate writer check covers ordinal changes, a new stroke, a blank
    exposure, holds and a repeated save with an unchanged last-stroke ID.
+   Opening a project with a zero counter leaves it at zero until allocating
+   an ID above the maximum in use. Managed open, save and reopen on 17 real
+   projects matched all 1,725 binary records by manifest path and all 17
+   counters. This checks the managed writer independently of the live editor.
 3. [ ] Preserve shared drawing exposures, including holds, duplicates and
    nested animations. Apply the editor's existing rules for editing a shared
    drawing versus creating an independent copy. Invalidate all affected views.
@@ -292,7 +297,8 @@ after save, separately from any display rounding.
    without template bytes. The WARP check published, checked exact retained
    points, unloaded and reopened the output in the regular reader. The
    separate drawing, held frame, standard width grid and drawing scale survived.
-   Editor routing and mixed-resource coverage remain to be verified.
+   Mixed-resource WARP publication also reopened successfully. Live Unity
+   routing remains to be verified.
 2. [ ] Apply publication choices only to the exported copy. Exercise the
    four camera/model inclusion combinations, both enabled by default, and
    explain the size and older-player implications in the existing export UI.
