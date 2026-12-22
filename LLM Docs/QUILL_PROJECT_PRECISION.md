@@ -122,12 +122,15 @@ project with this option requires a plugin reporting project support.
 After handoff the native drawing owns the points. The sample reads current
 layer properties, hierarchy, keys, exposures and point sources for staged
 Save, Save as and copies. Unsupported channels fail before installation.
-On-screen comparison, real Quill acceptance and device measurements remain open.
+Windows Unity Edit Mode exercised the panel capture callback and the native
+plugin together. An unchanged project containing two strokes and a model
+retained its entire binary payload. A width change altered only that width
+and its stroke bounds. Visual comparisons and device measurements remain open.
 New also uses the direct path when opted in. The managed test created a
 30 fps blank project in memory and reopened its first standard save with
 the default viewpoint, empty drawing and first exposure intact.
 
-1. [ ] Start with one static paint layer. Read a standard Quill drawing with
+1. [x] Start with one static paint layer. Read a standard Quill drawing with
    SharpQuill, create the editable sources directly, display it, modify one
    point, save a standard Quill project, reopen it and publish an IMM.
    Keep this path internal until the remaining project types are covered.
@@ -155,7 +158,7 @@ the default viewpoint, empty drawing and first exposure intact.
    against Unity's editor references. Live capture reads the current drawing
    and frame tables and reconstructs the live hierarchy. It uses a
    size query and point transfer per stroke.
-5. [ ] Keep the existing `RetainStrokePoints` default off. Enable retained
+5. [x] Keep the existing `RetainStrokePoints` default off. Enable retained
    sources explicitly for editable documents. Keep host-owned generated
    tracks working without a second copy of all host data.
 
@@ -165,7 +168,7 @@ fields survive exactly, including a width that rounds to zero on display.
 
 ## 3. Make edits preserve source precision
 
-1. [ ] Audit readback, append, replacement, erase, split, duplication,
+1. [x] Audit readback, append, replacement, erase, split, duplication,
    transforms, colour edits, grab, inflate, line, animated paint and undo/redo.
    Start each operation from retained sources. Change only intended attributes.
    In particular, do not read a packed alpha or width back into an unchanged field.
@@ -207,17 +210,17 @@ Decoded positions, normals, colour, width and opacity matched the live
 projection for a two-point stroke after the repeated edits. This does not
 establish pixel equivalence or VR performance.
 
-1. [ ] Compare live preparation with the [standard paint encoder](../code/libImmExporter/src/toImmersive/toImmersiveLayerPaint.cpp)
+1. [x] Compare live preparation with the [standard paint encoder](../code/libImmExporter/src/toImmersive/toImmersiveLayerPaint.cpp)
    and [decoder](../code/libImmImporter/src/fromImmersive/fromImmersiveLayerPaint.cpp).
    Reuse their arithmetic in authoring preparation. Account for per-stroke
    origins, drawing scale, position and width rounding, colour space, opacity,
    normal and directional encoding, duplicate-point filtering and endpoints.
    Do not serialize and re-read an IMM on each edit.
-2. [ ] Compute the same scale from source stroke bounds as publication.
+2. [x] Compute the same scale from source stroke bounds as publication.
    For v1, position spacing is `B / 32767` and width spacing is
    `1.7 × B / 32767`, where B is the largest single stroke extent in the
    drawing. Cover empty drawings, degenerate strokes and zero-width tips.
-3. [ ] Preserve incremental packing while the scale stays valid. When the
+3. [x] Preserve incremental packing while the scale stays valid. When the
    largest stroke grows, shrinks or disappears, rebuild the affected drawing
    from the source if the published grid changes. Handle ties, undo and
    replacement. Keep unrelated drawings and their spatial indices intact.
@@ -235,14 +238,14 @@ Neither a scale change nor preview playback modifies project data.
 
 ## 5. Save standard Quill projects
 
-1. [ ] Replace the `SavePaintCopy` → `ReadEditorHierarchy` project path with
+1. [x] Replace the `SavePaintCopy` → `ReadEditorHierarchy` project path with
    a revision-consistent source capture for `QuillSequenceWriter`.
    Keep Save, Save as and Quick Copy on the same writer. Preserve staged
    replacement, rollback, unrelated files and current-project selection.
 2. [ ] Cover the portable project in independently reviewable groups.
    For each group test an untouched project, an unrelated edit and a direct
    edit. Track unsupported properties explicitly until covered.
-   1. [ ] Paint layers, stroke metadata, tangents even for always-visible
+   1. [x] Paint layers, stroke metadata, tangents even for always-visible
       strokes, width, opacity, brush section, drawing references and bounds.
    2. [ ] Hidden and locked layers, hierarchy, pivots, transforms, timeline
       channels, interpolation, frame rate, nested timing, repeats and holds.
@@ -286,7 +289,7 @@ Neither a scale change nor preview playback modifies project data.
    changes. Remap binary offsets and references when rewriting the file.
    If an unsupported feature would be discarded, report the precise feature
    and prevent a destructive overwrite. Do not silently flatten or omit it.
-4. [ ] Read existing `ImmEditor.snapshot` and `ImmEditor.snapshot.v1` projects.
+4. [x] Read existing `ImmEditor.snapshot` and `ImmEditor.snapshot.v1` projects.
    Validate the association. Prefer the standard project for every field it
    carries. Recover only missing editor additions from a valid companion.
    Keep stale or conflicting data from replacing newer Quill edits.
@@ -295,10 +298,16 @@ Neither a scale change nor preview playback modifies project data.
    before binding standard drawings to a matching companion. It requires
    Save as. Cameras attached to a populated group or root become identity
    children so their motion and the other children survive together.
-5. [ ] Verify existing companion-dependent projects before removing legacy
+5. [x] Verify existing companion-dependent projects before removing legacy
    writes. Standard Quill features must survive with the companion removed.
    Record genuinely editor-only data separately and decide its persistence
    before retiring a companion that contains the only copy.
+   Windows Unity migrated four matching legacy companions and a standalone
+   paint project. All five standard projects reopened and saved again with
+   identical binary payloads and layer types. The supplementary
+   `ImmEditor.animation.v1` carries Draw In Time and Loop keys with their
+   original timing and values. A manifest digest protects layer associations.
+   Without companions, standard animation, artwork, models and cameras remain.
 6. [ ] Open the output with an independent reader and Quill itself. Test
    Save as to a clean folder, repeated Save, Quick Copy, cancellation,
    interrupted writes and externally modified source files. Confirm a failed
@@ -316,7 +325,7 @@ after save, separately from any display rounding.
 
 ## 6. Publish IMM independently of project saving
 
-1. [ ] Split capture of current scene data from rewriting an existing IMM.
+1. [x] Split capture of current scene data from rewriting an existing IMM.
    For a new or Quill-backed project, build the publishable sequence directly
    from the presented source and resources. Reuse the existing exporter.
    Keep the original-byte rewrite path available for imported IMM documents.
@@ -324,8 +333,9 @@ after save, separately from any display rounding.
    without template bytes. The WARP check published, checked exact retained
    points, unloaded and reopened the output in the regular reader. The
    separate drawing, held frame, standard width grid and drawing scale survived.
-   Mixed-resource WARP publication also reopened successfully. Live Unity
-   routing remains to be verified.
+   Mixed-resource WARP publication and Unity Edit Mode publication both
+   reopened successfully. Unity published all four combinations of camera
+   and model settings and reopened a publication through the IMM input path.
 2. [ ] Apply publication choices only to the exported copy. Exercise the
    four camera/model inclusion combinations, both enabled by default, and
    explain the size and older-player implications in the existing export UI.
@@ -343,10 +353,14 @@ expected extension behaviour. No new mandatory IMM chunks or codec changes.
 
 ## 7. Protect playback and finish rollout
 
-1. [ ] Review the player-only path for additional fields, retained arrays,
+1. [x] Review the player-only path for additional fields, retained arrays,
    conversions, callbacks and per-frame branches. Keep the current packed
    vertex stride, shaders, draw submission and default streaming behaviour.
    Confirm ordinary loads allocate no editable point collections.
+   The importer change adds an identity and cached extent only to retained
+   stroke geometry. Ordinary playback keeps retention off. New per-document
+   state includes two empty owning pointers and an adoption flag. No changes
+   to packed vertices, shaders, draw submission or streaming were required.
 2. [ ] Run matched before/after playback measurements on Quest and Windows.
    Reuse the same scenes and replay path from task 1. Measure cold load,
    time to first frame, peak and steady memory, managed allocations per
