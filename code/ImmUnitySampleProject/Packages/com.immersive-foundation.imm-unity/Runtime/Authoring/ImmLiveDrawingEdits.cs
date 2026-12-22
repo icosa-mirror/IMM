@@ -767,19 +767,63 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        internal static int LoadProject(ImmAuthoringSnapshot layout)
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProjectModel
+        {
+            public uint Layer, Flags;
+            public ulong Size;
+            public IntPtr Data;
+        }
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_LoadProjectV2(IntPtr sequence, [In] ProjectModel[] models, uint count);
+
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_CaptureModelV1(int document, int layer, ulong revision,
+            out IntPtr bytes, out ulong size, out uint flags);
+
+        internal static void ReadModel(int document, int layer, ulong revision, SharpQuill.LayerModel model)
+        {
+            int code = ImmAuthoring_CaptureModelV1(document, layer, revision, out var bytes, out ulong size, out uint flags);
+            if (code != 0) throw new InvalidOperationException($"Cannot capture model ({code}).");
+            try
+            {
+                model.MeshData = new byte[checked((int)size)];
+                Marshal.Copy(bytes, model.MeshData, 0, model.MeshData.Length);
+                model.ShadingModel = (SharpQuill.ModelShadingMode)(flags & 1);
+                model.RenderWireFrame = (flags & 2) != 0;
+            }
+            finally { ImmAuthoring_ReleasePaintSave(bytes); }
+        }
+
+        internal static int LoadProject(ImmAuthoringSnapshot layout, QuillPaintProject project)
         {
             var result = ImmAuthoringCompiler.CompileLayout(layout);
             if (!result.Succeeded) throw new InvalidOperationException(result.Message);
             using var sequence = result.Value;
+            var models = new System.Collections.Generic.List<ProjectModel>();
+            var pins = new System.Collections.Generic.List<GCHandle>();
             try
             {
-                return ImmAuthoring_LoadProjectV1(sequence.Handle);
+                for (int i = 0; i < layout.Layers.Count; ++i)
+                {
+                    if (!(project.SourceLayer(layout.Layers[i].Id) is SharpQuill.LayerModel model)) continue;
+                    var pin = GCHandle.Alloc(model.MeshData, GCHandleType.Pinned);
+                    pins.Add(pin);
+                    models.Add(new ProjectModel
+                    {
+                        Layer = (uint)i + 1, Size = (ulong)model.MeshData.Length, Data = pin.AddrOfPinnedObject(),
+                        Flags = (uint)model.ShadingModel | (model.RenderWireFrame ? 2u : 0u)
+                    });
+                }
+                return models.Count == 0 ? ImmAuthoring_LoadProjectV1(sequence.Handle)
+                    : ImmAuthoring_LoadProjectV2(sequence.Handle, models.ToArray(), (uint)models.Count);
             }
             catch (EntryPointNotFoundException)
             {
                 throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
             }
+            finally { foreach (var pin in pins) pin.Free(); }
         }
 
         [DllImport(Library, EntryPoint = "ImmAuthoring_Attach")]

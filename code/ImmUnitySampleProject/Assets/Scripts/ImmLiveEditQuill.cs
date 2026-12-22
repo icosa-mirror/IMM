@@ -58,7 +58,8 @@ namespace ImmPlayer
             layer.Opacity = p.opacity;
             layer.Transform = ProjectTransform(p.tx, p.ty, p.tz, p.qx, p.qy, p.qz, p.qw, p.scale, p.flip);
             // The root pivot is immutable in the live API. Retain its exact source value.
-            if (id != 0 && (layer is Q.LayerPaint || layer is Q.LayerGroup || layer is Q.LayerViewpoint || layer is Q.LayerCamera))
+            if (id != 0 && (layer is Q.LayerPaint || layer is Q.LayerGroup || layer is Q.LayerViewpoint ||
+                layer is Q.LayerCamera || layer is Q.LayerModel))
             {
                 var pivot = N.Pivot.Empty;
                 N.Check(N.ImmAuthoring_LayerGetPivot(Doc, id, ref pivot));

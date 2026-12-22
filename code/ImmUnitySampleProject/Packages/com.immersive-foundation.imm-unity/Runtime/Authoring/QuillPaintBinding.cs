@@ -27,7 +27,7 @@ namespace ImmPlayer.Authoring
             _manager = manager;
             _project = project;
             _layout = project.Capture();
-            Document = manager.CreateEditableProject(path, _layout);
+            Document = manager.CreateEditableProject(path, _layout, project);
         }
 
         private static void Check(int result)
@@ -217,6 +217,7 @@ namespace ImmPlayer.Authoring
                             ImmDocument.LayerType.SpawnArea => SharpQuill.LayerViewpoint.CreateDefault(),
                             ImmDocument.LayerType.Picture => new SharpQuill.LayerPicture(),
                             ImmDocument.LayerType.Sound => new SharpQuill.LayerSound(),
+                            ImmDocument.LayerType.Model => new SharpQuill.LayerModel { IsModelTopLayer = true },
                             _ => throw new NotSupportedException($"Cannot write a {info.Type} layer to this project.")
                         };
                         _layers.Add(info.Id, layer);
@@ -246,6 +247,7 @@ namespace ImmPlayer.Authoring
                     if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
                     if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
                     if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
+                    if (layer is SharpQuill.LayerModel model) Live.ReadModel(Id, info.Id, revision, model);
                 }
                 if (lenses.Length > 0) SelectedCameraPath = paths[firstCamera];
                 if (initial < 0) sequence.DefaultViewpoint = "";
@@ -271,6 +273,7 @@ namespace ImmPlayer.Authoring
                 foreach (var picture in active.Values.OfType<SharpQuill.LayerPicture>())
                     if (picture.Data != null) picture.Data.Pixels = null;
                 foreach (var sound in active.Values.OfType<SharpQuill.LayerSound>()) sound.Data = null;
+                foreach (var model in active.Values.OfType<SharpQuill.LayerModel>()) model.MeshData = null;
             }
         }
 

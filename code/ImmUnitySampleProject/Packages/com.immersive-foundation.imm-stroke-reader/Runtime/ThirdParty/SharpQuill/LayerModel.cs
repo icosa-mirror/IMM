@@ -14,6 +14,9 @@ namespace SharpQuill
     public override LayerType Type { get { return LayerType.Model; } }
 
     public long DataFileOffset { get; set; }
+    internal long NextOffset { get; set; }
+    public ulong Header { get; set; }
+    public byte[] MeshData { get; set; }
     public string ImportFilePath { get; set; }
     public ModelShadingMode ShadingModel { get; set; }
     public bool RenderWireFrame { get; set; }

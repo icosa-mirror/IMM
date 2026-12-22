@@ -178,6 +178,13 @@ namespace SharpQuill
           return WriteLayerImplementationSound(layer as LayerSound);
 
         case LayerType.Model:
+          var model = (LayerModel)layer;
+          return new JObject {
+            ["DataFileOffset"] = model.DataFileOffset.ToString("x16", CultureInfo.InvariantCulture),
+            ["ImportFilePath"] = model.ImportFilePath ?? "",
+            ["ShadingModel"] = model.ShadingModel.ToString(),
+            ["RenderWireFrame"] = model.RenderWireFrame
+          };
         case LayerType.Unknown:
         default:
           throw new NotSupportedException($"Writing layer type {layer.Type} is not supported.");
@@ -192,6 +199,7 @@ namespace SharpQuill
       return layer.Type == LayerType.Group ||
              layer.Type == LayerType.Paint ||
              layer.Type == LayerType.Camera ||
+             layer.Type == LayerType.Model ||
              layer.Type == LayerType.Viewpoint ||
              layer.Type == LayerType.Picture ||
              layer.Type == LayerType.Sound;
@@ -308,6 +316,8 @@ namespace SharpQuill
         WritePictureType(picture.PictureType);
         QBinWriter.ValidatePictureData(picture.Data);
       }
+      else if (layer is LayerModel model && (model.MeshData == null || model.MeshData.Length < 32))
+        throw new InvalidDataException("Load the embedded mesh before writing a model.");
       else if (layer is LayerSound sound)
         ValidateSound(sound);
       else if (layer is LayerViewpoint viewpoint && viewpoint.PreviewData != null)
@@ -512,6 +522,12 @@ namespace SharpQuill
           if (l != null)
             WriteLayerData(l, qbinWriter, populateDrawing);
         }
+      }
+      else if (layer is LayerModel model)
+      {
+        model.DataFileOffset = qbinWriter.BaseStream.Position;
+        qbinWriter.Write(model.Header);
+        qbinWriter.Write(model.MeshData);
       }
       else if (layer is LayerPicture picture)
       {

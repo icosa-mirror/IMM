@@ -261,7 +261,11 @@ namespace ImmPlayer.Authoring
 
         // Retain the Quill headers for subsequent captures after ownership
         // of point storage has moved to the live document.
-        internal void ReleaseManagedPoints() => _document.Dispose();
+        internal void ReleaseManagedPoints()
+        {
+            _document.Dispose();
+            foreach (var model in _layers.Values.OfType<LayerModel>()) model.MeshData = null;
+        }
         public void Dispose() => ReleaseManagedPoints();
     }
 }

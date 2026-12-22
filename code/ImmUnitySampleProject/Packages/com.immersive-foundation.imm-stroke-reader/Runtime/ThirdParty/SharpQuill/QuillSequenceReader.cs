@@ -112,6 +112,30 @@ namespace SharpQuill
       return metadata;
     }
 
+    private static long[] RecordOffsets(JToken token)
+    {
+      var root = token.Root;
+      var offsets = root.Annotation<long[]>();
+      if (offsets != null) return offsets;
+      offsets = root.SelectTokens("$..DataFileOffset").Select(t => ParseHexLong(t, -1))
+        .Where(o => o >= 4).Distinct().OrderBy(o => o).ToArray();
+      root.AddAnnotation(offsets);
+      return offsets;
+    }
+
+    public static void ReadModelData(LayerModel model, QBinReader reader)
+    {
+      long start = model.DataFileOffset;
+      long end = model.NextOffset == 0 ? reader.BaseStream.Length : model.NextOffset;
+      if (start < 8 || end > reader.BaseStream.Length || end - start < 40 || end - start - 8 > 256L * 1024 * 1024)
+        throw new InvalidDataException("Invalid model record in Quill.qbin.");
+      reader.BaseStream.Position = start;
+      model.Header = reader.ReadUInt64();
+      int size = (int)(end - start - 8);
+      model.MeshData = reader.ReadBytes(size);
+      if (model.MeshData.Length != size) throw new EndOfStreamException("Truncated project model.");
+    }
+
     private static Gallery ParseGallery(JToken g)
     {
       Gallery gallery = new Gallery();
@@ -127,8 +151,7 @@ namespace SharpQuill
       if (!(g["Pictures"] is JArray pictures)) throw new InvalidDataException("Invalid gallery pictures.");
       if (pictures.Count == 0) return gallery;
       // Only the offsets delimit complete records, including compound depth images.
-      var offsets = g.Root.SelectTokens("$..DataFileOffset").Select(t => ParseHexLong(t, -1))
-        .Where(o => o >= 4).Distinct().OrderBy(o => o).ToArray();
+      var offsets = RecordOffsets(g);
       foreach (var value in pictures)
       {
         if (!(value is JObject entry)) throw new InvalidDataException("Invalid gallery picture.");
@@ -605,6 +628,22 @@ namespace SharpQuill
             break;
           }
         case LayerType.Model:
+          {
+            var impl = l["Implementation"] ?? throw new InvalidDataException("Missing model settings.");
+            long offset = ParseHexLong(impl["DataFileOffset"], -1);
+            var offsets = RecordOffsets(l);
+            int index = Array.BinarySearch(offsets, offset);
+            if (index < 0) throw new InvalidDataException("Missing model offset.");
+            if (!Enum.TryParse((string)impl["ShadingModel"] ?? "Unlit", out ModelShadingMode mode) ||
+                !Enum.IsDefined(typeof(ModelShadingMode), mode))
+              throw new NotSupportedException("Unsupported model shading mode.");
+            layer = new LayerModel {
+              DataFileOffset = offset, NextOffset = index + 1 < offsets.Length ? offsets[index + 1] : 0,
+              ImportFilePath = (string)impl["ImportFilePath"], ShadingModel = mode,
+              RenderWireFrame = ParseBool(impl["RenderWireFrame"])
+            };
+            break;
+          }
         case LayerType.Unknown:
         default:
           layer = null;
@@ -653,6 +692,8 @@ namespace SharpQuill
           drawing.Data = qbinReader.ReadDrawingData();
         }
       }
+      else if (layer is LayerModel model)
+        ReadModelData(model, qbinReader);
       else if (layer.Type == LayerType.Picture)
       {
         LayerPicture picture = layer as LayerPicture;
