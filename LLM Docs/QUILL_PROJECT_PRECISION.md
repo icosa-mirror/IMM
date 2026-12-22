@@ -57,10 +57,23 @@ task and distinguish source review, automated checks and device measurements.
 
 ## 1. Establish the baseline and a small reproducible project
 
-1. [ ] Trace a standard Quill project, a blank document, an imported IMM and
+1. [x] Trace a standard Quill project, a blank document, an imported IMM and
    a generated `ImmLivePaintTrack` through creation, edits and save. Record
    which paths retain points, own source bytes and require the original file.
    Include disk and memory loads and any autosave or recovery path.
+   Source review found four paths.
+   1. The current VR project loader restores a companion or converts to a
+      temporary IMM. Normal Save and Quick Copy both capture from this document.
+      No independent automatic project save path was found in the sample scripts.
+   2. [New](../code/ImmUnitySampleProject/Assets/Scripts/ImmLiveEditPanel.cs)
+      caches a blank IMM template per frame rate and uses the disk loader.
+   3. The editable disk loader owns a copy in `mEditableFile`. For a
+      memory load the Unity manager supplies an unmanaged buffer. Both enable
+      retained sources only on request. Current native save needs the original
+      bytes in addition to those sources.
+   4. [ImmLivePaintTrack](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/ImmLivePaintTrack.cs)
+      owns its source through the host and loads compiled memory with
+      `InitiallyHidden` and no retained native point collection.
 2. [x] Create a small deterministic fixture with non-grid-aligned points,
    tiny and zero widths, colour gradients, fractional opacity, different
    normals and tangents, both visibility modes and consecutive points close
@@ -71,10 +84,15 @@ task and distinguish source review, automated checks and device measurements.
    a peak width of 0.00011 m becoming zero alongside a 10 m stroke and
    0.00010895109 m in a separate drawing. The legacy file conversion saved
    the zero back to Quill. This measures file conversion only.
-3. [ ] Record the original point fields, IDs, layer hierarchy and frame mapping.
+3. [x] Record the original point fields, IDs, layer hierarchy and frame mapping.
    Compare them after the current Open and Save path. Identify the first
    stage that changes each field. Use the project reader independently of
    editor restoration. An already published IMM cannot establish original loss.
+   In the generated project the mixed drawing's five thin-stroke vertices
+   changed position, normal, tangent, RGB and opacity on IMM conversion and
+   decode. All three nonzero widths changed. Its ID was reconstructed as 1
+   instead of 29. Saving that decoded sequence caused no additional point
+   changes. The two held frames still referenced one drawing.
 4. [ ] Capture a playback baseline using the same IMM files, binaries, devices,
    graphics settings and camera path intended for the final comparison. Use
    the [runtime acceptance budget](IMM_RUNTIME_AUTHORING.md#4-measured-motivation-and-acceptance-budget)
@@ -84,6 +102,20 @@ task and distinguish source review, automated checks and device measurements.
 distinguishes source values, displayed values and values decoded from publication.
 
 ## 2. Build the smallest complete project path
+
+**File and graph checkpoint** — [QuillPaintProject](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/QuillPaintProject.cs)
+opens a single visible paint layer into the managed authoring graph. It
+supports point replacement and a staged copy to a new folder. The Windows
+converter self-test passed ten byte-identical qbin cycles, a single-width
+edit from 0.00011 to 0.00012791 m, reopening and publication. IMM decoded
+the edited width as zero while the source retained 0.00012791 m. Moving a
+point outside the drawing also updated both saved bounding boxes.
+
+This internal path shares converter validation and its current restrictions,
+including the point-count limit. The graph is a source for the native bridge.
+Do not keep a second editable graph after native handoff. The sample UI still
+uses the existing importer. Native document creation, on-screen comparison,
+in-place project saves, real Quill acceptance and device measurements remain open.
 
 1. [ ] Start with one static paint layer. Read a standard Quill drawing with
    SharpQuill, create the editable sources directly, display it, modify one

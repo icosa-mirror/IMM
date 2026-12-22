@@ -14,7 +14,7 @@ internal static class ProjectPrecisionChecks
 
     private static Stroke MakeStroke(uint id, float extent, float width, bool directional)
     {
-        var stroke = new Stroke { Id = id, BrushType = BrushType.Ribbon, DisableRotationalOpacity = !directional };
+        var stroke = new Stroke { Id = id, u2 = 7, u3 = 3, BrushType = BrushType.Ribbon, DisableRotationalOpacity = !directional };
         foreach (float t in new[] { 0f, 0.23174f, 0.23175f, 0.71389f, 1f })
         {
             stroke.Vertices.Add(new Vertex(new Vector3(0.01237f + extent * t, id * 0.01f, t * 0.00341f),
@@ -22,7 +22,9 @@ internal static class ProjectPrecisionChecks
                 new Color(0.13456f + t * 0.2f, 0.39287f, 0.87123f), 0.53421f + t * 0.1f,
                 t == 0 || t == 1 ? 0 : width));
         }
-        stroke.UpdateBoundingBox();
+        var first = stroke.Vertices.First().Position;
+        var last = stroke.Vertices.Last().Position;
+        stroke.BoundingBox = new BoundingBox(first.X, last.X, first.Y, last.Y, first.Z, last.Z);
         return stroke;
     }
 
@@ -36,10 +38,12 @@ internal static class ProjectPrecisionChecks
         var mixed = new Drawing();
         mixed.Data.Strokes.Add(MakeStroke(17, 10f, 0.02139f, true));
         mixed.Data.Strokes.Add(MakeStroke(29, 0.05f, 0.00011f, false));
-        mixed.UpdateBoundingBox(false);
+        var bounds = mixed.Data.Strokes[0].BoundingBox;
+        bounds.Expand(mixed.Data.Strokes[1].BoundingBox);
+        mixed.BoundingBox = bounds;
         var separate = new Drawing();
         separate.Data.Strokes.Add(MakeStroke(53, 0.05f, 0.00011f, false));
-        separate.UpdateBoundingBox(false);
+        separate.BoundingBox = separate.Data.Strokes[0].BoundingBox;
         paint.Drawings.Add(mixed);
         paint.Drawings.Add(separate);
         paint.Frames.AddRange(new[] { 0, 0, 1 });
@@ -47,6 +51,87 @@ internal static class ProjectPrecisionChecks
     }
 
     private static LayerPaint Paint(Sequence sequence) => sequence.RootLayer.Children.OfType<LayerPaint>().Single();
+
+    private static void ReportFileConversion(LayerPaint source, LayerPaint decoded, LayerPaint saved)
+    {
+        var a = source.Drawings[0].Data.Strokes[1];
+        var b = decoded.Drawings[0].Data.Strokes[1];
+        var c = saved.Drawings[0].Data.Strokes[1];
+        Require(a.Vertices.Count == b.Vertices.Count && b.Vertices.Count == c.Vertices.Count,
+            "Cannot compare attributes when the point count changed.");
+        Require(source.Frames.SequenceEqual(decoded.Frames) && source.Frames.SequenceEqual(saved.Frames),
+            "The held frame changed during conversion.");
+        string Changes(Stroke first, Stroke second)
+        {
+            int Count<T>(Func<Vertex, T> get) where T : struct =>
+                first.Vertices.Zip(second.Vertices, (x, y) => !get(x).Equals(get(y))).Count(different => different);
+            return $"position={Count(v => v.Position)}, normal={Count(v => v.Normal)}, tangent={Count(v => v.Tangent)}, " +
+                $"RGB={Count(v => v.Color)}, opacity={Count(v => v.Opacity)}, width={Count(v => v.Width)}";
+        }
+        Console.WriteLine($"[IMM_PRECISION] thin stroke IDs {a.Id}/{b.Id}/{c.Id}, changed points of {a.Vertices.Count} at IMM decode: {Changes(a, b)}");
+        Console.WriteLine($"[IMM_PRECISION] additional changes on legacy Quill save: {Changes(b, c)}");
+    }
+
+    private static void CheckDirectPath(string folder, string original)
+    {
+        string input = original;
+        byte[] sourceBytes = File.ReadAllBytes(Path.Combine(original, "Quill.qbin"));
+        for (int i = 0; i < 10; i++)
+        {
+            using var project = new QuillPaintProject(input);
+            string next = Path.Combine(folder, $"cycle-{i}");
+            ImmProjectFiles.SaveStandardCopy(next, input, project.WriteToStage);
+            Require(File.ReadAllBytes(Path.Combine(next, "Quill.qbin")).SequenceEqual(sourceBytes),
+                $"Point or stroke metadata changed in direct save cycle {i}.");
+            Require(!File.Exists(Path.Combine(next, "ImmEditor.snapshot")), "Unexpected project companion.");
+            input = next;
+        }
+
+        using var edit = new QuillPaintProject(input);
+        var initial = edit.Capture();
+        var layer = initial.Layers.Single();
+        Require(layer.Frames[0].DrawingId == layer.Frames[1].DrawingId &&
+            layer.Frames[0].DrawingId != layer.Frames[2].DrawingId, "Broken drawing exposures.");
+        var fine = layer.Drawings[0].Strokes[1];
+        var points = fine.Points.ToArray();
+        const float changed = 0.00012791f;
+        points[1].Width = changed;
+        edit.ReplacePoints(fine.Id, points);
+        var edited = edit.Capture();
+        Require(edited.Revision > initial.Revision && fine.Points[1].Width == 0.00011f,
+            "The prior revision must stay intact.");
+        string editedFolder = Path.Combine(folder, "edited");
+        ImmProjectFiles.SaveStandardCopy(editedFolder, input, edit.WriteToStage);
+        var expected = Fixture();
+        var vertices = Paint(expected).Drawings[0].Data.Strokes[1].Vertices;
+        var modified = vertices[1];
+        modified.Width = changed;
+        vertices[1] = modified;
+        string expectedFolder = Path.Combine(folder, "expected");
+        QuillSequenceWriter.Write(expected, expectedFolder);
+        Require(File.ReadAllBytes(Path.Combine(expectedFolder, "Quill.qbin")).SequenceEqual(
+            File.ReadAllBytes(Path.Combine(editedFolder, "Quill.qbin"))), "An unrelated value changed during editing.");
+
+        using var reopened = new QuillPaintProject(editedFolder);
+        var snapshot = reopened.Capture();
+        Require(snapshot.Layers[0].Drawings[0].Strokes[1].Points[1].Width == changed, "Edited width was lost.");
+        string output = Path.Combine(folder, "edited.imm");
+        var publication = ImmAuthoringCompiler.ExportToFile(snapshot, output, ImmAuthoringOperationOptions.Default);
+        Require(publication.Succeeded, publication.Message);
+        var decoded = Paint(ImmStrokeReader.SharpQuillCompat.ReadEditorHierarchy(output).Sequence);
+        Require(decoded.Drawings[0].Data.Strokes[1].Vertices.All(v => v.Width == 0),
+            "Published stroke should quantize to zero.");
+        Require(reopened.Capture().Layers[0].Drawings[0].Strokes[1].Points[1].Width == changed,
+            "Publication modified the editing source.");
+        points[1].Position.x = -0.375f;
+        edit.ReplacePoints(fine.Id, points);
+        string moved = Path.Combine(folder, "moved");
+        ImmProjectFiles.SaveStandardCopy(moved, input, edit.WriteToStage);
+        var movedDrawing = Paint(QuillSequenceReader.Read(moved)).Drawings[0];
+        Require(movedDrawing.BoundingBox.MinX == -0.375f && movedDrawing.Data.Strokes[1].BoundingBox.MinX == -0.375f,
+            "A point outside the original bounds must update both drawing and stroke bounds.");
+        Console.WriteLine($"[IMM_PRECISION] 10 identical qbin cycles, one point edited, reopened width={changed:R}, published width=0");
+    }
 
     public static void Run(string root)
     {
@@ -75,6 +160,7 @@ internal static class ProjectPrecisionChecks
             "The fixture must lose the narrow stroke only when it shares a drawing with a large stroke.");
         Require(Peak(saved, 0) == 0, "The legacy save unexpectedly recovered missing width.");
         Console.WriteLine($"[IMM_PRECISION] peak width in metres: source={Peak(layer, 0):R}, IMM={Peak(decoded, 0):R}, legacy save={Peak(saved, 0):R}, separate drawing={Peak(decoded, 1):R}");
-        Console.WriteLine($"[IMM_PRECISION] mixed drawing points: source={fine.Vertices.Count}, IMM={decoded.Drawings[0].Data.Strokes[1].Vertices.Count}");
+        ReportFileConversion(layer, decoded, saved);
+        CheckDirectPath(folder, original);
     }
 }

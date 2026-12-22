@@ -22,6 +22,7 @@
     <Compile Include="$(PlayerRuntime)/Authoring/ImmAuthoringStructuralComparer.cs" />
     <Compile Include="$(PlayerRuntime)/Authoring/ImmAuthoringRuntime.cs" />
     <Compile Include="$(PlayerRuntime)/Authoring/QuillToImmConverter.cs" />
+    <Compile Include="$(PlayerRuntime)/Authoring/QuillPaintProject.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <InternalsVisibleTo Include="QuillToImm" />
     <InternalsVisibleTo Include="ImmConvertTests" />

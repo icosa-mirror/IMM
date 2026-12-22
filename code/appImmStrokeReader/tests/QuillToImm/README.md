@@ -5,7 +5,9 @@
 Run from the repository root on Windows with the matching Unity and reader libraries.
 Each run creates a new synthetic Quill project under the requested output directory.
 The check isolates precision loss in the conversion and project save paths from
-interactive painting and rendering.
+interactive painting and rendering. It compares ten direct project saves with
+the original qbin, edits one point, reopens the project and verifies the
+published width independently of the editable width. It also runs in `--self-test`.
 
 ```powershell
 dotnet run --project code/appImmStrokeReader/tests/QuillToImm -- --project-precision code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Plugins/x86_64/ImmUnityPlugin.dll code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-stroke-reader/Plugins/x86_64/ImmStrokeReader.dll build/precision-checks

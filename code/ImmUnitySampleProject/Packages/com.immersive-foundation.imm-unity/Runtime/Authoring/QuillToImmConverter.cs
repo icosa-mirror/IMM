@@ -86,64 +86,10 @@ namespace ImmPlayer.Authoring
                 if (string.Equals(fullOutput, Path.GetFullPath(sourceJson), StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(fullOutput, Path.GetFullPath(sourceBinary), StringComparison.OrdinalIgnoreCase))
                     throw new ArgumentException("Output must not replace either source project file.");
-                if (!File.Exists(sourceJson) || !File.Exists(sourceBinary))
-                    throw new FileNotFoundException("Both Quill.json and Quill.qbin are required.");
-                if (new FileInfo(sourceJson).Length + new FileInfo(sourceBinary).Length > options.Limits.MaxInputBytes)
-                    throw new InvalidDataException($"Project exceeds the configured input byte limit ({options.Limits.MaxInputBytes:N0} bytes).");
-
-                var json = JObject.Parse(File.ReadAllText(sourceJson));
-                if ((int?)json["Version"] != 1 || !(json["Sequence"] is JObject settings) ||
-                    !(settings["RootLayer"] is JObject root) || (string)root["Type"] != "Group")
-                    throw new InvalidDataException("Expected a Version 1 Quill project with a Group root.");
-                Preflight(root, "", true, true, issues, allowOmittedLayers, animated, includeProjectContent);
-                if (settings["AnimateOnStart"] != null || settings["TrackingOrigin"] != null)
-                    Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
-                        "OmittedStartupMetadata", "/", "Startup/tracking metadata is outside the paint profiles.");
-                if (issues.Any(x => x.Severity == QuillToImmIssueSeverity.Error))
-                    return new QuillToImmConversionResult(issues);
-
-                Sequence sequence = QuillSequenceReader.ReadMetadata(projectFolder);
-                if (sequence?.RootLayer == null)
-                    throw new InvalidDataException("Quill hierarchy could not be parsed.");
-                options.CancellationToken.ThrowIfCancellationRequested();
-                var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) : null;
-                if (!animated) CheckRoot(sequence.RootLayer);
-                var created = ImmAuthoringDocument.Create(animated ? ExportSequenceType.Animated : ExportSequenceType.Still, checked((uint)sequence.Framerate),
-                    new UnityEngine.Color(sequence.BackgroundColor.R, sequence.BackgroundColor.G, sequence.BackgroundColor.B, 1f));
-                using (ImmAuthoringDocument document = Require(created, "/"))
+                using (var document = ReadDocument(projectFolder, allowOmittedLayers, animated, includeProjectContent,
+                    options, issues, null, out _))
                 {
-                    if (animated)
-                    {
-                        var rootProperties = ImmAuthoringLayerProperties.Default(sequence.RootLayer.Name);
-                        rootProperties.Visible = sequence.RootLayer.Visible;
-                        rootProperties.Opacity = sequence.RootLayer.Opacity;
-                        rootProperties.Transform = Transform(sequence.RootLayer.Transform);
-                        rootProperties.Pivot = Transform(sequence.RootLayer.Pivot);
-                        rootProperties.IsTimeline = sequence.RootLayer.Animation.Timeline;
-                        rootProperties.DurationTicks = ExactNonNegativeInteger(sequence.RootLayer.Animation.Duration, "/");
-                        if (rootProperties.DurationTicks == 0 && (bool?)root["Animation"]?["Timeline"] == false)
-                        {
-                            // The paired legacy Fishgym export normalizes its false/zero
-                            // root to Quill's usual one-hour root sequence.
-                            rootProperties.DurationTicks = (long)LayerGroup.CreateDefault().Animation.Duration;
-                            Issue(issues, QuillToImmIssueSeverity.Information, "NormalizedRootTimeline", "/",
-                                "Legacy zero-duration root uses Quill's default root timeline, matching the inspected export.");
-                        }
-                        rootProperties.MaxRepeatCount = checked((uint)ExactNonNegativeInteger(sequence.RootLayer.Animation.MaxRepeatCount, "/"));
-                        Require(document.SetRootProperties(rootProperties), "/");
-                        MapAnimation(document, 0, sequence.RootLayer.Animation.Keys, root, "/");
-                    }
-                    using (var stream = File.OpenRead(sourceBinary))
-                    using (var reader = new QBinReader(stream))
-                    {
-                        MapChildren(document, sequence.RootLayer, root, 0, $"/{sequence.RootLayer.Name}", true, reader, animated, projectMapping);
-                    }
-                    if (projectMapping != null && projectMapping.DefaultPath.Length != 0 && projectMapping.DefaultMatches != 1)
-                    {
-                        Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
-                            "OmittedDefaultViewpoint", "/", "The declared default viewpoint is not uniquely exported; native fallback selection applies.");
-                        if (!allowOmittedLayers) return new QuillToImmConversionResult(issues);
-                    }
+                    if (document == null) return new QuillToImmConversionResult(issues);
                     var snapshot = Require(document.CreateSnapshot(), "/");
                     if (!snapshot.Layers.Any(x => (x.Type == ImmAuthoringLayerType.Paint && x.Drawings.Any(d => d.Strokes.Count > 0)) ||
                         (includeProjectContent && (x.Type == ImmAuthoringLayerType.SpawnArea || x.Type == ImmAuthoringLayerType.Picture || x.Type == ImmAuthoringLayerType.Sound))))
@@ -166,6 +112,91 @@ namespace ImmPlayer.Authoring
             {
                 Issue(issues, QuillToImmIssueSeverity.Error, "ConversionFailed", "/", exception.Message);
                 return new QuillToImmConversionResult(issues);
+            }
+        }
+
+        // Build the editable graph before the optional IMM compilation step.
+        internal static ImmAuthoringDocument ReadDocument(string projectFolder, bool allowOmittedLayers,
+            bool animated, bool includeProjectContent, ImmAuthoringOperationOptions options,
+            List<QuillToImmIssue> issues, Action<long, Stroke> captureStroke, out Sequence sequence)
+        {
+            sequence = null;
+            string sourceJson = Path.Combine(projectFolder, "Quill.json");
+            string sourceBinary = Path.Combine(projectFolder, "Quill.qbin");
+            if (!File.Exists(sourceJson) || !File.Exists(sourceBinary))
+                throw new FileNotFoundException("Both Quill.json and Quill.qbin are required.");
+            if (new FileInfo(sourceJson).Length + new FileInfo(sourceBinary).Length > options.Limits.MaxInputBytes)
+                throw new InvalidDataException($"Project exceeds the configured input byte limit ({options.Limits.MaxInputBytes:N0} bytes).");
+
+            var json = JObject.Parse(File.ReadAllText(sourceJson));
+            if ((int?)json["Version"] != 1 || !(json["Sequence"] is JObject settings) ||
+                !(settings["RootLayer"] is JObject root) || (string)root["Type"] != "Group")
+                throw new InvalidDataException("Expected a Version 1 Quill project with a Group root.");
+            if (captureStroke != null && (!(root["Implementation"]?["Children"] is JArray children) ||
+                children.Count != 1 || !(children[0] is JObject paint) || (string)paint["Type"] != "Paint" ||
+                !PotentiallyVisible(root, animated) || !PotentiallyVisible(paint, animated)))
+                throw new NotSupportedException("Direct point editing requires a single visible paint layer.");
+            Preflight(root, "", true, true, issues, allowOmittedLayers, animated, includeProjectContent);
+            if (settings["AnimateOnStart"] != null || settings["TrackingOrigin"] != null)
+                Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
+                    "OmittedStartupMetadata", "/", "Startup/tracking metadata is outside the paint profiles.");
+            if (issues.Any(x => x.Severity == QuillToImmIssueSeverity.Error))
+                return null;
+
+            sequence = QuillSequenceReader.ReadMetadata(projectFolder);
+            if (sequence?.RootLayer == null)
+                throw new InvalidDataException("Quill hierarchy could not be parsed.");
+            options.CancellationToken.ThrowIfCancellationRequested();
+            var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) { CaptureStroke = captureStroke } : null;
+            if (!animated) CheckRoot(sequence.RootLayer);
+            var created = ImmAuthoringDocument.Create(animated ? ExportSequenceType.Animated : ExportSequenceType.Still, checked((uint)sequence.Framerate),
+                new UnityEngine.Color(sequence.BackgroundColor.R, sequence.BackgroundColor.G, sequence.BackgroundColor.B, 1f));
+            var document = Require(created, "/");
+            try
+            {
+                if (animated)
+                {
+                    var rootProperties = ImmAuthoringLayerProperties.Default(sequence.RootLayer.Name);
+                    rootProperties.Visible = sequence.RootLayer.Visible;
+                    rootProperties.Opacity = sequence.RootLayer.Opacity;
+                    rootProperties.Transform = Transform(sequence.RootLayer.Transform);
+                    rootProperties.Pivot = Transform(sequence.RootLayer.Pivot);
+                    rootProperties.IsTimeline = sequence.RootLayer.Animation.Timeline;
+                    rootProperties.DurationTicks = ExactNonNegativeInteger(sequence.RootLayer.Animation.Duration, "/");
+                    if (rootProperties.DurationTicks == 0 && (bool?)root["Animation"]?["Timeline"] == false)
+                    {
+                        // The paired legacy Fishgym export normalizes its false/zero
+                        // root to Quill's usual one-hour root sequence.
+                        rootProperties.DurationTicks = (long)LayerGroup.CreateDefault().Animation.Duration;
+                        Issue(issues, QuillToImmIssueSeverity.Information, "NormalizedRootTimeline", "/",
+                            "Legacy zero-duration root uses Quill's default root timeline, matching the inspected export.");
+                    }
+                    rootProperties.MaxRepeatCount = checked((uint)ExactNonNegativeInteger(sequence.RootLayer.Animation.MaxRepeatCount, "/"));
+                    Require(document.SetRootProperties(rootProperties), "/");
+                    MapAnimation(document, 0, sequence.RootLayer.Animation.Keys, root, "/");
+                }
+                using (var stream = File.OpenRead(sourceBinary))
+                using (var reader = new QBinReader(stream))
+                {
+                    if (captureStroke != null) sequence.LastStrokeId = reader.ReadUInt32();
+                    MapChildren(document, sequence.RootLayer, root, 0, $"/{sequence.RootLayer.Name}", true, reader, animated, projectMapping);
+                }
+                if (projectMapping != null && projectMapping.DefaultPath.Length != 0 && projectMapping.DefaultMatches != 1)
+                {
+                    Issue(issues, allowOmittedLayers ? QuillToImmIssueSeverity.Warning : QuillToImmIssueSeverity.Error,
+                        "OmittedDefaultViewpoint", "/", "The declared default viewpoint is not uniquely exported; native fallback selection applies.");
+                    if (!allowOmittedLayers)
+                    {
+                        document.Dispose();
+                        return null;
+                    }
+                }
+                return document;
+            }
+            catch
+            {
+                document.Dispose();
+                throw;
             }
         }
 
@@ -336,6 +367,7 @@ namespace ImmPlayer.Authoring
             internal readonly string DefaultPath;
             internal readonly ImmAuthoringOperationOptions Options;
             internal int DefaultMatches;
+            internal Action<long, Stroke> CaptureStroke;
             internal ProjectMapping(string path, ImmAuthoringOperationOptions options)
             { DefaultPath = (path ?? "").Replace('\\', '/').Trim('/'); Options = options; }
         }
@@ -444,6 +476,7 @@ namespace ImmPlayer.Authoring
             var drawingIds = new List<long>();
             foreach (var drawing in paint.Drawings)
             {
+                projectMapping?.Options.CancellationToken.ThrowIfCancellationRequested();
                 if (drawing.DataFileOffset < 4 || drawing.DataFileOffset > reader.BaseStream.Length - 4)
                     throw new InvalidDataException($"Drawing offset is outside qbin at {path}.");
                 reader.BaseStream.Position = drawing.DataFileOffset;
@@ -465,8 +498,9 @@ namespace ImmPlayer.Authoring
                             Alpha = vertex.Opacity, Width = vertex.Width
                         };
                     }
-                    Require(document.CreateStroke(drawingId, Brush(stroke.BrushType),
+                    long strokeId = Require(document.CreateStroke(drawingId, Brush(stroke.BrushType),
                         stroke.DisableRotationalOpacity ? VisibilityType.Always : VisibilityType.FadePow2, points), path);
+                    projectMapping?.CaptureStroke?.Invoke(strokeId, stroke);
                 }
             }
             foreach (int frame in paint.Frames)
@@ -595,7 +629,7 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        private static BrushSectionType Brush(BrushType brush)
+        internal static BrushSectionType Brush(BrushType brush)
         {
             switch (brush)
             {
