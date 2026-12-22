@@ -85,6 +85,7 @@
 
 #include "appImmShared/src/imm_engine_bridge.h"
 #include "libImmCore/src/libBasics/piStr.h"
+#include "libImmCore/src/libMesh/piMeshSerialized.h"
 #include "libImmPlayer/src/player.h"
 #include "libImmImporter/src/document/layerSpawnArea.h"
 #include "libImmImporter/src/document/layerPaint/element.h"
@@ -2323,7 +2324,7 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ProjectVersion(void)
 {
-    return 1; // Direct layer layout and tagged source geometry.
+    return 2; // Direct layout, tagged source geometry and embedded project meshes.
 }
 
 static bool iProjectImage(const ImmCore::piImage &image, std::vector<uint8_t> &png)
@@ -2343,7 +2344,23 @@ static bool iProjectImage(const ImmCore::piImage &image, std::vector<uint8_t> &p
 
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadProjectV1(void *sequenceHandle)
 {
-    if (!sequenceHandle) return IMM_AUTHORING_INVALID_ARGUMENT;
+    return ImmAuthoring_LoadProjectV2(sequenceHandle, nullptr, 0);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CaptureModelV1(
+    int32_t docId, int32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags)
+{
+    if (!bytes || !size || !flags || layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    *bytes = nullptr; *size = 0; *flags = 0;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    return iPlayer().CaptureModel(docId, layerId, revision, bytes, size, flags);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadProjectV2(
+    void *sequenceHandle, const ImmAuthoringProjectModel *models, uint32_t modelCount)
+{
+    if (!sequenceHandle || (modelCount && !models)) return IMM_AUTHORING_INVALID_ARGUMENT;
     if (!gImmUnityPlugin.mBridge.IsGraphicsInitialized()) return IMM_AUTHORING_INVALID_STATE;
     try
     {
@@ -2469,6 +2486,32 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_LoadP
                 }
             }
         }
+        if (modelCount > count) return IMM_AUTHORING_INVALID_ARGUMENT;
+        for (uint32_t i = 0; i < modelCount; ++i)
+        {
+            const auto &input = models[i];
+            if (!input.layer || input.layer >= count || input.flags > 3 || !input.size ||
+                input.size > 256ull * 1024 * 1024 || !ImmCore::piMeshValidateSerialized(input.data, input.size))
+                return IMM_AUTHORING_INVALID_ARGUMENT;
+            auto &node = layout->nodes[input.layer];
+            if (node.type != To::Type::Group) return IMM_AUTHORING_INVALID_ARGUMENT;
+            node.type = To::Type::Model;
+            node.modelFlags = input.flags;
+            node.model = std::make_shared<ImmImporter::LayerModel::Replacement>();
+            node.model->version = 0;
+            auto &mesh = node.model->mesh;
+            mesh.mVertexData = {};
+            mesh.mFaceData = {};
+            ImmCore::piTArray<uint8_t> data;
+            if (!data.Init(input.size, false)) return IMM_AUTHORING_OUT_OF_MEMORY;
+            memcpy(data.GetAddress(0), input.data, input.size);
+            const bool ok = mesh.ReadFromMemory(&data);
+            data.End();
+            if (!ok) return IMM_AUTHORING_INVALID_ARGUMENT;
+        }
+        if (modelCount)
+            for (const auto &node : layout->nodes)
+                if (node.parent < count && layout->nodes[node.parent].model) return IMM_AUTHORING_INVALID_ARGUMENT;
         return iPlayer().LoadPaint(std::move(layout));
     }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }

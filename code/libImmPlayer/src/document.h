@@ -100,6 +100,8 @@ namespace ImmPlayer {
                     bool initial = false;
                 };
                 std::shared_ptr<Viewpoint> viewpoint;
+                std::shared_ptr<ImmImporter::LayerModel::Replacement> model;
+                uint32_t modelFlags = 0;
                 struct Audio
                 {
                     ImmImporter::LayerSound::SourceSwap source;
@@ -399,6 +401,7 @@ namespace ImmPlayer {
         using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
         using ModelSwap = std::shared_ptr<ImmImporter::LayerModel::Replacement>;
         int32_t GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
+        int32_t CaptureModel(uint32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags);
         int32_t QueueModelSwap(uint32_t layerId, uint64_t version, const ModelSwap &asset);
         int32_t QueueModelLayer(uint32_t parentId, std::wstring name, int32_t index, const ModelSwap &asset, uint32_t *id);
         struct PictureSettings

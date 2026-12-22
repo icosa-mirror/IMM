@@ -997,7 +997,8 @@ namespace ImmPlayer
         Layer * layer = iFindLayerById(doc->GetSequence(), layerId);
         if (layer == nullptr) return -1;
         if (layer->GetParent() == nullptr || (layer->GetType() != Layer::Type::Group &&
-            layer->GetType() != Layer::Type::Paint && layer->GetType() != Layer::Type::SpawnArea)) return -3;
+            layer->GetType() != Layer::Type::Paint && layer->GetType() != Layer::Type::SpawnArea &&
+            layer->GetType() != Layer::Type::Model)) return -3;
         if (IsLoadingAsync(doc->GetSequence())) return -7;
         pivot = layer->GetPivot();
         return 0;
@@ -1366,6 +1367,13 @@ namespace ImmPlayer
         std::lock_guard<std::mutex> guard(mMutex);
         Document * doc = (Document *)mDocuments.GetAddress(docId);
         return doc ? doc->GetModelInfo(layerId, version, bytes, vertices, faces) : -1;
+    }
+
+    int32_t Player::CaptureModel(int docId, uint32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        Document *doc = (Document *)mDocuments.GetAddress(docId);
+        return doc ? doc->CaptureModel(layerId, revision, bytes, size, flags) : -1;
     }
 
     int32_t Player::QueueModelSwap(int docId, uint32_t layerId, uint64_t version, const Document::ModelSwap &asset)

@@ -3678,6 +3678,30 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::CaptureModel(uint32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags)
+    {
+        if (!mEditing || IsLoadingAsync(&mSequence)) return -4;
+        if (revision != mPresentedRevision || revision != mRequestedRevision) return -7;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Model || !layer->GetLoaded()) return -3;
+        auto *model = static_cast<LayerModel *>(layer->GetImplementation());
+        if (!model) return -3;
+        piTArray<uint8_t> data;
+        if (!data.Init(0, false)) return -5;
+        const bool valid = model->GetMesh()->WriteToMemory(&data) && data.GetLength() <= 256ull * 1024 * 1024 &&
+            piMeshValidateSerialized(data.GetAddress(0), data.GetLength());
+        auto *copy = valid ? new (std::nothrow) uint8_t[data.GetLength()] : nullptr;
+        if (copy)
+        {
+            memcpy(copy, data.GetAddress(0), data.GetLength());
+            *bytes = copy;
+            *size = data.GetLength();
+            *flags = uint32_t(model->GetShadingModel()) | (model->GetRenderWireframe() ? 2u : 0u);
+        }
+        data.End();
+        return copy ? 0 : valid ? -5 : -6;
+    }
+
     int32_t Document::GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces)
     {
         if (!version || !bytes || !vertices || !faces) return -2;
@@ -6160,6 +6184,14 @@ namespace ImmPlayer
             if (node.type == Layer::Type::Paint)
             {
                 if (!iCreatePaintDrawings(sequence, layer, node, layout.frameRate, colorSpace)) return false;
+            }
+            else if (node.type == Layer::Type::Model && node.model)
+            {
+                auto model = std::make_unique<LayerModel>();
+                if (!model->Init((node.modelFlags & 2) != 0, static_cast<LayerModel::ShadingModel>(node.modelFlags & 1)))
+                    return false;
+                model->SwapMesh(*node.model);
+                layer->SetImplementation(model.release());
             }
             else if (node.type == Layer::Type::Sound && node.audio)
             {

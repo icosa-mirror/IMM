@@ -319,6 +319,19 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadPaintV1(
 // sequence. Caller keeps ownership and can release it immediately after return.
 // As with LoadPaintV1, submit drawing points separately after attachment.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadProjectV1(void *sequenceHandle);
+// Version 2 binds serialized piMesh records to leaf groups by sequence index.
+// flags bit 0 selects smooth shading, bit 1 wireframe. Input is copied on load.
+typedef struct ImmAuthoringProjectModel
+{
+    uint32_t layer, flags;
+    uint64_t size;
+    const uint8_t *data;
+} ImmAuthoringProjectModel;
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LoadProjectV2(
+    void *sequenceHandle, const ImmAuthoringProjectModel *models, uint32_t count);
+// On success release the owned buffer once with ImmAuthoring_ReleasePaintSave.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CaptureModelV1(
+    int32_t docId, int32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_ProjectVersion(void);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.

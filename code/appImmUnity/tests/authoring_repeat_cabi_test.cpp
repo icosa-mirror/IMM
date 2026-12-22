@@ -282,7 +282,7 @@ static void checkPreparedStrokeAppend()
 template <typename Wait>
 static void checkProjectLayout(const Wait &wait)
 {
-    requireRepeat(ImmAuthoring_ProjectVersion() == 1, "direct project capability");
+    requireRepeat(ImmAuthoring_ProjectVersion() >= 2, "direct project capability");
     void *source = ImmExporter_CreateSequence(1, 0, 0.12f, 0.25f, 0.4f, 24, 0, 0, 0, 0);
     ImmExporterTransformC pose{0.5f, 0, -2, 0, 0, 0, 1, 1};
     void *group = ImmExporter_CreateGroupLayer(source, nullptr, "Group", 1, 1, &pose, nullptr, 1, 12600, 2);
@@ -368,6 +368,44 @@ static void checkProjectLayout(const Wait &wait)
         ImmAuthoring_ReleasePaintSave(data);
     }
     std::puts("[IMM_DIRECT_PROJECT] hierarchy=1 keys=1 hidden=1 viewpoint=1");
+}
+
+template <typename Wait>
+static void checkProjectMesh(const Wait &wait)
+{
+    void *layout = ImmExporter_CreateSequence(1, 0, 0, 0, 0, 24, 0, 0, 0, 0);
+    requireRepeat(layout && ImmExporter_CreateGroupLayer(layout, nullptr, "Reference", 1, 1, nullptr, nullptr,
+        0, 0, 0), "create project model placement");
+    const float vertices[] = {0,0,0, 1,0,0,1, 1,0,0, 0,1,0,1, 0,1,0, 0,0,1,1};
+    const uint32_t face[] = {0,1,2};
+    void *handle = nullptr;
+    ImmCore::piTArray<uint8_t> payload;
+    requireRepeat(ImmAuthoring_PrepareModel(vertices, 3, face, 1, &handle) == 0 &&
+        payload.Init(0, false) && static_cast<ImmModelHandle *>(handle)->asset->mesh.WriteToMemory(&payload),
+        "construct serialized triangle");
+    ImmAuthoring_ReleaseModel(handle);
+    ImmAuthoringProjectModel model{1, 2, payload.GetLength() - 1, payload.GetAddress(0)};
+    requireRepeat(ImmAuthoring_LoadProjectV2(layout, &model, 1) == IMM_AUTHORING_INVALID_ARGUMENT,
+        "reject a truncated mesh before creating a document");
+    ++model.size;
+    const int doc = ImmAuthoring_LoadProjectV2(layout, &model, 1);
+    ImmExporter_DestroySequence(layout);
+    std::vector<uint8_t> original(model.data, model.data + model.size);
+    payload.End();
+    requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }), "load project model");
+    ImmAuthoringRevisions state{sizeof(ImmAuthoringRevisions), 1};
+    const uint8_t *bytes = nullptr;
+    uint64_t size = 0;
+    uint32_t flags = 0;
+    requireRepeat(ImmAuthoring_GetRevisions(doc, &state) == 0 &&
+        ImmAuthoring_CaptureModelV1(doc, 1, state.presented + 1, &bytes, &size, &flags) != 0 && !bytes &&
+        ImmAuthoring_CaptureModelV1(doc, 1, state.presented, &bytes, &size, &flags) == 0 &&
+        flags == 2 && size == original.size() && !std::memcmp(bytes, original.data(), size),
+        "recover exact mesh and settings at the presented revision");
+    ImmAuthoring_ReleasePaintSave(bytes);
+    ImmAuthoringLayerPivot pivot{sizeof(ImmAuthoringLayerPivot), 1};
+    requireRepeat(ImmAuthoring_LayerGetPivot(doc, 1, &pivot) == 0, "read model pivot");
+    iPlayer().UnloadAllSync();
 }
 
 template <typename Wait>
@@ -2816,6 +2854,7 @@ int wmain(int argc, wchar_t ** argv)
     player.UnloadAllSync();
     checkPreparedStrokeAppend();
     checkProjectLayout(wait);
+    checkProjectMesh(wait);
     checkDirectPaint(wait);
     checkSplitHold(argv[1], wait);
     player.UnloadAllSync();
