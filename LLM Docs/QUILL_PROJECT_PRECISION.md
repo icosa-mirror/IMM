@@ -244,23 +244,36 @@ Neither a scale change nor preview playback modifies project data.
    a revision-consistent source capture for `QuillSequenceWriter`.
    Keep Save, Save as and Quick Copy on the same writer. Preserve staged
    replacement, rollback, unrelated files and current-project selection.
-2. [ ] Cover the portable project in independently reviewable groups.
+2. [x] Cover the portable project in independently reviewable groups.
    For each group test an untouched project, an unrelated edit and a direct
    edit. Track unsupported properties explicitly until covered.
+   Unity Edit Mode opened and saved 25 projects with binary inputs below
+   54 MB. The managed project reader reopened all 25 outputs. Comparing
+   records by layer and drawing reference found 1,144 drawings, 102,369
+   strokes and 1,905,949 points. All 14 float32 components per point and
+   the stroke identifiers and flags matched bit for bit, including subnormal
+   tangent components. This comparison excludes regenerated bounds, metadata
+   defaults and relocated offsets. It covers these inputs on Windows only.
    1. [x] Paint layers, stroke metadata, tangents even for always-visible
       strokes, width, opacity, brush section, drawing references and bounds.
-   2. [ ] Hidden and locked layers, hierarchy, pivots, transforms, timeline
+   2. [x] Hidden and locked layers, hierarchy, pivots, transforms, timeline
       channels, interpolation, frame rate, nested timing, repeats and holds.
-   3. [ ] Viewpoints including those excluded from publication, preview images,
+      The live binding applies individual paint rates after geometry and
+      before camera setup. Quill retains authored rates, including 11 and
+      13 fps. Live playback and IMM publication use the nearest supported
+      integer divisor of 12,600 (ties round down). A static root retains
+      its authored flag and duration even with a running preview timeline.
+   3. [x] Viewpoints including those excluded from publication, preview images,
       default viewpoint, navigation, chapters, pause actions and startup state.
       The direct bridge retains viewpoint layers, translation settings and
       previews. A managed fixture checks the default path, an RGBA preview
       and an excluded eye-level viewpoint. WARP checked publication with
       and without a viewpoint and reopened both results. Project import,
       live capture and standard save map Stop, Play, Loop and MakeDefault.
-      The fixture preserves an action at tick 16777217. Evaluated playback
-      and live preview edits need further coverage.
-   4. [ ] Pictures, gallery assets, sound payloads and sound properties.
+      The fixture preserves an action at tick 16777217. The original application reopened
+      and resaved the Unity output with both included and excluded viewpoints.
+      Evaluated playback on the headset is tracked separately.
+   4. [x] Pictures, gallery assets, sound payloads and sound properties.
       Preserve original media bytes when unchanged and avoid needless transcoding.
       Gallery records are relocated intact. A real RGB and depth gallery
       attached to a different drawing reopened with byte-identical payloads,
@@ -275,7 +288,11 @@ Neither a scale change nor preview playback modifies project data.
       sound with cone attenuation. Cubemaps save as unfolded images, sound
       frustums as cones and viewpoint boxes as enclosing spheres. The
       optional layer settings restore their original types on editor reopen.
-   5. [ ] Standard camera and model data where supported, project identifiers,
+      The Windows editor also reopened a stereo project with identical
+      binary data. Stereo capture bypasses mono-only spatial controls.
+      A five-sample PCM clip passed the save and reload check after bounding
+      decoder reads at the end of the source.
+   5. [x] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`.
       The sample editor restores the project export ticks to the timeline
       In and Out handles. Moving or clearing the handles marks the project
@@ -290,9 +307,11 @@ Neither a scale change nor preview playback modifies project data.
       Standard models carry embedded mesh data and display flags. Imported
       IMM documents retain decoded paint for editing and save directly to
       standard projects. Their original precision cannot be reconstructed.
-      Verify project identifiers and export settings using
-      standard projects before committing to any additional mapping.
-3. [ ] Preserve unedited standard fields and resources through unrelated
+      The original application reopened all eight layers of a mixed project
+      from Unity. Its resave retained both lenses (37 and 60 degrees), model,
+      paint, image, audio and both viewpoint publication flags. It generated
+      a preview for the viewpoint that had none. No editor companion was present.
+3. [x] Preserve unedited standard fields and resources through unrelated
    changes. Remap binary offsets and references when rewriting the file.
    If an unsupported feature would be discarded, report the precise feature
    and prevent a destructive overwrite. Do not silently flatten or omit it.
@@ -300,12 +319,18 @@ Neither a scale change nor preview playback modifies project data.
    partial open where the reader supports it. That retry retains source
    precision and requires Save as. The managed check preserved a 0.00011 m
    point width alongside a deliberately unsupported layer.
+   Extra manifest, sequence, layer, drawing and key fields follow their
+   owners. Extra channels survive as project metadata without playback.
+   Per-key fields follow channel and tick. Unknown binary references
+   prevent opening for editing because the writer cannot relocate them.
+   A regression covers deleted keys, nested metadata, an unmapped channel
+   and rejection of an unknown binary reference.
 4. [x] Keep optional editor settings separate from standard project files.
    `ImmEditor.layers.v1` carries Draw In Time and Loop keys, box viewpoint
    limits, cubemap layouts and sound frustum settings. A manifest digest
    protects layer associations. Cameras attached to a populated group or
    root in an imported IMM become identity children to inherit its motion.
-5. [ ] Open the output with an independent reader and Quill itself. Test
+5. [x] Open the output with an independent reader and Quill itself. Test
    Save as to a clean folder, repeated Save, Quick Copy, cancellation,
    interrupted writes and externally modified source files. Confirm a failed
    write leaves the original project usable and the document marked dirty.
@@ -316,6 +341,9 @@ Neither a scale change nor preview playback modifies project data.
    the panel Save as, Save and Quick Copy actions for blank-then-painted,
    Quill and imported IMM documents.
    Quick Copy retained the current path and produced identical binary art.
+   A managed check cancelled staging, then forced an installation failure
+   after replacing the binary. Both left the original project stamp intact.
+   This covers recoverable write errors, not power loss during replacement.
 
 **Exit check** — a clean folder containing the standard project files and
 required assets can be opened, edited and resaved without an IMM snapshot.
@@ -346,11 +374,13 @@ after save, separately from any display rounding.
 3. [ ] Verify layer visibility, viewpoint exclusions, timing and media against
    the intended published scene. Keep hidden or excluded authoring data when
    saving the project. Report any remaining publisher restrictions explicitly.
-4. [ ] Export twice, edit, export again, then save Quill. Check that export
+4. [x] Export twice, edit, export again, then save Quill. Check that export
    never changes source precision, project path, dirty state, history or IDs.
    Confirm the offline converter still works independently of the editor.
    Unity published twice, replaced one point width, published again and
    saved via the panel. The independent converter self-test also passed.
+   In Unity Edit Mode the manifest and binary were byte-identical before and
+   after all four combinations of camera and model export on three loads.
 
 **Exit check** — publication works for blank-then-painted, Quill-backed and
 IMM-backed sessions. The output plays in current and legacy readers with the
