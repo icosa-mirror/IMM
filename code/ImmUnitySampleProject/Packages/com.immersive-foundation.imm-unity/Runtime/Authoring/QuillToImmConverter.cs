@@ -713,7 +713,7 @@ namespace ImmPlayer.Authoring
                 default: throw new InvalidDataException($"Unknown transform flip {flip}.");
             }
         }
-        private static UnityEngine.Vector3 Vector(SharpQuill.Vector3 v) => new UnityEngine.Vector3(v.X, v.Y, v.Z);
+        private static UnityEngine.Vector3 Vector(SharpQuill.Vector3 v) => new QuillPaintProject.ProjectVector { Quill = v }.Unity;
         private static T Require<T>(ImmAuthoringResult<T> result, string path)
         {
             if (!result.Succeeded) throw new InvalidDataException($"{path}: {result.Message}");

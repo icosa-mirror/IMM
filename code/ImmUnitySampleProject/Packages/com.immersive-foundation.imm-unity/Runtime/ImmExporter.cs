@@ -112,15 +112,9 @@ namespace ImmPlayer.Exporter
     [StructLayout(LayoutKind.Sequential)]
     internal struct PointNative
     {
-        public float Px;
-        public float Py;
-        public float Pz;
-        public float Nx;
-        public float Ny;
-        public float Nz;
-        public float Dx;
-        public float Dy;
-        public float Dz;
+        public Vector3 Position;
+        public Vector3 Normal;
+        public Vector3 Direction;
         public float R;
         public float G;
         public float B;
@@ -579,15 +573,9 @@ namespace ImmPlayer.Exporter
         {
             PointNative native = new PointNative
             {
-                Px = point.Position.x,
-                Py = point.Position.y,
-                Pz = point.Position.z,
-                Nx = point.Normal.x,
-                Ny = point.Normal.y,
-                Nz = point.Normal.z,
-                Dx = point.Direction.x,
-                Dy = point.Direction.y,
-                Dz = point.Direction.z,
+                Position = point.Position,
+                Normal = point.Normal,
+                Direction = point.Direction,
                 R = point.Color.r,
                 G = point.Color.g,
                 B = point.Color.b,
@@ -613,15 +601,9 @@ namespace ImmPlayer.Exporter
         {
             return new PointNative
             {
-                Px = point.Position.x,
-                Py = point.Position.y,
-                Pz = point.Position.z,
-                Nx = point.Normal.x,
-                Ny = point.Normal.y,
-                Nz = point.Normal.z,
-                Dx = point.Direction.x,
-                Dy = point.Direction.y,
-                Dz = point.Direction.z,
+                Position = point.Position,
+                Normal = point.Normal,
+                Direction = point.Direction,
                 R = point.Color.r,
                 G = point.Color.g,
                 B = point.Color.b,

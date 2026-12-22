@@ -11,13 +11,21 @@ namespace ImmPlayer.Authoring
     // Quill properties that cannot be reconstructed from a published stroke.
     public sealed class QuillPaintProject : IDisposable
     {
+        // Scalar float conversions can flush subnormal components in Unity.
+        // Both vectors are sequential triples of single-precision coordinates.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+        internal struct ProjectVector
+        {
+            [System.Runtime.InteropServices.FieldOffset(0)] public Vector3 Quill;
+            [System.Runtime.InteropServices.FieldOffset(0)] public UnityEngine.Vector3 Unity;
+        }
+
         private readonly Sequence _metadata;
         private readonly ImmAuthoringDocument _document;
         private readonly Dictionary<long, Layer> _layers = new Dictionary<long, Layer>();
         private readonly Dictionary<long, Stroke> _headers = new Dictionary<long, Stroke>();
         private readonly HashSet<long> _edited = new HashSet<long>();
         private uint _highestStrokeId;
-
         internal LayerCamera SelectedCamera { get; private set; }
         public const string CameraEditsFile = QuillCameraEdits.FileName;
         public const string LayerEditsFile = QuillLayerEdits.FileName;
@@ -318,7 +326,7 @@ namespace ImmPlayer.Authoring
             if (changed) drawing.BoundingBox = drawing.Data.Strokes.Count == 0 ? new BoundingBox() : drawingBounds;
         }
 
-        private static Vector3 Vector(UnityEngine.Vector3 v) => new Vector3(v.x, v.y, v.z);
+        private static Vector3 Vector(UnityEngine.Vector3 v) => new ProjectVector { Unity = v }.Quill;
 
         // Retain the Quill headers for subsequent captures after ownership
         // of point storage has moved to the live document.

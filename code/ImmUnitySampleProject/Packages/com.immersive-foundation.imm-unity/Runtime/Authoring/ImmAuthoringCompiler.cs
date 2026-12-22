@@ -594,9 +594,7 @@ namespace ImmPlayer.Authoring
                 PaintPoint point = points[i];
                 result[i] = new PointNative
                 {
-                    Px = point.Position.x, Py = point.Position.y, Pz = point.Position.z,
-                    Nx = point.Normal.x, Ny = point.Normal.y, Nz = point.Normal.z,
-                    Dx = point.Direction.x, Dy = point.Direction.y, Dz = point.Direction.z,
+                    Position = point.Position, Normal = point.Normal, Direction = point.Direction,
                     R = point.Color.r, G = point.Color.g, B = point.Color.b, A = point.Alpha,
                     Width = point.Width, Length = point.Length, Time = point.Time
                 };

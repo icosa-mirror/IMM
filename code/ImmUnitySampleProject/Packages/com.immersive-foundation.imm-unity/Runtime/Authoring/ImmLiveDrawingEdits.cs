@@ -613,9 +613,7 @@ namespace ImmPlayer.Authoring
                 var p = source[i];
                 points[i] = new PaintPoint
                 {
-                    Position = new UnityEngine.Vector3(p.Px, p.Py, p.Pz),
-                    Normal = new UnityEngine.Vector3(p.Nx, p.Ny, p.Nz),
-                    Direction = new UnityEngine.Vector3(p.Dx, p.Dy, p.Dz),
+                    Position = p.Position, Normal = p.Normal, Direction = p.Direction,
                     Color = new UnityEngine.Color(p.R, p.G, p.B, p.A),
                     Alpha = p.A, Width = p.Width, Length = p.Length, Time = p.Time
                 };

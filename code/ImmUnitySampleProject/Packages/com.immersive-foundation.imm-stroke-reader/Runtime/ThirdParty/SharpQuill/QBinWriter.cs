@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -131,8 +132,20 @@ namespace SharpQuill
       Write(bbox.MaxZ);
     }
 
+    private readonly byte[] vertexBytes = new byte[14 * sizeof(float)];
+
     public void Write(Vertex vertex)
     {
+      if (BitConverter.IsLittleEndian)
+      {
+#if NET8_0_OR_GREATER
+        MemoryMarshal.Write(vertexBytes, in vertex);
+#else
+        MemoryMarshal.Write(vertexBytes, ref vertex);
+#endif
+        Write(vertexBytes);
+        return;
+      }
       Write(vertex.Position);
       Write(vertex.Normal);
       Write(vertex.Tangent);

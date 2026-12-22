@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -188,8 +189,23 @@ namespace SharpQuill
       return bbox;
     }
 
+    // Unity can flush subnormal float values to zero in ReadSingle. The
+    // sequential vertex record contains exactly fourteen little-endian floats.
+    private readonly byte[] vertexBytes = new byte[14 * sizeof(float)];
+
     private Vertex ReadVertex()
     {
+      if (BitConverter.IsLittleEndian)
+      {
+        int offset = 0;
+        while (offset < vertexBytes.Length)
+        {
+          int count = Read(vertexBytes, offset, vertexBytes.Length - offset);
+          if (count == 0) throw new EndOfStreamException("Truncated Quill vertex.");
+          offset += count;
+        }
+        return MemoryMarshal.Read<Vertex>(vertexBytes);
+      }
       Vertex v = new Vertex();
 
       v.Position = ReadVector3();
