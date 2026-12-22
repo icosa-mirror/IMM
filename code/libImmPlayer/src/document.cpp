@@ -2521,11 +2521,13 @@ namespace ImmPlayer
 
         // Capture under the player lock. No player-owned pointers survive encoding.
         out.source.assign(mMemoryData, mMemoryData + mMemorySize);
-        if (mSceneEdited && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras, CameraTrack::Mapping::File))
+        // Publishing remaps every resource and migrates old inline model descriptors.
+        const bool rewrite = mSceneEdited || out.publish;
+        if (rewrite && out.includeCameras && !mSequence.GetCameraTrack().Remap(mSequence.GetRoot(), out.cameras, CameraTrack::Mapping::File))
             return -4;
         out.backgroundEdited = mBackgroundEdited;
         if (mBackgroundEdited) out.background = mSequence.GetBackgroundColor();
-        if (mSceneEdited)
+        if (rewrite)
         {
             const auto *initial = mSequence.GetInitialSpawnAreaBaseline();
             if (initial) out.initialSpawn = initial->GetFullName()->GetS();
@@ -2541,7 +2543,7 @@ namespace ImmPlayer
                 for (uint32_t i = layer->GetNumChildren(); i > 0; --i)
                     pending.push_back(layer->GetChild(i - 1));
             }
-            if (mSceneEdited)
+            if (rewrite)
             {
                 // Layerdes has no base visibility bit. A visibility key cannot
                 // safely stand in for it when a separate animated track exists.
@@ -2572,7 +2574,7 @@ namespace ImmPlayer
                     node.soundDuration = sound->GetSourceDuration();
                     node.spatial = sound->GetSpatial();
                 }
-                if (node.type == Layer::Type::Model)
+                if (node.type == Layer::Type::Model && out.includeModels)
                 {
                     auto *model = static_cast<LayerModel *>(layer->GetImplementation());
                     if (!model) return -3;
@@ -2645,14 +2647,14 @@ namespace ImmPlayer
                 for (auto *parent = layer; parent; parent = parent->GetParent())
                     track.descriptors.push_back(parent->mSourceDescriptor);
             }
-            if (mSceneEdited)
+            if (rewrite)
                 out.nodes.back().trackCount = static_cast<uint32_t>(out.tracks.size()) - out.nodes.back().firstTrack;
             if (layer->GetType() != Layer::Type::Paint) continue;
             auto *paint = dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation());
-            if (!paint || (!paint->mSourceHeader && !mSceneEdited)) return -3;
+            if (!paint || (!paint->mSourceHeader && !rewrite)) return -3;
             const auto *asset = layer->GetAssetID() == UINT32_MAX ? nullptr : mSequence.GetAsset(layer->GetAssetID());
             if (!asset && paint->mSourceHeader) return -4;
-            if (mSceneEdited)
+            if (rewrite)
             {
                 out.nodes.back().paint = static_cast<uint32_t>(out.layers.size());
                 out.nodes.back().fps = paint->GetFrameRate();

@@ -3730,8 +3730,8 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Paint
     return 2;
 }
 
-extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SavePaintToMemory(
-    int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size)
+static int32_t iSaveImm(int32_t docId, uint64_t expectedRevision, bool publish, uint32_t flags,
+    const uint8_t **bytes, uint64_t *size)
 {
     if (!bytes || !size) return IMM_AUTHORING_INVALID_ARGUMENT;
     *bytes = nullptr;
@@ -3740,7 +3740,11 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SaveP
     if (state != IMM_AUTHORING_OK) return state;
     try
     {
+        if (flags & ~(IMM_PUBLISH_CAMERAS | IMM_PUBLISH_MODELS)) return IMM_AUTHORING_INVALID_ARGUMENT;
         ImmPlayer::Document::PaintSave snapshot;
+        snapshot.publish = publish;
+        snapshot.includeCameras = (flags & IMM_PUBLISH_CAMERAS) != 0;
+        snapshot.includeModels = (flags & IMM_PUBLISH_MODELS) != 0;
         int result = iPlayer().CapturePaintSave(docId, expectedRevision, snapshot);
         if (result) return result;
         ImmPaintSave::Bytes output;
@@ -3755,6 +3759,18 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SaveP
     }
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
     catch (...) { return IMM_AUTHORING_VALIDATION_FAILED; }
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SavePaintToMemory(
+    int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size)
+{
+    return iSaveImm(docId, expectedRevision, false, IMM_PUBLISH_CAMERAS | IMM_PUBLISH_MODELS, bytes, size);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_PublishImmV1(
+    int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint8_t **bytes, uint64_t *size)
+{
+    return iSaveImm(docId, expectedRevision, true, flags, bytes, size);
 }
 
 extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_ReleasePaintSave(const uint8_t *bytes)

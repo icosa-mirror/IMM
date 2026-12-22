@@ -163,10 +163,10 @@ inline int writeScene(const Snapshot &snapshot, const std::vector<Resource> &ass
         }
         const bool hasAsset = node.asset != UINT32_MAX || node.paint != UINT32_MAX || !node.wav.empty() || node.image || !node.model.empty() ||
             (!node.descriptor && node.type == LayerType::SpawnArea);
-        if (model && (!hasAsset || !models.Add({id, uint32_t(resources.size()), node.modelShading, node.modelWireframe})))
+        if (model && snapshot.includeModels && (!hasAsset || !models.Add({id, uint32_t(resources.size()), node.modelShading, node.modelWireframe})))
             return IMM_AUTHORING_VALIDATION_FAILED;
         append(out, hasAsset && !model ? static_cast<uint32_t>(resources.size()) : UINT32_MAX);
-        if (hasAsset) resources.push_back(id);
+        if (hasAsset && (!model || snapshot.includeModels)) resources.push_back(id);
         size_t sourceData = 0;
         if (!appendTimeline(out, snapshot, node, sourceData) || sourceData > sourceEnd)
             return IMM_AUTHORING_UNSUPPORTED;

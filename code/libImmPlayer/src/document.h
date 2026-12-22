@@ -267,6 +267,7 @@ namespace ImmPlayer {
         struct PaintSave
         {
             ImmCore::CameraTrack cameras;
+            bool publish = false, includeCameras = true, includeModels = true;
             bool backgroundEdited = false;
             ImmCore::vec3 background = ImmCore::vec3(0.0f);
             struct Drawing

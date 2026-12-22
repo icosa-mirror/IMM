@@ -607,6 +607,10 @@ namespace ImmPlayer.Authoring
             out IntPtr bytes, out ulong size);
 
         [DllImport(Library)]
+        private static extern int ImmAuthoring_PublishImmV1(int document, ulong revision, uint flags,
+            out IntPtr bytes, out ulong size);
+
+        [DllImport(Library)]
         private static extern void ImmAuthoring_ReleasePaintSave(IntPtr bytes);
 
         public static bool SupportsPaintSave => SaveVersion >= 1;
@@ -627,12 +631,28 @@ namespace ImmPlayer.Authoring
         /// base layers before saving. Animated visibility is independent of base visibility.
         /// Returns native result codes. File errors throw. An existing destination is never overwritten.</summary>
         public static int SavePaintCopy(int document, ulong revision, string path)
+            => SaveCopy(document, revision, path, null);
+
+        /// <summary>Publish playback content. Optional extensions leave ordinary groups in legacy players.</summary>
+        public static int PublishImm(int document, ulong revision, string path, bool cameras = true, bool models = true)
+            => SaveCopy(document, revision, path, (cameras ? 1u : 0u) | (models ? 2u : 0u));
+
+        private static int SaveCopy(int document, ulong revision, string path, uint? publishFlags)
         {
             if (string.IsNullOrWhiteSpace(path)) return InvalidArgument;
             if (!SupportsPaintSave) return Unsupported;
             string destination = Path.GetFullPath(path);
             string temp = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());
-            int result = ImmAuthoring_SavePaintToMemory(document, revision, out IntPtr bytes, out ulong size);
+            IntPtr bytes;
+            ulong size;
+            int result;
+            try
+            {
+                result = publishFlags.HasValue
+                    ? ImmAuthoring_PublishImmV1(document, revision, publishFlags.Value, out bytes, out size)
+                    : ImmAuthoring_SavePaintToMemory(document, revision, out bytes, out size);
+            }
+            catch (EntryPointNotFoundException) { return Unsupported; }
             if (result != 0) return result;
             bool created = false;
             try

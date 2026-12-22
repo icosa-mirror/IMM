@@ -880,6 +880,25 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(_wfopen_s(&output, L"scene-save.imm", L"wb") == 0 &&
         fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write scene");
     ImmAuthoring_ReleasePaintSave(saved);
+    uint64_t publishedSizes[4]{};
+    for (uint32_t flags = 0; flags < 4; ++flags)
+    {
+        requireRepeat(ImmAuthoring_PublishImmV1(doc, colorRevision.presented, flags, &saved, &savedSize) == 0,
+            "publish selected IMM extensions");
+        publishedSizes[flags] = savedSize;
+        auto has = [&](const char *s) {
+            return std::search(saved, saved + savedSize, s, s + std::strlen(s)) != saved + savedSize;
+        };
+        requireRepeat(!has("Quill.Model") && has("Models  ") == bool(flags & IMM_PUBLISH_MODELS) &&
+            has("Cameras ") == bool(flags & IMM_PUBLISH_CAMERAS), "skippable extension flags and fallback groups");
+        const auto file = std::wstring(L"published-") + std::to_wstring(flags) + L".imm";
+        requireRepeat(_wfopen_s(&output, file.c_str(), L"wb") == 0 &&
+            fwrite(saved, 1, savedSize, output) == savedSize && fclose(output) == 0, "write published fixture");
+        ImmAuthoring_ReleasePaintSave(saved);
+    }
+    requireRepeat(publishedSizes[2] > publishedSizes[0] + meshBytes &&
+        publishedSizes[3] - publishedSizes[2] == publishedSizes[1] - publishedSizes[0],
+        "excluding meshes removes their payload independently of cameras");
     requireRepeat(ImmAuthoring_LayerDestroy(doc, modelId) == 0, "queue reference removal");
     present();
     requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&

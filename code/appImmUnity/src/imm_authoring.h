@@ -544,6 +544,11 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PaintSaveVersion(vo
 // fails with UNSUPPORTED. The caller owns the buffer until ReleasePaintSave.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SavePaintToMemory(
     int32_t docId, uint64_t expectedRevision, const uint8_t **bytes, uint64_t *size);
+// Explicit playback export. Excluded tracks retain ordinary animated groups,
+// without the corresponding extension or mesh bytes. Release with ReleasePaintSave.
+enum { IMM_PUBLISH_CAMERAS = 1, IMM_PUBLISH_MODELS = 2 };
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PublishImmV1(
+    int32_t docId, uint64_t expectedRevision, uint32_t flags, const uint8_t **bytes, uint64_t *size);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleasePaintSave(const uint8_t *bytes);
 
 // Available on static paint loaded with source retention. UINT32_MAX queries drawing
