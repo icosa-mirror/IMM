@@ -22,6 +22,19 @@ the existing playback-only memory layout, loading behaviour and rendering cost.
 New, Open, Save, Save as and Quick Copy use the direct Quill project path.
 Export IMM creates a separate playback copy.
 
+1. [x] Restore the active paint and transform layers, tool, supported brush
+   settings, Colorize blend mode and palette from State.json.
+2. [x] Import a second standard project as one group while keeping the
+   current scene and save destination. See [project operations](../docs/editor-projects.md)
+   for memory, undo and project-wide setting boundaries.
+3. [x] Use the supported frame-rate steps for playback, rounding ties up.
+   Preserve unedited legacy rates in the project.
+4. [ ] Review the [Tools workflow](https://quill.art/tutorials_tools.html)
+   across painting, selection, sculpting and animation. The first pass
+   covered tool and blend-mode persistence and the two selection scopes.
+   Next follow a selected set of strokes through a duplicate transform,
+   sculpting and a change of animation frame.
+
 ### VR artist workflow checklist
 
 Get the common paint and animation workflows working end to end first.
