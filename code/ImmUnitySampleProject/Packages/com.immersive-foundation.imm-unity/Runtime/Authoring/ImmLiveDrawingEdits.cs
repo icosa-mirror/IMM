@@ -716,6 +716,25 @@ namespace ImmPlayer.Authoring
             public uint Reserved1;
         }
 
+        [DllImport(Library)]
+        private static extern int ImmAuthoring_LoadPaintV1(uint rate, uint repeatCount, uint drawingCount,
+            uint frameCount, [In] uint[] frames, float red, float green, float blue);
+
+        internal static int LoadPaint(uint rate, uint repeatCount, uint drawingCount, uint[] frames,
+            UnityEngine.Color background)
+        {
+            if (frames == null || frames.Length == 0) return InvalidArgument;
+            try
+            {
+                return ImmAuthoring_LoadPaintV1(rate, repeatCount, drawingCount, (uint)frames.Length,
+                    frames, background.r, background.g, background.b);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                throw new NotSupportedException("Direct Quill editing requires an updated native IMM plugin.");
+            }
+        }
+
         [DllImport(Library, EntryPoint = "ImmAuthoring_Attach")]
         public static extern int Attach(int document);
 

@@ -700,7 +700,22 @@ namespace ImmPlayer
                 LogError($"Failed to load document from: {filePath}");
                 return null;
             }
+            return RegisterDocument(docId, filePath);
+        }
 
+        // The document starts hidden. Its owner submits the editable drawing
+        // sources after attachment and shows it only after presentation.
+        internal ImmDocument CreateEditablePaint(string projectPath, uint rate, uint repeatCount,
+            uint drawingCount, uint[] frames, Color background)
+        {
+            if (!_isInitialized) throw new InvalidOperationException("IMM Player is not initialized.");
+            int id = Authoring.ImmLiveDrawingEdits.LoadPaint(rate, repeatCount, drawingCount, frames, background);
+            if (id < 0) throw new InvalidOperationException($"Cannot create an editable paint document ({id}).");
+            return RegisterDocument(id, projectPath);
+        }
+
+        private ImmDocument RegisterDocument(int docId, string filePath)
+        {
             ImmDocument doc = new ImmDocument(docId, filePath);
             _loadedDocuments[docId] = doc;
 

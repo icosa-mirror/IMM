@@ -63,11 +63,12 @@ namespace ImmPlayer.Authoring
 
         // The caller owns an empty staging directory. Materialize Quill vertices
         // only for the duration of this write, including always-visible tangents.
-        internal void WriteToStage(string stage)
+        internal void WriteToStage(string stage) => WriteToStage(stage, Capture(), false);
+
+        internal void WriteToStage(string stage, ImmAuthoringSnapshot snapshot, bool refreshBounds)
         {
             if (Directory.EnumerateFileSystemEntries(stage).Any())
                 throw new IOException("Choose an empty staging folder.");
-            var snapshot = Capture();
             var layer = snapshot.Layers.Single();
             var paint = (LayerPaint)_metadata.RootLayer.Children[0];
             var drawings = layer.Drawings;
@@ -87,7 +88,7 @@ namespace ImmPlayer.Authoring
                         var stroke = _headers[source.Id].Clone();
                         var bounds = new BoundingBox();
                         bounds.Reset();
-                        bool edited = _edited.Contains(source.Id);
+                        bool edited = refreshBounds || _edited.Contains(source.Id);
                         foreach (var p in source.Points)
                         {
                             var position = Vector(p.Position);
@@ -114,6 +115,9 @@ namespace ImmPlayer.Authoring
 
         private static Vector3 Vector(UnityEngine.Vector3 v) => new Vector3(v.x, v.y, v.z);
 
-        public void Dispose() => _document.Dispose();
+        // Retain the Quill headers for subsequent captures after ownership
+        // of point storage has moved to the live document.
+        internal void ReleaseManagedPoints() => _document.Dispose();
+        public void Dispose() => ReleaseManagedPoints();
     }
 }

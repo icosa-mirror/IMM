@@ -114,8 +114,8 @@ point outside the drawing also updated both saved bounding boxes.
 This internal path shares converter validation and its current restrictions,
 including the point-count limit. The graph is a source for the native bridge.
 Do not keep a second editable graph after native handoff. The sample UI still
-uses the existing importer. Native document creation, on-screen comparison,
-in-place project saves, real Quill acceptance and device measurements remain open.
+uses the existing importer. On-screen comparison, in-place project saves,
+real Quill acceptance and device measurements remain open.
 
 1. [ ] Start with one static paint layer. Read a standard Quill drawing with
    SharpQuill, create the editable sources directly, display it, modify one
@@ -128,12 +128,21 @@ in-place project saves, real Quill acceptance and device measurements remain ope
    resources, drawing references and source points without requiring
    `mMemoryData` or an IMM placeholder. Reuse existing prepared and presented
    revision handling, renderer registration, cancellation and disposal.
+   [Native Windows WARP check](../code/appImmUnity/tests/authoring_repeat_cabi_test.cpp)
+   passed for a hidden single-layer document created without IMM bytes.
+   The copied frame map retained a held drawing and a separate drawing.
+   Both the initial submission and a subsequent width edit produced exact
+   source point readback after presentation. General hierarchy support remains open.
 4. [ ] Extend [the native interface](../code/appImmUnity/src/imm_authoring.h)
    and [shared Unity bindings](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/ImmLiveDrawingEdits.cs)
    only where needed. Use versioned, additive calls, bounded transfers per
    drawing or batch, explicit lifetimes and capability checks. Avoid one
    native call per point. Older plugins must report unavailable editing
    before opening a project through a lossy fallback.
+   [QuillPaintBinding](../code/ImmUnitySampleProject/Packages/com.immersive-foundation.imm-unity/Runtime/Authoring/QuillPaintBinding.cs)
+   uses the new load entry point and existing drawing batches. Compiled
+   against Unity's editor references. Live capture still assumes unchanged
+   topology and reads one stroke per call.
 5. [ ] Keep the existing `RetainStrokePoints` default off. Enable retained
    sources explicitly for editable documents. Keep host-owned generated
    tracks working without a second copy of all host data.
