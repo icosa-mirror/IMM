@@ -176,10 +176,15 @@ namespace ImmPlayer.Authoring
                 throw new IOException("Choose an empty staging folder.");
             try
             {
+                var sources = new Dictionary<LayerPaint, IReadOnlyList<ImmAuthoringDrawingSnapshot>>();
                 foreach (var layer in snapshot.Layers)
                 {
                     if (layer.Type == ImmAuthoringLayerType.Paint)
-                        Populate((LayerPaint)_layers[layer.Id], layer.Drawings, layer.FrameDrawingIds, refreshBounds);
+                    {
+                        var paint = (LayerPaint)_layers[layer.Id];
+                        sources.Add(paint, layer.Drawings);
+                        SetExposures(paint, layer.Drawings.Select(d => d.Id).ToArray(), layer.FrameDrawingIds, refreshBounds);
+                    }
                     else if (_layers[layer.Id] is LayerPicture picture)
                         picture.Data.Pixels = layer.Properties.PictureImage.CopyData();
                     else if (_layers[layer.Id] is LayerSound sound)
@@ -188,69 +193,68 @@ namespace ImmPlayer.Authoring
                         sound.Data = QBinReader.WrapPcm16(pcm.SampleRate, pcm.Channels, pcm.CopyData());
                     }
                 }
-                QuillSequenceWriter.Write(_metadata, stage);
+                QuillSequenceWriter.Write(_metadata, stage, (paint, i) =>
+                    PopulateDrawing(paint.Drawings[i], sources[paint][i], refreshBounds));
                 CameraEdits?.Write(stage, CameraAspect);
             }
             finally
             {
-                foreach (var paint in _layers.Values.OfType<LayerPaint>())
-                    foreach (var drawing in paint.Drawings) drawing.Data = null;
                 foreach (var image in _layers.Values.OfType<LayerPicture>()) image.Data.Pixels = null;
                 foreach (var sound in _layers.Values.OfType<LayerSound>()) sound.Data = null;
             }
         }
 
-        internal void Populate(LayerPaint paint, IReadOnlyList<ImmAuthoringDrawingSnapshot> drawings,
-            IReadOnlyList<long> frames, bool refreshBounds)
+        internal static void SetExposures(LayerPaint paint, IReadOnlyList<long> drawings,
+            IReadOnlyList<long> frames, bool rebuild)
         {
             var indices = new Dictionary<long, int>();
-            for (int i = 0; i < drawings.Count; ++i) indices.Add(drawings[i].Id, i);
+            for (int i = 0; i < drawings.Count; ++i) indices.Add(drawings[i], i);
             paint.Frames = frames.Select(id => indices[id]).ToList();
-            if (refreshBounds)
-                paint.Drawings = drawings.Select(_ => new Drawing()).ToList();
-            for (int index = 0; index < drawings.Count; ++index)
+            if (rebuild) paint.Drawings = drawings.Select(_ => new Drawing()).ToList();
+            if (paint.Drawings.Count != drawings.Count) throw new InvalidDataException("Drawing table changed.");
+        }
+
+        internal void PopulateDrawing(Drawing drawing, ImmAuthoringDrawingSnapshot snapshot, bool refreshBounds)
+        {
+            drawing.Data = new DrawingData();
+            var drawingBounds = new BoundingBox();
+            drawingBounds.Reset();
+            bool changed = refreshBounds;
+            foreach (var source in snapshot.Strokes)
             {
-                var drawing = paint.Drawings[index];
-                drawing.Data = new DrawingData();
-                var drawingBounds = new BoundingBox();
-                drawingBounds.Reset();
-                bool changed = refreshBounds;
-                foreach (var source in drawings[index].Strokes)
+                if (!_headers.TryGetValue(source.Id, out var header))
                 {
-                    if (!_headers.TryGetValue(source.Id, out var header))
-                    {
-                        header = new Stroke { Id = AllocateId() };
-                        _headers.Add(source.Id, header);
-                    }
-                    var stroke = header.Clone();
-                    stroke.BrushType = source.BrushSection switch
-                    {
-                        BrushSectionType.Segment => BrushType.Ribbon,
-                        BrushSectionType.Circle => BrushType.Cylinder,
-                        BrushSectionType.Ellipse => BrushType.Ellipse,
-                        BrushSectionType.Square => BrushType.Cube,
-                        _ => throw new NotSupportedException("Unsupported Quill brush shape.")
-                    };
-                    stroke.DisableRotationalOpacity = source.Visibility == VisibilityType.Always;
-                    var bounds = new BoundingBox();
-                    bounds.Reset();
-                    bool edited = refreshBounds || _edited.Contains(source.Id);
-                    foreach (var p in source.Points)
-                    {
-                        var position = Vector(p.Position);
-                        if (edited) bounds.Expand(position);
-                        stroke.Vertices.Add(new Vertex(position, Vector(p.Normal), Vector(p.Direction),
-                            new Color(p.Color.r, p.Color.g, p.Color.b), p.Alpha, p.Width));
-                    }
-                    // BoundingBox is a struct. Mutating a copy returned by
-                    // the property would leave stale bounds in the project.
-                    if (edited) stroke.BoundingBox = bounds;
-                    changed |= edited;
-                    drawingBounds.Expand(stroke.BoundingBox);
-                    drawing.Data.Strokes.Add(stroke);
+                    header = new Stroke { Id = AllocateId() };
+                    _headers.Add(source.Id, header);
                 }
-                if (changed) drawing.BoundingBox = drawing.Data.Strokes.Count == 0 ? new BoundingBox() : drawingBounds;
+                var stroke = header.Clone();
+                stroke.BrushType = source.BrushSection switch
+                {
+                    BrushSectionType.Segment => BrushType.Ribbon,
+                    BrushSectionType.Circle => BrushType.Cylinder,
+                    BrushSectionType.Ellipse => BrushType.Ellipse,
+                    BrushSectionType.Square => BrushType.Cube,
+                    _ => throw new NotSupportedException("Unsupported Quill brush shape.")
+                };
+                stroke.DisableRotationalOpacity = source.Visibility == VisibilityType.Always;
+                var bounds = new BoundingBox();
+                bounds.Reset();
+                bool edited = refreshBounds || _edited.Contains(source.Id);
+                foreach (var p in source.Points)
+                {
+                    var position = Vector(p.Position);
+                    if (edited) bounds.Expand(position);
+                    stroke.Vertices.Add(new Vertex(position, Vector(p.Normal), Vector(p.Direction),
+                        new Color(p.Color.r, p.Color.g, p.Color.b), p.Alpha, p.Width));
+                }
+                // BoundingBox is a struct. Mutating a copy returned by
+                // the property would leave stale bounds in the project.
+                if (edited) stroke.BoundingBox = bounds;
+                changed |= edited;
+                drawingBounds.Expand(stroke.BoundingBox);
+                drawing.Data.Strokes.Add(stroke);
             }
+            if (changed) drawing.BoundingBox = drawing.Data.Strokes.Count == 0 ? new BoundingBox() : drawingBounds;
         }
 
         private static Vector3 Vector(UnityEngine.Vector3 v) => new Vector3(v.x, v.y, v.z);

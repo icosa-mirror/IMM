@@ -202,6 +202,7 @@ namespace ImmPlayer.Authoring
                 views.Add(Live.GetSpawnAreaLayerId(Id, i), i);
             var paths = new Dictionary<int, string>();
             var ids = new HashSet<uint>();
+            var sources = new Dictionary<SharpQuill.LayerPaint, (int Layer, long[] Drawings)>();
             try
             {
                 sequence.BackgroundColor = new SharpQuill.Color(background.r, background.g, background.b);
@@ -240,7 +241,8 @@ namespace ImmPlayer.Authoring
                     }
                     captureLayer(info.Id, layer);
                     paths.Add(info.Id, info.Id == native[0].Id ? layer.Name : $"{paths[info.ParentId]}/{layer.Name}");
-                    if (layer is SharpQuill.LayerPaint paint) ReadPaint(info, paint, revision, ids);
+                    if (layer is SharpQuill.LayerPaint paint)
+                        sources.Add(paint, (info.Id, ReadExposures(info, paint)));
                     if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
                     if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
                     if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
@@ -255,13 +257,17 @@ namespace ImmPlayer.Authoring
                     sequence.DefaultViewpoint = path;
                 }
                 CheckRevision(revision);
-                SharpQuill.QuillSequenceWriter.Write(sequence, stage);
+                SharpQuill.QuillSequenceWriter.Write(sequence, stage, (paint, index) =>
+                {
+                    var source = sources[paint];
+                    var snapshot = ReadDrawing(source.Layer, (ulong)source.Drawings[index], revision, ids);
+                    _project.PopulateDrawing(paint.Drawings[index], snapshot, true);
+                });
+                CheckRevision(revision);
                 cameraEdits?.Write(stage, _project.CameraAspect);
             }
             finally
             {
-                foreach (var paint in active.Values.OfType<SharpQuill.LayerPaint>())
-                    foreach (var drawing in paint.Drawings) drawing.Data = null;
                 foreach (var picture in active.Values.OfType<SharpQuill.LayerPicture>())
                     if (picture.Data != null) picture.Data.Pixels = null;
                 foreach (var sound in active.Values.OfType<SharpQuill.LayerSound>()) sound.Data = null;
@@ -347,32 +353,37 @@ namespace ImmPlayer.Authoring
                 throw new InvalidOperationException("Wait for the pending paint edit before saving.");
         }
 
-        private void ReadPaint(ImmDocument.LayerInfo info, SharpQuill.LayerPaint paint,
-            ulong revision, HashSet<uint> ids)
+        private long[] ReadExposures(ImmDocument.LayerInfo info, SharpQuill.LayerPaint paint)
         {
-            var drawings = new ImmAuthoringDrawingSnapshot[info.PaintNumDrawings];
+            var drawings = new long[info.PaintNumDrawings];
             var frames = new long[info.PaintNumFrames];
             for (int i = 0; i < drawings.Length; ++i)
             {
                 Check(Live.GetDrawing(Id, info.Id, i, out var drawing));
-                Check(Live.GetDrawingInfo(Id, info.Id, drawing, revision, out var data));
-                var strokes = new ImmAuthoringStrokeSnapshot[data.StrokeCount];
-                for (int s = 0; s < strokes.Length; ++s)
-                {
-                    Check(Live.ReadStroke(Id, info.Id, drawing, revision, s, out var stroke, out _));
-                    if (stroke.SourceId == 0 || !ids.Add(stroke.SourceId))
-                        throw new InvalidOperationException("A project stroke is missing a unique source ID.");
-                    strokes[s] = new ImmAuthoringStrokeSnapshot(stroke.SourceId, (long)drawing,
-                        stroke.Brush, stroke.Visibility, stroke.Points);
-                }
-                drawings[i] = new ImmAuthoringDrawingSnapshot((long)drawing, info.Id, strokes);
+                drawings[i] = (long)drawing;
             }
             for (int i = 0; i < frames.Length; ++i)
             {
                 Check(Live.GetFrameDrawing(Id, info.Id, i, out var drawing));
                 frames[i] = (long)drawing;
             }
-            _project.Populate(paint, drawings, frames, true);
+            QuillPaintProject.SetExposures(paint, drawings, frames, true);
+            return drawings;
+        }
+
+        private ImmAuthoringDrawingSnapshot ReadDrawing(int layer, ulong drawing, ulong revision, HashSet<uint> ids)
+        {
+            Check(Live.GetDrawingInfo(Id, layer, drawing, revision, out var data));
+            var strokes = new ImmAuthoringStrokeSnapshot[data.StrokeCount];
+            for (int s = 0; s < strokes.Length; ++s)
+            {
+                Check(Live.ReadStroke(Id, layer, drawing, revision, s, out var stroke, out _));
+                if (stroke.SourceId == 0 || !ids.Add(stroke.SourceId))
+                    throw new InvalidOperationException("A project stroke is missing a unique source ID.");
+                strokes[s] = new ImmAuthoringStrokeSnapshot(stroke.SourceId, (long)drawing,
+                    stroke.Brush, stroke.Visibility, stroke.Points);
+            }
+            return new ImmAuthoringDrawingSnapshot((long)drawing, layer, strokes);
         }
     }
 }

@@ -15,7 +15,10 @@ namespace SharpQuill
   /// </summary>
   public static class QuillSequenceWriter
   {
-    public static void Write(Sequence seq, string path)
+    public static void Write(Sequence seq, string path) => Write(seq, path, null);
+
+    // A source-backed editor materializes only the drawing about to be written.
+    public static void Write(Sequence seq, string path, Action<LayerPaint, int> populateDrawing)
     {
       if (string.IsNullOrEmpty(path))
         throw new InvalidOperationException();
@@ -38,7 +41,15 @@ namespace SharpQuill
       {
         QBinWriter qbinWriter = new QBinWriter(qbinStream);
         WriteLastStrokeId(seq, qbinWriter);
-        WriteLayerData(seq.RootLayer, qbinWriter);
+        WriteLayerData(seq.RootLayer, qbinWriter, populateDrawing);
+        if (populateDrawing != null)
+        {
+          // New strokes can acquire IDs while streaming the drawings.
+          long end = qbinStream.Position;
+          qbinStream.Position = 0;
+          WriteLastStrokeId(seq, qbinWriter);
+          qbinStream.Position = end;
+        }
         if (seq.Gallery != null)
         {
           var offsets = new Dictionary<byte[], long>();
@@ -492,14 +503,14 @@ namespace SharpQuill
     /// Recursive function to write paint/picture/sound/preview data and update the layers offsets.
     /// This is called with the root layer and will write all the data for the sequence.
     /// </summary>
-    private static void WriteLayerData(Layer layer, QBinWriter qbinWriter)
+    private static void WriteLayerData(Layer layer, QBinWriter qbinWriter, Action<LayerPaint, int> populateDrawing)
     {
       if (layer.Type == LayerType.Group)
       {
         foreach (Layer l in ((LayerGroup)layer).Children)
         {
           if (l != null)
-            WriteLayerData(l, qbinWriter);
+            WriteLayerData(l, qbinWriter, populateDrawing);
         }
       }
       else if (layer is LayerPicture picture)
@@ -521,12 +532,21 @@ namespace SharpQuill
           qbinWriter.Write(viewpoint.PreviewData);
         }
       }
-      else if (layer.Type == LayerType.Paint)
+      else if (layer is LayerPaint paint)
       {
-        foreach (Drawing drawing in ((LayerPaint)layer).Drawings)
+        for (int i = 0; i < paint.Drawings.Count; ++i)
         {
-          drawing.DataFileOffset = qbinWriter.BaseStream.Position;
-          qbinWriter.Write(drawing.Data);
+          Drawing drawing = paint.Drawings[i];
+          try
+          {
+            populateDrawing?.Invoke(paint, i);
+            drawing.DataFileOffset = qbinWriter.BaseStream.Position;
+            qbinWriter.Write(drawing.Data);
+          }
+          finally
+          {
+            if (populateDrawing != null) drawing.Data = null;
+          }
         }
       }
     }
