@@ -34,7 +34,7 @@ namespace ImmPlayer
         private void WriteProjectStage(string stage)
         {
             N.Check(N.ImmAuthoring_GetBackgroundColor(Doc, out float r, out float g, out float b));
-            var supplemental = new QuillAnimationEdits();
+            var supplemental = new QuillLayerEdits();
             boundProject.WriteToStage(stage, revisions.Presented,
                 (id, layer) => CaptureProjectLayer(id, layer, supplemental), new Color(r, g, b), supplemental);
         }
@@ -46,7 +46,7 @@ namespace ImmPlayer
 
         private static long ProjectTicks(double seconds) => checked((long)Math.Round(seconds * 12600));
 
-        private void CaptureProjectLayer(int id, Q.Layer layer, QuillAnimationEdits supplemental)
+        private void CaptureProjectLayer(int id, Q.Layer layer, QuillLayerEdits supplemental)
         {
             layer.Name = N.ReadName(Doc, id);
             layer.Locked = workspaceLocked.Contains(id);
@@ -179,7 +179,7 @@ namespace ImmPlayer
                     if (restored && !directQuillEditing) return null;
                     if (stale && !allowPartial) return null;
                     bool supplemental = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile)) ||
-                        File.Exists(Path.Combine(folder, QuillPaintProject.AnimationEditsFile));
+                        File.Exists(Path.Combine(folder, QuillPaintProject.LayerEditsFile));
                     if (directQuillEditing && (!allowPartial || stale || supplemental))
                     {
                         if (!ImmLiveDrawingEdits.SupportsProjectEditing)
@@ -187,7 +187,7 @@ namespace ImmPlayer
                         sourceStamp = ImmProjectFiles.ProjectStamp(folder);
                         job.Token.ThrowIfCancellationRequested();
                         project = new QuillPaintProject(folder, options);
-                        stale |= project.StaleCameraEdits || project.StaleAnimationEdits;
+                        stale |= project.StaleCameraEdits || project.StaleLayerEdits;
                         return null;
                     }
                     return QuillToImmConverter.ConvertProject(folder, output, allowPartial, options);

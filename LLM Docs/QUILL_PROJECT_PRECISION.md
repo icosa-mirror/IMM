@@ -275,7 +275,9 @@ Neither a scale change nor preview playback modifies project data.
       PCM16 mono and stereo sources now enter the native document directly.
       The writer reads the original PCM, gain, loop and spatial settings.
       WARP checks exact samples and the managed fixture checks a positional
-      sound with cone attenuation. Frustum sound modifiers remain unsupported.
+      sound with cone attenuation. Cubemaps save as unfolded images, sound
+      frustums as cones and viewpoint boxes as enclosing spheres. The
+      optional layer settings restore their original types on editor reopen.
    5. [ ] Standard camera and model data where supported, project identifiers,
       export settings and `State.json`.
       The direct path maps standard camera layers to animated native groups,
@@ -310,7 +312,7 @@ Neither a scale change nor preview playback modifies project data.
    Windows Unity migrated four matching legacy companions and a standalone
    paint project. All five standard projects reopened and saved again with
    identical binary payloads and layer types. The supplementary
-   `ImmEditor.animation.v1` carries Draw In Time and Loop keys with their
+   `ImmEditor.layers.v1` carries Draw In Time and Loop keys with their
    original timing and values. A manifest digest protects layer associations.
    Without companions, standard animation, artwork, models and cameras remain.
 6. [ ] Open the output with an independent reader and Quill itself. Test

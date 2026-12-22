@@ -237,17 +237,26 @@ internal static class ProjectPrecisionChecks
             cameraCopy.WriteToStage(stage);
             var track = new QuillCameraEdits(new[] { 16f / 9, 4f / 3 }, new[] { (16800001L, 1), (16800002L, 0) });
             track.Write(stage, cameraCopy.CameraAspect);
-            var extras = new QuillAnimationEdits();
+            var extras = new QuillLayerEdits();
             extras.Add(Paint(cameraCopy.Metadata), ImmAuthoringAnimationProperty.DrawInTime,
                 ImmAuthoringInterpolation.Linear, 525, 0.123456789012345);
             extras.Add(cameraCopy.Metadata.RootLayer, ImmAuthoringAnimationProperty.Loop,
                 ImmAuthoringInterpolation.None, 1050, 1);
+            var children = cameraCopy.Metadata.RootLayer.Children.OfType<LayerGroup>().Single().Children;
+            extras.ViewBox(children.OfType<LayerViewpoint>().First(), 1, 2, 3, 4, 5, 6);
+            extras.Cubemap(children.OfType<LayerPicture>().Single(), true);
+            extras.Frustum(children.OfType<LayerSound>().Single(), 0.6f);
             extras.Write(stage, cameraCopy.Metadata.RootLayer);
         });
         using var withCuts = new QuillPaintProject(cutFolder);
         Require(withCuts.CameraEdits.Cuts[0] == (16800001L, 1) && withCuts.CameraEdits.Aspects[0] == 16f / 9 &&
             withCuts.SelectedCamera?.FOV == 37, "Camera overrides changed the standard project lens.");
         var tracks = withCuts.Capture();
+        Require(tracks.Layers.Any(l => l.Properties.SpawnAreaVolume == ImmPlayer.Exporter.ExportSpawnAreaVolume.Box &&
+                l.Properties.SpawnAreaVolumeExtent.y == 5) &&
+            tracks.Layers.Any(l => l.Properties.PictureType == ImmPlayer.Exporter.ExportPictureType.Image360CubemapCrossMono) &&
+            tracks.Layers.Any(l => l.Properties.Sound.Modifier == ImmPlayer.Exporter.ExportSoundModifierType.DirectionalFrustum &&
+                l.Properties.Sound.AngleInY == 0.6f), "Supplemental layer settings lost.");
         Require(tracks.RootAnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Loop &&
             k.Value.BoolValue && k.TimeTicks == 1050) && tracks.Layers.SelectMany(l => l.AnimationKeys)
                 .Any(k => k.Property == ImmAuthoringAnimationProperty.DrawInTime &&
@@ -255,7 +264,7 @@ internal static class ProjectPrecisionChecks
             "Supplemental animation was lost or rounded.");
         File.AppendAllText(Path.Combine(cutFolder, "Quill.json"), " ");
         using var stale = new QuillPaintProject(cutFolder);
-        Require(stale.StaleAnimationEdits && stale.StaleCameraEdits && stale.CameraEdits == null &&
+        Require(stale.StaleLayerEdits && stale.StaleCameraEdits && stale.CameraEdits == null &&
             stale.SelectedCamera?.FOV == 37,
             "Applied stale project camera cuts after a manifest change.");
         var reopened = QuillSequenceReader.Read(copy);

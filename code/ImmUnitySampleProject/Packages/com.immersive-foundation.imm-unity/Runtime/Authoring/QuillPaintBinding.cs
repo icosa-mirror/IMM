@@ -216,7 +216,7 @@ namespace ImmPlayer.Authoring
         }
 
         public void WriteToStage(string stage, ulong revision, Action<int, SharpQuill.Layer> captureLayer,
-            Color background, QuillAnimationEdits supplementalKeys = null)
+            Color background, QuillLayerEdits supplemental = null)
         {
             if (_layout != null || !IsPresented()) throw new InvalidOperationException("Project is still loading.");
             if (System.IO.Directory.EnumerateFileSystemEntries(stage).Any())
@@ -240,6 +240,7 @@ namespace ImmPlayer.Authoring
                 cameraEdits = new QuillCameraEdits(Array.ConvertAll(ordered, lens => lens.Aspect),
                     Array.ConvertAll(cuts, cut => (cut.Tick, indices[cut.Layer])));
             }
+            supplemental ??= new QuillLayerEdits();
             var active = new Dictionary<int, SharpQuill.Layer>();
             int initial = Live.GetSpawnAreaLayerId(Id, -1);
             var views = new Dictionary<int, int>();
@@ -298,9 +299,9 @@ namespace ImmPlayer.Authoring
                     else if (hasLens) cameraPaths.Add(info.Id, paths[info.Id]);
                     if (layer is SharpQuill.LayerPaint paint)
                         sources.Add(paint, (info.Id, ReadExposures(info, paint)));
-                    if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
-                    if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision);
-                    if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
+                    if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view, supplemental);
+                    if (layer is SharpQuill.LayerPicture picture) ReadPicture(info.Id, picture, revision, supplemental);
+                    if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision, supplemental);
                     if (layer is SharpQuill.LayerModel model) Live.ReadModel(Id, info.Id, revision, model);
                 }
                 foreach (int id in inheritedCameras)
@@ -329,7 +330,7 @@ namespace ImmPlayer.Authoring
                 });
                 CheckRevision(revision);
                 cameraEdits?.Write(stage, _project.CameraAspect);
-                supplementalKeys?.Write(stage, sequence.RootLayer);
+                supplemental.Write(stage, sequence.RootLayer);
             }
             finally
             {
@@ -340,12 +341,15 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        private void ReadSound(int id, SharpQuill.LayerSound sound, ulong revision)
+        private void ReadSound(int id, SharpQuill.LayerSound sound, ulong revision, QuillLayerEdits extras)
         {
             Check(Live.GetSoundMix(Id, id, out var mix));
             Check(Live.GetSoundSpatial(Id, id, out var spatial));
             if (spatial.Modifier == Live.SoundSpatial.Shape.Frustum)
-                throw new NotSupportedException("Cannot represent a frustum sound modifier in this project.");
+            {
+                extras.Frustum(sound, spatial.AngleY);
+                spatial.Modifier = Live.SoundSpatial.Shape.Cone;
+            }
             Check(ImmSoundSource.Capture(Id, id, revision, int.MaxValue - 44, out var source));
             sound.Data = SharpQuill.QBinReader.WrapPcm16(source.Rate, source.Channels, source.Samples);
             sound.Gain = mix.Gain;
@@ -364,16 +368,22 @@ namespace ImmPlayer.Authoring
             });
         }
 
-        private void ReadPicture(int id, SharpQuill.LayerPicture picture, ulong revision)
+        private void ReadPicture(int id, SharpQuill.LayerPicture picture, ulong revision, QuillLayerEdits extras)
         {
             Check(Live.GetPictureSettings(Id, id, out var type, out bool locked, out int width, out int height));
             picture.ViewerLocked = locked;
+            if (type == Live.PictureProjection.CubeCross || type == Live.PictureProjection.CubeStrip)
+            {
+                // Keep the complete unfolded image available in standard readers.
+                extras.Cubemap(picture, type == Live.PictureProjection.CubeCross);
+                type = Live.PictureProjection.Plane;
+            }
             picture.PictureType = type switch
             {
                 Live.PictureProjection.Plane => SharpQuill.PictureType.TwoD,
                 Live.PictureProjection.Equirectangular => SharpQuill.PictureType.ThreeSixty_Equirect_Mono,
                 Live.PictureProjection.Stereo => SharpQuill.PictureType.ThreeSixty_Equirect_Stereo,
-                _ => throw new NotSupportedException("Cannot represent this cubemap projection in a Quill picture.")
+                _ => throw new NotSupportedException($"Unsupported picture projection {type}.")
             };
             bool alpha = picture.Data?.HasAlpha ?? true;
             int channels = alpha ? 4 : 3;
@@ -382,11 +392,21 @@ namespace ImmPlayer.Authoring
             picture.Data = new SharpQuill.PictureData { Width = width, Height = height, HasAlpha = alpha, Pixels = pixels };
         }
 
-        private void ReadViewpoint(int id, int index, SharpQuill.LayerViewpoint view)
+        private void ReadViewpoint(int id, int index, SharpQuill.LayerViewpoint view, QuillLayerEdits extras)
         {
             Check(Live.GetSpawnArea(Id, id, out var area));
-            if (area.VolumeType != 0) throw new NotSupportedException("Quill requires a spherical viewpoint volume.");
-            view.Sphere = new SharpQuill.Vector4(area.SphereX, area.SphereY, area.SphereZ, area.SphereRadius);
+            if (area.VolumeType == 1)
+            {
+                var min = new Vector3(area.BoxMinX, area.BoxMinY, area.BoxMinZ);
+                var max = new Vector3(area.BoxMaxX, area.BoxMaxY, area.BoxMaxZ);
+                var centre = (min + max) * 0.5f;
+                var radii = (max - min) * 0.5f;
+                extras.ViewBox(view, centre.x, centre.y, centre.z, radii.x, radii.y, radii.z);
+                view.Sphere = new SharpQuill.Vector4(centre.x, centre.y, centre.z, radii.magnitude);
+            }
+            else if (area.VolumeType == 0)
+                view.Sphere = new SharpQuill.Vector4(area.SphereX, area.SphereY, area.SphereZ, area.SphereRadius);
+            else throw new NotSupportedException($"Unsupported viewpoint volume {area.VolumeType}.");
             view.TypeStr = area.FloorLevel ? "FloorLevel" : "EyeLevel";
             view.AllowTranslationX = (area.TranslationMask & 1) != 0;
             view.AllowTranslationY = (area.TranslationMask & 2) != 0;

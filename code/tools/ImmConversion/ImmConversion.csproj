@@ -24,7 +24,7 @@
     <Compile Include="$(PlayerRuntime)/Authoring/QuillToImmConverter.cs" />
     <Compile Include="$(PlayerRuntime)/Authoring/QuillPaintProject.cs" />
     <Compile Include="$(PlayerRuntime)/Authoring/QuillCameraEdits.cs" />
-    <Compile Include="$(PlayerRuntime)/Authoring/QuillAnimationEdits.cs" />
+    <Compile Include="$(PlayerRuntime)/Authoring/QuillLayerEdits.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <InternalsVisibleTo Include="QuillToImm" />
     <InternalsVisibleTo Include="ImmConvertTests" />

@@ -15,8 +15,8 @@ namespace ImmPlayer
         private const string Manifest = "Quill.json", Data = "Quill.qbin", State = "State.json";
         private const string Extra = "ImmEditor.snapshot", Index = "ImmEditor.snapshot.v1";
         private const string CameraEdits = Authoring.QuillPaintProject.CameraEditsFile;
-        private const string AnimationEdits = Authoring.QuillPaintProject.AnimationEditsFile;
-        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, AnimationEdits, Manifest };
+        private const string LayerEdits = Authoring.QuillPaintProject.LayerEditsFile;
+        private static readonly string[] Files = { Data, State, Extra, Index, CameraEdits, LayerEdits, Manifest };
 
         private static string Digest(string path)
         {
@@ -31,9 +31,9 @@ namespace ImmPlayer
         {
             string cameras = Path.Combine(folder, CameraEdits);
             string edits = File.Exists(cameras) ? Digest(cameras) : "";
-            string animation = Path.Combine(folder, AnimationEdits);
-            string keys = File.Exists(animation) ? Digest(animation) : "";
-            return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits} {keys}";
+            string layers = Path.Combine(folder, LayerEdits);
+            string settings = File.Exists(layers) ? Digest(layers) : "";
+            return $"{Digest(Path.Combine(folder, Manifest))} {Digest(Path.Combine(folder, Data))} {edits} {settings}";
         }
 
         private static string Stamp(string folder) =>
@@ -56,7 +56,7 @@ namespace ImmPlayer
             StageProject(folder, replace, sourceFolder, stage =>
             {
                 if (replace && (File.Exists(Path.Combine(folder, CameraEdits)) ||
-                                File.Exists(Path.Combine(folder, AnimationEdits))))
+                                File.Exists(Path.Combine(folder, LayerEdits))))
                     throw new IOException("This project has supplemental edits. Use Save as.");
                 string native = Path.Combine(stage, Extra);
                 capture(native);

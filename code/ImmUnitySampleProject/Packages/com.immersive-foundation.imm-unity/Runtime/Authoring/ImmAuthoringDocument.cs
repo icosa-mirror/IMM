@@ -151,6 +151,15 @@ namespace ImmPlayer.Authoring
         public ImmAuthoringResult<long> CreateSoundLayer(long parentId, ImmAuthoringLayerProperties properties, int siblingIndex = -1)
             => CreateLayer(ImmAuthoringLayerType.Sound, parentId, properties, siblingIndex);
 
+        internal ImmAuthoringLayerProperties ReadLayerProperties(long layerId)
+        {
+            lock (_gate)
+            {
+                if (_disposed) throw new ObjectDisposedException(nameof(ImmAuthoringDocument));
+                return _state.Layers[layerId].Properties;
+            }
+        }
+
         public ImmAuthoringResult SetLayerProperties(long layerId, ImmAuthoringLayerProperties properties)
         {
             ImmAuthoringChange change;

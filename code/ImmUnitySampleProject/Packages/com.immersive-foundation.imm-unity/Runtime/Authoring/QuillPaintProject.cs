@@ -20,10 +20,10 @@ namespace ImmPlayer.Authoring
 
         internal LayerCamera SelectedCamera { get; private set; }
         public const string CameraEditsFile = QuillCameraEdits.FileName;
-        public const string AnimationEditsFile = QuillAnimationEdits.FileName;
+        public const string LayerEditsFile = QuillLayerEdits.FileName;
         public bool StaleCameraEdits { get; private set; }
-        public bool StaleAnimationEdits { get; private set; }
-        private QuillAnimationEdits _animationEdits;
+        public bool StaleLayerEdits { get; private set; }
+        private QuillLayerEdits _layerEdits;
         internal QuillCameraEdits CameraEdits { get; private set; }
         internal float CameraAspect
         {
@@ -113,10 +113,10 @@ namespace ImmPlayer.Authoring
             try
             {
                 ReadCameraSettings(folder);
-                if (File.Exists(Path.Combine(folder, AnimationEditsFile)))
+                if (File.Exists(Path.Combine(folder, LayerEditsFile)))
                 {
-                    _animationEdits = QuillAnimationEdits.Read(folder, _metadata.RootLayer, _layers, _document);
-                    StaleAnimationEdits = _animationEdits == null;
+                    _layerEdits = QuillLayerEdits.Read(folder, _metadata.RootLayer, _layers, _document);
+                    StaleLayerEdits = _layerEdits == null;
                 }
             }
             catch { _document.Dispose(); throw; }
@@ -218,7 +218,7 @@ namespace ImmPlayer.Authoring
                 QuillSequenceWriter.Write(_metadata, stage, (paint, i) =>
                     PopulateDrawing(paint.Drawings[i], sources[paint][i], refreshBounds));
                 CameraEdits?.Write(stage, CameraAspect);
-                _animationEdits?.Write(stage, _metadata.RootLayer);
+                _layerEdits?.Write(stage, _metadata.RootLayer);
             }
             finally
             {
