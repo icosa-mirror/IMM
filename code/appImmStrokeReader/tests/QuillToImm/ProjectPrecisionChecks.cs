@@ -135,6 +135,33 @@ internal static class ProjectPrecisionChecks
         File.WriteAllText(Path.Combine(moved, "State.json"), "{}");
         string stamp = ImmProjectFiles.ProjectStamp(moved);
         stamp = ImmProjectFiles.SaveStandard(moved, true, moved, edit.WriteToStage, stamp);
+        try
+        {
+            ImmProjectFiles.SaveStandard(moved, true, moved, stage =>
+            {
+                File.WriteAllBytes(Path.Combine(stage, "Quill.qbin"), new byte[] { 0 });
+                throw new OperationCanceledException();
+            }, stamp);
+            throw new Exception("A cancelled project was installed.");
+        }
+        catch (OperationCanceledException) { }
+        Require(ImmProjectFiles.ProjectStamp(moved) == stamp, "Cancellation changed the current project.");
+
+        // Force a failure installing State.json after the new QBin was moved.
+        string interrupted = Path.Combine(folder, "interrupted");
+        Directory.CreateDirectory(interrupted);
+        Directory.CreateDirectory(Path.Combine(interrupted, "State.json"));
+        File.WriteAllText(Path.Combine(interrupted, "Quill.json"), "{}");
+        File.WriteAllBytes(Path.Combine(interrupted, "Quill.qbin"), new byte[] { 1, 2, 3 });
+        string priorStamp = ImmProjectFiles.ProjectStamp(interrupted);
+        try
+        {
+            ImmProjectFiles.SaveStandard(interrupted, true, moved, edit.WriteToStage, priorStamp);
+            throw new Exception("Expected a state installation conflict.");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        Require(ImmProjectFiles.ProjectStamp(interrupted) == priorStamp, "An interrupted write lost the prior binary.");
         string manifestPath = Path.Combine(moved, "Quill.json");
         string external = $"{File.ReadAllText(manifestPath)} ";
         try
