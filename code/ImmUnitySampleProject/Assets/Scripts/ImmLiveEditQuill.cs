@@ -161,11 +161,12 @@ namespace ImmPlayer
                     ? new ImmAuthoringLimits(maxInputBytes: 512L * 1024 * 1024)
                     : ImmAuthoringLimits.Default;
                 var options = new ImmAuthoringOperationOptions(job.Token, limits: limits);
-                bool stale = false;
+                bool stale = false, restored = false;
                 var result = await Task.Run(() =>
                 {
                     string folder = Path.GetDirectoryName(source);
-                    if (ImmProjectFiles.Restore(folder, output, out stale)) return null;
+                    restored = ImmProjectFiles.Restore(folder, output, out stale);
+                    if (restored && !directQuillEditing) return null;
                     if (stale && !allowPartial) return null;
                     bool cameraEdits = File.Exists(Path.Combine(folder, QuillPaintProject.CameraEditsFile));
                     if (directQuillEditing && (!allowPartial || stale || cameraEdits))
@@ -220,7 +221,7 @@ namespace ImmPlayer
                     openingProject = project;
                     project = null;
                 }
-                else
+                if (openingProject == null || restored)
                 {
                     importedFile = output;
                     output = null;

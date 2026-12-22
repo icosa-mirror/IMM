@@ -30,11 +30,20 @@ namespace ImmPlayer.Authoring
             Document = manager.CreateEditableProject(path, _layout, project);
         }
 
-        public QuillPaintBinding(ImmPlayerManager manager, ImmDocument imported)
+        private readonly bool _migrating;
+
+        public QuillPaintBinding(ImmPlayerManager manager, ImmDocument imported, QuillPaintProject standard = null)
         {
             _manager = manager;
             Document = imported;
             Check(Live.AdoptProjectPaint(Id, out uint frameRate));
+            if (standard != null)
+            {
+                _migrating = true;
+                _project = standard;
+                _layout = standard.Capture();
+                return;
+            }
             _project = new QuillPaintProject(frameRate);
             _initialView = -1;
             _layers.Add(Document.GetLayersManaged()[0].Id, _project.Metadata.RootLayer);
@@ -54,6 +63,7 @@ namespace ImmPlayer.Authoring
             if (native.Length != layers.Count + 1)
                 throw new InvalidOperationException("Native project hierarchy does not match source.");
             bool queued = false;
+            var parents = _migrating ? new Dictionary<long, int> { [0] = native[0].Id } : null;
             _layers.Add(native[0].Id, _project.Metadata.RootLayer);
             restoreLayer?.Invoke(native[0].Id, _project.Metadata.RootLayer);
             _initialView = Live.GetSpawnAreaLayerId(Id, -1);
@@ -64,6 +74,27 @@ namespace ImmPlayer.Authoring
                     var layer = layers[layerIndex];
                     int id = native[layerIndex + 1].Id;
                     var source = _project.SourceLayer(layer.Id);
+                    if (_migrating)
+                    {
+                        var info = native[layerIndex + 1];
+                        bool match = source switch
+                        {
+                            SharpQuill.LayerGroup _ => info.Type == ImmDocument.LayerType.Group || info.Type == ImmDocument.LayerType.Model,
+                            SharpQuill.LayerViewpoint _ => info.Type == ImmDocument.LayerType.SpawnArea,
+                            SharpQuill.LayerPicture _ => info.Type == ImmDocument.LayerType.Picture,
+                            SharpQuill.LayerSound _ => info.Type == ImmDocument.LayerType.Sound,
+                            SharpQuill.LayerPaint paint => info.Type == ImmDocument.LayerType.Paint &&
+                                info.PaintNumDrawings == paint.Drawings.Count && info.PaintNumFrames == paint.Frames.Count,
+                            _ => false
+                        };
+                        if (!match || info.Name != source.Name || !parents.TryGetValue(layer.ParentId, out int parent) ||
+                            parent != info.ParentId)
+                            throw new InvalidOperationException($"Editor snapshot differs from the project at {source.Name}.");
+                        parents.Add(layer.Id, id);
+                        if (info.Type == ImmDocument.LayerType.Model)
+                            source = new SharpQuill.LayerModel(source.Name) { IsModelTopLayer = true,
+                                Locked = source.Locked, Collapsed = source.Collapsed, BBoxVisible = source.BBoxVisible };
+                    }
                     _layers.Add(id, source);
                     restoreLayer?.Invoke(id, source);
                     if (source is SharpQuill.LayerCamera) _camerasPending = true;
@@ -211,6 +242,8 @@ namespace ImmPlayer.Authoring
             for (int i = 0, count = Document.GetSpawnAreaCount(); i < count; ++i)
                 views.Add(Live.GetSpawnAreaLayerId(Id, i), i);
             var paths = new Dictionary<int, string>();
+            var cameraPaths = new Dictionary<int, string>();
+            var inheritedCameras = new List<int>();
             var ids = new HashSet<uint>();
             var sources = new Dictionary<SharpQuill.LayerPaint, (int Layer, long[] Drawings)>();
             try
@@ -232,10 +265,15 @@ namespace ImmPlayer.Authoring
                         };
                         _layers.Add(info.Id, layer);
                     }
-                    if (cameras.TryGetValue(info.Id, out var lens))
+                    bool hasLens = cameras.TryGetValue(info.Id, out var lens);
+                    if (hasLens && info.Type != ImmDocument.LayerType.Group)
+                        throw new NotSupportedException("A camera needs a group transform.");
+                    // Older IMM tracks can follow the root or a populated group.
+                    // An identity camera child inherits that transform without
+                    // taking ownership of the group's animation or artwork.
+                    bool inherits = hasLens && (info.Id == native[0].Id || info.NumChildren > 0);
+                    if (hasLens && !inherits)
                     {
-                        if (info.Type != ImmDocument.LayerType.Group || info.Id == native[0].Id)
-                            throw new NotSupportedException("A camera needs its own layer.");
                         var camera = layer as SharpQuill.LayerCamera ?? new SharpQuill.LayerCamera();
                         camera.FOV = lens.VerticalFovDegrees;
                         layer = _layers[info.Id] = camera;
@@ -252,6 +290,8 @@ namespace ImmPlayer.Authoring
                     }
                     captureLayer(info.Id, layer);
                     paths.Add(info.Id, info.Id == native[0].Id ? layer.Name : $"{paths[info.ParentId]}/{layer.Name}");
+                    if (inherits) inheritedCameras.Add(info.Id);
+                    else if (hasLens) cameraPaths.Add(info.Id, paths[info.Id]);
                     if (layer is SharpQuill.LayerPaint paint)
                         sources.Add(paint, (info.Id, ReadExposures(info, paint)));
                     if (layer is SharpQuill.LayerViewpoint view) ReadViewpoint(info.Id, views[info.Id], view);
@@ -259,7 +299,15 @@ namespace ImmPlayer.Authoring
                     if (layer is SharpQuill.LayerSound sound) ReadSound(info.Id, sound, revision);
                     if (layer is SharpQuill.LayerModel model) Live.ReadModel(Id, info.Id, revision, model);
                 }
-                if (lenses.Length > 0) SelectedCameraPath = paths[firstCamera];
+                foreach (int id in inheritedCameras)
+                {
+                    var group = (SharpQuill.LayerGroup)active[id];
+                    string name = "Camera";
+                    for (int suffix = 2; group.Children.Any(c => c.Name == name); ++suffix) name = $"Camera {suffix}";
+                    group.Children.Insert(0, new SharpQuill.LayerCamera(name) { FOV = cameras[id].VerticalFovDegrees });
+                    cameraPaths.Add(id, $"{paths[id]}/{name}");
+                }
+                if (lenses.Length > 0) SelectedCameraPath = cameraPaths[firstCamera];
                 if (initial < 0) sequence.DefaultViewpoint = "";
                 else if (initial != _initialView || !string.IsNullOrEmpty(sequence.DefaultViewpoint))
                 {

@@ -719,7 +719,8 @@ namespace ImmPlayer
             if (!IsQuill(path) || (replace && (!HasSaveTarget || path != loadedPath)))
                 throw new InvalidOperationException("Choose a new Quill project.");
             string folder = Path.GetDirectoryName(path);
-            string source = HasSaveTarget ? Path.GetDirectoryName(loadedPath) : null;
+            string source = HasSaveTarget || (boundProject != null && partialProject && IsQuill(loadedPath))
+                ? Path.GetDirectoryName(loadedPath) : null;
             if (boundProject != null)
             {
                 string CameraPath() => boundProject.SelectedCameraPath;
@@ -783,7 +784,7 @@ namespace ImmPlayer
             Run(() =>
             {
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
-                if (openingProject != null)
+                if (openingProject != null && importedFile == null)
                 {
                     boundProject = new QuillPaintBinding(manager, path, openingProject);
                     document = boundProject.Document;
@@ -793,7 +794,8 @@ namespace ImmPlayer
                 quickCopyBase = null;
                 lastCopyPath = null;
                 loadedPath = source;
-                partialProject = omitted != 0;
+                // Migrate a matching legacy snapshot into a fresh folder.
+                partialProject = omitted != 0 || (openingProject != null && importedFile != null);
                 floorGridVisible = blank || blankTemplates.ContainsValue(source);
             });
             if (document == null)
@@ -804,7 +806,7 @@ namespace ImmPlayer
                 Log("Native load could not start.");
                 yield break;
             }
-            if (boundProject == null) { document.Show(); document.Resume(); }
+            if (boundProject == null && openingProject == null) { document.Show(); document.Resume(); }
             bool queued = false;
             while (document != null)
             {
@@ -814,13 +816,14 @@ namespace ImmPlayer
                     int result = queued ? 0 : ImmLiveDrawingEdits.Attach(Doc);
                     if (result == 0)
                     {
-                        if (boundProject != null)
+                        if (boundProject != null || openingProject != null)
                         {
                             bool ready;
                             try
                             {
                                 if (!queued)
                                 {
+                                    boundProject ??= new QuillPaintBinding(manager, document, openingProject);
                                     boundProject.QueueInitialGeometry(RestoreProjectLayer);
                                     openingProject = null;
                                     queued = true;

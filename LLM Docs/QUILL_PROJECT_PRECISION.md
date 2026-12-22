@@ -277,6 +277,9 @@ Neither a scale change nor preview playback modifies project data.
       and aspect ratios that cannot share a single project resolution.
       It identifies cameras by hierarchy order and is ignored if the
       manifest changes. Deleting it leaves all standard camera layers.
+      Standard models carry embedded mesh data and display flags. Imported
+      IMM documents retain decoded paint for editing and save directly to
+      standard projects. Their original precision cannot be reconstructed.
       Verify project identifiers and export settings using
       standard projects before committing to any additional mapping.
 3. [ ] Preserve unedited standard fields and resources through unrelated
@@ -288,6 +291,10 @@ Neither a scale change nor preview playback modifies project data.
    carries. Recover only missing editor additions from a valid companion.
    Keep stale or conflicting data from replacing newer Quill edits.
    Do not promise recovery of precision already lost by an earlier save.
+   Direct migration checks hierarchy, layer names, types and paint counts
+   before binding standard drawings to a matching companion. It requires
+   Save as. Cameras attached to a populated group or root become identity
+   children so their motion and the other children survive together.
 5. [ ] Verify existing companion-dependent projects before removing legacy
    writes. Standard Quill features must survive with the companion removed.
    Record genuinely editor-only data separately and decide its persistence
