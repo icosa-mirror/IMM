@@ -317,6 +317,21 @@ internal static class ProjectPrecisionChecks
             extras.Write(stage, cameraCopy.Metadata.RootLayer);
         });
         using var withCuts = new QuillPaintProject(cutFolder);
+        string mergedFolder = Path.Combine(folder, "merged");
+        using (var merged = QuillPaintProject.OpenWithImport(cutFolder, source))
+            ImmProjectFiles.SaveStandardCopy(mergedFolder, cutFolder, merged.WriteToStage);
+        using (var combined = new QuillPaintProject(mergedFolder))
+        {
+            var imported = (LayerGroup)combined.Metadata.RootLayer.Children.Last();
+            using var data = new QBinReader(File.OpenRead(Path.Combine(mergedFolder, "Quill.qbin")));
+            data.BaseStream.Position = ((LayerPaint)imported.Children.First()).Drawings.First().DataFileOffset;
+            var stroke = data.ReadDrawingStrokes(true, 100, 8192).First();
+            Require(imported.Name == "nested" && stroke.Id > sequence.LastStrokeId &&
+                combined.Metadata.DefaultViewpoint == sequence.DefaultViewpoint &&
+                combined.CameraEdits.Aspects.Length == 4 && combined.CameraEdits.Cuts[0] == (16800001L, 1) &&
+                combined.Capture().Layers.Count == snapshot.Layers.Count * 2 + 1,
+                "Imported group, strokes, cameras or default viewpoint changed.");
+        }
         Require(withCuts.CameraEdits.Cuts[0] == (16800001L, 1) && withCuts.CameraEdits.Aspects[0] == 16f / 9 &&
             withCuts.SelectedCamera?.FOV == 37, "Camera overrides changed the standard project lens.");
         var tracks = withCuts.Capture();

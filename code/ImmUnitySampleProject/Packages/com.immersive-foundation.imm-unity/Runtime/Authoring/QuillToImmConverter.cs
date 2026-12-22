@@ -115,14 +115,13 @@ namespace ImmPlayer.Authoring
             }
         }
 
-        // Build the editable graph before the optional IMM compilation step.
-        internal static ImmAuthoringDocument ReadDocument(string projectFolder, bool allowOmittedLayers,
+        private static JObject ReadSource(string projectFolder, bool allowOmittedLayers,
             bool animated, bool includeProjectContent, ImmAuthoringOperationOptions options,
-            List<QuillToImmIssue> issues, QuillPaintProject project, out Sequence sequence)
+            List<QuillToImmIssue> issues, QuillPaintProject project, out Sequence sequence, out string sourceBinary)
         {
             sequence = null;
             string sourceJson = Path.Combine(projectFolder, "Quill.json");
-            string sourceBinary = Path.Combine(projectFolder, "Quill.qbin");
+            sourceBinary = Path.Combine(projectFolder, "Quill.qbin");
             if (!File.Exists(sourceJson) || !File.Exists(sourceBinary))
                 throw new FileNotFoundException("Both Quill.json and Quill.qbin are required.");
             if (new FileInfo(sourceJson).Length + new FileInfo(sourceBinary).Length > options.Limits.MaxInputBytes)
@@ -143,6 +142,43 @@ namespace ImmPlayer.Authoring
             if (sequence?.RootLayer == null)
                 throw new InvalidDataException("Quill hierarchy could not be parsed.");
             options.CancellationToken.ThrowIfCancellationRequested();
+            return root;
+        }
+
+        internal static void AppendProject(ImmAuthoringDocument document, QuillPaintProject project,
+            string folder, ImmAuthoringOperationOptions options, int strokeCount, long pointCount)
+        {
+            var issues = new List<QuillToImmIssue>();
+            var root = ReadSource(folder, false, true, true, options, issues, project, out var source, out var binary);
+            if (root == null)
+                throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
+
+            var parent = project.Metadata.RootLayer;
+            string name = new DirectoryInfo(folder).Name;
+            var group = source.RootLayer;
+            group.Name = name;
+            for (int i = 2; parent.Children.Any(layer => layer.Name == group.Name); ++i)
+                group.Name = $"{name} {i}";
+
+            // Preserve the destination's default viewpoint and project-wide settings.
+            var mapping = new ProjectMapping("", options)
+            {
+                Project = project, Importing = true, StrokeCount = strokeCount, PointCount = pointCount
+            };
+            using (var stream = File.OpenRead(binary))
+            using (var reader = new QBinReader(stream))
+                MapLayer(document, group, root, 0, $"/{parent.Name}", true, reader, true, mapping);
+            parent.Children.Add(group);
+        }
+
+        // Build the editable graph before the optional IMM compilation step.
+        internal static ImmAuthoringDocument ReadDocument(string projectFolder, bool allowOmittedLayers,
+            bool animated, bool includeProjectContent, ImmAuthoringOperationOptions options,
+            List<QuillToImmIssue> issues, QuillPaintProject project, out Sequence sequence)
+        {
+            var root = ReadSource(projectFolder, allowOmittedLayers, animated, includeProjectContent,
+                options, issues, project, out sequence, out string sourceBinary);
+            if (root == null) return null;
             var projectMapping = includeProjectContent ? new ProjectMapping(sequence.DefaultViewpoint, options) { Project = project } : null;
             if (!animated) CheckRoot(sequence.RootLayer);
             int rate = project == null ? sequence.Framerate : QuillPaintProject.PlaybackRate(sequence.Framerate);
@@ -369,6 +405,7 @@ namespace ImmPlayer.Authoring
             internal readonly string DefaultPath;
             internal readonly ImmAuthoringOperationOptions Options;
             internal int DefaultMatches;
+            internal bool Importing;
             internal int StrokeCount;
             internal long PointCount;
             internal QuillPaintProject Project;
@@ -552,6 +589,7 @@ namespace ImmPlayer.Authoring
                     }
                     long strokeId = Require(document.CreateStroke(drawingId, Brush(stroke.BrushType),
                         stroke.DisableRotationalOpacity ? VisibilityType.Always : VisibilityType.FadePow2, points), path);
+                    if (projectMapping?.Importing == true) stroke.Id = projectMapping.Project.AllocateId();
                     projectMapping?.Project?.RememberStroke(strokeId, stroke);
                 }
             }

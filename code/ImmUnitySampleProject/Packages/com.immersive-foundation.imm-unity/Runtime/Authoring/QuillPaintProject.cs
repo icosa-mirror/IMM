@@ -23,6 +23,7 @@ namespace ImmPlayer.Authoring
         private readonly Sequence _metadata;
         private readonly ImmAuthoringDocument _document;
         private readonly Dictionary<long, Layer> _layers = new Dictionary<long, Layer>();
+        private long _loadedPointCount;
         private readonly Dictionary<long, Stroke> _headers = new Dictionary<long, Stroke>();
         private readonly HashSet<long> _edited = new HashSet<long>();
         private uint _highestStrokeId;
@@ -130,6 +131,39 @@ namespace ImmPlayer.Authoring
                 throw new InvalidDataException(string.Join(", ", issues.Select(issue => issue.Message)));
         }
 
+        /// <summary>Open a private working copy and append a Quill project as one root child.
+        /// Neither input folder is modified. Only a complete merged document is returned.</summary>
+        public static QuillPaintProject OpenWithImport(string currentFolder, string importFolder,
+            ImmAuthoringOperationOptions options = null)
+        {
+            options = options ?? ImmAuthoringOperationOptions.Default;
+            long Bytes(string folder) => new FileInfo(Path.Combine(folder, "Quill.json")).Length +
+                new FileInfo(Path.Combine(folder, "Quill.qbin")).Length;
+            if (Bytes(currentFolder) + Bytes(importFolder) > options.Limits.MaxInputBytes)
+                throw new InvalidDataException($"Combined projects exceed the input limit ({options.Limits.MaxInputBytes:N0} bytes).");
+            var project = new QuillPaintProject(currentFolder, options);
+            try
+            {
+                options.CancellationToken.ThrowIfCancellationRequested();
+                int cameras = project._layers.Values.Count(layer => layer is LayerCamera);
+                QuillToImmConverter.AppendProject(project._document, project, importFolder, options,
+                    project._headers.Count, project._loadedPointCount);
+                int added = project._layers.Values.Count(layer => layer is LayerCamera) - cameras;
+                if (added > 0 && project.CameraEdits != null)
+                {
+                    var edits = project.CameraEdits;
+                    project.CameraEdits = new QuillCameraEdits(
+                        edits.Aspects.Concat(Enumerable.Repeat(project.CameraAspect, added)).ToArray(), edits.Cuts);
+                }
+                return project;
+            }
+            catch
+            {
+                project.Dispose();
+                throw;
+            }
+        }
+
         // Keep diagnostics available to the file picker. Only an explicit
         // retry may omit unsupported layers, and must save to a new folder.
         public static QuillPaintProject OpenForEditing(string folder, ImmAuthoringOperationOptions options,
@@ -194,7 +228,7 @@ namespace ImmPlayer.Authoring
 
         // Some projects store zero even when the drawing already has IDs.
         // Preserve that header until allocating a new ID.
-        private uint AllocateId() => _metadata.LastStrokeId = checked(++_highestStrokeId);
+        internal uint AllocateId() => _metadata.LastStrokeId = checked(++_highestStrokeId);
 
         internal void CopyHeader(uint source, uint target)
         {
@@ -207,6 +241,7 @@ namespace ImmPlayer.Authoring
         internal void RememberStroke(long id, Stroke stroke)
         {
             _highestStrokeId = Math.Max(_highestStrokeId, stroke.Id);
+            _loadedPointCount += stroke.Vertices.Count;
             _headers.Add(id, new Stroke
             {
                 Id = stroke.Id, u2 = stroke.u2, u3 = stroke.u3, BoundingBox = stroke.BoundingBox,
