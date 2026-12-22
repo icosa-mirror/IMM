@@ -371,9 +371,15 @@ after save, separately from any display rounding.
    Both the reader predating camera and model extensions (53aad419) and
    the current reader opened all four Unity publications with seven layers
    and the same two base strokes. This checks decoding, not headset rendering.
-3. [ ] Verify layer visibility, viewpoint exclusions, timing and media against
+3. [x] Verify layer visibility, viewpoint exclusions, timing and media against
    the intended published scene. Keep hidden or excluded authoring data when
    saving the project. Report any remaining publisher restrictions explicitly.
+   The independent native reader opened 12 Unity publications from three
+   loads across all camera and model options. Hidden paint and the excluded
+   viewpoint were omitted. The published default viewpoint, picture size
+   and decoded PCM matched the project. The nested example retained its
+   Stop and Play actions at ticks 525 and 16,777,217. Checking the records
+   does not establish rendered or audible equivalence on a headset.
 4. [x] Export twice, edit, export again, then save Quill. Check that export
    never changes source precision, project path, dirty state, history or IDs.
    Confirm the offline converter still works independently of the editor.
