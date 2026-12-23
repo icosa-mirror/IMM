@@ -52,10 +52,14 @@ Shader "Hidden/IMM/StrokePreview"
                 o.color.rgb = lerp(o.color.rgb, _SelectionTint.rgb, _SelectionTint.a);
                 o.color.a *= _PreviewOpacity;
                 #if defined(IMM_PREVIEW_VIEW_FADE)
-                    float3 direction = TransformObjectToWorldDir(v.directionOS);
-                    float3 ray = TransformObjectToWorld(v.positionOS) - GetCameraPositionWS();
-                    float facing = saturate(dot(direction, SafeNormalize(ray)));
-                    o.color.a *= facing * facing;
+                    // Mixed selections use a zero direction for ordinary paint.
+                    if (any(v.directionOS != 0))
+                    {
+                        float3 direction = TransformObjectToWorldDir(v.directionOS);
+                        float3 ray = TransformObjectToWorld(v.positionOS) - GetCameraPositionWS();
+                        float facing = saturate(dot(direction, SafeNormalize(ray)));
+                        o.color.a *= facing * facing;
+                    }
                 #endif
                 return o;
             }

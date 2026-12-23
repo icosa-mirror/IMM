@@ -163,6 +163,11 @@ controls and artwork. Keep items open until the interaction is verified.
    stroke, after release and after reopening. In Android Story Preview
    the stroke should stay visible like standalone playback. Check that
    returning to the workspace restores the fade.
+   Move a selection spanning translucent layers with both ordinary and
+   directional paint. Check the same strokes during Grab, Colorize and
+   Thickness, including a change of exposure during playback. Moving
+   and sculpting now apply each layer's combined opacity and each stroke's
+   View fade. The stationary selection keeps its pulsing highlight.
 
 #### Workspace
 

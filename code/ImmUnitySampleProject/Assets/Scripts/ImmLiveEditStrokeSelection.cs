@@ -18,6 +18,7 @@ namespace ImmPlayer
                 internal int Layer;
                 internal bool Visible, Dirty = true;
                 internal Matrix4x4 Placement;
+                internal float GripOpacity = 1;
                 private Matrix4x4 boundsPlacement;
                 private Bounds? pivotBounds;
 
@@ -45,7 +46,7 @@ namespace ImmPlayer
             private bool allLayers, allFrames, acrossLayers;
             private int visibleSelectionCount;
             private readonly List<(ulong drawing, DrawingHits source, StrokeGhost ghost)> selectionPreviews = new();
-            private readonly Dictionary<int, (ulong drawing, Matrix4x4 worldToDrawing)> selectionExposures = new();
+            private readonly Dictionary<int, (ulong drawing, Matrix4x4 worldToDrawing, float opacity)> selectionExposures = new();
             private bool sweeping;
             private int selectedCount;
             private int selectionLayer, selectionSlot;
@@ -174,7 +175,11 @@ namespace ImmPlayer
             }
 
             private bool VisibleDrawing(int layer, out ulong drawing, out Matrix4x4 inverse)
+                => VisibleDrawing(layer, out drawing, out inverse, out _);
+
+            private bool VisibleDrawing(int layer, out ulong drawing, out Matrix4x4 inverse, out float opacity)
             {
+                opacity = 0;
                 drawing = 0;
                 inverse = default;
                 if (!owner.timelineData.TryGetValue(layer, out var data) || data.Drawings.Length == 0 ||
@@ -186,6 +191,7 @@ namespace ImmPlayer
                 if (!state.HasValue || !state.Value.IsWorldVisible || state.Value.WorldOpacity <= 0 ||
                     !TryWorldToInk(layer, out inverse)) return false;
                 drawing = data.Drawings[slot];
+                opacity = state.Value.WorldOpacity;
                 return true;
             }
 
@@ -410,7 +416,7 @@ namespace ImmPlayer
                 var preview = selectionPreviews[slot];
                 if (preview.source != hits || hits.Dirty)
                 {
-                    preview.ghost.SetSelection(hits.Values);
+                    preview.ghost.SetPaint(hits.Values, owner.SupportsViewFade);
                     selectionPreviews[slot] = (drawing, hits, preview.ghost);
                     hits.Dirty = false;
                 }
@@ -430,15 +436,15 @@ namespace ImmPlayer
             private void RenderSelectionPreviews(Matrix4x4 placement, bool moving)
             {
                 foreach (var preview in selectionPreviews)
-                    preview.ghost.RenderSelection(placement * preview.source.Placement, owner.view, moving);
+                    preview.ghost.RenderSelection(placement * preview.source.Placement, owner.view, moving, preview.source.GripOpacity);
             }
 
             private void ReadSelectionExposures()
             {
                 selectionExposures.Clear();
                 foreach (int layer in selectedLayers)
-                    if (VisibleDrawing(layer, out ulong drawing, out var inverse))
-                        selectionExposures.Add(layer, (drawing, inverse));
+                    if (VisibleDrawing(layer, out ulong drawing, out var inverse, out float opacity))
+                        selectionExposures.Add(layer, (drawing, inverse, opacity));
             }
 
             private bool SyncSelectionDrawing(bool force = false)

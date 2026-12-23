@@ -231,6 +231,12 @@ namespace ImmPlayer
 
             // Hover and press share eligibility checks. A hover must not write
             // to the current stroke or emit notices as the tip crosses layers.
+            private float LayerPreviewOpacity(int layer)
+            {
+                var state = owner.document.GetLayerDiagnostics(layer);
+                return state?.IsWorldVisible == true ? state.Value.WorldOpacity : 0;
+            }
+
             private string PaintTargetError(out int slot, out float opacity)
             {
                 slot = -1;
@@ -635,8 +641,7 @@ namespace ImmPlayer
                         if ((straight || pass != null) && owner.timelineClock.local != inkOpacityTick)
                         {
                             inkOpacityTick = owner.timelineClock.local;
-                            var layer = owner.document.GetLayerDiagnostics(inkLayer);
-                            inkOpacity = layer?.IsWorldVisible == true ? layer.Value.WorldOpacity : 0;
+                            inkOpacity = LayerPreviewOpacity(inkLayer);
                             preview.SetOpacity(inkOpacity);
                         }
                         int i = ink.Count;

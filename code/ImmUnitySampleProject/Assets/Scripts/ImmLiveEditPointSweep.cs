@@ -91,6 +91,7 @@ namespace ImmPlayer
                 internal Matrix4x4 Inverse;
                 internal SweepTarget Source;
                 internal ulong VisibleAtStart;
+                internal float Opacity;
                 internal DrawingHits Mask;
                 internal readonly SortedList<int, Stroke> Changes = new();
                 internal readonly Dictionary<int, float[]> Strength = new();
@@ -185,7 +186,7 @@ namespace ImmPlayer
                             int layer = pair.Value.Layer;
                             if (selectionExposures.TryGetValue(layer, out var exposure) &&
                                 (allFrames || exposure.drawing == pair.Key))
-                                AddTarget(layer, pair.Key, exposure.drawing, exposure.worldToDrawing, pair.Value);
+                                AddTarget(layer, pair.Key, exposure.drawing, exposure.worldToDrawing, pair.Value, exposure.opacity);
                         }
                     }
                     if (pointTargets.Count == 0) Notice("No selected strokes on this frame.");
@@ -197,7 +198,7 @@ namespace ImmPlayer
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out ulong drawing));
                     if (live)
                         liveTargets.Add(EnterLiveDrawing(inkLayer, drawing, worldToInk, worldToInk.MultiplyPoint3x4(tip)));
-                    else AddTarget(inkLayer, drawing, drawing, worldToInk, null);
+                    else AddTarget(inkLayer, drawing, drawing, worldToInk, null, inkOpacity);
                 }
                 if (live)
                 {
@@ -205,11 +206,11 @@ namespace ImmPlayer
                     lastSweepTip = tip;
                 }
 
-                void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask)
+                void AddTarget(int layer, ulong drawing, ulong visible, Matrix4x4 inverse, DrawingHits mask, float opacity)
                 {
                     var target = new PointTarget
                     {
-                        Layer = layer, Inverse = inverse, Mask = mask, VisibleAtStart = visible,
+                        Layer = layer, Inverse = inverse, Mask = mask, VisibleAtStart = visible, Opacity = opacity,
                         Source = ReadSweepTarget(layer, drawing, inkRevision, inverse.MultiplyPoint3x4(tip))
                     };
                     if (tool == PaintTool.Grab) BindGrab(target);
@@ -344,7 +345,7 @@ namespace ImmPlayer
                 if (owner.workspaceHidden.Contains(layer) ||
                     !owner.timelineData.TryGetValue(layer, out var data) ||
                     !owner.treeNodes.TryGetValue(layer, out var node) ||
-                    owner.document.GetLayerDiagnostics(layer)?.IsWorldVisible != true ||
+                    owner.document.GetLayerDiagnostics(layer) is not { IsWorldVisible: true } state ||
                     !TryWorldToInk(layer, out var inverse) ||
                     !owner.SampleExposure(node, data, now, out int slot, out _, out _, out _)) return null;
                 // Only hand motion pushes or pulls points. Other brushes also
@@ -363,6 +364,7 @@ namespace ImmPlayer
 
                 void Apply(Vector3 point, bool preview, float fraction)
                 {
+                    if (preview) liveTarget.Opacity = state.WorldOpacity;
                     if (influence <= 0 || (maskedSweep && liveTarget.Mask == null))
                     {
                         consumed = fraction;
@@ -497,9 +499,9 @@ namespace ImmPlayer
                     if (erasing && !masked)
                         for (int k = 0; k < target.Changes.Count; ++k)
                             SweepStroke(source, target.Changes.Keys[k]);
-                    target.Preview.SetSweep(target.Changes, erasing && !masked ? source.Strokes : null);
+                    target.Preview.SetSweep(target.Changes, erasing && !masked ? source.Strokes : null, owner.SupportsViewFade);
                 }
-                target.Preview?.Render(target.Inverse.inverse, owner.view);
+                target.Preview?.Render(target.Inverse.inverse, owner.view, target.Opacity);
             }
 
             private DrawingPass[] SweepSelection(Dictionary<ulong, HashSet<int>> deletions)

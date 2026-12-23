@@ -117,6 +117,9 @@ namespace ImmPlayer
 
             private void BeginDrawingPreview()
             {
+                // The timeline is paused. Sample once per visible layer, not per hand update.
+                foreach (var preview in selectionPreviews)
+                    preview.source.GripOpacity = LayerPreviewOpacity(preview.source.Layer);
                 // For a complete drawing the native layer itself can follow the
                 // grip. The committed edit still changes only the selected ink.
                 if (copyStroke || acrossLayers || owner.TimelinePreviewActive || selectionSlot != CurrentSlot() ||

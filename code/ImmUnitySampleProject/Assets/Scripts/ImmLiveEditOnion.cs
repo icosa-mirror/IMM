@@ -193,12 +193,13 @@ namespace ImmPlayer
             private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
             private static readonly int SelectionTint = Shader.PropertyToID("_SelectionTint");
 
-            internal void RenderSelection(Matrix4x4 placement, Camera view, bool moving)
+            internal void RenderSelection(Matrix4x4 placement, Camera view, bool moving, float layerOpacity)
             {
                 // Keep the paint colours in the mesh so grabbing and releasing
                 // only changes the highlight, even for a large selection.
                 material.SetVector(SelectionTint, moving ? Vector4.zero : new Vector4(0.2f, 0.94f, 1, 1));
-                float opacity = moving ? 1f : 0.65f * (0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI));
+                SetViewFade(moving && previewGeometry.HasDirections);
+                float opacity = moving ? layerOpacity : 0.65f * (0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI));
                 Render(placement, view, opacity);
             }
 
@@ -285,16 +286,24 @@ namespace ImmPlayer
                 return wireStats;
             }
 
-            internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes, bool supportsViewFade)
+            private bool viewFadeEnabled;
+
+            private void SetViewFade(bool fade)
             {
-                // These exposures all come from the same trigger pull.
-                bool fade = supportsViewFade && strokes.Count != 0 &&
-                    strokes[0].Visibility == VisibilityType.FadePow2;
+                if (fade == viewFadeEnabled) return;
+                viewFadeEnabled = fade;
                 if (fade) material.EnableKeyword(ImmStrokePreview.ViewFadeKeyword);
                 else material.DisableKeyword(ImmStrokePreview.ViewFadeKeyword);
+            }
+
+            internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes, bool supportsViewFade, bool previousPass = false)
+            {
                 previewGeometry.Clear();
-                foreach (var stroke in strokes) previewGeometry.Add(stroke, Color.white, pointColors: true, viewFade: fade);
+                foreach (var stroke in strokes)
+                    previewGeometry.Add(stroke, Color.white, previousPass ? null : 1f, pointColors: true,
+                        viewFade: supportsViewFade && stroke.Visibility == VisibilityType.FadePow2);
                 previewGeometry.Apply(mesh);
+                SetViewFade(previewGeometry.HasDirections);
             }
 
             internal void SetEraseTarget(ImmLiveDrawingEdits.Stroke stroke)
@@ -304,22 +313,16 @@ namespace ImmPlayer
                 previewGeometry.Apply(mesh);
             }
 
-            internal void SetSelection(IList<ImmLiveDrawingEdits.Stroke> strokes)
-            {
-                previewGeometry.Clear();
-                foreach (var stroke in strokes)
-                    previewGeometry.Add(stroke, Color.white, 1, pointColors: true);
-                previewGeometry.Apply(mesh);
-            }
-
             internal void SetSweep(SortedList<int, ImmLiveDrawingEdits.Stroke> changes,
-                Dictionary<int, (ImmLiveDrawingEdits.Stroke stroke, Bounds bounds)> erasedFrom)
+                Dictionary<int, (ImmLiveDrawingEdits.Stroke stroke, Bounds bounds)> erasedFrom, bool supportsViewFade)
             {
                 previewGeometry.Clear();
                 foreach (var pair in changes)
                     previewGeometry.Add(pair.Value, Color.white, 1, true,
-                        erasedFrom == null ? null : erasedFrom[pair.Key].stroke.Points);
+                        erasedFrom == null ? null : erasedFrom[pair.Key].stroke.Points,
+                        supportsViewFade && pair.Value.Visibility == VisibilityType.FadePow2);
                 previewGeometry.Apply(mesh);
+                SetViewFade(previewGeometry.HasDirections);
             }
 
             private sealed class Geometry
@@ -329,6 +332,7 @@ namespace ImmPlayer
                 private readonly List<Vector3> vertices = new();
                 private readonly List<Color32> colors = new();
                 private List<Vector3> directions;
+                internal bool HasDirections => directions?.Count > 0;
                 private readonly List<int> indices = new();
                 private readonly Vector2[] section = new Vector2[7];
 
@@ -354,6 +358,14 @@ namespace ImmPlayer
 
                 internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null, bool pointColors = false, PaintPoint[] erasedFrom = null, bool viewFade = false)
                 {
+                    // Only allocate the stream when the first directional stroke
+                    // appears. Zero marks ordinary vertices in a mixed mesh.
+                    if (viewFade && !HasDirections)
+                    {
+                        directions ??= new List<Vector3>();
+                        while (directions.Count < vertices.Count) directions.Add(Vector3.zero);
+                    }
+                    bool writeDirections = viewFade || HasDirections;
                     var points = stroke.Points;
                     int sides = ImmStrokePreview.FillSection(stroke.Brush, section);
                     for (int j = 0; j < points.Length; j++)
@@ -371,7 +383,7 @@ namespace ImmPlayer
                             var offset = section[k] * point.Width;
                             vertices.Add(centre + u * offset.x + v * offset.y);
                             colors.Add(tint);
-                            if (viewFade) (directions ??= new List<Vector3>()).Add(point.Direction);
+                            if (writeDirections) directions.Add(viewFade ? point.Direction : Vector3.zero);
                             if (j == 0 || (sides == 2 && k > 0)) continue;
                             int a = start + k, b = start + (k + 1) % sides;
                             if (Wireframe)
