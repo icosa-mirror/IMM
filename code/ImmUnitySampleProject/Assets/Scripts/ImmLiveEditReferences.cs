@@ -14,6 +14,21 @@ namespace ImmPlayer
         // Local paths belong to the current editing session, never to a portable IMM.
         private readonly Dictionary<int, (string path, int unit)> modelSources = new();
 
+        private bool editorModelDisplay;
+
+        private void SetEditorModelDisplay(bool enabled)
+        {
+            editorModelDisplay = false;
+            if (!attached || document == null) return;
+            try
+            {
+                int result = N.ImmAuthoring_SetEditorModelDisplay(Doc, enabled ? 1 : 0);
+                if (result == 0) editorModelDisplay = enabled;
+                else Debug.LogWarning($"[IMM_MODEL_DISPLAY] Document {Doc} rejected display change ({result}).");
+            }
+            catch (System.EntryPointNotFoundException) { } // Older plugins only support playback.
+        }
+
         private void SetModelSource(int layer, (string path, int unit) source)
         {
             if (source.path == null) modelSources.Remove(layer);
@@ -44,7 +59,7 @@ namespace ImmPlayer
                 int doc = owner.Doc;
                 int initial = 0;
                 bool available;
-                try { available = N.ImmAuthoring_GetModelDisplay(doc, layer, out initial) == 0; }
+                try { available = owner.editorModelDisplay && N.ImmAuthoring_GetModelDisplay(doc, layer, out initial) == 0; }
                 catch (System.EntryPointNotFoundException) { available = false; }
                 int display = initial;
                 bool editable = !Locked(node) && !owner.TimelinePreviewActive && owner.canSavePaint;
@@ -132,17 +147,7 @@ namespace ImmPlayer
                         string name = NextLayerName(node, stem.Length == 0 ? "Model" : stem);
                         int index = owner.InsertionIndex(target);
                         owner.QueueLayerCreation("Import model", (out int id) => mesh.QueueLayer(doc, target, name, out id, index),
-                            id =>
-                            {
-                                owner.SetModelSource(id, (path, unit));
-                                // Apply the wireframe default only on new imports.
-                                try
-                                {
-                                    if (N.ImmAuthoring_GetModelDisplay(doc, id, out _) == 0)
-                                        owner.Submit("Model display", () => N.ImmAuthoring_QueueModelDisplay(doc, id, 2));
-                                }
-                                catch (System.EntryPointNotFoundException) { }
-                            });
+                            id => owner.SetModelSource(id, (path, unit)));
                     }
                     if (owner.awaitingCommit || owner.pending != 0) ClosePage();
                     else status.text = owner.status;

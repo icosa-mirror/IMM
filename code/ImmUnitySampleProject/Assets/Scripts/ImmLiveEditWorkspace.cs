@@ -57,12 +57,14 @@ namespace ImmPlayer
             ReleaseTimelineCapture();
             artistPanel = new TimelinePanel(this);
             artistPanel.RestoreMoveTarget();
+            SetEditorModelDisplay(true);
         }
 
         private void CloseTimelinePanel()
         {
             artistPanel?.Dispose();
             artistPanel = null;
+            if (editorModelDisplay) SetEditorModelDisplay(false);
         }
 
         private void LateUpdate()

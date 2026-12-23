@@ -70,6 +70,7 @@ namespace ImmPlayer
                 story = session;
                 try
                 {
+                    owner.SetEditorModelDisplay(false);
                     SetVisibleGuides(0);
                     pointer.SuspendForPlayback();
                     handReadout.style.display = DisplayStyle.None;
@@ -121,6 +122,7 @@ namespace ImmPlayer
                 pointer.SetToolHand(owner.ToolHand);
                 if (!owner.attached || owner.document == null) return;
                 owner.document.Pause();
+                owner.SetEditorModelDisplay(true);
                 owner.document.SetTransform(owner.navigation.View);
                 foreach (int id in owner.workspaceHidden)
                     if (!IsViewpointMarker(id)) owner.document.SetLayerVisible(id, false);
