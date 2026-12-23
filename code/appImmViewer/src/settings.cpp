@@ -160,6 +160,7 @@ namespace ExePlayer
         mRendering.mRenderingAPI = Rendering::API::GL;
         mRendering.mXRRuntime = Rendering::XRRuntime::Legacy;
         mRendering.mRenderingTechnique = Rendering::Technique::Static;
+        mRendering.mModels = Rendering::Models::Solid;
         mRendering.mPixelDensity = 1.0f;
         mRendering.mSupersampling = 1;
         if (joRoot.count(L"Rendering") > 0)
@@ -169,6 +170,14 @@ namespace ExePlayer
             mRendering.mSupersampling = int(jo[L"Supersampling"]->AsNumber());
 
             mRendering.mEnableVR = jo[L"EnableVR"]->AsBool();
+
+            if (jo.count(L"Models") > 0)
+            {
+                std::wstring mode = jo[L"Models"]->AsString();
+                std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+                if (mode == L"disabled") mRendering.mModels = Rendering::Models::Disabled;
+                else if (mode == L"authored") mRendering.mModels = Rendering::Models::Authored;
+            }
 
             if (jo.count(L"RenderingAPI") > 0)
             {

@@ -87,9 +87,14 @@ bool Viewer::Init(const char *appID_DELETE_ME_THIS_IS_A_HACK, piRenderer* render
 
     // LOADING
     mFilesLoaded = false;
+    LoadOptions loadOptions;
+    if (mPlayerSettings->mRendering.mModels == Settings::Rendering::Models::Disabled)
+        loadOptions.models = ModelPlayback::Disabled;
+    else if (mPlayerSettings->mRendering.mModels == Settings::Rendering::Models::Authored)
+        loadOptions.models = ModelPlayback::Authored;
     for (int i = 0; i < mPlayerSettings->mFiles.mLoad.GetLength(); i++)
     {
-        mDocuments[i] = mPlayer.Load(mPlayerSettings->mFiles.mLoad[i].GetS());
+        mDocuments[i] = mPlayer.Load(mPlayerSettings->mFiles.mLoad[i].GetS(), loadOptions);
         if (mDocuments[i] != -1)
         {
             mPlayer.SetDocumentToWorld(mDocuments[i], mPlayerSettings->mPlayback.mLocation);

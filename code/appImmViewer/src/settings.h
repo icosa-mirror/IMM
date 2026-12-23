@@ -75,6 +75,8 @@ namespace ExePlayer
             API        mRenderingAPI;
             XRRuntime  mXRRuntime;
             Technique  mRenderingTechnique;
+            enum class Models { Solid, Disabled, Authored };
+            Models mModels = Models::Solid;
             bool mEnableVR;
             float mPixelDensity;
             int mSupersampling;
