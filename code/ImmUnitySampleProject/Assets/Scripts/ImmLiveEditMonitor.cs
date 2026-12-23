@@ -10,6 +10,8 @@ namespace ImmPlayer
 {
     public sealed partial class ImmLiveEditPanel
     {
+        private bool showExtras = true;
+
         private sealed class CameraTrackState
         {
             internal int First;
@@ -48,7 +50,8 @@ namespace ImmPlayer
             private Button addCamera, monitorCreate, cameraDefault, cutButton, followCuts, cameraTarget;
             private VisualElement lensRow, shotRow;
             private Camera monitorCamera;
-            private Mesh cameraBody;
+            private Mesh cameraBody, viewpointMarker, soundMarker;
+            private readonly List<(int id, bool sound)> markers = new();
             private RenderTexture monitorTexture;
             private CameraTrackState cameraTrack;
             private ulong cameraRevision = ulong.MaxValue;
@@ -249,11 +252,13 @@ namespace ImmPlayer
                 {
                     var previous = cameraTrack;
                     cameraTrack = owner.ReadCameraTrack();
+                    RefreshMarkers();
                     cameraRevision = owner.revisions.Presented;
                     if (!IsCamera(monitorLayer)) monitorLayer = -1;
                     if (previous?.Matches(cameraTrack) != true && (previous != null || cameraTrack != null))
                         list.RefreshItems();
                 }
+                DrawMarkers();
                 DrawCameras();
                 if (!visible || page?.ClassListContains("render-camera") == true ||
                     (activeTab != WorkspaceTab.Monitor && !floating.ContainsKey(WorkspaceTab.Monitor)) ||
@@ -315,9 +320,85 @@ namespace ImmPlayer
                 renderCamera.SetEnabled(Ready && owner.IsRootScope && owner.timelineClockValid);
             }
 
+            private void RefreshMarkers()
+            {
+                markers.Clear();
+                foreach (var layer in owner.layers)
+                {
+                    if (layer.Type == ImmDocument.LayerType.SpawnArea)
+                        markers.Add((layer.Id, false));
+                    else if (layer.Type == ImmDocument.LayerType.Sound &&
+                        ImmLiveDrawingEdits.GetSoundSpatial(owner.Doc, layer.Id, out var settings) == 0 &&
+                        settings.Positional)
+                        markers.Add((layer.Id, true));
+                }
+            }
+
+            // Only the editing camera sees these helpers. Models, pictures, sound
+            // playback and layer visibility are independent of the Extras switch.
+            private void DrawMarkers()
+            {
+                if (!owner.showExtras || !owner.attached || owner.view == null) return;
+                foreach (var (id, sound) in markers)
+                {
+                    if (!owner.treeNodes.TryGetValue(id, out var node) || Hidden(node) ||
+                        !owner.PreviewCanEditLayer(id) || owner.document.GetLayerDiagnostics(id)?.IsWorldVisible != true)
+                        continue;
+                    var pose = N.Pivot.Empty;
+                    if (N.ImmAuthoring_LayerGetWorldTransform(owner.Doc, id, ref pose) != 0) continue;
+                    if (boxMesh == null) BuildBoxMesh();
+                    if (sound && soundMarker == null) soundMarker = BuildMarker(true);
+                    if (!sound && viewpointMarker == null) viewpointMarker = BuildMarker(false);
+                    var parameters = new RenderParams(boxMaterial)
+                    {
+                        camera = owner.view, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off
+                    };
+                    Graphics.RenderMesh(parameters, sound ? soundMarker : viewpointMarker, 0, LayerPlacement(pose));
+                }
+            }
+
+            private static Mesh BuildMarker(bool sound)
+            {
+                var vertices = new List<Vector3>();
+                void Edge(Vector3 a, Vector3 b) { vertices.Add(a); vertices.Add(b); }
+                void Ring(Vector3 u, Vector3 v, float radius)
+                {
+                    Vector3 previous = radius * u;
+                    for (int i = 1; i <= 32; ++i)
+                    {
+                        float angle = i * Mathf.PI / 16;
+                        Vector3 next = radius * (Mathf.Cos(angle) * u + Mathf.Sin(angle) * v);
+                        Edge(previous, next);
+                        previous = next;
+                    }
+                }
+                Ring(Vector3.right, Vector3.forward, sound ? 0.045f : 0.14f);
+                if (sound)
+                {
+                    Ring(Vector3.up, Vector3.forward, 0.045f);
+                    Ring(Vector3.right, Vector3.up, 0.045f);
+                }
+                else
+                {
+                    // The native viewing direction is -Z before the Unity reflection.
+                    Vector3 tip = Vector3.back * 0.22f;
+                    Edge(Vector3.zero, tip);
+                    Edge(tip, new Vector3(-0.04f, 0, -0.16f));
+                    Edge(tip, new Vector3(0.04f, 0, -0.16f));
+                    Edge(Vector3.zero, Vector3.up * 0.09f);
+                }
+                var colors = new Color[vertices.Count];
+                System.Array.Fill(colors, sound ? new Color(1, 0.72f, 0.24f, 0.8f) : new Color(0.35f, 0.85f, 1, 0.8f));
+                var mesh = new Mesh { name = sound ? "Sound marker" : "Viewpoint marker", vertices = vertices.ToArray(), colors = colors };
+                var indices = new int[vertices.Count];
+                for (int i = 0; i < indices.Length; ++i) indices[i] = i;
+                mesh.SetIndices(indices, MeshTopology.Lines, 0);
+                return mesh;
+            }
+
             private void DrawCameras()
             {
-                if (!owner.attached || owner.view == null || cameraTrack == null)
+                if (!owner.showExtras || !owner.attached || owner.view == null || cameraTrack == null)
                 {
                     SetVisibleGuides(0);
                     return;
@@ -439,6 +520,8 @@ namespace ImmPlayer
             {
                 ReleaseCameraRender();
                 if (cameraBody != null) UnityEngine.Object.Destroy(cameraBody);
+                if (soundMarker != null) UnityEngine.Object.Destroy(soundMarker);
+                if (viewpointMarker != null) UnityEngine.Object.Destroy(viewpointMarker);
                 foreach (var guide in cameraGuides)
                     UnityEngine.Object.Destroy(guide.Document.gameObject);
                 cameraGuides.Clear();

@@ -222,7 +222,7 @@ namespace ImmPlayer
                     panel.Add(timelineBody);
                 }
                 transport = Element(timelineBody, "bar");
-                transport.AddToClassList("frame-tools");
+                transport.AddToClassList("transport-row");
                 Control(transport, "«", () => JumpToStartMarker(false)).tooltip = "Previous Start or beginning";
                 Control(transport, "−1f", () => Step(-1));
                 play = Control(transport, "Play", TogglePlayback);
@@ -236,14 +236,27 @@ namespace ImmPlayer
                 playbackMute = Control(transport, "Mute", TogglePlaybackMute);
                 playbackMute.tooltip = "Mute all document sounds during playback";
                 playbackMute.SetEnabled(false);
+                if (spatial)
+                {
+                    Button extras = null;
+                    extras = Control(transport, "Extras", () =>
+                    {
+                        owner.showExtras = !owner.showExtras;
+                        extras.EnableInClassList("primary", owner.showExtras);
+                    });
+                    extras.tooltip = "Show viewpoint, sound and camera guides";
+                    extras.EnableInClassList("primary", owner.showExtras);
+                }
                 clock = Control(transport, "", ToggleClock);
                 clock.AddToClassList("title");
                 clock.tooltip = "Show frame numbers on the clock and ruler";
                 rateLabel = new ImmWorkspacePointer.Stepper(direction => owner.Run(() => ChangeRate(direction)));
                 rateLabel.tooltip = "Global FPS · Stick up/down or scroll to change animation speed";
                 transport.Add(rateLabel);
-                previousDrawing = Control(transport, "‹ Drawing", () => StepDrawing(-1));
-                nextDrawing = Control(transport, "Drawing ›", () => StepDrawing(1));
+                previousDrawing = Control(transport, "‹ Key", () => StepDrawing(-1));
+                nextDrawing = Control(transport, "Key ›", () => StepDrawing(1));
+                previousDrawing.tooltip = "Previous drawing key";
+                nextDrawing.tooltip = "Next drawing key";
                 rangeButton = Control(transport, "Range", ToggleRange);
                 earlier = Control(transport, "‹", () => SetWindow(owner.timelineStart - shownRange, shownRange));
                 later = Control(transport, "›", () => SetWindow(owner.timelineStart + shownRange, shownRange));
@@ -816,17 +829,20 @@ namespace ImmPlayer
                 pen.Stroke();
             }
 
+            private bool IsViewpointMarker(int id) => owner.treeNodes.TryGetValue(id, out var node) &&
+                node.Info.Type == ImmDocument.LayerType.SpawnArea;
+
             private void ToggleVisibility(int id)
             {
                 if (owner.TimelinePreviewActive) return;
                 if (owner.workspaceHidden.Contains(id))
                 {
-                    if (!owner.document.ClearLayerVisibilityOverride(id)) return;
+                    if (!IsViewpointMarker(id) && !owner.document.ClearLayerVisibilityOverride(id)) return;
                     owner.workspaceHidden.Remove(id);
                 }
                 else
                 {
-                    if (!owner.document.SetLayerVisible(id, false)) return;
+                    if (!IsViewpointMarker(id) && !owner.document.SetLayerVisible(id, false)) return;
                     owner.workspaceHidden.Add(id);
                 }
                 list.RefreshItems();

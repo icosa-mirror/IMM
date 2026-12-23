@@ -94,6 +94,7 @@
     -unity-text-align: middle-center;
 }
 .layer-tools > .control { padding-left: 5px; padding-right: 5px; margin-left: 2px; margin-right: 2px; }
+.transport-row > .control { padding-left: 3px; padding-right: 3px; margin-left: 2px; margin-right: 2px; }
 .control.delete-layer { background-color: rgb(154, 46, 49); color: white; }
 .key-tools > .control, .brush-options > .control, .frame-tools > .control { padding-left: 6px; padding-right: 6px; }
 /* The 920px timeline has 898px inside its border. Reserve the last 136 for Undo/Redo. */

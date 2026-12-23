@@ -152,7 +152,7 @@ namespace ImmPlayer
                     falloff.SetEnabled(!Dragging);
                     modifier.SetEnabled(!Dragging);
                     transform.SetEnabled(!Dragging && panel.IsSpatial);
-                    if (!settings.Positional || !panel.IsSpatial || !panel.owner.visible) return;
+                if (!settings.Positional || !panel.IsSpatial || !panel.owner.visible || !panel.owner.showExtras) return;
                     if (panel.poseLayer == layer && panel.poseChanged)
                         guide.Draw(panel.owner.view, panel.worldToParent.inverse * panel.previewLocal, settings);
                     else

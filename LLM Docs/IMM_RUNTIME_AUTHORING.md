@@ -188,6 +188,9 @@ controls and artwork. Keep items open until the interaction is verified.
 18. [x] Keep playback and frame controls together and size the layer
     divider against the Timeline itself when other pages are detached.
     Verify reach and spacing in the headset.
+    Extras beside Mute toggles camera outlines, viewpoint markers and
+    positional sound guides in the editing view. Models, picture layers,
+    audio and story playback keep their own visibility and mix settings.
 
 #### Workspace page roadmap
 

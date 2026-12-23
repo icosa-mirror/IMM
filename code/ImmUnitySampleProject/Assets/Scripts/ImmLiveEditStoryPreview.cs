@@ -75,7 +75,8 @@ namespace ImmPlayer
                     handReadout.style.display = DisplayStyle.None;
                     ShowTip(null);
                     brushGrid?.UpdateTip(null, Matrix4x4.identity);
-                    foreach (int id in owner.workspaceHidden) owner.document.ClearLayerVisibilityOverride(id);
+                    foreach (int id in owner.workspaceHidden)
+                        if (!IsViewpointMarker(id)) owner.document.ClearLayerVisibilityOverride(id);
                     CreateStoryPanel(session);
                     owner.document.Pause();
                     if (viewpoint < 0) RestartStory(session);
@@ -121,7 +122,8 @@ namespace ImmPlayer
                 if (!owner.attached || owner.document == null) return;
                 owner.document.Pause();
                 owner.document.SetTransform(owner.navigation.View);
-                foreach (int id in owner.workspaceHidden) owner.document.SetLayerVisible(id, false);
+                foreach (int id in owner.workspaceHidden)
+                    if (!IsViewpointMarker(id)) owner.document.SetLayerVisible(id, false);
                 if (session.restoreLoop) ApplyLoop(true, rangeIn, rangeOut);
                 if (session.returnView >= 0) owner.document.TrySetActiveSpawnAreaId(session.returnView);
                 RefreshRange();

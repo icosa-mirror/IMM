@@ -20,6 +20,7 @@ namespace ImmPlayer
 
         private void RestoreProjectLayer(int id, Q.Layer layer)
         {
+            if (layer is Q.LayerViewpoint && !layer.Visible) workspaceHidden.Add(id);
             if (layer.Locked) workspaceLocked.Add(id);
             if (layer.Collapsed) collapsedNodes.Add(id);
             if (layer.BBoxVisible) workspaceBoxes.Add(id);
