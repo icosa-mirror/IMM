@@ -29,11 +29,70 @@ Export IMM creates a separate playback copy.
    for memory, undo and project-wide setting boundaries.
 3. [x] Use the supported frame-rate steps for playback, rounding ties up.
    Preserve unedited legacy rates in the project.
-4. [ ] Review the [Tools workflow](https://quill.art/tutorials_tools.html)
-   across painting, selection, sculpting and animation. The first pass
-   covered tool and blend-mode persistence and the two selection scopes.
-   Next follow a selected set of strokes through a duplicate transform,
-   sculpting and a change of animation frame.
+4. [x] Follow selected strokes through duplication, sculpting and frame
+   changes. See the [creation workflow audit](#creation-workflow-audit).
+
+### Creation workflow audit
+
+The review covers the editing loop from painting through animation and
+playback. Checked items record comparisons against the editor source.
+Quill interactions exercised directly are identified below. The separate
+VR artist checklist tracks interaction in the IMM headset build.
+
+1. [x] [Controller roles](https://quill.art/tutorials_button_mapping.html).
+   Switched hands in Quill and checked the menu and frame shortcuts.
+   In IMM the drawing hand controls size, undo/redo and the gimbal. The
+   other hand controls ALT, play, stepping and frame changes. Followed
+   grip ownership through panel interaction and two-hand scene movement.
+2. [x] [Paint and Line](https://quill.art/tutorials_tools.html).
+   Traced brush size during drawing, pressure, taper, the moving line
+   origin and animated strokes across loop boundaries. ALT changes Paint
+   to Line. On the dedicated Line tool it constrains direction.
+3. [x] Selection and sculpting. In Quill, increasing ALT pressure changed
+   replacement to addition and then subtraction. Grab moved selected
+   strokes and left neighbours alone. Compared both selection scopes,
+   Colorize's 14 blend modes, falloff, thinning and local optimisation.
+4. [x] [Transform and repeat](https://quill.art/tutorials_transform.html).
+   Followed an ALT grip copy through undo, redo and repeated transforms.
+   In Quill, animated duplication advanced a single drawing one frame per
+   repeat. With strokes from several frames selected, it copied in place
+   and left the playhead still. IMM distinguishes these cases too.
+5. [x] [Frame editing](https://quill.art/tutorials_timeline.html).
+   In Quill, inserting a blank and stepping back revealed the original
+   selection. Fixed IMM to retain selection by drawing across exposure
+   edits and undo, hide it on blank frames and drop unreferenced drawings.
+6. [x] Timing and keys. Compared clip movement with and without ALT in
+   Quill. Both moved the clip. This gives no basis for a separate command
+   to drag a single drawing cell. Traced trim handles, key selection and
+   copying, recording, interpolation, nesting and working ranges in IMM.
+7. [x] Layer operations. Duplicated a camera, viewpoint and model in
+   Quill. Fixed camera copies in IMM, including those inside groups, to
+   retain lens settings. Cameras now behave as leaves in the layer tree
+   and stay out of paint flattening.
+8. [x] Playback and [audio](https://quill.art/tutorials_audio.html).
+   Toggling Extras in Quill hid scene guides while a reference model
+   stayed visible. Added Extras beside Mute in IMM for viewpoint, sound
+   and camera guides. It leaves content visibility and playback intact.
+   Reviewed waveforms, mute, solo, speaker testing and spatial controls.
+9. [x] Workspace. Detached pages in Quill and returned them using their
+   shortcuts. Aligned the first fallback pages in IMM with that workflow.
+   Compared all eight IMM shortcuts. Export remains split between
+   Document and Monitor pending the dedicated page on the roadmap.
+
+#### Follow-ups from the review
+
+1. [ ] Support Duplicate for viewpoints and models. Extend this to groups
+   containing them, keeping resource references, transforms, keys and
+   undo together. Picture and sound also block group copies in IMM.
+   Check their individual behaviour in Quill before extending the rule.
+2. [ ] Keep loop progress available on the support hand with the panel
+   attached. The separate readout currently requires a hidden or pinned
+   panel. Check clearance against the mounted panel.
+3. [ ] Review reference and sound import beyond unlit OBJ and PCM16 WAV.
+   Decide FBX support separately from the stored model representation.
+4. [ ] Review Settings differences. Quill offers theme, audio buffer,
+   reset and Save controls. IMM applies preferences immediately and
+   resets panel placement separately.
 
 ### VR artist workflow checklist
 
