@@ -157,6 +157,11 @@ controls and artwork. Keep items open until the interaction is verified.
    the live preview. Animated brush strokes and held lines resample it
    when the timeline advances. Check translucent and keyed layers in VR,
    including a second pass over a looping drawing.
+   View fade previews the authored direction on desktop, including
+   earlier passes in a looping stroke. The Android static renderer omits
+   view directions. Its preview leaves the stroke visible while retaining
+   direction data in the project. Compare the stroke from the front,
+   side and back before and after release and on reopening the project.
 
 #### Workspace
 

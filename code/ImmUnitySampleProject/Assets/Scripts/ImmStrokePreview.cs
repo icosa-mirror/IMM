@@ -20,6 +20,12 @@ namespace ImmPlayer
         private readonly Material material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
         private readonly MeshRenderer renderer;
         private Vertex[] tail = new Vertex[14];
+        private Vector3[] directions;
+        private bool directionalStroke, viewFade;
+
+        // Android's compact native paint vertices omit the view direction.
+        internal static bool SupportsViewFade => Application.platform != RuntimePlatform.Android;
+        internal const string ViewFadeKeyword = "IMM_PREVIEW_VIEW_FADE";
         private readonly Vector2[] section = new Vector2[7];
         private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
         private float opacity = 1;
@@ -44,20 +50,29 @@ namespace ImmPlayer
             renderer.enabled = false;
         }
 
-        internal void Begin(BrushSectionType brush, Matrix4x4 inkToWorld)
+        internal void Begin(BrushSectionType brush, Matrix4x4 inkToWorld, bool directional = false)
         {
             placement = inkToWorld;
             bool flat = brush == BrushSectionType.Segment;
             material.SetInt("_Cull", (int)(flat ? CullMode.Off :
                 placement.determinant < 0 ? CullMode.Front : CullMode.Back));
-            if (brush == shape) return;
+            // Always preserve authored directions, including on a compact playback backend.
+            directionalStroke = directional;
+            bool fade = directional && SupportsViewFade;
+            if (brush == shape && viewFade == fade) return;
+            viewFade = fade;
+            if (viewFade) material.EnableKeyword(ViewFadeKeyword);
+            else material.DisableKeyword(ViewFadeKeyword);
             shape = brush;
             sides = FillSection(brush, section);
             indicesPerStep = (flat ? 1 : sides) * 6;
             mesh.Clear();
-            mesh.SetVertexBufferParams(capacity * sides,
-                new VertexAttributeDescriptor(VertexAttribute.Position),
-                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
+            var position = new VertexAttributeDescriptor(VertexAttribute.Position);
+            var color = new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4);
+            if (viewFade)
+                mesh.SetVertexBufferParams(capacity * sides, position, color,
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3, 1));
+            else mesh.SetVertexBufferParams(capacity * sides, position, color);
             var indices = new ushort[(capacity - 1) * indicesPerStep];
             for (int i = 0, k = 0; i < capacity - 1; i++)
             for (int j = 0; j < indicesPerStep / 6; j++)
@@ -143,19 +158,21 @@ namespace ImmPlayer
 
         internal const int MaxPoints = 8192;
 
-        internal void Append(List<PaintPoint> points, bool directional, int dirtyFrom = -1)
+        internal void Append(List<PaintPoint> points, int dirtyFrom = -1)
         {
             int count = points.Count;
             if (count < 2) return;
             int first = dirtyFrom < 0 ? count - 2 : dirtyFrom;
             int needed = (count - first) * sides;
             if (needed > tail.Length) Array.Resize(ref tail, Mathf.NextPowerOfTwo(needed));
+            if (viewFade && (directions == null || directions.Length < needed))
+                directions = new Vector3[tail.Length];
             if (first == 0) bounds = new Bounds(placement.MultiplyPoint3x4(points[0].Position), Vector3.zero);
             for (int i = first; i < count; i++)
             {
                 var point = points[i];
                 Basis(points, i, out var tangent, out var u, out var v);
-                if (!directional) point.Direction = tangent;
+                if (!directionalStroke) point.Direction = tangent;
                 point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
                 // Keep the controller normal until the final tangent is known.
                 if (i < count - 1) point.Normal = v;
@@ -163,6 +180,11 @@ namespace ImmPlayer
                 var centre = RingCentre(points, i, tangent);
                 Color color = point.Color;
                 color.a = point.Alpha;
+                if (viewFade)
+                {
+                    var direction = placement.MultiplyVector(point.Direction);
+                    for (int j = 0; j < sides; ++j) directions[(i - first) * sides + j] = direction;
+                }
                 for (int j = 0; j < sides; j++)
                 {
                     Vector2 offset = section[j] * point.Width;
@@ -172,10 +194,11 @@ namespace ImmPlayer
                 }
             }
             mesh.SetVertexBufferData(tail, 0, first * sides, needed, 0, Flags);
+            if (viewFade) mesh.SetVertexBufferData(directions, 0, first * sides, needed, 1, Flags);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, (count - 1) * indicesPerStep)
                 { bounds = bounds, vertexCount = count * sides }, Flags);
             mesh.bounds = bounds;
-            renderer.enabled = true;
+            renderer.enabled = opacity > 0;
         }
 
         internal void SetOpacity(float value)
@@ -190,7 +213,7 @@ namespace ImmPlayer
             var transform = renderer.transform;
             transform.SetPositionAndRotation(pose.position, pose.rotation);
             transform.localScale = Vector3.one * radius;
-            renderer.enabled = true;
+            renderer.enabled = opacity > 0;
         }
 
         internal void Hide() => renderer.enabled = false;

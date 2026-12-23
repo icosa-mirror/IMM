@@ -207,7 +207,7 @@ namespace ImmPlayer
                     stamp.Begin(owner.brushShape, Matrix4x4.identity);
                     FillStamp(stampPoints, new PaintPoint { Normal = Vector3.up, Color = owner.brushColor.linear },
                         Vector3.forward, 1, false);
-                    stamp.Append(stampPoints, false, 0);
+                    stamp.Append(stampPoints, 0);
                     stampStyle = style;
                 }
                 bool pendingTap = ink.Count == 1 && pass == null && tapCandidate;
@@ -291,7 +291,7 @@ namespace ImmPlayer
                 preview ??= new ImmStrokePreview();
                 inkOpacityTick = owner.timelineClock.local;
                 preview.SetOpacity(inkOpacity);
-                preview.Begin(owner.brushShape, worldToInk.inverse);
+                preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade);
                 return true;
             }
 
@@ -385,7 +385,7 @@ namespace ImmPlayer
                 int steps = EndPoints;
                 if (steps == 0)
                 {
-                    preview.Append(ink, owner.viewFade, first);
+                    preview.Append(ink, first);
                     return;
                 }
 
@@ -431,7 +431,7 @@ namespace ImmPlayer
                 }
                 for (int i = first; i < ink.Count; i++) cappedInk.Add(Profile(i));
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
-                preview.Append(cappedInk, owner.viewFade, first == 0 ? 0 : first + steps);
+                preview.Append(cappedInk, first == 0 ? 0 : first + steps);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
@@ -539,7 +539,7 @@ namespace ImmPlayer
                 // stroke points so the result remains selectable and editable.
                 var points = EndPoints > 0 ? cappedInk : ink;
                 FillStamp(points, ink[0], tapAxis, inkWidth, owner.viewFade);
-                preview.Append(points, owner.viewFade, 0);
+                preview.Append(points, 0);
             }
 
             private void FillStamp(List<PaintPoint> points, PaintPoint centre, Vector3 axis, float width, bool directional)
@@ -644,7 +644,7 @@ namespace ImmPlayer
                         {
                             if (!TryWorldToInk(inkLayer, out worldToInk))
                                 throw new InvalidOperationException("Layer scale reached zero.");
-                            preview.Begin(owner.brushShape, worldToInk.inverse);
+                            preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade);
                         }
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         if (pass == null && !straight && (i >= SampleLimit ||

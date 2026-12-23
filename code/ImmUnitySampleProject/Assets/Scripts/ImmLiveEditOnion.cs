@@ -287,8 +287,13 @@ namespace ImmPlayer
 
             internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes)
             {
+                // These exposures all come from the same trigger pull.
+                bool fade = ImmStrokePreview.SupportsViewFade && strokes.Count != 0 &&
+                    strokes[0].Visibility == VisibilityType.FadePow2;
+                if (fade) material.EnableKeyword(ImmStrokePreview.ViewFadeKeyword);
+                else material.DisableKeyword(ImmStrokePreview.ViewFadeKeyword);
                 previewGeometry.Clear();
-                foreach (var stroke in strokes) previewGeometry.Add(stroke, Color.white, pointColors: true);
+                foreach (var stroke in strokes) previewGeometry.Add(stroke, Color.white, pointColors: true, viewFade: fade);
                 previewGeometry.Apply(mesh);
             }
 
@@ -323,6 +328,7 @@ namespace ImmPlayer
                 internal int Triangles { get; private set; }
                 private readonly List<Vector3> vertices = new();
                 private readonly List<Color32> colors = new();
+                private List<Vector3> directions;
                 private readonly List<int> indices = new();
                 private readonly Vector2[] section = new Vector2[7];
 
@@ -331,6 +337,7 @@ namespace ImmPlayer
                     Triangles = 0;
                     vertices.Clear();
                     colors.Clear();
+                    directions?.Clear();
                     indices.Clear();
                 }
 
@@ -341,10 +348,11 @@ namespace ImmPlayer
                     mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                     mesh.SetVertices(vertices);
                     mesh.SetColors(colors);
+                    if (directions?.Count > 0) mesh.SetUVs(0, directions);
                     mesh.SetIndices(indices, Wireframe ? MeshTopology.Lines : MeshTopology.Triangles, 0);
                 }
 
-                internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null, bool pointColors = false, PaintPoint[] erasedFrom = null)
+                internal void Add(ImmLiveDrawingEdits.Stroke stroke, Color tint, float? alpha = null, bool pointColors = false, PaintPoint[] erasedFrom = null, bool viewFade = false)
                 {
                     var points = stroke.Points;
                     int sides = ImmStrokePreview.FillSection(stroke.Brush, section);
@@ -363,6 +371,7 @@ namespace ImmPlayer
                             var offset = section[k] * point.Width;
                             vertices.Add(centre + u * offset.x + v * offset.y);
                             colors.Add(tint);
+                            if (viewFade) (directions ??= new List<Vector3>()).Add(point.Direction);
                             if (j == 0 || (sides == 2 && k > 0)) continue;
                             int a = start + k, b = start + (k + 1) % sides;
                             if (Wireframe)

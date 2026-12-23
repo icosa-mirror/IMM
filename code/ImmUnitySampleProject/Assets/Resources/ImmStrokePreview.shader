@@ -21,6 +21,7 @@ Shader "Hidden/IMM/StrokePreview"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local _ IMM_PREVIEW_VIEW_FADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _SelectionTint;
@@ -30,6 +31,9 @@ Shader "Hidden/IMM/StrokePreview"
             {
                 float3 positionOS : POSITION;
                 half4 color : COLOR;
+                #if defined(IMM_PREVIEW_VIEW_FADE)
+                    float3 directionOS : TEXCOORD0;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -47,10 +51,19 @@ Shader "Hidden/IMM/StrokePreview"
                 o.color = v.color;
                 o.color.rgb = lerp(o.color.rgb, _SelectionTint.rgb, _SelectionTint.a);
                 o.color.a *= _PreviewOpacity;
+                #if defined(IMM_PREVIEW_VIEW_FADE)
+                    float3 direction = TransformObjectToWorldDir(v.directionOS);
+                    float3 ray = TransformObjectToWorld(v.positionOS) - GetCameraPositionWS();
+                    float facing = saturate(dot(direction, SafeNormalize(ray)));
+                    o.color.a *= facing * facing;
+                #endif
                 return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
+                #if defined(IMM_PREVIEW_VIEW_FADE)
+                    clip(i.color.a - 1e-6);
+                #endif
                 return i.color;
             }
             ENDHLSL
