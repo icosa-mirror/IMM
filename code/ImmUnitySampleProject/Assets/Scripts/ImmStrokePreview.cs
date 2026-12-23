@@ -23,8 +23,6 @@ namespace ImmPlayer
         private Vector3[] directions;
         private bool directionalStroke, viewFade;
 
-        // Android's compact native paint vertices omit the view direction.
-        internal static bool SupportsViewFade => Application.platform != RuntimePlatform.Android;
         internal const string ViewFadeKeyword = "IMM_PREVIEW_VIEW_FADE";
         private readonly Vector2[] section = new Vector2[7];
         private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
@@ -50,7 +48,7 @@ namespace ImmPlayer
             renderer.enabled = false;
         }
 
-        internal void Begin(BrushSectionType brush, Matrix4x4 inkToWorld, bool directional = false)
+        internal void Begin(BrushSectionType brush, Matrix4x4 inkToWorld, bool directional = false, bool supportsViewFade = true)
         {
             placement = inkToWorld;
             bool flat = brush == BrushSectionType.Segment;
@@ -58,7 +56,7 @@ namespace ImmPlayer
                 placement.determinant < 0 ? CullMode.Front : CullMode.Back));
             // Always preserve authored directions, including on a compact playback backend.
             directionalStroke = directional;
-            bool fade = directional && SupportsViewFade;
+            bool fade = directional && supportsViewFade;
             if (brush == shape && viewFade == fade) return;
             viewFade = fade;
             if (viewFade) material.EnableKeyword(ViewFadeKeyword);

@@ -291,7 +291,7 @@ namespace ImmPlayer
                 preview ??= new ImmStrokePreview();
                 inkOpacityTick = owner.timelineClock.local;
                 preview.SetOpacity(inkOpacity);
-                preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade);
+                preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
                 return true;
             }
 
@@ -644,7 +644,7 @@ namespace ImmPlayer
                         {
                             if (!TryWorldToInk(inkLayer, out worldToInk))
                                 throw new InvalidOperationException("Layer scale reached zero.");
-                            preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade);
+                            preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
                         }
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         if (pass == null && !straight && (i >= SampleLimit ||

@@ -285,10 +285,10 @@ namespace ImmPlayer
                 return wireStats;
             }
 
-            internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes)
+            internal void SetPaint(IList<ImmLiveDrawingEdits.Stroke> strokes, bool supportsViewFade)
             {
                 // These exposures all come from the same trigger pull.
-                bool fade = ImmStrokePreview.SupportsViewFade && strokes.Count != 0 &&
+                bool fade = supportsViewFade && strokes.Count != 0 &&
                     strokes[0].Visibility == VisibilityType.FadePow2;
                 if (fade) material.EnableKeyword(ImmStrokePreview.ViewFadeKeyword);
                 else material.DisableKeyword(ImmStrokePreview.ViewFadeKeyword);

@@ -95,6 +95,26 @@ allocator overhead and any editing data.
    public plugin APIs are unchanged. Rebuild the Android native libraries
    with their matching GLES source and generated Vulkan shader table.
 
+## View fade on Android
+
+1. Standalone playback, the web viewer and default plugin loads keep
+   their existing behaviour. Android static paint normally ignores the
+   recorded viewing direction. Desktop static paint already honours it.
+2. For an attached document loaded with retained stroke points, call
+   `ImmAuthoring_SetEditorViewFade(docId, 1)` to enable directional paint
+   on Android. Pass 0 for standard playback. Detach clears the setting.
+   The Unity editor enables it in the workspace and switches it off in
+   Story Preview. The switch has no effect on saves or undo history.
+3. The CPU geometry stays at 28 bytes per point. On the GPU only brush
+   buffers containing directional strokes use the desktop 36-byte layout.
+   It carries both direction and Draw In timing, including ordinary strokes
+   sharing that buffer. Other brushes keep their 28- or 32-byte layouts.
+   Direction comes from retained points. The shader scales opacity by
+   the squared positive dot product of the drawn and current view rays.
+4. A rebuilt Android plugin is required. Older plugins keep the compact
+   display during painting and after release. Changing the display option
+   does not change how a caller's `Eye` query filters strokes.
+
 ## Reviewing future changes
 
 1. Identify the current default for each affected host, including its loader.

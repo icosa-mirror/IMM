@@ -260,7 +260,7 @@ namespace ImmPlayer
                         if (showPreviousPass)
                         {
                             previousPass ??= new StrokeGhost();
-                            previousPass.SetPaint(strokes);
+                            previousPass.SetPaint(strokes, owner.SupportsViewFade);
                         }
                     }
                 }

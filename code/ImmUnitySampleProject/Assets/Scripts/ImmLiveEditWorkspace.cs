@@ -51,20 +51,37 @@ namespace ImmPlayer
 
         private Pose? layoutOrigin;
 
+        private bool androidViewFade;
+        private bool SupportsViewFade => Application.platform != RuntimePlatform.Android || androidViewFade;
+
+        private void SetEditorDisplay(bool enabled)
+        {
+            SetEditorModelDisplay(enabled);
+            if (Application.platform != RuntimePlatform.Android) return;
+            androidViewFade = false;
+            if (!attached || document == null) return;
+            try
+            {
+                int result = ImmLiveEditNative.ImmAuthoring_SetEditorViewFade(Doc, enabled ? 1 : 0);
+                androidViewFade = enabled && result == 0;
+            }
+            catch (EntryPointNotFoundException) { } // Older plugins only have compact paint.
+        }
+
         private void ShowTimelinePanel()
         {
             CloseTimelinePanel();
             ReleaseTimelineCapture();
             artistPanel = new TimelinePanel(this);
             artistPanel.RestoreMoveTarget();
-            SetEditorModelDisplay(true);
+            SetEditorDisplay(true);
         }
 
         private void CloseTimelinePanel()
         {
             artistPanel?.Dispose();
             artistPanel = null;
-            if (editorModelDisplay) SetEditorModelDisplay(false);
+            if (editorModelDisplay || androidViewFade) SetEditorDisplay(false);
         }
 
         private void LateUpdate()
