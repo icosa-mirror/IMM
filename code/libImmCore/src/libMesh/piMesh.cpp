@@ -112,18 +112,38 @@ bool piMesh::AddVertexStream( const int nv, const VertexFormat *vf )
 
 bool piMesh::Clone(piMesh *dst ) const
 {
-    const int nv = mVertexData.mVertexArray[0].mNum;
-    const int numElements = mFaceData.mIndexArray[0].mNum;
-
-    const VertexFormat *vf = &mVertexData.mVertexArray[0].mFormat;
-
-    if( !dst->Init( 1, nv, vf, mFaceData.mType, mFaceData.mNumIndexArrays, numElements ) )
-        return false;
-
-    const int bufferSize = numElements * ((mFaceData.mType == Type::Polys) ? sizeof(Face32) : sizeof(unsigned int));
-
-    memcpy(dst->mVertexData.mVertexArray[0].mBuffer, mVertexData.mVertexArray[0].mBuffer, nv*vf->mStride);
-    memcpy(dst->mFaceData.mIndexArray[0].mBuffer, mFaceData.mIndexArray[0].mBuffer, bufferSize );
+    if (!dst || dst == this) return false;
+    dst->mBBox = mBBox;
+    dst->mVertexData = {};
+    dst->mFaceData = {};
+    dst->mFaceData.mType = mFaceData.mType;
+    dst->mFaceData.mDepth = mFaceData.mDepth;
+    // Publish each stream only after allocation, so a partial copy can be
+    // safely deinitialised without ever owning a source buffer.
+    auto copy = [](const auto &from, auto &to, size_t stride)
+    {
+        if (from.mNum && (!from.mBuffer || !stride || from.mNum > SIZE_MAX / stride)) return false;
+        const size_t bytes = size_t(from.mNum) * stride;
+        void *buffer = bytes ? malloc(bytes) : nullptr;
+        if (bytes && !buffer) return false;
+        if (bytes) memcpy(buffer, from.mBuffer, bytes);
+        to = from;
+        to.mMax = from.mNum;
+        to.mBuffer = static_cast<decltype(to.mBuffer)>(buffer);
+        return true;
+    };
+    for (int i = 0; i < mVertexData.mNumVertexArrays; ++i)
+    {
+        const auto &src = mVertexData.mVertexArray[i];
+        if (!copy(src, dst->mVertexData.mVertexArray[i], src.mFormat.mStride)) return false;
+        ++dst->mVertexData.mNumVertexArrays;
+    }
+    for (int i = 0; i < mFaceData.mNumIndexArrays; ++i)
+    {
+        if (!copy(mFaceData.mIndexArray[i], dst->mFaceData.mIndexArray[i],
+            mFaceData.mType == Type::Polys ? sizeof(Face32) : sizeof(unsigned int))) return false;
+        ++dst->mFaceData.mNumIndexArrays;
+    }
     return true;
 }
 

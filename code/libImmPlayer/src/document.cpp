@@ -5236,25 +5236,7 @@ namespace ImmPlayer
                 }
                 if (source)
                 {
-                    auto *mesh = source->GetMesh();
-                    bool ok = false;
-                    if (mesh->mVertexData.mNumVertexArrays == 1 && mesh->mFaceData.mNumIndexArrays == 1)
-                    {
-                        ok = mesh->Clone(model->GetMesh());
-                        model->GetMesh()->mBBox = mesh->mBBox;
-                    }
-                    else
-                    {
-                        // Clone only handles a single stream. Preserve all arrays on imported meshes.
-                        piTArray<uint8_t> data;
-                        if (data.Init(0, false))
-                        {
-                            ok = mesh->WriteToMemory(&data) && piMeshValidateSerialized(data.GetAddress(0), data.GetLength()) &&
-                                model->GetMesh()->ReadFromMemory(&data);
-                            data.End();
-                        }
-                    }
-                    if (!ok)
+                    if (!source->GetMesh()->Clone(model->GetMesh()))
                     {
                         model->Deinit();
                         delete model;
