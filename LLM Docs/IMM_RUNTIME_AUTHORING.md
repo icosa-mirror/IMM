@@ -91,8 +91,10 @@ VR artist checklist tracks interaction in the IMM headset build.
     in place when switching, pinning or hiding pages.
 12. [x] Add [model display](https://quill.art/developers_models_in_quill.html)
     and [sound import](https://quill.art/tutorials_audio.html) controls.
-    OBJ references support Unlit, Smooth and Wireframe. Import and Reimport
-    accept mono and stereo PCM16 WAV, Ogg Vorbis and MP3. FBX remains separate.
+    OBJ references support Unlit, Smooth and Wireframe in the workspace.
+    Story Preview uses the [native player defaults](../docs/playback-compatibility.md).
+    Sound import and reimport accept mono and stereo PCM16 WAV, Ogg Vorbis
+    and MP3. FBX remains separate.
 13. [x] Apply Light or Dark to the workspace and detached pages. Save
     stores preferences for future sessions. Reset settings restores
     editor defaults and leaves panel placement alone. Sound buffer
@@ -800,7 +802,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    The OBJ reader accepts optional vertex colours, signed position indices and
    slash-separated face references. Triangulate concave polygons before import.
    The limits are 32 MiB of OBJ text, one million positions and two million
-   triangles. New imports start unlit with Wireframe on. Open the model
+   triangles. New imports start solid and unlit. Open the model
    layer to choose Smooth or Unlit and toggle Wireframe. OK commits one
    undoable edit. Reimport retains both flags. Materials, textures and
    FBX remain outside the OBJ importer.
