@@ -34,8 +34,9 @@ Export IMM creates a separate playback copy.
 
 ### Creation workflow audit
 
-The review covers the editing loop from painting through animation and
-playback. Checked items record comparisons against the editor source.
+The audit covers the editing loop from painting through animation and
+playback. Completion requires both the nine comparisons and the four
+implementation tasks below. Items 1–9 track comparisons with editor source.
 Quill interactions exercised directly are identified below. The separate
 VR artist checklist tracks interaction in the IMM headset build.
 
@@ -79,20 +80,20 @@ VR artist checklist tracks interaction in the IMM headset build.
    Compared all eight IMM shortcuts. Export remains split between
    Document and Monitor pending the dedicated page on the roadmap.
 
-#### Follow-ups from the review
+#### Creation workflow implementation
 
-1. [ ] Support Duplicate for viewpoints and models. Extend this to groups
-   containing them, keeping resource references, transforms, keys and
-   undo together. Picture and sound also block group copies in IMM.
-   Check their individual behaviour in Quill before extending the rule.
-2. [ ] Keep loop progress available on the support hand with the panel
-   attached. The separate readout currently requires a hidden or pinned
-   panel. Check clearance against the mounted panel.
-3. [ ] Review reference and sound import beyond unlit OBJ and PCM16 WAV.
-   Decide FBX support separately from the stored model representation.
-4. [ ] Review Settings differences. Quill offers theme, audio buffer,
-   reset and Save controls. IMM applies preferences immediately and
-   resets panel placement separately.
+10. [ ] Support Duplicate for viewpoints and models. Extend this to groups
+    containing them, keeping resource references, transforms, keys and
+    undo together. Picture and sound also block group copies in IMM.
+    Check their individual behaviour in Quill before extending the rule.
+11. [ ] Keep loop progress available on the support hand with the panel
+    attached. The separate readout currently requires a hidden or pinned
+    panel. Check clearance against the mounted panel.
+12. [ ] Extend reference and sound import beyond unlit OBJ and PCM16 WAV.
+    Decide FBX support separately from the stored model representation.
+13. [ ] Address Settings differences. Quill offers theme, audio buffer,
+    reset and Save controls. IMM applies preferences immediately and
+    resets panel placement separately.
 
 ### VR artist workflow checklist
 
