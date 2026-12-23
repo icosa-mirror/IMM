@@ -3,6 +3,14 @@ using UnityEngine;
 
 namespace ImmPlayer
 {
+    /// <summary>Model handling for playback. Solid preserves existing native playback.</summary>
+    public enum ImmModelPlayback
+    {
+        Solid = 0,
+        Disabled = 1,
+        Authored = 2
+    }
+
     /// <summary>
     /// Options applied before an IMM document can render. Default values preserve normal loading.
     /// </summary>
@@ -16,6 +24,9 @@ namespace ImmPlayer
 
         /// <summary>Keep decoded static stroke points and original IMM bytes for live editing and paint saves.</summary>
         public bool RetainStrokePoints;
+
+        /// <summary>Playback only. Leave at Solid for editable loads. Disabled skips model geometry.</summary>
+        public ImmModelPlayback Models;
     }
 
     /// <summary>

@@ -679,10 +679,19 @@ namespace ImmPlayer
                 return null;
             }
 
+            if (options.RetainStrokePoints && options.Models != ImmModelPlayback.Solid)
+            {
+                LogError("Model playback options require a playback-only load.");
+                return null;
+            }
+
             int docId;
             try
             {
-                docId = options.RetainStrokePoints
+                docId = options.Models != ImmModelPlayback.Solid
+                    ? ImmNativePlugin.LoadFromFileWithModelPlayback(filePath,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0, options.Models)
+                    : options.RetainStrokePoints
                     ? ImmNativePlugin.LoadEditableFromFile(filePath,
                         options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
                     : options.InitiallyHidden || options.Suppress360Backdrops
@@ -690,9 +699,9 @@ namespace ImmPlayer
                         options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
                     : ImmNativePlugin.LoadFromFile(filePath);
             }
-            catch (EntryPointNotFoundException) when (options.RetainStrokePoints)
+            catch (EntryPointNotFoundException) when (options.RetainStrokePoints || options.Models != ImmModelPlayback.Solid)
             {
-                LogError("Stroke readback requires a matching native IMM plugin.");
+                LogError("The selected load options require a matching native IMM plugin.");
                 return null;
             }
             if (docId < 0)
@@ -740,6 +749,11 @@ namespace ImmPlayer
                 LogError("IMM Player is not initialized");
                 return null;
             }
+            if (options.RetainStrokePoints && options.Models != ImmModelPlayback.Solid)
+            {
+                LogError("Model playback options require a playback-only load.");
+                return null;
+            }
 
             IntPtr dataPtr = Marshal.AllocHGlobal(data.Length);
             Marshal.Copy(data, 0, dataPtr, data.Length);
@@ -747,7 +761,10 @@ namespace ImmPlayer
             int docId;
             try
             {
-                docId = options.RetainStrokePoints
+                docId = options.Models != ImmModelPlayback.Solid
+                    ? ImmNativePlugin.LoadFromMemoryWithModelPlayback(fileName, data.Length, dataPtr,
+                        options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0, options.Models)
+                    : options.RetainStrokePoints
                     ? ImmNativePlugin.LoadEditableFromMemory(fileName, data.Length, dataPtr,
                         options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
                     : options.InitiallyHidden || options.Suppress360Backdrops
@@ -755,10 +772,10 @@ namespace ImmPlayer
                         options.InitiallyHidden ? 1 : 0, options.Suppress360Backdrops ? 1 : 0)
                     : ImmNativePlugin.LoadFromMemory(fileName, data.Length, dataPtr);
             }
-            catch (EntryPointNotFoundException) when (options.RetainStrokePoints)
+            catch (EntryPointNotFoundException) when (options.RetainStrokePoints || options.Models != ImmModelPlayback.Solid)
             {
                 Marshal.FreeHGlobal(dataPtr);
-                LogError("Stroke readback requires a matching native IMM plugin.");
+                LogError("The selected load options require a matching native IMM plugin.");
                 return null;
             }
 

@@ -208,6 +208,15 @@ namespace ImmPlayer
             int initiallyHidden, int suppress360Backdrops);
 
         [DllImport(DllName)]
+        internal static extern int LoadFromFileWithModelPlayback(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string fileName, int initiallyHidden, int suppress360Backdrops,
+            ImmModelPlayback models);
+
+        [DllImport(DllName)]
+        internal static extern int LoadFromMemoryWithModelPlayback(string fileName, int size, IntPtr data,
+            int initiallyHidden, int suppress360Backdrops, ImmModelPlayback models);
+
+        [DllImport(DllName)]
         [return: MarshalAs(UnmanagedType.I1)]
         public static extern bool IsDocumentActive(int id);
 

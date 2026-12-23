@@ -1498,6 +1498,36 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     const char tag[] = "Models  ";
     auto chunk = std::search(future.begin(), future.end(), tag, tag + 8);
     requireRepeat(future.end() - chunk >= 40 && chunk[16] == 1, "model binding v1");
+    player.UnloadAllSync();
+    char modelFile[] = "scene-save.imm";
+    requireRepeat(LoadFromFileWithModelPlayback(modelFile, 0, 0, 3) < 0, "reject invalid model mode");
+    const struct { int mode; bool disk; } cases[] = {{1, true}, {2, false}, {0, true}, {1, false}};
+    for (auto test : cases)
+    {
+        const int mode = test.mode;
+        const int loaded = test.disk ? LoadFromFileWithModelPlayback(modelFile, 0, 0, mode) :
+            LoadFromMemoryWithModelPlayback(modelFile, static_cast<int>(future.size()), future.data(), 0, 0, mode);
+        requireRepeat(loaded >= 0 && wait([&]() {
+            return SamplePicture2D(loaded, restoredPicture, 0, 0, &picturePixel);
+        }), "model mode preserves other assets");
+        bool found = false;
+        for (int i = 0; i < player.GetLayerCount(loaded); ++i)
+        {
+            Player::LayerInfo info{};
+            requireRepeat(player.GetLayerInfoByIndex(loaded, i, info), "query model playback layer");
+            if (std::wcscmp(info.name, L"Guide")) continue;
+            found = info.type == static_cast<int>(mode == 1 ? ImmImporter::Layer::Type::Group : ImmImporter::Layer::Type::Model);
+        }
+        requireRepeat(found, "disabled model stays an empty group, enabled model binds");
+        if (mode == 1) requireRepeat(ImmAuthoring_Attach(loaded) != 0, "prevent saving a partial document");
+        requireRepeat(!player.HasModelResources(), "no model resources before rendering");
+        player.GlobalRender(ImmCore::trans3d::identity(), ImmCore::trans3d::identity(),
+            ImmCore::mat4x4::identity(), ImmPlayer::StereoMode::None);
+        requireRepeat(player.HasModelResources() == (mode != 1), "model resources allocated only when needed");
+        player.UnloadAllSync();
+        requireRepeat(!player.HasModelResources(), "release model resources on unload");
+    }
+
     chunk[16] = 2;
     requireRepeat(_wfopen_s(&output, L"future-model.imm", L"wb") == 0 &&
         fwrite(future.data(), 1, future.size(), output) == future.size() && fclose(output) == 0,

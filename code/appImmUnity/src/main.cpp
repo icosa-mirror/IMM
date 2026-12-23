@@ -2174,6 +2174,23 @@ static int iLoadFromMemory(char *fileName, int size, void* data, const ImmPlayer
         pistr2ws(fileName), options);
 }
 
+// Keep the original load ABI and its defaults intact. Non-default modes require these exports.
+extern "C" int UNITY_INTERFACE_EXPORT LoadFromFileWithModelPlayback(const char *fileName, int initiallyHidden,
+    int suppress360Backdrops, int models)
+{
+    if (models < 0 || models > static_cast<int>(ImmPlayer::ModelPlayback::Authored)) return -1;
+    return iLoadFromFile(fileName, {initiallyHidden != 0, suppress360Backdrops != 0, false,
+        static_cast<ImmPlayer::ModelPlayback>(models)});
+}
+
+extern "C" int UNITY_INTERFACE_EXPORT LoadFromMemoryWithModelPlayback(char *fileName, int size, void *data,
+    int initiallyHidden, int suppress360Backdrops, int models)
+{
+    if (models < 0 || models > static_cast<int>(ImmPlayer::ModelPlayback::Authored)) return -1;
+    return iLoadFromMemory(fileName, size, data, {initiallyHidden != 0, suppress360Backdrops != 0, false,
+        static_cast<ImmPlayer::ModelPlayback>(models)});
+}
+
 extern "C" int UNITY_INTERFACE_EXPORT LoadFromMemory(char *fileName, int size, void* data)
 {
     return iLoadFromMemory(fileName, size, data, {});
