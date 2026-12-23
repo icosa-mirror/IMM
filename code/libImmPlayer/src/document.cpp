@@ -2022,6 +2022,12 @@ namespace ImmPlayer
                         mSceneEdited = true;
                         ++mEvaluationRevision;
                     }
+                    if (mPendingPresentation.mModelDisplay >= 0)
+                    {
+                        static_cast<LayerModel *>(layer->GetImplementation())->SetDisplayFlags(mPendingPresentation.mModelDisplay);
+                        mSceneEdited = true;
+                        ++mEvaluationRevision;
+                    }
                     if (mPendingPresentation.mPicture.projection >= 0)
                     {
                         const auto &settings = mPendingPresentation.mPicture;
@@ -3834,6 +3840,28 @@ namespace ImmPlayer
         *locked = picture->GetIsViewerLocked();
         *width = picture->GetImage()->GetXRes();
         *height = picture->GetImage()->GetYRes();
+        return 0;
+    }
+
+    int32_t Document::ModelDisplay(uint32_t layerId, int32_t *display, bool write)
+    {
+        if (!display) return -2;
+        if (!mEditing || IsLoadingAsync(&mSequence)) return -4;
+        auto *layer = iFindAuthoringLayerById(mSequence.GetRoot(), layerId);
+        if (!layer || layer->GetType() != Layer::Type::Model || !layer->GetImplementation()) return -3;
+        if (!write)
+        {
+            *display = static_cast<LayerModel *>(layer->GetImplementation())->DisplayFlags();
+            return 0;
+        }
+        if (*display < 0 || *display > 3) return -2;
+        int result = iCheckPropertyQueue(layerId, false);
+        if (result) return result;
+        if (mTimelinePreview) return -7;
+        if (mOpenLayerPropertyEdits.empty()) mOpenLayerPropertyEdits.emplace_back();
+        auto &edit = mOpenLayerPropertyEdits.front();
+        edit.mLayerId = layerId;
+        edit.mModelDisplay = *display;
         return 0;
     }
 
@@ -5727,6 +5755,7 @@ namespace ImmPlayer
             mPendingPresentation.mLayerTransform = edit.mTransform;
             mPendingPresentation.mSetLayerPivot = edit.mSetPivot;
             mPendingPresentation.mLayerPivot = edit.mPivot;
+            mPendingPresentation.mModelDisplay = edit.mModelDisplay;
             mPendingPresentation.mPicture = edit.mPicture;
             mPendingPresentation.mModel = edit.mModel;
             mPendingPresentation.mSetMix = edit.mSetMix;

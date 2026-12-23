@@ -270,7 +270,33 @@ bool piRenderMesh::iInitBuffers(piRenderer *renderer, const piMesh *mesh, piRend
         mIndexData.mElementArray[i].mNum = 0;
         if( mesh->mFaceData.mIndexArray[i].mNum>0 )
         {
-            if (patchNum == piRenderer::PrimitiveType::QuadPatch)
+            if (patchNum == piRenderer::PrimitiveType::Lines)
+            {
+                const auto &faces = mesh->mFaceData.mIndexArray[i];
+                size_t count = 0;
+                for (uint32_t j = 0; j < faces.mNum; ++j)
+                {
+                    int n = faces.mBuffer[j].mNum;
+                    if (n < 3 || n > 4) return false;
+                    count += 2 * n;
+                }
+                if (count > UINT32_MAX || count > SIZE_MAX / sizeof(unsigned int)) return false;
+                auto &elements = mIndexData.mElementArray[i];
+                elements.mNum = static_cast<unsigned int>(count);
+                elements.mBuffer = (unsigned int*)malloc(count * sizeof(unsigned int));
+                if (!elements.mBuffer) return false;
+                auto *indices = elements.mBuffer;
+                for (uint32_t j = 0; j < faces.mNum; ++j)
+                {
+                    const auto &face = faces.mBuffer[j];
+                    for (int k = 0; k < face.mNum; ++k)
+                    {
+                        *indices++ = face.mIndex[k];
+                        *indices++ = face.mIndex[(k + 1) % face.mNum];
+                    }
+                }
+            }
+            else if (patchNum == piRenderer::PrimitiveType::QuadPatch)
             {
                 const unsigned int nf = mesh->mFaceData.mIndexArray[i].mNum;
                 mIndexData.mElementArray[i].mNum = nf * 4;

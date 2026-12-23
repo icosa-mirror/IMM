@@ -2360,7 +2360,7 @@ void piRendererDX11::DrawPrimitiveIndexed(PrimitiveType pt, uint32_t num, uint32
 {
 	ID3D11DeviceContext *ctx = (ID3D11DeviceContext*)mDeviceContext;
 
-	ctx->IASetPrimitiveTopology(pi2dx[static_cast<int>(pt)]);
+	ctx->IASetPrimitiveTopology(pt == PrimitiveType::Lines ? D3D11_PRIMITIVE_TOPOLOGY_LINELIST : pi2dx[static_cast<int>(pt)]);
 	ctx->DrawIndexedInstanced(num, numInstances, baseIndex, baseVertex, baseInstance);
 }
 
@@ -2368,7 +2368,7 @@ void piRendererDX11::DrawPrimitiveNotIndexed(PrimitiveType pt, int first, int nu
 {
 	ID3D11DeviceContext *ctx = (ID3D11DeviceContext*)mDeviceContext;
 
-	ctx->IASetPrimitiveTopology(pi2dx[static_cast<int>(pt)]);
+	ctx->IASetPrimitiveTopology(pt == PrimitiveType::Lines ? D3D11_PRIMITIVE_TOPOLOGY_LINELIST : pi2dx[static_cast<int>(pt)]);
 	ctx->DrawInstanced(num, numInstanced, first, 0);
 }
 

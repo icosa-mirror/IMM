@@ -7,6 +7,8 @@
 
 #endif
 
+#include <cmath>
+#include <vector>
 #include "libImmCore/src/libBasics/piStr.h"
 #include "libImmCore/src/libMesh/piMesh.h"
 #include "libImmCore/src/libMesh/piRenderMesh.h"
@@ -27,6 +29,7 @@ namespace ImmPlayer
 		LayersState  mLayerState;
         piRenderMesh mRenderMesh;
         piMesh      *mMesh;
+        int          mDisplay;
         uint64_t     mVersion;
 		bool         mUploaded;
         #ifdef RENDER_BUDGET
@@ -203,6 +206,7 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 			return false;
 
         me->mMesh = lp->GetMesh();
+        me->mDisplay = lp->DisplayFlags();
         me->mVersion = lp->MeshVersion();
         me->mUploaded = false;
 
@@ -242,10 +246,75 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 		return true;
 	}
 
-	static bool iUpload(piRenderer* renderer, iLayerDrawInfo* me, piLog* log)
+    // Smooth references use a fixed light in model space. Only the temporary
+    // upload stream is shaded, so saving and changing modes retain artist colours.
+    static bool iShade(const piMesh &mesh, std::vector<float> &vertices)
+    {
+        const auto &stream = mesh.mVertexData.mVertexArray[0];
+        const auto &format = stream.mFormat;
+        if (format.mNumElems < 2 || format.mStride % sizeof(float) ||
+            format.mElems[0].mType != piMesh::VertexElemDataType::Float ||
+            format.mElems[1].mType != piMesh::VertexElemDataType::Float ||
+            format.mElems[0].mNumComponents < 3 || format.mElems[1].mNumComponents < 3 ||
+            format.mElems[0].mOffset != 0 || format.mElems[1].mOffset % sizeof(float) ||
+            format.mStride < 6 * sizeof(float) || format.mElems[1].mOffset > format.mStride - 3 * sizeof(float))
+            return false;
+        const size_t stride = format.mStride / sizeof(float);
+        auto *data = static_cast<const float *>(stream.mBuffer);
+        std::vector<vec3> normals(stream.mNum, vec3(0.0f));
+        auto point = [&](uint32_t index)
+        {
+            const float *p = data + stride * index;
+            return vec3(p[0], p[1], p[2]);
+        };
+        for (int array = 0; array < mesh.mFaceData.mNumIndexArrays; ++array)
+        {
+            const auto &faces = mesh.mFaceData.mIndexArray[array];
+            for (uint32_t i = 0; i < faces.mNum; ++i)
+            {
+                const auto &f = faces.mBuffer[i];
+                if (f.mNum < 3 || f.mNum > 4) return false;
+                for (int k = 0; k < f.mNum; ++k) if (f.mIndex[k] >= stream.mNum) return false;
+                const auto a = point(f.mIndex[0]);
+                const auto n = cross(point(f.mIndex[1]) - a, point(f.mIndex[2]) - a);
+                for (int k = 0; k < f.mNum; ++k) normals[f.mIndex[k]] += n;
+            }
+        }
+        vertices.assign(data, data + stride * stream.mNum);
+        const vec3 light = normalize(vec3(-0.4f, 0.8f, 0.55f));
+        for (size_t i = 0; i < normals.size(); ++i)
+        {
+            auto n = normals[i];
+            if (lengthSquared(n) <= 1e-18f) continue;
+            float brightness = 0.35f + 0.65f * std::fabs(dot(normalize(n), light));
+            float *color = vertices.data() + stride * i + format.mElems[1].mOffset / sizeof(float);
+            for (int c = 0; c < 3; ++c) color[c] *= brightness;
+        }
+        return true;
+    }
+
+    static bool iUpload(piRenderer* renderer, iLayerDrawInfo* me, piLog* log)
 	{
         bool staticStreams[piMesh_MAXVERTEXARRAYS]{};
-        if (!me->mRenderMesh.InitFromMesh(renderer, me->mMesh, piRenderer::PrimitiveType::Triangle, staticStreams))
+        const auto primitive = (me->mDisplay & 2) ? piRenderer::PrimitiveType::Lines : piRenderer::PrimitiveType::Triangle;
+        const piMesh *upload = me->mMesh;
+        piMesh view;
+        std::vector<float> colors;
+        if (me->mDisplay & 1)
+        {
+            try
+            {
+                if (iShade(*upload, colors))
+                {
+                    view.mVertexData = upload->mVertexData;
+                    view.mFaceData = upload->mFaceData;
+                    view.mVertexData.mVertexArray[0].mBuffer = colors.data();
+                    upload = &view;
+                }
+            }
+            catch (const std::bad_alloc &) { return false; }
+        }
+        if (!me->mRenderMesh.InitFromMesh(renderer, upload, primitive, staticStreams))
             return false;
 
 		me->mUploaded = true;
@@ -271,9 +340,10 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
         if (!la->GetLoaded() || (lp->GetGpuId() == -1 && !LoadInCPU(log, la))) return;
 		const uint32_t id = lp->GetGpuId();
 		iLayerDrawInfo* me = (iLayerDrawInfo*)mLayerInfo.GetAddress(id);
-        if (me->mVersion != lp->MeshVersion())
+        if (me->mVersion != lp->MeshVersion() || me->mDisplay != lp->DisplayFlags())
         {
             UnloadInGPU(renderer, nullptr, log, la);
+            me->mDisplay = lp->DisplayFlags();
             me->mVersion = lp->MeshVersion();
         }
 

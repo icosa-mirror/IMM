@@ -2798,6 +2798,20 @@ struct ImmModelHandle
     int32_t doc, layer;
 };
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetModelDisplay(int32_t docId, int32_t layerId, int32_t *flags)
+{
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    return state ? state : iPlayer().ModelDisplay(docId, layerId, flags, false);
+}
+
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueModelDisplay(int32_t docId, int32_t layerId, int32_t flags)
+{
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state) return state;
+    try { return iPlayer().ModelDisplay(docId, layerId, &flags, true); }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces)
 {
     if (layerId < 0) return IMM_AUTHORING_INVALID_ARGUMENT;

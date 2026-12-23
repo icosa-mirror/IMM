@@ -41,6 +41,12 @@ namespace ImmImporter
             Replacement &operator=(const Replacement &) = delete;
         };
         void SwapMesh(Replacement &other);
+        int DisplayFlags() const { return static_cast<int>(mShadingModel) | (mRenderWireFrame ? 2 : 0); }
+        void SetDisplayFlags(int flags)
+        {
+            mShadingModel = static_cast<ShadingModel>(flags & 1);
+            mRenderWireFrame = (flags & 2) != 0;
+        }
         uint64_t MeshVersion() const { return mVersion; }
 
 		void SetGpuId(int id);

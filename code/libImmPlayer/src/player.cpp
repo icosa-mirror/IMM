@@ -1362,6 +1362,14 @@ namespace ImmPlayer
         return doc ? doc->GetPictureSettings(layerId, projection, locked, width, height) : -1;
     }
 
+    int32_t Player::ModelDisplay(int docId, uint32_t layerId, int32_t *display, bool write)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId)) return -1;
+        auto *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        return doc ? doc->ModelDisplay(layerId, display, write) : -1;
+    }
+
     int32_t Player::QueuePictureSettings(int docId, uint32_t layerId, int32_t projection, int32_t locked)
     {
         std::lock_guard<std::mutex> guard(mMutex);

@@ -38,16 +38,49 @@ namespace ImmPlayer
                 int result = ImmReferenceMesh.GetInfo(owner.Doc, layer, out _, out _, out int vertices, out int faces);
                 if (result != 0) { Notice(N.Result(result)); return; }
                 Select(node);
-                if (!BeginPage(new Vector2(620, 264))) return;
+                if (!BeginPage(new Vector2(620, 310))) return;
                 if (Playing) owner.document.Pause();
                 var top = ReferenceHeader(node);
-                Control(top, "Done", ClosePage);
+                int doc = owner.Doc;
+                int initial = 0;
+                bool available;
+                try { available = N.ImmAuthoring_GetModelDisplay(doc, layer, out initial) == 0; }
+                catch (System.EntryPointNotFoundException) { available = false; }
+                int display = initial;
+                bool editable = !Locked(node) && !owner.TimelinePreviewActive && owner.canSavePaint;
+                Control(top, "Cancel", ClosePage);
+                Control(top, "OK", () =>
+                {
+                    if (display == initial || !editable || !Ready || owner.Doc != doc || owner.selected != layer || Locked(node))
+                    { ClosePage(); return; }
+                    owner.Submit("Model display", () =>
+                    {
+                        owner.RecordTimelineBefore(layer, ModelDisplayProperty);
+                        return N.ImmAuthoring_QueueModelDisplay(doc, layer, display);
+                    });
+                    ClosePage();
+                });
                 page.Add(new Label($"{vertices:N0} vertices     {faces:N0} faces"));
                 bool known = owner.modelSources.TryGetValue(layer, out var source);
                 var file = new Label(known ? $"{Path.GetFileName(source.path)}    ·    {ModelUnits[source.unit]}" : "Embedded mesh")
                     { enableRichText = false, tooltip = source.path ?? "" };
                 file.AddToClassList("file-path");
                 page.Add(file);
+                var lighting = Element(page, "bar");
+                lighting.Add(new Label("Lighting"));
+                Button unlit = null, smooth = null, wire = null;
+                unlit = Control(lighting, "Unlit", () => Choose(display & ~1));
+                smooth = Control(lighting, "Smooth", () => Choose(display | 1));
+                wire = Control(lighting, "Wireframe", () => Choose(display ^ 2));
+                void Choose(int flags)
+                {
+                    display = flags;
+                    unlit.EnableInClassList("primary", (display & 1) == 0);
+                    smooth.EnableInClassList("primary", (display & 1) != 0);
+                    wire.EnableInClassList("primary", (display & 2) != 0);
+                }
+                Choose(initial);
+                lighting.SetEnabled(available && editable);
                 var actions = Element(page, "bar");
                 var status = new Label { enableRichText = false };
                 page.Add(status);
@@ -59,7 +92,8 @@ namespace ImmPlayer
                     ClosePage();
                     OpenFiles(false, layer, ImportKind.ReplaceModel);
                 });
-                actions.SetEnabled(!Locked(node) && !owner.TimelinePreviewActive && owner.canSavePaint);
+                actions.SetEnabled(editable);
+                if (!available) status.text = "Update the native plugin for model display settings.";
             }
 
             private async void ImportModel(string path, int unit, int target, bool replace, Label status, VisualElement controls)
@@ -98,7 +132,17 @@ namespace ImmPlayer
                         string name = NextLayerName(node, stem.Length == 0 ? "Model" : stem);
                         int index = owner.InsertionIndex(target);
                         owner.QueueLayerCreation("Import model", (out int id) => mesh.QueueLayer(doc, target, name, out id, index),
-                            id => owner.SetModelSource(id, (path, unit)));
+                            id =>
+                            {
+                                owner.SetModelSource(id, (path, unit));
+                                // Apply the wireframe default only on new imports.
+                                try
+                                {
+                                    if (N.ImmAuthoring_GetModelDisplay(doc, id, out _) == 0)
+                                        owner.Submit("Model display", () => N.ImmAuthoring_QueueModelDisplay(doc, id, 2));
+                                }
+                                catch (System.EntryPointNotFoundException) { }
+                            });
                     }
                     if (owner.awaitingCommit || owner.pending != 0) ClosePage();
                     else status.text = owner.status;

@@ -402,6 +402,7 @@ namespace ImmPlayer {
         int32_t QueueFrameSequence(uint32_t layerId, std::vector<uint64_t> drawingIds);
         using SoundSwap = std::shared_ptr<ImmImporter::LayerSound::SourceSwap>;
         using ModelSwap = std::shared_ptr<ImmImporter::LayerModel::Replacement>;
+        int32_t ModelDisplay(uint32_t layerId, int32_t *display, bool write);
         int32_t GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
         int32_t CaptureModel(uint32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags);
         int32_t QueueModelSwap(uint32_t layerId, uint64_t version, const ModelSwap &asset);
@@ -574,6 +575,7 @@ namespace ImmPlayer {
             bool mSetBackground = false;
             ImmCore::vec3 mBackground = ImmCore::vec3(0.0f);
             uint32_t mLayerId = 0;
+            int32_t mModelDisplay = -1;
             PictureSettings mPicture;
             ModelSwap mModel;
             bool mSetMix = false;
@@ -728,6 +730,7 @@ namespace ImmPlayer {
             std::unique_ptr<ImmImporter::LayerPaintStatic::PreparedFrameTable> mPreparedFrameTable;
             bool mIsDeletion = false;
             bool mIsLayerPropertyEdit = false;
+            int32_t mModelDisplay = -1;
             PictureSettings mPicture;
             ModelSwap mModel;
             bool mSetMix = false;

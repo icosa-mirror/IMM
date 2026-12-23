@@ -1212,6 +1212,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     uint32_t modelCopy, pictureCopy, spawnCopy;
     requireRepeat(ImmAuthoring_LayerCreate(doc, sceneRoot, IMM_AUTHORING_LAYER_GROUP, "Copies", 6, &copies) == 0, "copy group");
     present();
+    int32_t modelFlags;
+    requireRepeat(ImmAuthoring_QueueModelDisplay(doc, modelId, 4) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_QueueModelDisplay(doc, modelId, 3) == 0 &&
+        ImmAuthoring_GetModelDisplay(doc, modelId, &modelFlags) == 0 && modelFlags == 0, "stage model display");
+    present();
     requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, modelId, copies, -1, "Mesh", 4, &modelCopy) == 0, "copy mesh");
     present();
     requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, panorama, copies, -1, "Sky", 3, &pictureCopy) == 0, "copy image");
@@ -1239,6 +1244,7 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     requireRepeat(thumbnailMatches(doc, spawnCopy) &&
         ImmAuthoring_GetSoundSourceInfo(doc, audioCopy, &copyVersion, &audioBytes, &audioChannels) == 0 &&
         audioChannels == 1 && audioBytes == sizeof(tone) &&
+        ImmAuthoring_GetModelDisplay(doc, modelCopy, &modelFlags) == 0 && modelFlags == 3 &&
         ImmAuthoring_GetModelInfo(doc, modelCopy, &meshVersion, &meshBytes, &vertexCount, &faceCount) == 0 &&
         vertexCount == 3 && faceCount == 1 &&
         ImmAuthoring_GetPictureSettings(doc, pictureCopy, &projection, &locked, &width, &height) == 0 &&
@@ -1247,6 +1253,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(ImmAuthoring_PaintLayerHistory(doc, copies, 3) == 0, "discard copies");
 
+    requireRepeat(ImmAuthoring_QueueModelDisplay(doc, modelId, 0) == 0, "reset model display");
+    present();
     requireRepeat(ImmAuthoring_PrepareModel(meshPositions, 4, triangles, 2, &referenceMesh) == 0, "prepare updated mesh");
     for (int i = 0; i < 3; ++i)
     {

@@ -89,8 +89,10 @@ VR artist checklist tracks interaction in the IMM headset build.
 11. [x] Show frame and loop progress below the attached palette. A fixed
     110 × 36 mm hand surface leaves a 4 mm gap to the palette and remains
     in place when switching, pinning or hiding pages.
-12. [ ] Extend reference and sound import beyond unlit OBJ and PCM16 WAV.
-    Decide FBX support separately from the stored model representation.
+12. [x] Add [model display](https://quill.art/developers_models_in_quill.html)
+    and [sound import](https://quill.art/tutorials_audio.html) controls.
+    OBJ references support Unlit, Smooth and Wireframe. Import and Reimport
+    accept mono and stereo PCM16 WAV, Ogg Vorbis and MP3. FBX remains separate.
 13. [ ] Address Settings differences. Quill offers theme, audio buffer,
     reset and Save controls. IMM applies preferences immediately and
     resets panel placement separately.
@@ -794,8 +796,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    The OBJ reader accepts optional vertex colours, signed position indices and
    slash-separated face references. Triangulate concave polygons before import.
    The limits are 32 MiB of OBJ text, one million positions and two million
-   triangles. Material libraries, textures, FBX and lighting or wireframe
-   controls are outside this first pass.
+   triangles. New imports start unlit with Wireframe on. Open the model
+   layer to choose Smooth or Unlit and toggle Wireframe. OK commits one
+   undoable edit. Reimport retains both flags. Materials, textures and
+   FBX remain outside the OBJ importer.
 3. Open a sound layer with its speaker button. Stop playback and use Test to
    audition the source independently of timeline timing and mute or solo.
    Test supports mono and stereo up to 32 MiB decoded. Reimport replaces

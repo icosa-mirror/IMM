@@ -316,6 +316,7 @@ static constexpr VkDescriptorType VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER = 6;
 static constexpr VkDescriptorType VK_DESCRIPTOR_TYPE_STORAGE_BUFFER = 7;
 static constexpr VkShaderStageFlags VK_SHADER_STAGE_VERTEX_BIT = 0x00000001;
 static constexpr VkShaderStageFlags VK_SHADER_STAGE_FRAGMENT_BIT = 0x00000010;
+static constexpr VkPrimitiveTopology VK_PRIMITIVE_TOPOLOGY_LINE_LIST = 1;
 static constexpr VkPrimitiveTopology VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST = 3;
 static constexpr VkPrimitiveTopology VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP = 4;
 static constexpr VkVertexInputRate VK_VERTEX_INPUT_RATE_VERTEX = 0;
@@ -1233,6 +1234,7 @@ typedef VkResult (*PFN_vkCreateAndroidSurfaceKHR)(VkInstance instance, const VkA
 // Model mesh layouts are part of pipeline identity; paint fetches vertices from storage.
 struct piVulkanVertexLayout
 {
+    bool lines = false;
     uint32_t bindingCount = 0;
     uint32_t stride[2] = {};
     uint32_t attributeCount = 0;
@@ -1240,7 +1242,7 @@ struct piVulkanVertexLayout
 
     bool operator==(const piVulkanVertexLayout& other) const
     {
-        if (bindingCount != other.bindingCount || attributeCount != other.attributeCount) return false;
+        if (lines != other.lines || bindingCount != other.bindingCount || attributeCount != other.attributeCount) return false;
         for (uint32_t i = 0; i < bindingCount; ++i)
             if (stride[i] != other.stride[i]) return false;
         for (uint32_t i = 0; i < attributeCount; ++i)
@@ -4389,7 +4391,7 @@ static void iDestroyHostPipelineWhenSafe(piVulkanState *state, VkPipeline pipeli
         state->vkDestroyPipeline(state->device, pipeline, nullptr);
 }
 
-static bool iEnsureStaticPaintGraphicsPipeline(piVulkanState *state, piShader shader, piRTarget target, piRenderer::piReporter *reporter)
+static bool iEnsureStaticPaintGraphicsPipeline(piVulkanState *state, piShader shader, piRTarget target, piRenderer::piReporter *reporter, bool lines = false)
 {
     if (!state || !shader || !target || state->device == VK_NULL_DEVICE)
     {
@@ -4447,7 +4449,8 @@ static bool iEnsureStaticPaintGraphicsPipeline(piVulkanState *state, piShader sh
 
     VkPipelineInputAssemblyStateCreateInfo inputAssembly = {};
     inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssembly.topology = shader->isModel ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    inputAssembly.topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST :
+        shader->isModel ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     inputAssembly.primitiveRestartEnable = shader->isModel ? 0 : 1;
 
     VkPipelineViewportStateCreateInfo viewport = {};
@@ -4487,6 +4490,7 @@ static bool iEnsureStaticPaintGraphicsPipeline(piVulkanState *state, piShader sh
     piVulkanVertexLayout vertexLayout;
     if (shader->isModel || shader->isPretessellated)
     {
+        vertexLayout.lines = lines;
         vertexLayout.bindingCount = vertexInput.vertexBindingDescriptionCount;
         vertexLayout.stride[0] = vertexArray->stride[0];
         vertexLayout.stride[1] = vertexArray->stride[1];
@@ -11085,13 +11089,13 @@ void piRendererVulkan::DrawPrimitiveIndexed(PrimitiveType pt, uint32_t num, uint
         }
     }
     if (mState->currentShader &&
-        ((pt == PrimitiveType::Triangle && mState->currentShader->isModel) ||
+        (((pt == PrimitiveType::Triangle || pt == PrimitiveType::Lines) && mState->currentShader->isModel) ||
          (pt == PrimitiveType::TriangleStrip && mState->currentShader->isPretessellated)))
     {
         if (!mState->currentRenderTarget || !mState->currentVertexArray || !mState->currentVertexArray->indexBuffer ||
             !mState->constantBuffers[0] || !mState->constantBuffers[3] || !mState->constantBuffers[4]) return;
         if (!iUpdateStaticPaintDescriptorSet(mState, mState->staticPaintDescriptorSet, mReporter, true) ||
-            !iEnsureStaticPaintGraphicsPipeline(mState, mState->currentShader, mState->currentRenderTarget, mReporter) ||
+            !iEnsureStaticPaintGraphicsPipeline(mState, mState->currentShader, mState->currentRenderTarget, mReporter, pt == PrimitiveType::Lines) ||
             !iSubmitStaticPaintDraw(mState, mState->currentShader, mState->currentRenderTarget,
                 mState->currentVertexArray, num, numInstances, baseVertex, baseInstance, baseIndex, mReporter))
             iError(mReporter, "Vulkan renderer failed to submit packed paint or model mesh");

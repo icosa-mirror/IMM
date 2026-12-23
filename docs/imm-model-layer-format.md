@@ -29,8 +29,11 @@ A reader attaches the model before loading resources. Never store a raw
 source file or rely on an external path for playback.
 
 The asset contains a uint64 byte length followed by the existing `piMesh`
-version-0 serialized payload. Shading and wireframe flags are preserved; the
-format does not introduce new lighting or wireframe rendering behavior.
+version-0 serialized payload. The native renderer uses the existing flags.
+Wireframe renders polygon edges. Smooth uses area-weighted vertex normals
+and a fixed light in model space for float position and colour attributes.
+Shading changes only the upload buffer. Earlier readers may always draw
+solid unlit models.
 
 The importer validates the payload before invoking the allocating mesh reader:
 

@@ -12,6 +12,7 @@ namespace ImmPlayer
         private const int SoundSourceProperty = -21;
         private const int SoundSpatialProperty = -22;
         private const int PictureProperty = -23;
+        private const int ModelDisplayProperty = -25;
         private const int ModelProperty = -24;
         private const int FrameRateProperty = -15;
         private const int BackgroundProperty = -16;
@@ -28,6 +29,7 @@ namespace ImmPlayer
             internal int InitialViewpoint = -1;
             internal float SoundGain;
             internal ulong SoundVersion;
+            internal int ModelDisplay;
             internal ulong ModelVersion;
             internal (string path, int unit) ModelSource;
             internal ImmLiveDrawingEdits.SoundSpatial SoundSpatial;
@@ -236,6 +238,8 @@ namespace ImmPlayer
                 for (int i = 0; i < state.Frames.Length; i++)
                     N.Check(ImmLiveDrawingEdits.GetFrameDrawing(Doc, layer, i, out state.Frames[i]));
             }
+            else if (property == ModelDisplayProperty)
+                N.Check(N.ImmAuthoring_GetModelDisplay(Doc, layer, out state.ModelDisplay));
             else if (property == ModelProperty)
             {
                 N.Check(ImmReferenceMesh.GetInfo(Doc, layer, out state.ModelVersion, out ulong bytes, out _, out _));
@@ -505,6 +509,7 @@ namespace ImmPlayer
                 if (!SameStrokePose(a.MovedStrokes[i].Points, b.MovedStrokes[i].Points)) return false;
             if (a.SoundGain != b.SoundGain || a.SoundLoop != b.SoundLoop || a.SoundVersion != b.SoundVersion) return false;
             if (!a.SoundSpatial.Equals(b.SoundSpatial)) return false;
+            if (a.ModelDisplay != b.ModelDisplay) return false;
             if (a.Projection != b.Projection || a.ViewerLocked != b.ViewerLocked || a.ModelVersion != b.ModelVersion) return false;
             if (!a.Pivot.Equals(b.Pivot)) return false;
             if (!a.BaseProperties.Equals(b.BaseProperties)) return false;
@@ -642,6 +647,8 @@ namespace ImmPlayer
                     return QueuePaintStroke(entry, current, undo != entry.Erased);
                 if (entry.Property == -1)
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, entry.Layer, target.Frames);
+                if (entry.Property == ModelDisplayProperty)
+                    return N.ImmAuthoring_QueueModelDisplay(Doc, entry.Layer, target.ModelDisplay);
                 if (entry.Property == ModelProperty)
                     return entry.ModelSwap.QueueSwap(Doc, entry.Layer, current.ModelVersion);
                 if (entry.Property == PictureProperty)
