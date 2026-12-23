@@ -799,7 +799,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
 3. Open a sound layer with its speaker button. Stop playback and use Test to
    audition the source independently of timeline timing and mute or solo.
    Test supports mono and stereo up to 32 MiB decoded. Reimport replaces
-   the selected layer’s sound with a PCM16 WAV, preserving animation, timing
+   the selected layer’s sound with mono or stereo PCM16 WAV, Ogg Vorbis
+   or MP3. Import and Reimport decode compressed clips to PCM16 for
+   editing and project storage. Reimport preserves animation, timing
    and mix settings. Undo keeps the previous source subject to the editor’s
    32 MiB history limit. Reimporting a positional layer requires mono audio.
    Use Spatialize on mono layers, then Transform to move the emitter with

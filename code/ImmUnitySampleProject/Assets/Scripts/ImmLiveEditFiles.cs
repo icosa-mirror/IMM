@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.Networking;
 
 namespace ImmPlayer
 {
@@ -152,8 +153,8 @@ namespace ImmPlayer
                 ImportKind.Model => "Import OBJ",
                 ImportKind.ReplaceModel => "Reimport OBJ",
                 ImportKind.Picture => "Import picture",
-                ImportKind.ReplaceSound => "Reimport WAV",
-                _ => "Import WAV"
+                ImportKind.ReplaceSound => "Reimport sound",
+                _ => "Import sound"
             };
 
             private bool savingCopy, allowPartial;
@@ -335,7 +336,8 @@ namespace ImmPlayer
                 row.userData = entry;
                 row.EnableInClassList("chosen", entry.Path == selectedFile);
                 string type = entry.IsFolder ? "Folder" : importKind == ImportKind.Picture ? "Picture" :
-                    ImportingModel ? "OBJ" : importParent.HasValue ? "WAV" : IsQuill(entry.Path) ? "Quill" : "IMM";
+                    ImportingModel ? "OBJ" : importParent.HasValue ? Path.GetExtension(entry.Path).TrimStart('.').ToUpperInvariant() :
+                    IsQuill(entry.Path) ? "Quill" : "IMM";
                 var button = (Button)row[0];
                 button.text = $"{type}     {entry.Name}";
                 button.tooltip = entry.Name;
@@ -418,11 +420,11 @@ namespace ImmPlayer
                 fileList.SetEnabled(false);
                 bool picture = importKind == ImportKind.Picture;
                 bool replacingSound = importKind == ImportKind.ReplaceSound;
-                message.text = picture ? "Reading picture..." : "Reading WAV...";
+                message.text = picture ? "Reading picture..." : "Reading sound...";
                 try
                 {
                     byte[] image = picture ? await Task.Run(() => ReadPicture(path)) : null;
-                    var audio = picture ? null : await Task.Run(() => ImmAuthoringAudio.ReadPcm16Wav(path));
+                    var audio = picture ? null : await ReadSoundFile(path, request);
                     if (request != folderRequest) return;
                     if (!Ready || owner.Doc != doc || !owner.treeNodes.TryGetValue(parentId, out var parent) || Locked(parent))
                     {
@@ -463,6 +465,58 @@ namespace ImmPlayer
                         open.SetEnabled(true);
                     }
                 }
+            }
+
+            private async Task<ImmAuthoringAudio> ReadSoundFile(string path, int request)
+            {
+                var extension = Path.GetExtension(path).ToLowerInvariant();
+                if (extension == ".wav")
+                    return await Task.Run(() => ImmAuthoringAudio.ReadPcm16Wav(path));
+
+                // Decode locally with Unity, then reuse the PCM layer and source-swap paths.
+                var type = extension == ".ogg" ? AudioType.OGGVORBIS : AudioType.MPEG;
+                using var reader = UnityWebRequestMultimedia.GetAudioClip(new Uri(Path.GetFullPath(path)), type);
+                var operation = reader.SendWebRequest();
+                while (!operation.isDone)
+                {
+                    if (request != folderRequest) { reader.Abort(); return null; }
+                    await Task.Yield();
+                }
+                if (reader.result != UnityWebRequest.Result.Success)
+                    throw new InvalidDataException($"Cannot decode sound. {reader.error}");
+                var clip = DownloadHandlerAudioClip.GetContent(reader);
+                if (clip == null) throw new InvalidDataException("Cannot decode this sound.");
+                try
+                {
+                    int channels = clip.channels;
+                    if (channels != 1 && channels != 2)
+                        throw new InvalidDataException("Choose a mono or stereo recording.");
+                    int frames = clip.samples;
+                    if (frames == 0) throw new InvalidDataException("Empty recording.");
+                    var pcm = new byte[checked(frames * channels * 2)];
+                    const int block = 16384;
+                    var samples = new float[Math.Min(block, frames) * channels];
+                    for (int start = 0; start < frames; start += block)
+                    {
+                        if (request != folderRequest) return null;
+                        int count = Math.Min(frames - start, block) * channels;
+                        if (count != samples.Length) samples = new float[count];
+                        if (!clip.GetData(samples, start)) throw new InvalidDataException("Cannot read audio samples.");
+                        int offset = start * channels * 2;
+                        for (int i = 0; i < count; ++i)
+                        {
+                            int sample = Mathf.Clamp(Mathf.RoundToInt(samples[i] * 32768f), -32768, 32767);
+                            pcm[offset++] = (byte)sample;
+                            pcm[offset++] = (byte)(sample >> 8);
+                        }
+                        if ((start / block & 7) == 7) await Task.Yield();
+                    }
+                    int rate = clip.frequency;
+                    var audio = await Task.Run(() => ImmAuthoringAudio.CreatePcm16(rate, channels, pcm));
+                    if (!audio.Succeeded) throw new InvalidDataException(audio.Message);
+                    return audio.Value;
+                }
+                finally { UnityEngine.Object.Destroy(clip); }
             }
 
             private void ImportSelectedProject()
@@ -567,10 +621,10 @@ namespace ImmPlayer
                     else if (!open.enabledSelf) message.text = entries.Count != 0
                         ? picture ? "Choose a PNG or JPEG (up to 4096 px per side, 32 MiB)."
                         : model ? "Choose an OBJ."
-                        : audio ? "Choose a mono or stereo 16-bit PCM WAV." : "Choose an IMM file or Quill project."
+                        : audio ? "Choose mono or stereo WAV, OGG or MP3." : "Choose an IMM file or Quill project."
                         : android && !HasAllFilesAccess() ? "Shared files may be hidden. Select Allow all files."
                         : picture ? "No PNG or JPEG files here." : model ? "No OBJ files here." :
-                            audio ? "No WAV files here." : "No projects or files here.";
+                            audio ? "No WAV, OGG or MP3 files here." : "No projects or files here.";
                 }
                 catch (Exception error)
                 {
@@ -616,7 +670,8 @@ namespace ImmPlayer
                         entries.Add(new FileEntry(manifest, DocumentStem(manifest), false, new FileInfo(manifest)));
                     else if (directory || (picture
                         ? item.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg"
-                        : string.Equals(item.Extension, model ? ".obj" : audio ? ".wav" : ".imm", StringComparison.OrdinalIgnoreCase)))
+                        : audio ? item.Extension.ToLowerInvariant() is ".wav" or ".ogg" or ".mp3"
+                        : string.Equals(item.Extension, model ? ".obj" : ".imm", StringComparison.OrdinalIgnoreCase)))
                         entries.Add(new FileEntry(item.FullName, item.Name, directory, item));
                 }
                 return entries;
