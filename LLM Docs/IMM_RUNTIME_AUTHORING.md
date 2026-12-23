@@ -93,6 +93,8 @@ VR artist checklist tracks interaction in the IMM headset build.
     and [sound import](https://quill.art/tutorials_audio.html) controls.
     OBJ references support Unlit, Smooth and Wireframe in the workspace.
     Story Preview uses the [native player defaults](../docs/playback-compatibility.md).
+    Native hosts can opt into authored styles or skip model geometry at
+    load time. Model renderer resources are created on first display.
     Sound import and reimport accept mono and stereo PCM16 WAV, Ogg Vorbis
     and MP3. FBX remains separate.
 13. [x] Apply Light or Dark to the workspace and detached pages. Save

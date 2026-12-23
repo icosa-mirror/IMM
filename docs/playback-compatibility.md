@@ -11,15 +11,52 @@ no effect on the stroke wireframe inspection tool.
 
 | Host or mode | How a model is drawn |
 | --- | --- |
-| Standalone native viewer | Solid, unlit |
+| Standalone native viewer | Solid, unlit by default |
 | Native player, Unity and Godot plugins | Solid, unlit by default, including after attaching for editing |
 | Unity Editor UI workspace, including timeline playback and nested sequences | Uses the layer's lighting and wireframe flags |
 | Editor UI Story Preview, including a viewpoint preview | Solid, unlit like the native viewer. Returning to the workspace restores the layer styles |
-| Other Unity hosts, including Open Brush | Native default unless the host explicitly enables editor display |
+| Other Unity hosts, including Open Brush | Native default unless the host explicitly selects another mode |
 | Web Three.js renderer | Uses wireframe when provided by the model data. Its colour shader does not apply native Smooth lighting |
 
 The web row describes rendering when the loader supplies a model. It makes
 no guarantee that any particular loader or deployed Gallery bundle decodes it.
+
+### Native playback choices
+
+Choose a mode **before loading**. Changing it requires a reload.
+
+| Mode | Value | Result |
+| --- | --- | --- |
+| Solid | 0 | Default. Load models and draw solid, unlit geometry. |
+| Disabled | 1 | Skip model mesh decoding and rendering. Model extension groups remain in the hierarchy. |
+| Authored | 2 | Load models and apply each layer's saved lighting and wireframe flags. |
+
+| Host | Setting |
+| --- | --- |
+| Standalone | Set `Models` under `Rendering` in the settings JSON to `"Solid"`, `"Disabled"` or `"Authored"`. |
+| C++ | Set `LoadOptions::models` to the corresponding `ModelPlayback` enum value. |
+| Unity | Set `ImmDocumentLoadOptions.Models` to an `ImmModelPlayback` value for file or memory loads. |
+| Godot | Set `ImmViewerNode.model_playback` before loading. The native API is `ImmGodot_LoadFromFileWithModelPlayback`. |
+
+For Unity editing, use the default load mode with `RetainStrokePoints`.
+Non-default playback options require the matching native plugin. A disabled
+load cannot attach for editing because a save would lose skipped geometry.
+The diagnostic `IMM_RENDER_SKIP_MODEL` flag only suppresses drawing on
+selected render paths. Use Disabled to skip loading.
+
+### Cost when models are absent or disabled
+
+1. The importer still reads the hierarchy and asset table. A memory load
+   still needs the source buffer for the whole file, including any embedded
+   bytes. Use a disk load to avoid supplying that buffer. Exclude models at
+   export to reduce download size.
+2. With no enabled model to display, the native player creates no model
+   shader, texture, draw pool or GPU mesh. It checks renderer state before
+   preparing a frame and drawing. No additional pass over the scene is needed.
+3. First display creates the shared resources on the render thread. They can
+   stay in use while a different open document has a model. After the last
+   model slot is freed, the next render frame or synchronous unload releases
+   them. Hiding a previously displayed model keeps its resources available.
 
 ### Saved data and session settings
 
