@@ -73,6 +73,28 @@ selected render paths. Use Disabled to skip loading.
    controls if it cannot opt in. An older plugin retains its own rendering
    behaviour.
 
+## Draw In on Android
+
+The native **static paint** path stores a 28-byte point on the CPU. For
+ordinary layers, the GPU uses the same 28-byte layout. This saves four
+bytes per point in each buffer compared with the previous 32-byte layout.
+For one million points that is about 3.8 MiB per buffer, excluding indices,
+allocator overhead and any editing data.
+
+1. When a layer has Draw In keys, the uploader expands each brush buffer
+   to 32 bytes per point. It derives the timing float from the zero-based
+   point index within each stroke using `0.5 × (index / pointCount)`.
+   The temporary upload copy is released after buffer creation. Stroke
+   picking uses the same timing even without retained source points.
+2. Adding the first key or removing the last changes the shader layout.
+   Each affected drawing refreshes its buffers on next display. Editing
+   the reveal value or playing the animation keeps the layout in place.
+   Colour-only edits preserve the current buffer layout.
+3. Ordinary frame animation and animated brush exposures do not require
+   Draw In. The desktop layout, pretessellated renderer, file format and
+   public plugin APIs are unchanged. Rebuild the Android native libraries
+   with their matching GLES source and generated Vulkan shader table.
+
 ## Reviewing future changes
 
 1. Identify the current default for each affected host, including its loader.
