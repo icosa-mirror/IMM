@@ -302,7 +302,7 @@ namespace ImmPlayer
                 if (spatial)
                 {
                     owner.document.SetTransform(owner.navigation.View);
-                    BuildHandReadout(document);
+                    BuildHandReadout();
                     pointer = new ImmWorkspacePointer(owner.view.transform.parent, surface.transform, panel, scrollView, owner.ToolHand)
                         { PivotInput = PivotInput, CancelPivot = CancelPivot, ToggleGimbal = ToggleGimbal,
                           Paint = PaintInput, CancelPaint = CancelPaint, ToolStick = UpdateToolStick, FrameStick = UpdateFrameStick,

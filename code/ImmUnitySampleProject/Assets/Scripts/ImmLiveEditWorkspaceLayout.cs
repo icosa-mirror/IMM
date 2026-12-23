@@ -322,9 +322,9 @@ namespace ImmPlayer
                 return document;
             }
 
-            private void BuildHandReadout(UIDocument workspace)
+            private void BuildHandReadout()
             {
-                var readout = CreateSurface("Animation hand readout", workspace.worldSpaceSize);
+                var readout = CreateSurface("Animation hand readout", ImmWorkspacePointer.ReadoutSize);
                 readoutSurface = readout.gameObject;
                 var root = readout.rootVisualElement;
                 handReadout = Element(root, "hand-readout");

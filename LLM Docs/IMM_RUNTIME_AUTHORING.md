@@ -86,9 +86,9 @@ VR artist checklist tracks interaction in the IMM headset build.
     Copies own their assets, transforms and clip keys. Viewpoint copies
     leave Make default actions on the original. Copies within the undo
     budget restore together, including screenshots and picture projection.
-11. [ ] Keep loop progress available on the support hand with the panel
-    attached. The separate readout currently requires a hidden or pinned
-    panel. Check clearance against the mounted panel.
+11. [x] Show frame and loop progress below the attached palette. A fixed
+    110 × 36 mm hand surface leaves a 4 mm gap to the palette and remains
+    in place when switching, pinning or hiding pages.
 12. [ ] Extend reference and sound import beyond unlit OBJ and PCM16 WAV.
     Decide FBX support separately from the stored model representation.
 13. [ ] Address Settings differences. Quill offers theme, audio buffer,
@@ -164,8 +164,8 @@ controls and artwork. Keep items open until the interaction is verified.
 9. [ ] Show the frame number and loop progress on the non-dominant hand
    independently of panel placement.
    A separate hand surface shows the timeline frame and active layer
-   when the panel is hidden or pinned. Animated drawings also show their
-   current slot and progress through the exposure table.
+   with the panel attached, hidden or pinned. Animated drawings also show
+   their current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
     Grip the centre of a page title to lift it. The main surface returns
     to Colour, then Timeline, then Performance if earlier choices are

@@ -72,6 +72,8 @@ namespace ImmPlayer
         private static readonly InputFeatureUsage<Vector3> AimPosition = new("PointerPosition");
         private static readonly InputFeatureUsage<Quaternion> AimRotation = new("PointerRotation");
         private Pose mount;
+        internal static readonly Vector2 ReadoutSize = new Vector2(220, 72);
+        private Pose readoutMount;
         private readonly ImmWorkspaceControllers controllers;
 
         internal ImmWorkspacePointer(Transform rig, Transform surface, VisualElement panel, ScrollView scrollView,
@@ -90,15 +92,17 @@ namespace ImmPlayer
 
         internal void SetMountHeight(float height)
         {
-            mount = HandMount(height, surface.localScale.y);
+            float scale = surface.localScale.y;
+            readoutMount = HandMount(ReadoutSize.y, scale, 0.055f);
+            mount = HandMount(height, scale, 0.055f, ReadoutSize.y + 8);
         }
 
-        private static Pose HandMount(float height, float scale)
+        private static Pose HandMount(float height, float scale, float bottom = 0.075f, float gap = 0)
         {
-            // Position the lower edge above the thumb, regardless of panel height.
-            Quaternion tilt = Quaternion.Euler(10, 0, 0);
-            float halfHeight = height * scale / 200f;
-            return new Pose(new Vector3(0, 0.075f, 0.01f) + tilt * (Vector3.up * halfHeight), tilt);
+            // Place the main palette above the fixed readout. Playback uses the hand alone.
+            var tilt = Quaternion.Euler(10, 0, 0);
+            float centre = (gap + height / 2) * scale / 100f;
+            return new Pose(new Vector3(0, bottom, 0.01f) + tilt * (Vector3.up * centre), tilt);
         }
 
         internal void Dispose() => controllers.Dispose();
@@ -412,7 +416,7 @@ namespace ImmPlayer
             PanelButtons(hide, menu || toolMenu, select, idle, onPage);
             bool scrub = drawing && mounted && !navigating && CanScrubDuringGesture?.Invoke() == true;
             FrameStick?.Invoke(axis, click, Alternate, (idle || scrub) && !hide && !menu && !toolMenu);
-            ShowHandReadout = mounted && (hidden || Pinned);
+            ShowHandReadout = mounted;
             if (!mounted && !pointing)
             {
                 ClearProximity();
@@ -427,8 +431,13 @@ namespace ImmPlayer
                 surfaces[i].Panel.style.visibility = hidden ? Visibility.Hidden : Visibility.Visible;
             if (mounted)
             {
-                HandSurface = mount.GetTransformedBy(new Pose(hand.position, panelAim.rotation));
-                if (!Pinned) surface.SetPositionAndRotation(HandSurface.position, HandSurface.rotation);
+                var anchor = new Pose(hand.position, panelAim.rotation);
+                HandSurface = readoutMount.GetTransformedBy(anchor);
+                if (!Pinned)
+                {
+                    var panelPose = mount.GetTransformedBy(anchor);
+                    surface.SetPositionAndRotation(panelPose.position, panelPose.rotation);
+                }
             }
             if (hidden || navigating || movingPanel || drawing || pivotCaptured || GrippingControl)
                 ClearProximity();
