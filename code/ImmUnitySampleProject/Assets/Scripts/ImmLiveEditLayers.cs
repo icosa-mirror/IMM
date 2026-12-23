@@ -483,7 +483,7 @@ namespace ImmPlayer
                         DuplicateLayer(selected, Matrix4x4.identity);
                     });
                     duplicate.SetEnabled(CanDuplicateLayer(selected));
-                    duplicate.tooltip = "Duplicate paint or an unlocked group of paint layers";
+                    duplicate.tooltip = "Duplicate paint, cameras or an unlocked group of these layers";
                 }
                 if (MergeSibling(selected) is LayerNode lower)
                     Control(top, "Merge down", () => ConfirmMerge(selected, lower));
@@ -581,11 +581,27 @@ namespace ImmPlayer
                 // Each new parent must be presented before its children can be created.
                 var pendingChildren = new Queue<(LayerNode source, int parent)>();
                 int copyRoot = -1;
+                // Cameras share the native group representation. Copy their lenses
+                // once all destination layer IDs exist, without redirecting cuts.
+                var track = owner.ReadCameraTrack();
+                var lenses = new List<ImmCameraLens>();
+                bool cameraRoot = false;
                 CopyLayer(node, node.Parent.Info.Id, name, motion, Next);
 
                 void Next(LayerNode source, int copy)
                 {
                     if (copyRoot < 0) copyRoot = copy;
+                    if (track != null)
+                    {
+                        int index = Array.FindIndex(track.Lenses, lens => lens.Layer == source.Info.Id);
+                        if (index >= 0)
+                        {
+                            var lens = track.Lenses[index];
+                            lens.Layer = copy;
+                            lenses.Add(lens);
+                            cameraRoot |= copy == copyRoot;
+                        }
+                    }
                     foreach (var child in source.Children) pendingChildren.Enqueue((child, copy));
                     if (pendingChildren.Count > 0)
                     {
@@ -593,11 +609,26 @@ namespace ImmPlayer
                         CopyLayer(next.source, next.parent, next.source.Info.Name, Matrix4x4.identity, Next, true);
                         return;
                     }
-                    folded.Add(copyRoot);
+                    if (lenses.Count == 0) { Finish(); return; }
+                    owner.Submit("Copy camera lenses", () =>
+                    {
+                        int first = track.Lenses.Length;
+                        Array.Resize(ref track.Lenses, first + lenses.Count);
+                        lenses.CopyTo(track.Lenses, first);
+                        N.Check(track.Queue(owner.Doc));
+                        owner.continueDrawingCopy = _ => Finish();
+                        return 0;
+                    });
+                }
+
+                void Finish()
+                {
+                    if (cameraRoot) monitorLayer = copyRoot;
+                    else folded.Add(copyRoot);
                     owner.Refresh();
                     FocusLayer(copyRoot, "Duplicated");
                     owner.RememberAddedLayer(copyRoot, node.Info.Id,
-                        node.Info.IsTimeline ? "Duplicate sequence" : "Duplicate group", motion);
+                        cameraRoot ? "Duplicate camera" : node.Info.IsTimeline ? "Duplicate sequence" : "Duplicate group", motion);
                     RememberLayerMotion(copyRoot, motion);
                 }
             }
@@ -665,7 +696,7 @@ namespace ImmPlayer
 
             private bool CanFlatten(LayerNode group)
             {
-                if (group == owner.ScopeNode || group.Info.Type != ImmDocument.LayerType.Group ||
+                if (IsCamera(group.Info.Id) || group == owner.ScopeNode || group.Info.Type != ImmDocument.LayerType.Group ||
                     !CanDuplicateLayer(group) || !CanDelete(group) || Hidden(group)) return false;
                 bool hasInk = false;
                 return Visit(group) && hasInk;
@@ -675,7 +706,8 @@ namespace ImmPlayer
                     foreach (var child in parent.Children)
                     {
                         var data = owner.timelineData[child.Info.Id];
-                        if (Hidden(child) || !data.CanonicalVisible || data.Canonical.opacity != 1) return false;
+                        if (IsCamera(child.Info.Id) || Hidden(child) || !data.CanonicalVisible ||
+                            data.Canonical.opacity != 1) return false;
                         // Time-varying child channels cannot survive as one static drawing.
                         foreach (var track in data.Keys.Values)
                         {

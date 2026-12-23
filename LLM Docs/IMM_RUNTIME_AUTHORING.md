@@ -204,7 +204,10 @@ controls and artwork. Keep items open until the interaction is verified.
    change lens, aspect, default shot and cuts on the main timeline. Follow cuts
    uses the presented root clock. The preview has grid guides and a choice of
    resolution on the long edge. It renders while visible or exporting.
-   This requires the v1 camera plugin. Headset rendering remains to be checked.
+    Duplicate retains each camera's field of view and aspect ratio, including
+    cameras inside a copied paint group. Existing cuts and the initial camera
+    continue to point to the originals. Flatten excludes camera subtrees.
+    This requires the v1 camera plugin. Headset rendering remains to be checked.
     Monitor → Export Current Frame saves the displayed shot without guides.
     Set In and Out on the main timeline, then use Monitor → Render Camera
     for a PNG sequence. Choose a fixed camera or Follow cuts and set the
