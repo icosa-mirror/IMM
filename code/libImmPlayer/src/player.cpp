@@ -671,6 +671,17 @@ namespace ImmPlayer
         return doc != nullptr && doc->IsEditing();
     }
 
+    bool Player::SetEditorModelDisplay(int docId, bool enabled)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId))
+            return false;
+        Document *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        if (!doc || !doc->IsEditing()) return false;
+        doc->SetEditorModelDisplay(enabled);
+        return true;
+    }
+
     bool Player::GetEditingState(int docId, bool & editingOut)
     {
         std::lock_guard<std::mutex> guard(mMutex);
@@ -2304,6 +2315,7 @@ namespace ImmPlayer
                     if (!iEnvFlagEnabled("IMM_UNITY_SKIP_DISPLAY_PRERENDER"))
                     {
                         iTraceUnityGlobalRender("before-display-prerender-layer");
+                        mLayerRenderModel.PrepareForDocument(doc->UseEditorModelDisplay());
                         Layer * preview = doc->GetTimelinePreviewBoundary();
                         if (preview != nullptr)
                         {

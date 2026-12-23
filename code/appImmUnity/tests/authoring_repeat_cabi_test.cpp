@@ -1251,6 +1251,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         vertexCount == 3 && faceCount == 1 &&
         ImmAuthoring_GetPictureSettings(doc, pictureCopy, &projection, &locked, &width, &height) == 0 &&
         projection == 1 && locked, "restore reference geometry, projection and thumbnail");
+    requireRepeat(ImmAuthoring_SetEditorModelDisplay(doc, 2) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_SetEditorModelDisplay(doc, 1) == 0 &&
+        ImmAuthoring_SetEditorModelDisplay(doc, 0) == 0 &&
+        ImmAuthoring_GetModelDisplay(doc, modelCopy, &modelFlags) == 0 && modelFlags == 3,
+        "switch model rendering without changing authored display flags");
     requireRepeat(ImmAuthoring_PaintLayerHistory(doc, copies, 1) == 0, "suspend copies");
     present();
     requireRepeat(ImmAuthoring_PaintLayerHistory(doc, copies, 3) == 0, "discard copies");

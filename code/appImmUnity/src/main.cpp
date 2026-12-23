@@ -2804,6 +2804,12 @@ struct ImmModelHandle
     int32_t doc, layer;
 };
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_SetEditorModelDisplay(int32_t docId, int32_t enabled)
+{
+    if (enabled != 0 && enabled != 1) return IMM_AUTHORING_INVALID_ARGUMENT;
+    return iPlayer().SetEditorModelDisplay(docId, enabled != 0) ? IMM_AUTHORING_OK : IMM_AUTHORING_INVALID_STATE;
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_GetModelDisplay(int32_t docId, int32_t layerId, int32_t *flags)
 {
     const int state = iRequireAttachedAuthoringDocument(docId);

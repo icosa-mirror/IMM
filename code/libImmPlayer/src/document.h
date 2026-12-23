@@ -278,6 +278,8 @@ namespace ImmPlayer {
         bool DetachEditing(void);
         bool DiscardPendingEdits(void);
         bool IsEditing(void) const { return mEditing; }
+        bool UseEditorModelDisplay() const { return mEditing && mEditorModelDisplay; }
+        void SetEditorModelDisplay(bool enabled) { mEditorModelDisplay = enabled; }
         uint64_t GetRevision(void) const { return mPresentedRevision; }
 
         enum class AuthoringCommitState : int32_t
@@ -489,6 +491,7 @@ namespace ImmPlayer {
 
     private:
         bool mEditing = false;
+        bool mEditorModelDisplay = false;
         bool mAdoptedPaint = false;
         void GetSpawnAreaPoseState(int spawnAreaId, SpawnAreaPoseState & pose);
         int64_t mRangeStart = 0, mRangeEnd = 0;

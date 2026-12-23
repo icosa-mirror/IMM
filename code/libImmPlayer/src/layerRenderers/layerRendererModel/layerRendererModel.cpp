@@ -206,7 +206,7 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 			return false;
 
         me->mMesh = lp->GetMesh();
-        me->mDisplay = lp->DisplayFlags();
+        me->mDisplay = 0;
         me->mVersion = lp->MeshVersion();
         me->mUploaded = false;
 
@@ -340,10 +340,11 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
         if (!la->GetLoaded() || (lp->GetGpuId() == -1 && !LoadInCPU(log, la))) return;
 		const uint32_t id = lp->GetGpuId();
 		iLayerDrawInfo* me = (iLayerDrawInfo*)mLayerInfo.GetAddress(id);
-        if (me->mVersion != lp->MeshVersion() || me->mDisplay != lp->DisplayFlags())
+        const int display = mEditorDisplay ? lp->DisplayFlags() : 0;
+        if (me->mVersion != lp->MeshVersion() || me->mDisplay != display)
         {
             UnloadInGPU(renderer, nullptr, log, la);
-            me->mDisplay = lp->DisplayFlags();
+            me->mDisplay = display;
             me->mVersion = lp->MeshVersion();
         }
 

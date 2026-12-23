@@ -387,6 +387,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSetting
 // Queue once for creation, or swap against a single loaded layer, reusing the inactive
 // side for undo. Release after queueing creation or dropping the swap history entry.
 // Model display flags match the mesh payload. Bit 0 selects smooth lighting, bit 1 shows edges.
+// View only. Off on attach. Does not change saved layer flags or document revisions.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetEditorModelDisplay(int32_t docId, int32_t enabled);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelDisplay(int32_t docId, int32_t layerId, int32_t *flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelDisplay(int32_t docId, int32_t layerId, int32_t flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);

@@ -2424,6 +2424,7 @@ namespace ImmPlayer
         mNextDrawingHandle = 1;
         iBuildDrawingHandleMap(mSequence.GetRoot());
         mNextLayerHandle = iNextAuthoringLayerId(mSequence.GetRoot());
+        mEditorModelDisplay = false;
         mEditing = true;
         return true;
     }
@@ -2487,6 +2488,7 @@ namespace ImmPlayer
         mSequence.ResetDefaultActionHistory();
         iUpdateSoundMonitors(mSequence.GetRoot(), false, true);
         mEditing = false;
+        mEditorModelDisplay = false;
         mAdoptedPaint = false;
         return true;
     }
