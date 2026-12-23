@@ -417,6 +417,9 @@ static void checkDirectPaint(const Wait &wait)
     const int doc = ImmAuthoring_LoadPaintV1(24, 1, 2, 3, frames, 0.1f, 0.2f, 0.3f);
     frames[1] = 1;
     requireRepeat(doc >= 0 && wait([&]() { return ImmAuthoring_Attach(doc) == 0; }), "attach direct paint");
+    requireRepeat(ImmAuthoring_SetEditorViewFade(doc, 2) == IMM_AUTHORING_INVALID_ARGUMENT &&
+        ImmAuthoring_SetEditorViewFade(doc, 1) == 0 && ImmAuthoring_SetEditorViewFade(doc, 0) == 0,
+        "switch directional rendering on an editable paint document");
     int layer = -1;
     for (int i = 0; i < iPlayer().GetLayerCount(doc); ++i)
     {

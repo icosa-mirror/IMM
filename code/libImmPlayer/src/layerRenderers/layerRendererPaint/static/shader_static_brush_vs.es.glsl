@@ -49,9 +49,12 @@ struct vertex_format_t
     float   mPosZ;
     uint    mWidInfo;
     uint    mColAlp;
+    #if VERTEX_FORMAT==0
+    uint    mDirInf;
+    #endif
     uint    mAxUUn2;
     uint    mAxVUn3;
-    #if DRAWIN==1
+    #if VERTEX_FORMAT==0 || DRAWIN==1
     float   mTim;
     #endif
 };
@@ -127,8 +130,13 @@ void main()
     vec4  inColAlpha = unpack4( vertex.mColAlp );
     vec3  inAxU      = decodeUnitVector( vertex.mAxUUn2 );
     vec3  inAxV      = decodeUnitVector( vertex.mAxVUn3 );
-	float inWid      = 1.7*chunk_data.mBiggestStroke * float(vertex.mWidInfo >> 8u)/32767.0;
+    #if VERTEX_FORMAT==0
+    float inWid      = 1.7*chunk_data.mBiggestStroke * float(vertex.mWidInfo & 0x7fffu)/32767.0;
+    uint  inInfo     = vertex.mDirInf >> 24u;
+    #else
+    float inWid      = 1.7*chunk_data.mBiggestStroke * float(vertex.mWidInfo >> 8u)/32767.0;
     uint  inInfo     = uint(vertex.mWidInfo & 7u);
+    #endif
 
     vec3 pos = inVertex;
 
@@ -152,13 +160,19 @@ void main()
     vec3 cpos = (layer.mLayerToViewer * vec4(pos, 1.0)).xyz;
 
     float f = 1.0;
-
+    #if VERTEX_FORMAT==0
+    if ((inInfo & 128u) == 0u)
+    {
+        vec3 ori = normalize(-1.0 + 2.0 * unpack3(vertex.mDirInf));
+        vec3 wori = normalize((layer.mLayerToViewer * vec4(ori, 0.0)).xyz);
+        f = clamp(dot(wori, normalize(cpos)), 0.0, 1.0);
+        f *= f;
+    }
+    #endif
 
     float alpha = inColAlpha.w * f * layer.mOpacity;
     vg.col_tra.w = alpha;
     // Keep this based on final coverage alpha to match the desktop/Metal path.
-    // Android static paint has no authored direction vector, but layer opacity
-    // can still make authored-opaque strokes partially covered.
     vg.mask = (alpha > 0.999) ? layer.mID : inInfo;
     #if COLOR_COMPRESSED==0
     vg.col_tra.xyz = inColAlpha.xyz * inColAlpha.xyz;

@@ -15,6 +15,12 @@ namespace ImmPlayer
 	class LayerRendererPaint : public LayerRenderer
 	{
 	public:
+#if defined(ANDROID)
+        void SetEditorViewFade(bool enabled) { mEditorViewFade = enabled; }
+    protected:
+        bool mEditorViewFade = false;
+    public:
+#endif
 		LayerRendererPaint() = default;
 
 		virtual ~LayerRendererPaint() = default;

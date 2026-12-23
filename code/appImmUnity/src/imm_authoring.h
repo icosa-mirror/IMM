@@ -389,6 +389,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSetting
 // Model display flags match the mesh payload. Bit 0 selects smooth lighting, bit 1 shows edges.
 // View only. Off on attach. Does not change saved layer flags or document revisions.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetEditorModelDisplay(int32_t docId, int32_t enabled);
+// Opt in to directional visibility on compact Android static paint. Requires
+// attached editing with retained strokes. Detach resets the option.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_SetEditorViewFade(int32_t docId, int32_t enabled);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelDisplay(int32_t docId, int32_t layerId, int32_t *flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelDisplay(int32_t docId, int32_t layerId, int32_t flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);

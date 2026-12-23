@@ -672,6 +672,15 @@ namespace ImmPlayer
         return doc != nullptr && doc->IsEditing();
     }
 
+    bool Player::SetEditorViewFade(int docId, bool enabled)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        if (docId < 0 || static_cast<uint64_t>(docId) >= mDocuments.GetMaxLength() || !mDocuments.IsUsed(docId))
+            return false;
+        Document *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        return doc && doc->SetEditorViewFade(enabled);
+    }
+
     bool Player::SetEditorModelDisplay(int docId, bool enabled)
     {
         std::lock_guard<std::mutex> guard(mMutex);
@@ -2474,7 +2483,13 @@ namespace ImmPlayer
             }
             return;
         }
-        else if (lt == Layer::Type::Paint) { lr = mLayerPaintRender; }
+        else if (lt == Layer::Type::Paint)
+        {
+            lr = mLayerPaintRender;
+#if defined(ANDROID)
+            if (mLayerPaintRender) mLayerPaintRender->SetEditorViewFade(document.EditorViewFade());
+#endif
+        }
         else if (lt == Layer::Type::Picture) { lr = &mLayerRenderPicture; }
         else if (lt == Layer::Type::Sound) { lr = &mLayerRenderSound; }
         else if (lt == Layer::Type::Model)

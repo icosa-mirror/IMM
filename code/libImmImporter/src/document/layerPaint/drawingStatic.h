@@ -11,7 +11,7 @@
 #include "drawing.h"
 
 // 0: 36 bytes (PC/Windows)
-// 1: 28 bytes (Quest/Android). Draw In adds a float only during keyed GPU uploads.
+// 1: 28 bytes (Quest/Android). Timed and directional buffers expand only at upload.
 #if defined(ANDROID)
 #define ST_VERTEX_FORMAT 1
 #else
@@ -101,8 +101,8 @@ namespace ImmImporter
         };
         static_assert(sizeof(TimedVertex) == 32, "Draw In shader requires a 32-byte stride");
         bool PackDrawIn(uint32_t brush, const MyVertexFormat *points, uint32_t count, TimedVertex *out) const;
-#else
-		// 36 (34 really, 2 unused)
+#endif
+        // Desktop layout, also used for directional editor uploads on Android.
 		typedef struct
 		{
 			vec3     mPos;    // 12  ----> can be 6 bytes is we use "half[3]". chunk data then should have bbox corner
@@ -114,7 +114,13 @@ namespace ImmImporter
 			uint32_t mAxU;    //  4
 			uint32_t mAxV;    //  4
 			float    mTim;    //  4   ----> not needed, we can recover time from the chunk data and vertex id!
-		}MyVertexFormat;
+        } FullVertex;
+        static_assert(sizeof(FullVertex) == 36, "Directional shader requires a 36-byte stride");
+#if ST_VERTEX_FORMAT == 1
+        uint32_t DirectionalBrushMask() const;
+        bool PackDirectional(uint32_t brush, const MyVertexFormat *points, uint32_t count, FullVertex *out) const;
+#else
+        using MyVertexFormat = FullVertex;
 #endif
         static_assert(sizeof(MyVertexFormat) == (ST_VERTEX_FORMAT == 1 ? 28 : 36),
             "Static paint vertex stride must match shader storage layout");

@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <vector>
 
 #include "libImmCore/src/libBasics/piPool.h"
@@ -67,6 +68,9 @@ namespace ImmPlayer
 
 		static const int kNumShaders = 5 * 3 * 2 * 2; // 5 brushes, 3 stereo modes, 2 wiggle, 2 drawin = 60
 		ImmCore::piShader mShader[kNumShaders];
+#if defined(ANDROID)
+        std::unique_ptr<ImmCore::piShader[]> mDirectionalShaders;
+#endif
 		ImmCore::piBuffer mChunkData;
 		ImmCore::piTexture mBlueNoise;
 		ImmCore::piRasterState mRasterState[4];

@@ -285,6 +285,13 @@ namespace ImmPlayer {
         bool LoadsModels() const { return mModels != ModelPlayback::Disabled; }
         bool UseModelStyles() const { return mEditing ? mEditorModelDisplay : mModels == ModelPlayback::Authored; }
         void SetEditorModelDisplay(bool enabled) { mEditorModelDisplay = enabled; }
+        bool EditorViewFade() const { return mEditing && mEditorViewFade; }
+        bool SetEditorViewFade(bool enabled)
+        {
+            if (!mEditing || (enabled && !mRetainStrokePoints)) return false;
+            mEditorViewFade = enabled;
+            return true;
+        }
         uint64_t GetRevision(void) const { return mPresentedRevision; }
 
         enum class AuthoringCommitState : int32_t
@@ -497,6 +504,7 @@ namespace ImmPlayer {
     private:
         bool mEditing = false;
         bool mEditorModelDisplay = false;
+        bool mEditorViewFade = false;
         bool mAdoptedPaint = false;
         void GetSpawnAreaPoseState(int spawnAreaId, SpawnAreaPoseState & pose);
         int64_t mRangeStart = 0, mRangeEnd = 0;

@@ -93,6 +93,21 @@ namespace ImmPlayer
         const DrawingStatic *mDrawing;
 #if ST_VERTEX_FORMAT == 1
         bool mUploadedDrawIn = false;
+#if defined(ANDROID)
+        static_assert(LayerRendererPaintStatic::kNumChunkTypes < 8, "One bit per brush plus sentinel");
+        uint8_t mDirectional = 0;
+        // Geometry replacements receive a fresh draw record. Colour edits
+        // keep this mask because they cannot change visibility or brush.
+        int8_t mDirectionalBrushes = -1;
+        uint8_t mUploadedDirectional = 0;
+
+        void SetViewFade(bool enabled)
+        {
+            if (enabled && mDirectionalBrushes < 0)
+                mDirectionalBrushes = static_cast<int8_t>(mDrawing->DirectionalBrushMask());
+            mDirectional = enabled ? mDirectionalBrushes : 0;
+        }
+#endif
 #endif
         LayersState       mLayerState; // per camera pass
         bool              mDrawin;     // per camera pass
@@ -173,6 +188,16 @@ namespace ImmPlayer
             uint32_t count) const
         {
 #if ST_VERTEX_FORMAT == 1
+#if defined(ANDROID)
+            if (mUploadedDirectional & (1u << brush))
+            {
+                using Full = DrawingStatic::FullVertex;
+                std::unique_ptr<Full[]> vertices(new (std::nothrow) Full[count]);
+                if (!vertices || !mDrawing->PackDirectional(brush, points, count, vertices.get())) return nullptr;
+                return renderer->CreateStructuredBuffer(vertices.get(), count, sizeof(Full),
+                    piRenderer::BufferType::Dynamic, piRenderer::BufferUse::ShaderResource);
+            }
+#endif
             if (mUploadedDrawIn)
             {
                 // The temporary expanded stream exists only during a keyed upload.
@@ -191,6 +216,9 @@ namespace ImmPlayer
         {
 #if ST_VERTEX_FORMAT == 1
             mUploadedDrawIn = mDrawin;
+#if defined(ANDROID)
+            mUploadedDirectional = mDirectional;
+#endif
 #endif
             for (int chunkType = 0; chunkType < LayerRendererPaintStatic::kNumChunkTypes; chunkType++)
             {
@@ -255,7 +283,70 @@ namespace ImmPlayer
     LayerRendererPaintStatic::LayerRendererPaintStatic() : LayerRendererPaint() {}
     LayerRendererPaintStatic::~LayerRendererPaintStatic() {}
 
-bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::ColorSpace colorSpace, bool frontIsCCW)
+    static piShader iCreateBrushShader(piRenderer *renderer, piLog *log, Drawing::ColorSpace colorSpace,
+        int i, int j, int k, int l, int format)
+    {
+        piShader shader = nullptr;
+        const piShaderOptions ops = { 6,{ { "COLOR_COMPRESSED", static_cast<int>(colorSpace) },
+                                          { "BRUSHTYPE", l },
+                                          { "WIGGLE", k },
+                                          { "DRAWIN", j },
+                                          { "VERTEX_FORMAT", format },
+                                          { "STEREOMODE", i } } };
+
+        char error[1024] = { 0 };
+
+
+        if (renderer->GetAPI() == piRenderer::API::Vulkan)
+        {
+#if defined(WINDOWS) || defined(ANDROID)
+            const int vs_index = i + j * 3 + k * 6 + l * 12 +
+                (static_cast<int>(colorSpace) + 2 * format) * 60;
+            const int fs_index = i;
+            shader = renderer->CreateShaderBinary(&ops,
+                reinterpret_cast<const uint8_t *>(shader_static_brush_vs_spirv_code[vs_index]), shader_static_brush_vs_spirv_size[vs_index],
+                nullptr, 0, nullptr, 0, nullptr, 0,
+                reinterpret_cast<const uint8_t *>(shader_static_brush_fs_spirv_code[fs_index]), shader_static_brush_fs_spirv_size[fs_index],
+                error);
+#else
+            shader = renderer->CreateShader(&ops, shader_static_brush_vs, nullptr, nullptr, nullptr, shader_static_brush_fs, error);
+#endif
+        }
+        else if (renderer->GetAPI() == piRenderer::API::GL || renderer->GetAPI() == piRenderer::API::GLES)
+        {
+            shader = renderer->CreateShader(&ops, shader_static_brush_vs, nullptr, nullptr, nullptr, shader_static_brush_fs, error);
+        }
+        else
+        {
+#if defined(WINDOWS)
+            int vs_index = i +
+                j * 3 +
+                k * 3 * 2 +
+                l * 3 * 2 * 2 +
+                (static_cast<int>(colorSpace)) * 5 * 3 * 2 * 2;
+            const int fs_index = i;
+
+            shader = renderer->CreateShaderBinary(nullptr, shader_static_brush_vs_code[vs_index], shader_static_brush_vs_size[vs_index], nullptr, 0, nullptr, 0, nullptr, 0,
+                shader_static_brush_fs_code[fs_index], shader_static_brush_fs_size[fs_index], error);
+#else
+            if (renderer->GetAPI() == piRenderer::API::Metal)
+            {
+                shader = renderer->CreateShader(&ops, nullptr, nullptr, nullptr, nullptr, nullptr, error);
+            }
+#endif
+        }
+
+        if (!shader)
+        {
+            piString tmp; tmp.InitCopyS(error);
+            log->Printf(LT_ERROR, L"Could not create shader (%d,%d,%d,%d): %s", i, j, k, l, tmp.GetS());
+            tmp.End();
+            return nullptr;
+        }
+        return shader;
+    }
+
+    bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::ColorSpace colorSpace, bool frontIsCCW)
     {
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
 #if ST_VERTEX_FORMAT == 1
@@ -306,78 +397,8 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
                 }
             }
 
-            const piShaderOptions ops = { 6,{ { "COLOR_COMPRESSED", static_cast<int>(colorSpace) },
-                                              { "BRUSHTYPE", l },
-                                              { "WIGGLE", k },
-                                              { "DRAWIN", j },
-                                              #if ST_VERTEX_FORMAT == 1
-                                              { "VERTEX_FORMAT", 1 },
-                                              #else
-                                              { "VERTEX_FORMAT", 0 },
-                                              #endif
-                                              { "STEREOMODE", i } } };
-
-            char error[1024] = { 0 };
-
-
-            if (renderer->GetAPI() == piRenderer::API::Vulkan)
-            {
-#if defined(WINDOWS) || defined(ANDROID)
-#if ST_VERTEX_FORMAT == 1
-                const int vs_index = i +
-                    j * 3 +
-                    k * 3 * 2 +
-                    l * 3 * 2 * 2 +
-                    (static_cast<int>(colorSpace)) * 5 * 3 * 2 * 2 +
-                    2 * 5 * 3 * 2 * 2;
-#else
-                const int vs_index = i +
-                    j * 3 +
-                    k * 3 * 2 +
-                    l * 3 * 2 * 2 +
-                    (static_cast<int>(colorSpace)) * 5 * 3 * 2 * 2;
-#endif
-                const int fs_index = i;
-                mShader[dindex] = renderer->CreateShaderBinary(&ops,
-                    reinterpret_cast<const uint8_t *>(shader_static_brush_vs_spirv_code[vs_index]), shader_static_brush_vs_spirv_size[vs_index],
-                    nullptr, 0, nullptr, 0, nullptr, 0,
-                    reinterpret_cast<const uint8_t *>(shader_static_brush_fs_spirv_code[fs_index]), shader_static_brush_fs_spirv_size[fs_index],
-                    error);
-#else
-                mShader[dindex] = renderer->CreateShader(&ops, shader_static_brush_vs, nullptr, nullptr, nullptr, shader_static_brush_fs, error);
-#endif
-            }
-            else if (renderer->GetAPI() == piRenderer::API::GL || renderer->GetAPI() == piRenderer::API::GLES)
-            {
-                mShader[dindex] = renderer->CreateShader(&ops, shader_static_brush_vs, nullptr, nullptr, nullptr, shader_static_brush_fs, error);
-            }
-            else
-            {
-#if defined(WINDOWS)
-                int vs_index = i +
-                    j * 3 +
-                    k * 3 * 2 +
-                    l * 3 * 2 * 2 +
-                    (static_cast<int>(colorSpace)) * 5 * 3 * 2 * 2;
-                const int fs_index = i;
-
-                mShader[dindex] = renderer->CreateShaderBinary(nullptr, shader_static_brush_vs_code[vs_index], shader_static_brush_vs_size[vs_index], nullptr, 0, nullptr, 0, nullptr, 0,
-                    shader_static_brush_fs_code[fs_index], shader_static_brush_fs_size[fs_index], error);
-#else
-                if (renderer->GetAPI() == piRenderer::API::Metal)
-                {
-                    mShader[dindex] = renderer->CreateShader(&ops, nullptr, nullptr, nullptr, nullptr, nullptr, error);
-                }
-#endif
-            }
-
-            if (!mShader[dindex])
-            {
-                piString tmp; tmp.InitCopyS(error);
-                log->Printf(LT_ERROR, L"Could not create shader (%d,%d,%d,%d): %s", i, j, k, l, tmp.GetS());
-                tmp.End();
-                return false;
-            }
+            mShader[dindex] = iCreateBrushShader(renderer, log, colorSpace, i, j, k, l, ST_VERTEX_FORMAT);
+            if (!mShader[dindex]) return false;
             dindex++;
         }
 
@@ -444,8 +465,14 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
         for (int i = 0; i < kNumShaders; i++)
         {
             renderer->DestroyShader(mShader[i]);
+#if defined(ANDROID)
+            if (mDirectionalShaders && mDirectionalShaders[i]) renderer->DestroyShader(mDirectionalShaders[i]);
+#endif
         }
 
+#if defined(ANDROID)
+        mDirectionalShaders.reset();
+#endif
         renderer->DestroyRasterState(mRasterState[3]);
         renderer->DestroyRasterState(mRasterState[2]);
         renderer->DestroyRasterState(mRasterState[0]);
@@ -635,7 +662,11 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
         if (token >= mLayerInfo.GetMaxLength() || !mLayerInfo.IsUsed(token))
             return false;
         iSLayerDrawInfoStatic * info = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(token);
-        return info != nullptr && info->Upload(renderer, log);
+        if (!info) return false;
+#if defined(ANDROID)
+        info->SetViewFade(mEditorViewFade);
+#endif
+        return info->Upload(renderer, log);
     }
 
     bool LayerRendererPaintStatic::PresentDrawingReplacement(Drawing * active,
@@ -1069,6 +1100,9 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
             }
 
             me->mDrawin = la->GetLayerUsesDrawin();
+#if defined(ANDROID)
+            me->SetViewFade(mEditorViewFade);
+#endif
             me->mWiggle = ka->GetType() == KeepAlive::KeepAliveType::Wiggle;
             #ifdef RENDER_BUDGET
             //me->mDistance = (wDistanceToBBox<0.0) ? wDistanceToBBox : 1.0f/sizeInScreen;
@@ -1091,7 +1125,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
         const int forcedBrushType = iForcedPaintBrushType();
         const bool traceDraws = std::getenv("IMM_TRACE_STATIC_PAINT_DRAWS") != nullptr;
-        int lastShaderID = -1;
+        piShader lastShader = nullptr;
         int lastStateID = -1;
         uint32_t traceDrawIndex = 0;
 
@@ -1131,6 +1165,10 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
             iSLayerDrawInfoStatic* me = (iSLayerDrawInfoStatic*)mLayerInfo.GetAddress(id);
 
 #if ST_VERTEX_FORMAT == 1
+#if defined(ANDROID)
+            if (me->mUploaded && me->mUploadedDirectional != me->mDirectional)
+                me->Download(renderer, log);
+#endif
             // Adding the first key or removing the last changes the shader stride.
             // Advancing playback or editing a key value leaves the buffer in place.
             if (me->mUploaded && me->mUploadedDrawIn != me->mDrawin)
@@ -1168,15 +1206,28 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
                 if (stateID != lastStateID) { lastStateID = stateID; renderer->SetRasterState(mRasterState[stateID]); }
 
                 int shaderID = tmpShaderId + 2 * 2 * 3 * chunkType;
-                if (shaderID != lastShaderID)
+                if (shaderID < 0 || shaderID >= kNumShaders) continue;
+                piShader shader = mShader[shaderID];
+#if defined(ANDROID)
+                if (me->mUploadedDirectional & (1u << chunkType))
                 {
-                    lastShaderID = shaderID;
-                    if (shaderID < 0 || shaderID >= kNumShaders || mShader[shaderID] == nullptr)
-                    {
-                        log->Printf(LT_ERROR, L"Missing shader id %d (chunk=%d stereo=%d wiggle=%d)", shaderID, chunkType, stereoModeInt, me->mWiggle ? 1 : 0);
-                        continue;
-                    }
-                    renderer->AttachShader(mShader[shaderID]);
+                    // Reuse the desktop permutation only for affected brush buffers.
+                    if (!mDirectionalShaders) mDirectionalShaders.reset(new piShader[kNumShaders]());
+                    auto &full = mDirectionalShaders[shaderID];
+                    if (!full) full = iCreateBrushShader(renderer, log, mColorSpace, stereoModeInt,
+                        me->mDrawin, me->mWiggle, chunkType, 0);
+                    shader = full;
+                }
+#endif
+                if (!shader)
+                {
+                    log->Printf(LT_ERROR, L"Missing shader id %d (chunk=%d stereo=%d wiggle=%d)", shaderID, chunkType, stereoModeInt, me->mWiggle ? 1 : 0);
+                    continue;
+                }
+                if (shader != lastShader)
+                {
+                    lastShader = shader;
+                    renderer->AttachShader(shader);
                 }
 
 

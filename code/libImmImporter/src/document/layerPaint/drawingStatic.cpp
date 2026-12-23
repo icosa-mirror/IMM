@@ -123,6 +123,13 @@ namespace ImmImporter
         std::copy_n(vertices, range.count, first);
     }
 
+    static void iPackDirection(DrawingStatic::FullVertex &vertex, const vec3 &dir)
+    {
+        vertex.mDir[0] = int(127.5f + 127.5f*dir.x);
+        vertex.mDir[1] = int(127.5f + 127.5f*dir.y);
+        vertex.mDir[2] = int(127.5f + 127.5f*dir.z);
+    }
+
     static void iPackStrokeVertices(DrawingStatic::MyVertexFormat *verts, const Element *ele,
         uint32_t strokeID, Drawing::ColorSpace colorSpace)
     {
@@ -136,7 +143,6 @@ namespace ImmImporter
         {
             const Point *p = points + j;
 
-            vec3 dir = (visibleMode == Element::VisibilityType::Always) ? vec3(0.0f, 0.0f, 0.0f) : p->mDir;
             vec3 tan, bU, bV; ele->ComputeBasis(j, &tan, &bU, &bV);
             vec3 pos = p->mPos;
 
@@ -159,9 +165,7 @@ namespace ImmImporter
             verts[j].mWidInfo = (p->mWid << 8u) | ((uint8_t) ((static_cast<uint32_t>(visibleMode) << 7u) + (strokeID & 127u)));
 #else
             verts[j].mWid = p->mWid;
-            verts[j].mDir[0] = int(127.5f + 127.5f*dir.x);
-            verts[j].mDir[1] = int(127.5f + 127.5f*dir.y);
-            verts[j].mDir[2] = int(127.5f + 127.5f*dir.z);
+            iPackDirection(verts[j], visibleMode == Element::VisibilityType::Always ? vec3(0.0f) : p->mDir);
             verts[j].mInfo = (static_cast<uint32_t>(visibleMode) << 7) + (strokeID & 127);
             verts[j].mTim = p->mTim;
 #endif
@@ -815,6 +819,47 @@ namespace ImmImporter
         return mGeometry.mBuffers[type].mChunks.GetAddress(id);
     }
 #if ST_VERTEX_FORMAT == 1
+    uint32_t DrawingStatic::DirectionalBrushMask() const
+    {
+        if (!mSources || mSources->size() != mStrokeRanges.size()) return 0;
+        uint32_t mask = 0;
+        for (const auto &source : *mSources)
+            if (source && source->mVisibility == Element::VisibilityType::FadePow2)
+                mask |= 1u << static_cast<uint32_t>(source->mBrush);
+        return mask;
+    }
+
+    bool DrawingStatic::PackDirectional(uint32_t brush, const MyVertexFormat *points, uint32_t count, FullVertex *out) const
+    {
+        if (!mSources || mSources->size() != mStrokeRanges.size()) return false;
+        uint32_t cursor = 0;
+        for (size_t ordinal = 0; ordinal < mStrokeRanges.size(); ++ordinal)
+        {
+            const auto &range = mStrokeRanges[ordinal];
+            if (range.brush != brush) continue;
+            const auto &source = (*mSources)[ordinal];
+            if (range.start != cursor || range.count > count - cursor || !source ||
+                source->mPoints.size() != range.count) return false;
+            for (uint32_t i = 0; i < range.count; ++i, ++cursor)
+            {
+                // Edited colours and geometry come from the current buffer. Only
+                // the authored direction needs the editor's retained points.
+                const auto &v = points[cursor];
+                auto &dst = out[cursor];
+                dst.mPos = v.mPos;
+                dst.mWid = v.mWidInfo >> 8u;
+                dst.mInfo = static_cast<uint8_t>(v.mWidInfo);
+                memcpy(dst.mCol, v.mCol, sizeof(dst.mCol));
+                dst.mAlp = v.mAlp;
+                dst.mAxU = v.mAxU;
+                dst.mAxV = v.mAxV;
+                dst.mTim = Element::DrawInTime(i, range.count);
+                iPackDirection(dst, (dst.mInfo & 128u) ? vec3(0.0f) : source->mPoints[i].mDir);
+            }
+        }
+        return cursor == count;
+    }
+
     bool DrawingStatic::PackDrawIn(uint32_t brush, const MyVertexFormat *points, uint32_t count, TimedVertex *out) const
     {
         // Brush buffers interleave strokes in drawing order. Each stroke has its own time origin.

@@ -154,6 +154,7 @@ namespace ImmPlayer {
         bool DiscardPendingEdits(int docId);
         bool IsEditing(int docId);
         bool SetEditorModelDisplay(int docId, bool enabled);
+        bool SetEditorViewFade(int docId, bool enabled);
         bool GetEditingState(int docId, bool & editingOut);
         uint64_t CommitEdits(int docId, int32_t * resultOut = nullptr, KeyBatchMode mode = KeyBatchMode::SingleTrack);
         bool GetAuthoringRevisions(int docId, Document::AuthoringRevisions & revisionsOut);

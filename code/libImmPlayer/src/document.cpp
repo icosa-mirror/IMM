@@ -1436,6 +1436,10 @@ namespace ImmPlayer
             iReleaseDiscardedPaint(layerPaintRender, layerRenderPicture, layerRenderModel, renderer, log);
         if (mEditing && st == LoadingState::Loaded && mPendingPresentation.mRevision != 0)
         {
+#if defined(ANDROID)
+            // Stage edits in the same layout used on their first visible frame.
+            if (layerPaintRender) layerPaintRender->SetEditorViewFade(EditorViewFade());
+#endif
             const uint64_t revision = mPendingPresentation.mRevision;
             AuthoringCommitStatus * status = iFindCommitStatus(revision);
             if ((mPendingPresentation.mIsCreation || mPendingPresentation.mIsDeletion ||
@@ -2428,6 +2432,7 @@ namespace ImmPlayer
         iBuildDrawingHandleMap(mSequence.GetRoot());
         mNextLayerHandle = iNextAuthoringLayerId(mSequence.GetRoot());
         mEditorModelDisplay = false;
+        mEditorViewFade = false;
         mEditing = true;
         return true;
     }
@@ -2492,6 +2497,7 @@ namespace ImmPlayer
         iUpdateSoundMonitors(mSequence.GetRoot(), false, true);
         mEditing = false;
         mEditorModelDisplay = false;
+        mEditorViewFade = false;
         mAdoptedPaint = false;
         return true;
     }
