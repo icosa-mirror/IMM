@@ -27,12 +27,16 @@ namespace ImmPlayer {
 
     enum class KeyBatchMode { SingleTrack, Clip, LayerGroup };
 
+    // Solid preserves the native player's original treatment of model layers.
+    enum class ModelPlayback : uint8_t { Solid, Disabled, Authored };
+
     // Applied before a document enters the asynchronous load/render pipeline.
     struct LoadOptions
     {
         bool initiallyHidden = false;
         bool suppress360Backdrops = false;
         bool retainStrokePoints = false;
+        ModelPlayback models = ModelPlayback::Solid;
     };
 
     class Document
@@ -278,7 +282,8 @@ namespace ImmPlayer {
         bool DetachEditing(void);
         bool DiscardPendingEdits(void);
         bool IsEditing(void) const { return mEditing; }
-        bool UseEditorModelDisplay() const { return mEditing && mEditorModelDisplay; }
+        bool LoadsModels() const { return mModels != ModelPlayback::Disabled; }
+        bool UseModelStyles() const { return mEditing ? mEditorModelDisplay : mModels == ModelPlayback::Authored; }
         void SetEditorModelDisplay(bool enabled) { mEditorModelDisplay = enabled; }
         uint64_t GetRevision(void) const { return mPresentedRevision; }
 
@@ -872,6 +877,7 @@ namespace ImmPlayer {
         bool         mHidden;
         bool         mSuppress360Backdrops;
         bool         mRetainStrokePoints = false;
+        ModelPlayback mModels = ModelPlayback::Solid;
         bool         mSceneEdited = false;
         bool         mBackgroundEdited = false;
         std::unique_ptr<uint8_t[]> mEditableFile;

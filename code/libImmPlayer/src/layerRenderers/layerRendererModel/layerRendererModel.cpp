@@ -67,8 +67,19 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 		if (!mLayerInfo.Init(128, sizeof(iLayerDrawInfo))) // one per layer
 			return false;
 
-		if (!mVisibleLayerInfos.Init(128, sizeof(uint32_t)))
-			return false;
+        if (!mVisibleLayerInfos.Init(128, sizeof(uint32_t)))
+        {
+            mLayerInfo.End();
+            return false;
+        }
+        mStorageReady = true;
+        if (CreateResources(renderer, log, colorSpace)) return true;
+        Deinit(renderer, log);
+        return false;
+    }
+
+    bool LayerRendererModel::CreateResources(piRenderer *renderer, piLog *log, Drawing::ColorSpace colorSpace)
+    {
 
 
 		// SHADERS ---------------------------------------------------------
@@ -177,21 +188,25 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 	void LayerRendererModel::Deinit(piRenderer* renderer, piLog* log)
 	{
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-		mVisibleLayerInfos.End();
+        if (!mStorageReady) return;
+        mVisibleLayerInfos.End();
         mLayerInfo.End();
-
-		renderer->DestroyRasterState(mRasterState);
+        mStorageReady = false;
+        mLayerCount = 0;
+        mDrawCallInfo = {};
+        if (mRasterState) renderer->DestroyRasterState(mRasterState);
+        mRasterState = nullptr;
         if (mBlueNoise)
         {
             renderer->DestroyTexture(mBlueNoise);
             mBlueNoise = nullptr;
         }
 
-		if (renderer->GetAPI() == piRenderer::API::DX) return;
-		for (int i = 0; i < 3; i++)
-		{
-			renderer->DestroyShader(mShaders[i]);
-		}
+        for (auto &shader : mShaders)
+        {
+            if (shader) renderer->DestroyShader(shader);
+            shader = nullptr;
+        }
 	}
 
 	bool LayerRendererModel::LoadInCPU(piLog* log, Layer* la)
@@ -205,6 +220,7 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 		if (!me)
 			return false;
 
+        ++mLayerCount;
         me->mMesh = lp->GetMesh();
         me->mDisplay = 0;
         me->mVersion = lp->MeshVersion();
@@ -221,6 +237,7 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 		const uint64_t id = lp->GetGpuId();
         if (id == uint64_t(-1)) return;
 		mLayerInfo.Free(id);
+        --mLayerCount;
         lp->SetGpuId(-1);
 	}
 
@@ -326,10 +343,21 @@ static_assert(sizeof(shader_model_fs_code) / sizeof(shader_model_fs_code[0]) == 
 	{
 	}
 
+    void LayerRendererModel::ReleaseIfUnused(piRenderer *renderer, piLog *log)
+    {
+        // A loader can free the last slot. Retire its GPU resources on the render thread.
+        if (Ready())
+        {
+            std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
+            if (!mLayerCount) Deinit(renderer, log);
+        }
+    }
+
 	void LayerRendererModel::PrepareForDisplay(StereoMode stereoMode)
 	{
-		mVisibleLayerInfos.SetLength(0);
-		mStereoMode = stereoMode;
+        mStereoMode = stereoMode;
+        if (!Ready()) return;
+        mVisibleLayerInfos.SetLength(0);
         mDrawCallInfo = {};
 	}
 

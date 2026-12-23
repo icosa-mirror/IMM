@@ -76,6 +76,8 @@ namespace ImmPlayer {
         int  Load(const wchar_t* name, const LoadOptions & options = {});
         int  Load(const uint8_t* data, uint64_t size, const wchar_t* name, const LoadOptions & options = {});
         int  LoadPaint(std::unique_ptr<Document::PaintLayout> layout);
+        // Render-thread diagnostic. No model GPU resources exist until the first displayed model.
+        bool HasModelResources() const { return mLayerRenderModel.Ready(); }
         bool IsDocumentActive(int id) const;
 
         void Unload(int id);
@@ -480,7 +482,7 @@ namespace ImmPlayer {
         int iQueueLoad(const uint8_t* data, uint64_t size, const wchar_t* name, const LoadOptions & options,
             std::unique_ptr<Document::PaintLayout> layout);
         void iGlobalWorkLayer(Layer* la, float masterVolum, bool skipSound = false);
-        void iDisplayPreRenderLayer(Layer* la, const ImmCore::trans3d & parentLocation, float parentOpacity, const ImmCore::trans3d & worldToViewer, bool suppress360Backdrops);
+        void iDisplayPreRenderLayer(Layer* la, const ImmCore::trans3d & parentLocation, float parentOpacity, const ImmCore::trans3d & worldToViewer, const Document &document);
         void iUnloadNotInTimeline(Layer* root, ImmCore::piTick now);
         ImmCore::mat4x4 iConvertProjectionMatrix(const ImmCore::mat4x4 & mat);
 
@@ -586,6 +588,8 @@ namespace ImmPlayer {
         LayerRendererPicture mLayerRenderPicture;
         LayerRendererSound mLayerRenderSound;
         LayerRendererModel mLayerRenderModel;
+        bool mModelFrontIsCCW = false;
+        bool mModelInitFailed = false;
 
         bool mEnabled;
         mutable std::mutex mMutex; // Synchronizes scene publication with owned query snapshots.

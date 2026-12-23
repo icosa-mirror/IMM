@@ -133,7 +133,7 @@ namespace ImmImporter
         sequence->GetImportState().continueLoading.store(false);
     }
 
-    static bool iImportStream(piIStream* fp, const wchar_t* filename, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool retainPoints)
+    static bool iImportStream(piIStream* fp, const wchar_t* filename, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, bool retainPoints, bool loadModels)
     {
         ModelBindings models;
         int numChunks = 0;
@@ -202,7 +202,7 @@ namespace ImmImporter
             else if (chunkSignature == ModelBindings::Signature)
             {
                 if (chunkSize > UINT64_MAX - currentOffset || !sq->GetRoot() ||
-                    !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount())) return false;
+                    (loadModels && !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount()))) return false;
             }
             else if (chunkSignature == CameraTrack::Signature)
             {
@@ -231,8 +231,10 @@ namespace ImmImporter
 
         std::vector<LayerTime> sortedLayers;
 
-        auto populateLayerNeededRootTime = [sq, &sortedLayers, fp, log, colorSpace, renderingTechnique, retainPoints](Layer* layer, int level, int child, bool instance) -> bool
+        auto populateLayerNeededRootTime = [sq, &sortedLayers, fp, log, colorSpace, renderingTechnique, retainPoints, loadModels](Layer* layer, int level, int child, bool instance) -> bool
         {
+            // Legacy inline Quill.Model layers have a descriptor even without a Models chunk.
+            if (!loadModels && layer->GetType() == Layer::Type::Model) return true;
             Layer* root = sq->GetRoot();
             Layer* rootParent = layer;
             int guard = 0;
@@ -430,7 +432,7 @@ namespace ImmImporter
     }
 
     // Synchronous import with stroke collector - loads all strokes and calls collector callbacks
-    static bool iImportStreamWithCollector(piIStream* fp, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector)
+    static bool iImportStreamWithCollector(piIStream* fp, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool loadModels)
     {
         ModelBindings models;
         int numChunks = 0;
@@ -499,7 +501,7 @@ namespace ImmImporter
             else if (chunkSignature == ModelBindings::Signature)
             {
                 if (chunkSize > UINT64_MAX - currentOffset || !sq->GetRoot() ||
-                    !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount())) return false;
+                    (loadModels && !models.ReadPayload(*fp, chunkSize, sq->GetLayerStorageCount()))) return false;
             }
             else if (chunkSignature == CameraTrack::Signature)
             {
@@ -900,7 +902,7 @@ namespace ImmImporter
         return true;
     }
 
-    bool ImportFromDisk(Sequence* sq, piLog* log, const wchar_t* filename, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints)
+    bool ImportFromDisk(Sequence* sq, piLog* log, const wchar_t* filename, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints, bool loadModels)
     {
         if (filename == nullptr)
         {
@@ -925,11 +927,11 @@ namespace ImmImporter
         bool result;
         if (collector)
         {
-            result = iImportStreamWithCollector(&fstr, sq, log, colorSpace, renderingTechnique, collector);
+            result = iImportStreamWithCollector(&fstr, sq, log, colorSpace, renderingTechnique, collector, loadModels);
         }
         else
         {
-            result = iImportStream(&fstr, filename, sq, log, colorSpace, renderingTechnique, retainPoints);
+            result = iImportStream(&fstr, filename, sq, log, colorSpace, renderingTechnique, retainPoints, loadModels);
         }
 
         fp.Close();
@@ -937,18 +939,18 @@ namespace ImmImporter
         return result;
     }
 
-    bool ImportFromMemory(piTArray<uint8_t>* data, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints)
+    bool ImportFromMemory(piTArray<uint8_t>* data, Sequence* sq, piLog* log, const Drawing::ColorSpace colorSpace, Drawing::PaintRenderingTechnique renderingTechnique, IStrokeCollector* collector, bool retainPoints, bool loadModels)
     {
         piIStreamArray* fstr = new piIStreamArray(data);
 
         // If a collector is provided, use synchronous import to collect stroke data
         if (collector)
         {
-            return iImportStreamWithCollector(fstr, sq, log, colorSpace, renderingTechnique, collector);
+            return iImportStreamWithCollector(fstr, sq, log, colorSpace, renderingTechnique, collector, loadModels);
         }
         else
         {
-            return iImportStream(fstr, nullptr, sq, log, colorSpace, renderingTechnique, retainPoints);
+            return iImportStream(fstr, nullptr, sq, log, colorSpace, renderingTechnique, retainPoints, loadModels);
         }
     }
 

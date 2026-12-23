@@ -225,7 +225,8 @@ namespace ImmPlayer
         if (!mLayerPaintRender->Init(renderer, log, mColorSpace, configuration->frontIsCCW)) { log->Printf(LT_ERROR, L"Could not Init LayerPaintRender");   return false; };
         if (!mLayerRenderPicture.Init(renderer, log, mColorSpace, configuration->frontIsCCW)) { log->Printf(LT_ERROR, L"Could not Init LayerRenderPicture"); return false; };
         if (!mLayerRenderSound.Init(renderer, log, mColorSpace, configuration->frontIsCCW)) { log->Printf(LT_ERROR, L"Could not Init LayerRenderSound"); return false; };
-        if (!mLayerRenderModel.Init(renderer, log, mColorSpace, configuration->frontIsCCW)) { log->Printf(LT_ERROR, L"Could not Init LayerRenderModel"); return false; };
+        mModelFrontIsCCW = configuration->frontIsCCW;
+        mModelInitFailed = false;
 
         //----------------------------------------------------------------------------------------------------------------------------------------
 
@@ -2268,6 +2269,7 @@ namespace ImmPlayer
             mLayerPaintRender->PrepareForDisplay(stereoMode);
             mLayerRenderPicture.PrepareForDisplay(stereoMode);
             mLayerRenderSound.PrepareForDisplay(stereoMode);
+            mLayerRenderModel.ReleaseIfUnused(mRenderer, mLog);
             mLayerRenderModel.PrepareForDisplay(stereoMode);
             iTraceUnityGlobalRender("after-prepare-display");
         }
@@ -2315,15 +2317,14 @@ namespace ImmPlayer
                     if (!iEnvFlagEnabled("IMM_UNITY_SKIP_DISPLAY_PRERENDER"))
                     {
                         iTraceUnityGlobalRender("before-display-prerender-layer");
-                        mLayerRenderModel.PrepareForDocument(doc->UseEditorModelDisplay());
                         Layer * preview = doc->GetTimelinePreviewBoundary();
                         if (preview != nullptr)
                         {
                             for (uint32_t child = 0; child < preview->GetNumChildren(); ++child)
                                 iDisplayPreRenderLayer(preview->GetChild(child), doc->GetDocumentToWorld(), 1.0f,
-                                    mViewerInfo.mWorldToHead, doc->GetSuppress360Backdrops());
+                                    mViewerInfo.mWorldToHead, *doc);
                         }
-                        else iDisplayPreRenderLayer(doc->GetSequence()->GetRoot(), doc->GetDocumentToWorld(), 1.0f, mViewerInfo.mWorldToHead, doc->GetSuppress360Backdrops());
+                        else iDisplayPreRenderLayer(doc->GetSequence()->GetRoot(), doc->GetDocumentToWorld(), 1.0f, mViewerInfo.mWorldToHead, *doc);
                         iTraceUnityGlobalRender("after-display-prerender-layer");
                     }
                     else
@@ -2385,7 +2386,6 @@ namespace ImmPlayer
         if (lt == Layer::Type::Paint)   lr = mLayerPaintRender;
         else if (lt == Layer::Type::Picture) lr = &mLayerRenderPicture;
         else if (lt == Layer::Type::Sound)   lr = &mLayerRenderSound;
-        else if (lt == Layer::Type::Model)   lr = &mLayerRenderModel;
 
         if (lr != nullptr) lr->GlobalWork(mRenderer, mSoundEngine, mLog, la, masterVolume);
     }
@@ -2410,7 +2410,7 @@ namespace ImmPlayer
             mat[12], mat[13], mat[14], mat[15]);
     }
 
-    void Player::iDisplayPreRenderLayer(Layer* la, const trans3d & parentToWorld, float parentOpacity, const trans3d & worldToViewer, bool suppress360Backdrops)
+    void Player::iDisplayPreRenderLayer(Layer* la, const trans3d & parentToWorld, float parentOpacity, const trans3d & worldToViewer, const Document &document)
     {
         if (!la->GetVisible())
             return;
@@ -2437,7 +2437,7 @@ namespace ImmPlayer
         if (lt == Layer::Type::Picture)
         {
             LayerPicture * lp = (LayerPicture*) la->GetImplementation();
-            if (suppress360Backdrops && lp->GetType() != LayerPicture::Image2D)
+            if (document.GetSuppress360Backdrops() && lp->GetType() != LayerPicture::Image2D)
                 return;
             if (lp->GetIsViewerLocked())
             {
@@ -2470,14 +2470,26 @@ namespace ImmPlayer
             for (int i = 0; i < num; i++)
             {
                 Layer* lc = la->GetChild(i);
-                iDisplayPreRenderLayer(lc, layerToWorld, laOpacity, worldToViewer, suppress360Backdrops);
+                iDisplayPreRenderLayer(lc, layerToWorld, laOpacity, worldToViewer, document);
             }
             return;
         }
         else if (lt == Layer::Type::Paint) { lr = mLayerPaintRender; }
         else if (lt == Layer::Type::Picture) { lr = &mLayerRenderPicture; }
         else if (lt == Layer::Type::Sound) { lr = &mLayerRenderSound; }
-        else if (lt == Layer::Type::Model) { lr = &mLayerRenderModel; }
+        else if (lt == Layer::Type::Model)
+        {
+            if (!document.LoadsModels() || !la->GetLoaded() || mModelInitFailed) return;
+            // Only the render thread creates GPU resources, including for live imports.
+            if (!mLayerRenderModel.Ready() && !mLayerRenderModel.Init(mRenderer, mLog, mColorSpace, mModelFrontIsCCW))
+            {
+                mModelInitFailed = true;
+                mLog->Printf(LT_ERROR, L"Model rendering unavailable. Continuing without models.");
+                return;
+            }
+            mLayerRenderModel.PrepareForDocument(document.UseModelStyles());
+            lr = &mLayerRenderModel;
+        }
 
         if (lr == nullptr) return;
 
@@ -2673,7 +2685,7 @@ namespace ImmPlayer
         const bool skipPaint = iEnvFlagEnabled("IMM_RENDER_SKIP_PAINT");
         const bool skipPicture = iEnvFlagEnabled("IMM_RENDER_SKIP_PICTURE");
         const bool skipSound = iEnvFlagEnabled("IMM_RENDER_SKIP_SOUND");
-        const bool skipModel = iEnvFlagEnabled("IMM_RENDER_SKIP_MODEL");
+        const bool skipModel = !mLayerRenderModel.HasVisibleLayers() || iEnvFlagEnabled("IMM_RENDER_SKIP_MODEL");
 
         if (mRenderer->GetAPI() == piRenderer::API::Vulkan)
         {
@@ -2806,7 +2818,7 @@ namespace ImmPlayer
         const bool skipPaint = iEnvFlagEnabled("IMM_RENDER_SKIP_PAINT");
         const bool skipPicture = iEnvFlagEnabled("IMM_RENDER_SKIP_PICTURE");
         const bool skipSound = iEnvFlagEnabled("IMM_RENDER_SKIP_SOUND");
-        const bool skipModel = iEnvFlagEnabled("IMM_RENDER_SKIP_MODEL");
+        const bool skipModel = !mLayerRenderModel.HasVisibleLayers() || iEnvFlagEnabled("IMM_RENDER_SKIP_MODEL");
         const bool isGles = mRenderer->GetAPI() == piRenderer::API::GLES;
         const bool renderPictureBeforePaint = mRenderer->GetAPI() == piRenderer::API::Vulkan ||
                                               isGles;
@@ -2946,7 +2958,7 @@ namespace ImmPlayer
             mLayerRenderPicture.DisplayRender(mRenderer, mLog, mLayerStateShaderConstans, mDeltaCap);
         }
         mLayerRenderSound.DisplayRender(mRenderer, mLog, mLayerStateShaderConstans, mDeltaCap);
-        mLayerRenderModel.DisplayRender(mRenderer, mLog, mLayerStateShaderConstans, mDeltaCap);
+        if (mLayerRenderModel.HasVisibleLayers()) mLayerRenderModel.DisplayRender(mRenderer, mLog, mLayerStateShaderConstans, mDeltaCap);
 
         if (mRenderer->GetAPI() == piRenderer::API::GL || mRenderer->GetAPI() == piRenderer::API::GLES)
         {
@@ -3145,6 +3157,7 @@ namespace ImmPlayer
                             mLog,
                             now);
         }
+        mLayerRenderModel.ReleaseIfUnused(mRenderer, mLog);
     }
 
 

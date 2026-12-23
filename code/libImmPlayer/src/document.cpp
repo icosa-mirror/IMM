@@ -721,7 +721,7 @@ namespace ImmPlayer
 
     bool Document::Init(const wchar_t* name, uint32_t id, const LoadOptions & options)
     {
-        //mLog = log;
+        if (options.models == ModelPlayback::Disabled && options.retainStrokePoints) return false;
 
         mID = id;
 
@@ -736,6 +736,7 @@ namespace ImmPlayer
         mState.mPlaybackState = PlaybackState::Waiting;
         mHidden = options.initiallyHidden;
         mSuppress360Backdrops = options.suppress360Backdrops;
+        mModels = options.models;
         mRetainStrokePoints = options.retainStrokePoints;
         mSceneEdited = false;
         mBackgroundEdited = false;
@@ -2412,6 +2413,8 @@ namespace ImmPlayer
 
     bool Document::AttachEditing(void)
     {
+        // A partial playback load must never be saved over the original.
+        if (!LoadsModels()) return false;
         // A document can be edited once it is either fully loaded or idle (created empty).
         if (mState.mLoadingState != LoadingState::Loaded &&
             mState.mLoadingState != LoadingState::UnloadingCompleted)
@@ -6503,7 +6506,7 @@ namespace ImmPlayer
         }
         case ImportType::IMM_disk:
         {
-            if (!ImportFromDisk(&mSequence, log, mFileName.GetS(), colorSpace, renderingTechnique, nullptr, mRetainStrokePoints))
+            if (!ImportFromDisk(&mSequence, log, mFileName.GetS(), colorSpace, renderingTechnique, nullptr, mRetainStrokePoints, LoadsModels()))
             {
                 log->Printf(LT_ERROR, L"Could not load IMM from disk : %s", mFileName.GetS());
                 return false;
@@ -6523,7 +6526,7 @@ namespace ImmPlayer
             if (mMemoryView == nullptr || !mMemoryView->Init(0, false))
                 return false;
             mMemoryView->Set(const_cast<uint8_t*>(mMemoryData), mMemorySize);
-            if (!ImportFromMemory(mMemoryView, &mSequence, log, colorSpace, renderingTechnique, nullptr, mRetainStrokePoints))
+            if (!ImportFromMemory(mMemoryView, &mSequence, log, colorSpace, renderingTechnique, nullptr, mRetainStrokePoints, LoadsModels()))
             {
                 delete mMemoryView;
                 mMemoryView = nullptr;
@@ -6547,7 +6550,7 @@ namespace ImmPlayer
         //----------------------
 
         if (!mSequence.Recurse(
-            [this, log, layerPaintRender, layerRenderPicture, layerRenderModel](Layer* layer, int level, int child, bool instance) -> bool
+            [this, log, layerPaintRender, layerRenderPicture](Layer* layer, int level, int child, bool instance) -> bool
             {
                 if (IsStoppedLoading(&mSequence)) return false;
 
@@ -6555,7 +6558,7 @@ namespace ImmPlayer
                 bool res = true;
                 if (layerType == Layer::Type::Paint)   res = layerPaintRender->LoadInCPU(log, layer);
                 if (layerType == Layer::Type::Picture) res = layerRenderPicture->LoadInCPU(log, layer);
-                if (layerType == Layer::Type::Model) res = layerRenderModel->LoadInCPU(log, layer);
+                // Model renderer slots are allocated on first display, including for live imports.
                 if (!res) log->Printf(LT_ERROR, L"Could not load LayerRenderer [%d] for layer %s", mID, layer->GetFullName()->GetS());
                 return res;
             }, false, false, false, false))

@@ -35,12 +35,18 @@ namespace ImmPlayer
         void DisplayPreRender(ImmCore::piRenderer* renderer, ImmCore::piSoundEngine* sound, ImmCore::piLog* log, ImmImporter::Layer* la, const ImmCore::frustum3& frus, const ImmCore::trans3d & layerToViewer, float opacity) override;
         void DisplayRender(ImmCore::piRenderer* renderer, ImmCore::piLog* log, ImmCore::piBuffer layerStateShaderConstans, int capDelta) override;
 
+        bool Ready() const { return mRasterState != nullptr; }
+        bool HasVisibleLayers() const { return Ready() && mVisibleLayerInfos.GetLength() != 0; }
+        void ReleaseIfUnused(ImmCore::piRenderer *renderer, ImmCore::piLog *log);
         // Only used while collecting layers. Each layer retains its own flags for both eyes.
         void PrepareForDocument(bool editorDisplay) { mEditorDisplay = editorDisplay; }
 
         const DrawCallInfo & GetDrawCallInfo() override { return mDrawCallInfo; };
 
     private:
+        bool CreateResources(ImmCore::piRenderer *renderer, ImmCore::piLog *log, ImmImporter::Drawing::ColorSpace colorSpace);
+        bool mStorageReady = false;
+        uint64_t mLayerCount = 0;
         ImmCore::piPool      mLayerInfo;
         StereoMode  mStereoMode;
         bool        mEditorDisplay = false;
