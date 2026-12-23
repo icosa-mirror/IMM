@@ -348,6 +348,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Selection samples the offhand trigger at the start of each sweep.
    Up to 70% replaces the selection, above 70% through 95% adds strokes,
    and above 95% subtracts them.
+   Frame edits retain stroke selections on surviving drawings. An inserted
+   blank frame hides the selection until its drawing is exposed again.
+   Removing the last exposure drops just that drawing from the selection.
    The seven brush buttons pair the live stroke cross-section with a side
    view of the ends. Hover to read the shape name.
    Holding ALT in Paint temporarily highlights Line while keeping Paint's

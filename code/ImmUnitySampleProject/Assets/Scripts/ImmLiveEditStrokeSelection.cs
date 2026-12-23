@@ -582,11 +582,26 @@ namespace ImmPlayer
                     selectionPivot = pivot;
             }
 
-            internal void FollowPoseRevision(TimelineEdit edit, ulong previous)
+            internal void FollowSelectionRevision(TimelineEdit edit, ulong previous)
             {
-                // Layer poses leave stroke indices and drawing handles intact.
-                if (selectedCount > 0 && selectionRevision == previous && selectionLayer == owner.selected &&
-                    (edit.Property == BaseLayerProperty || edit.Property == (int)KeyChannel.Transform))
+                if (selectedCount == 0 || selectionRevision != previous || selectionLayer != owner.selected) return;
+                // A frame table edit changes which drawings are exposed. It does
+                // not change the stroke ordinals in the drawings that survive.
+                if (edit.Property == -1)
+                {
+                    if (!owner.timelineData.TryGetValue(edit.Layer, out var track)) return;
+                    selectionRevision = owner.revisions.Presented;
+                    if (!selectedLayers.Contains(edit.Layer)) return;
+                    var exposed = new HashSet<ulong>(track.Drawings);
+                    var removed = selectedDrawings.Where(pair => pair.Value.Layer == edit.Layer &&
+                        !exposed.Contains(pair.Key)).Select(pair => pair.Key).ToArray();
+                    if (removed.Length == 0) return;
+                    foreach (ulong drawing in removed) selectedDrawings.Remove(drawing);
+                    acrossLayers = HasOtherLayers(selectionLayer);
+                    UpdateSelectionMesh();
+                }
+                else if (edit.Property == BaseLayerProperty || edit.Property == (int)KeyChannel.Transform ||
+                    edit.Property == FrameRateProperty)
                     selectionRevision = owner.revisions.Presented;
             }
 

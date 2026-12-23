@@ -423,7 +423,7 @@ namespace ImmPlayer
                 FocusHistoryEdit(entry, replayIsUndo);
                 if (!replayIsUndo && entry.LayerMotion.HasValue)
                     artistPanel?.RememberLayerMotion(entry.Layer, entry.LayerMotion.Value);
-                artistPanel?.FollowPoseRevision(entry, historyPresented);
+                artistPanel?.FollowSelectionRevision(entry, historyPresented);
                 if ((replayIsUndo ? entry.SelectionBeforeEdit : entry.SelectionAfterEdit) != null)
                     artistPanel?.RestoreStrokeSelection(entry, replayIsUndo, revisions.Presented);
                 else if (replayIsUndo ? entry.PreviousSelectionPivot.HasValue : entry.SelectionSlot.HasValue)
@@ -446,7 +446,7 @@ namespace ImmPlayer
                 timelineUndo[^1].FallbackLayer.HasValue && timelineUndo[^1].Layer == recorded.Layer) return;
             if (SameTimelineState(recorded.Before, recorded.After)) return;
             if (!recorded.KeepPlaybackOnPublish) FocusHistoryEdit(recorded, false);
-            artistPanel?.FollowPoseRevision(recorded, recorded.Before.Revision);
+            artistPanel?.FollowSelectionRevision(recorded, recorded.Before.Revision);
             if (recorded.LayerMotion.HasValue)
                 artistPanel?.RememberLayerMotion(recorded.Layer, recorded.LayerMotion.Value);
             if (recorded.SelectionAfterEdit != null)
