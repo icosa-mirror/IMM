@@ -1499,6 +1499,14 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     auto chunk = std::search(future.begin(), future.end(), tag, tag + 8);
     requireRepeat(future.end() - chunk >= 40 && chunk[16] == 1, "model binding v1");
     player.UnloadAllSync();
+    const int noModels = LoadFromFile("published-0.imm");
+    requireRepeat(noModels >= 0 && wait([&]() { return player.GetLayerCount(noModels) > 0; }),
+        "load an export with no model extension using the original playback API");
+    player.GlobalRender(ImmCore::trans3d::identity(), ImmCore::trans3d::identity(),
+        ImmCore::mat4x4::identity(), ImmPlayer::StereoMode::None);
+    requireRepeat(!player.HasModelResources(), "model-free playback allocates no model renderer");
+    player.UnloadAllSync();
+
     char modelFile[] = "scene-save.imm";
     requireRepeat(LoadFromFileWithModelPlayback(modelFile, 0, 0, 3) < 0, "reject invalid model mode");
     const struct { int mode; bool disk; } cases[] = {{1, true}, {2, false}, {0, true}, {1, false}};
