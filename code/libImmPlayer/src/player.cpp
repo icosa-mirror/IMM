@@ -1444,6 +1444,13 @@ namespace ImmPlayer
         return doc ? doc->GetSoundPeaks(layerId, info, bins, peaks, capacity) : -1;
     }
 
+    int32_t Player::QueueReferenceCopy(int docId, uint32_t source, uint32_t parent, std::wstring name, int32_t index, uint32_t *id)
+    {
+        std::lock_guard<std::mutex> guard(mMutex);
+        auto *doc = static_cast<Document *>(mDocuments.GetAddress(docId));
+        return doc ? doc->QueueReferenceCopy(source, parent, std::move(name), index, id) : -1;
+    }
+
     int32_t Player::QueueModelLayer(int docId, uint32_t parentId, std::wstring name, int32_t index,
         const Document::ModelSwap &asset, uint32_t *id)
     {
@@ -2181,7 +2188,7 @@ namespace ImmPlayer
         {
             if (!mDocuments.IsUsed(i)) continue;
             Document* doc = (Document*)mDocuments.GetAddress(i);
-            doc->UpdateStateGPU(mLayerPaintRender, &mLayerRenderPicture, &mLayerRenderModel, mRenderer, mLog, mColorSpace);
+            doc->UpdateStateGPU(mLayerPaintRender, &mLayerRenderPicture, &mLayerRenderModel, mRenderer, mLog, mColorSpace, &mLayerRenderSound, mSoundEngine);
         }
     }
 
@@ -2275,7 +2282,7 @@ namespace ImmPlayer
                 if (!iEnvFlagEnabled("IMM_UNITY_SKIP_DOC_UPDATE_STATE_GPU"))
                 {
                     iTraceUnityGlobalRender("before-update-state-gpu");
-                    needRender = doc->UpdateStateGPU(mLayerPaintRender, &mLayerRenderPicture, &mLayerRenderModel, mRenderer, mLog, mColorSpace);
+                    needRender = doc->UpdateStateGPU(mLayerPaintRender, &mLayerRenderPicture, &mLayerRenderModel, mRenderer, mLog, mColorSpace, &mLayerRenderSound, mSoundEngine);
                     iTraceUnityGlobalRender(needRender ? "after-update-state-gpu-ready" : "after-update-state-gpu-not-ready");
                 }
                 else

@@ -118,6 +118,23 @@ namespace ImmImporter
         mForceRestart = true;
     }
 
+    bool LayerSound::CopyAudioFrom(const LayerSound &source)
+    {
+        if (!source.mSound.mData || !source.mSound.mDataSize) return false;
+        try { mEncodedSound = source.mEncodedSound; }
+        catch (const std::bad_alloc &) { return false; }
+        mEncodedFormat = source.mEncodedFormat;
+        mEncodedChannels = source.mEncodedChannels;
+        mCompressed = source.mCompressed;
+        if (!mCompressed) return mSound.InitCopy(&source.mSound);
+        // Imported Opus uses a raw blob, with no PCM frame count.
+        auto *data = malloc(source.mSound.mDataSize);
+        if (!data) return false;
+        memcpy(data, source.mSound.mData, source.mSound.mDataSize);
+        mSound.Make(0, source.mSound.mNumChannels, 8, static_cast<uint8_t *>(data), source.mSound.mDataSize);
+        return true;
+    }
+
     void LayerSound::Deinit(void)
     {
 #if !defined(IMM_WEB_DECODER)

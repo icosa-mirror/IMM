@@ -82,10 +82,10 @@ VR artist checklist tracks interaction in the IMM headset build.
 
 #### Creation workflow implementation
 
-10. [ ] Support Duplicate for viewpoints and models. Extend this to groups
-    containing them, keeping resource references, transforms, keys and
-    undo together. Picture and sound also block group copies in IMM.
-    Check their individual behaviour in Quill before extending the rule.
+10. [x] Duplicate models, viewpoints, pictures, sounds and mixed groups.
+    Copies own their assets, transforms and clip keys. Viewpoint copies
+    leave Make default actions on the original. Copies within the undo
+    budget restore together, including screenshots and picture projection.
 11. [ ] Keep loop progress available on the support hand with the panel
     attached. The separate readout currently requires a hidden or pinned
     panel. Check clearance against the mounted panel.
@@ -308,10 +308,10 @@ The static paint renderer supports transient per-drawing stroke masks.
 It skips selected index ranges during a grip without changing saved strokes.
 Adjacent ranges in a chunk coalesce. Fragmented selections may increase draw calls.
 
-Native paint history can suspend and restore whole paint-only groups,
-including nested sequences. It retains child ordering, drawing handles and
-animation keys. Restoration evaluates the subtree at the current parent
-time. Action keys and non-paint leaves are excluded.
+Native layer history can suspend and restore paint, viewpoint, model,
+picture and sound layers, including mixed groups and nested sequences.
+It retains child order, drawing handles and animation keys. Restoration
+evaluates the subtree at the current parent time. Action keys are excluded.
 Retained flatten pairs the original group with its replacement drawing.
 Restoring the hidden side exchanges both subtrees in one publication.
 
@@ -606,8 +606,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and source slots even for drawings with many short strokes.
    The next sibling becomes active, falling back
    to the previous sibling or parent. Undo restores the original row,
-   drawings and keys. Mixed groups without sequences, picture, spawn area and over-budget ordinary deletions
-   still require confirmation and clear history. Delete clip remains a
+   drawings and keys. Standalone picture and viewpoint deletion and
+   over-budget ordinary deletions still require confirmation and clear history. Delete clip remains a
    separate command.
    Move to layer and Copy to layer combine selected strokes into one static
    drawing at the current pose. Undo removes the destination, returns to

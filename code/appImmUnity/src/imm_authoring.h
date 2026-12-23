@@ -388,6 +388,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueuePictureSetting
 // side for undo. Release after queueing creation or dropping the swap history entry.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PrepareModel(const float *vertices, uint32_t count, const uint32_t *indices, uint32_t triangles, void **handle);
+// Copies the loaded asset and pivot. The caller supplies layer properties and keys after presentation.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueReferenceCopy(int32_t docId, int32_t source, int32_t parent, int32_t index, const char *nameUtf8, uint32_t nameLength, uint32_t *id);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelLayer(int32_t docId, int32_t parentId, int32_t index, const char *nameUtf8, uint32_t nameLength, void *handle, uint32_t *id);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelSwap(int32_t docId, int32_t layerId, uint64_t version, void *handle);
 IMM_AUTHORING_EXPORT void IMM_AUTHORING_CALL ImmAuthoring_ReleaseModel(void *handle);
@@ -434,8 +436,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GroupFlatten(int32_
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetPaintLayerHistoryBytes(
     int32_t docId, int32_t layerId, uint64_t * bytes);
 
-// Probe support (0). Suspend (1) or restore (2) a paint layer or group of paint
-// layers in the next commit, preserving child order and drawing handles.
+// Probe support (0). Suspend (1) or restore (2) a paint, model, picture, sound,
+// viewpoint or group layer in the next commit, preserving order and drawing handles.
 // Nested sequence groups are supported when the subtree has no action keys.
 // Use GetPaintLayerHistoryBytes to check subtree support before suspending a group.
 // Discard (3) releases a suspended undo entry without a commit.

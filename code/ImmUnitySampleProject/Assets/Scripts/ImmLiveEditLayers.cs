@@ -105,7 +105,7 @@ namespace ImmPlayer
 
         private void PopulateLayer(int id, int sourceId, TimelineData source,
             N.Properties properties, N.Pivot pivot, N.Key[] keys, Action<ulong> completed,
-            Matrix4x4? layerMotion = null, uint bakeRate = 0)
+            Matrix4x4? layerMotion = null, uint bakeRate = 0, bool copiedPivot = false)
         {
             if (selected != id || !timelineData.TryGetValue(id, out var target))
                 throw new InvalidOperationException("The new layer is unavailable.");
@@ -120,7 +120,7 @@ namespace ImmPlayer
             {
                 properties.mask = target.Canonical.visible == properties.visible ? 6u : 7u;
                 N.Check(N.ImmAuthoring_LayerSetProperties(Doc, id, ref properties));
-                N.Check(N.ImmAuthoring_LayerSetPivot(Doc, id, ref pivot));
+                if (!copiedPivot) N.Check(N.ImmAuthoring_LayerSetPivot(Doc, id, ref pivot));
                 if (paint && target.Repeat != source.Repeat)
                     N.Check(N.ImmAuthoring_PaintSetMaxRepeatCount(Doc, id, source.Repeat));
                 if (!paint && source.IsTimeline)
@@ -535,11 +535,31 @@ namespace ImmPlayer
                 if (!owner.canSavePaint || node.Parent == null || Locked(node) ||
                     !owner.timelineData.TryGetValue(node.Info.Id, out var data) ||
                     data.Keys.Count != owner.channelIds.Length ||
-                    data.Keys[(int)KeyChannel.Action].Length != 0) return false;
+                    (node.Info.Type != ImmDocument.LayerType.SpawnArea &&
+                     data.Keys[(int)KeyChannel.Action].Length != 0)) return false;
+                // A viewpoint copy must not take over the original's Make default actions.
+                if (IsReference(node)) return true;
                 if (node.Info.Type == ImmDocument.LayerType.Paint) return CanDuplicatePaint(node);
                 if (node.Info.Type != ImmDocument.LayerType.Group) return false;
                 foreach (var child in node.Children)
                     if (!CanDuplicateLayer(child)) return false;
+                return true;
+            }
+
+            private static bool IsReference(LayerNode node) => node.Info.Type is
+                ImmDocument.LayerType.SpawnArea or ImmDocument.LayerType.Model or
+                ImmDocument.LayerType.Picture or ImmDocument.LayerType.Sound;
+
+            private bool ReferencesReady(LayerNode node)
+            {
+                // Probe the source before creating any parents, including on older plugins.
+                if (IsReference(node))
+                {
+                    try { return N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, node.Info.Id, out _) == 0; }
+                    catch (EntryPointNotFoundException) { return false; }
+                }
+                foreach (var child in node.Children)
+                    if (!ReferencesReady(child)) return false;
                 return true;
             }
 
@@ -570,6 +590,11 @@ namespace ImmPlayer
             {
                 if (!Ready || !CanDuplicateLayer(node)) return;
                 if (Playing) owner.document.Pause();
+                if (!ReferencesReady(node))
+                {
+                    Notice("Reference copies require a loaded asset and an updated plugin.");
+                    return;
+                }
                 string name = NextLayerName(node.Parent, $"{node.Info.Name} copy");
                 if (node.Info.Type == ImmDocument.LayerType.Paint)
                 {
@@ -623,11 +648,12 @@ namespace ImmPlayer
                 void Finish()
                 {
                     if (cameraRoot) monitorLayer = copyRoot;
-                    else folded.Add(copyRoot);
+                    else if (node.Info.Type == ImmDocument.LayerType.Group) folded.Add(copyRoot);
                     owner.Refresh();
                     FocusLayer(copyRoot, "Duplicated");
                     owner.RememberAddedLayer(copyRoot, node.Info.Id,
-                        cameraRoot ? "Duplicate camera" : node.Info.IsTimeline ? "Duplicate sequence" : "Duplicate group", motion);
+                        cameraRoot ? "Duplicate camera" : IsReference(node) ? "Duplicate reference" :
+                        node.Info.IsTimeline ? "Duplicate sequence" : "Duplicate group", motion);
                     RememberLayerMotion(copyRoot, motion);
                 }
             }
@@ -638,7 +664,8 @@ namespace ImmPlayer
                 int sourceId = node.Info.Id;
                 var source = owner.timelineData[sourceId];
                 var properties = source.Canonical;
-                var pivot = owner.ReadPivot(sourceId);
+                bool reference = IsReference(node);
+                var pivot = reference ? default : owner.ReadPivot(sourceId);
                 var keys = owner.ReadClipKeys(sourceId);
                 if (motion != Matrix4x4.identity)
                 {
@@ -650,6 +677,20 @@ namespace ImmPlayer
                         if (key.property != (int)KeyChannel.Transform) continue;
                         OffsetPoseKey(ref key, motion);
                     }
+                }
+                if (reference)
+                {
+                    var bytes = Encoding.UTF8.GetBytes(name);
+                    int index = append ? -1 : owner.InsertionIndex(parent);
+                    owner.QueueLayerCreation("Copy reference", (out int id) =>
+                        N.ImmAuthoring_QueueReferenceCopy(owner.Doc, sourceId, parent, index, bytes, (uint)bytes.Length, out id),
+                        id =>
+                        {
+                            if (owner.modelSources.TryGetValue(sourceId, out var original)) owner.SetModelSource(id, original);
+                            owner.PopulateLayer(id, sourceId, source, properties, pivot, keys,
+                                _ => completed(node, id), motion, copiedPivot: true);
+                        });
+                    return;
                 }
                 int type = node.Info.Type == ImmDocument.LayerType.Paint ? 1 : 0;
                 owner.AddWorkspaceLayer(parent, type, name,

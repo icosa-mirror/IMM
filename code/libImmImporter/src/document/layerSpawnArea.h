@@ -74,6 +74,17 @@ namespace ImmImporter
             ~Thumbnail() { pixels.Free(); }
         };
         std::shared_ptr<const Thumbnail> editedThumbnail;
+        bool CopyScreenshotFrom(const LayerSpawnArea &source)
+        {
+            editedThumbnail = source.editedThumbnail;
+            mDeclaredScreenshot = source.mDeclaredScreenshot;
+            if (!editedThumbnail && source.mHasAsset)
+            {
+                if (!mScreenshot.InitCopy(&source.mScreenshot)) return false;
+                mHasAsset = true;
+            }
+            return true;
+        }
         bool HasDeclaredScreenshot() const { return editedThumbnail || mDeclaredScreenshot; }
 
     private:

@@ -2840,6 +2840,22 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Prepa
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueReferenceCopy(
+    int32_t docId, int32_t source, int32_t parent, int32_t index, const char *nameUtf8, uint32_t nameLength, uint32_t *id)
+{
+    if (source < 0 || parent < 0 || index < -1 || !nameUtf8 || !nameLength || nameLength > 4096 || !id)
+        return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    if (state != IMM_AUTHORING_OK) return state;
+    try
+    {
+        std::wstring name;
+        if (!ImmUnity::DecodeUtf8(nameUtf8, nameLength, name)) return IMM_AUTHORING_INVALID_ARGUMENT;
+        return iPlayer().QueueReferenceCopy(docId, source, parent, std::move(name), index, id);
+    }
+    catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueModelLayer(int32_t docId, int32_t parentId, int32_t index, const char *nameUtf8, uint32_t nameLength, void *handle, uint32_t *id)
 {
     auto *model = static_cast<ImmModelHandle *>(handle);

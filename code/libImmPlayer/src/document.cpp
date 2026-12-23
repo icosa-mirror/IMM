@@ -444,7 +444,8 @@ namespace ImmPlayer
                 if (!iCanRefreshStaticVisibility(layer->GetChild(index))) return false;
             return true;
         }
-        if (layer->GetType() == Layer::Type::SpawnArea || layer->GetType() == Layer::Type::Picture) return true;
+        if (layer->GetType() == Layer::Type::SpawnArea || layer->GetType() == Layer::Type::Picture ||
+            layer->GetType() == Layer::Type::Model) return true;
         return layer->GetType() == Layer::Type::Paint &&
             dynamic_cast<LayerPaintStatic *>((LayerPaint *)layer->GetImplementation()) != nullptr;
     }
@@ -1427,11 +1428,11 @@ namespace ImmPlayer
     }
 
     bool Document::UpdateStateGPU(LayerRendererPaint *layerPaintRender,  LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel,
-        piRenderer* renderer, piLog *log, Drawing::ColorSpace colorSpace)
+        piRenderer* renderer, piLog *log, Drawing::ColorSpace colorSpace, LayerRendererSound *sounds, piSoundEngine *engine)
     {
         Document::LoadingState st = mState.mLoadingState;
         if (st == LoadingState::Loaded && !HasPendingEdits() && !mRetainedPaint.empty())
-            iReleaseDiscardedPaint(layerPaintRender, log);
+            iReleaseDiscardedPaint(layerPaintRender, layerRenderPicture, layerRenderModel, renderer, log);
         if (mEditing && st == LoadingState::Loaded && mPendingPresentation.mRevision != 0)
         {
             const uint64_t revision = mPendingPresentation.mRevision;
@@ -2224,7 +2225,7 @@ namespace ImmPlayer
                 if (std::getenv("IMM_LIVE_EDIT_HOLD_GPU_PREPARED") != nullptr)
                     return mState.mPlaybackState != PlaybackState::PausedAndHidden;
                 const bool history = pending.mSuspendPaint.layer || pending.mRestorePaint != SIZE_MAX;
-                const bool published = history ? iPresentPaintHistory(layerPaintRender, log) :
+                const bool published = history ? iPresentPaintHistory(layerPaintRender, log, sounds, engine) :
                     layerPaintRender && layerPaintRender->PresentDrawingBatch(pending.mDrawingUpdates.data(), count, revision, log);
                 if (!published)
                 {
@@ -3781,6 +3782,19 @@ namespace ImmPlayer
         return 0;
     }
 
+    int32_t Document::QueueReferenceCopy(uint32_t source, uint32_t parent, std::wstring name, int32_t index, uint32_t *id)
+    {
+        if (!mEditing || HasUnpublishedEdits() || IsLoadingAsync(&mSequence) || mTimelinePreview) return -7;
+        Layer *layer = iFindAuthoringLayerById(mSequence.GetRoot(), source);
+        if (!layer || !layer->GetLoaded() || !layer->GetImplementation()) return -3;
+        const auto type = layer->GetType();
+        if (type != Layer::Type::SpawnArea && type != Layer::Type::Model &&
+            type != Layer::Type::Picture && type != Layer::Type::Sound) return -3;
+        const int result = iQueueLayerCreation(parent, std::move(name), type, id, index);
+        if (!result) mOpenLayerCreations.back().mReferenceSource = source;
+        return result;
+    }
+
     int32_t Document::QueueModelLayer(uint32_t parentId, std::wstring name, int32_t index,
         const ModelSwap &asset, uint32_t *id)
     {
@@ -4035,6 +4049,38 @@ namespace ImmPlayer
             }
             return 0;
         }
+        if (!layer->GetImplementation()) return -3;
+        if (layer->GetType() == Layer::Type::SpawnArea)
+        {
+            auto *area = static_cast<LayerSpawnArea *>(layer->GetImplementation());
+            bytes += sizeof(LayerSpawnArea);
+            if (auto *image = area->GetScreenshot()) bytes += 4ull * image->GetXRes() * image->GetYRes();
+            if (area->editedThumbnail) bytes += area->editedThumbnail->png.size();
+            return 0;
+        }
+        if (layer->GetType() == Layer::Type::Picture)
+        {
+            auto *picture = static_cast<LayerPicture *>(layer->GetImplementation());
+            bytes += sizeof(LayerPicture) + 4ull * picture->GetImage()->GetXRes() * picture->GetImage()->GetYRes();
+            if (picture->importedImage) bytes += picture->importedImage->size();
+            return 0;
+        }
+        if (layer->GetType() == Layer::Type::Model)
+        {
+            uint64_t version, size;
+            int32_t vertices, faces;
+            int result = GetModelInfo(layer->GetID(), &version, &size, &vertices, &faces);
+            if (result) return result;
+            bytes += sizeof(LayerModel) + size;
+            return 0;
+        }
+        if (layer->GetType() == Layer::Type::Sound)
+        {
+            auto *sound = static_cast<LayerSound *>(layer->GetImplementation());
+            if (!sound->GetSound()->mData) return -3;
+            bytes += sizeof(LayerSound) + sound->GetSound()->mDataSize + sound->GetEncodedSound().size();
+            return 0;
+        }
         if (layer->GetType() != Layer::Type::Paint || !layer->GetLoaded()) return -3;
         auto * paint = dynamic_cast<LayerPaintStatic *>(static_cast<LayerPaint *>(layer->GetImplementation()));
         if (!paint) return -3;
@@ -4116,6 +4162,12 @@ namespace ImmPlayer
                     if (!mSequence.PrepareLayerPublication(static_cast<uint32_t>(saved.layers.size())) ||
                         !parent->PrepareChildPublication()) return -5;
                     mDrawingHandles.reserve(mDrawingHandles.size() + saved.handles.size());
+                    if (iSubtreeHasSpawnArea(saved.layer))
+                    {
+                        if (!iPrepareSpawnAreaCache(nullptr, saved.layer, parent, saved.index, pending.mPreparedSpawnAreas))
+                            return -5;
+                        pending.mHasPreparedSpawnAreas = true;
+                    }
                     pending.mRestorePaint = i;
                     if (saved.exchangeId >= 0)
                     {
@@ -4147,6 +4199,12 @@ namespace ImmPlayer
             saved.parentId = parent->GetID();
             while (saved.index < parent->GetNumChildren() && parent->GetChild(saved.index) != layer) ++saved.index;
             if (saved.index == parent->GetNumChildren()) return -4;
+            if (iSubtreeHasSpawnArea(layer))
+            {
+                if (edit.mHistoryAction == 4 || pending.mRestorePaint != SIZE_MAX) return -3;
+                if (!iPrepareSpawnAreaCache(layer, nullptr, nullptr, 0, pending.mPreparedSpawnAreas)) return -5;
+                pending.mHasPreparedSpawnAreas = true;
+            }
             if (edit.mHistoryAction == 4)
             {
                 if (!saved.index || parent->GetChild(saved.index - 1)->GetID() != edit.mParentLayerId) return -4;
@@ -4161,7 +4219,7 @@ namespace ImmPlayer
         catch (const std::bad_alloc &) { return -5; }
     }
 
-    bool Document::iPresentPaintHistory(LayerRendererPaint * paint, piLog * log)
+    bool Document::iPresentPaintHistory(LayerRendererPaint * paint, piLog * log, LayerRendererSound *sounds, piSoundEngine *engine)
     {
         auto & pending = mPendingPresentation;
         const bool restore = pending.mRestorePaint != SIZE_MAX;
@@ -4208,6 +4266,12 @@ namespace ImmPlayer
         }
         if (outgoing.layer)
         {
+            for (auto *member : outgoing.layers)
+            {
+                if (member->GetType() != Layer::Type::Sound) continue;
+                if (sounds) sounds->UnloadInSPU(engine, member);
+                static_cast<LayerSound *>(member->GetImplementation())->InvalidateVoice();
+            }
             mSequence.RemovePreparedLayers(outgoing.layers.data(), static_cast<uint32_t>(outgoing.layers.size()));
             size_t kept = 0;
             for (const auto & handle : mDrawingHandles)
@@ -4234,12 +4298,14 @@ namespace ImmPlayer
             if (!restore && outgoing.exchangeId >= 0) --outgoing.index;
             mRetainedPaint.push_back(std::move(outgoing));
         }
+        iPublishPreparedSpawnAreaCache();
+        if (mHasAudio) iRefreshSoundMonitors(mSequence.GetRoot());
         ++mEvaluationRevision;
         mSceneEdited = true;
         return true;
     }
 
-    void Document::iReleaseDiscardedPaint(LayerRendererPaint * paint, piLog * log)
+    void Document::iReleaseDiscardedPaint(LayerRendererPaint * paint, LayerRendererPicture * pictures, LayerRendererModel * models, piRenderer * renderer, piLog * log)
     {
         for (size_t i = mRetainedPaint.size(); i > 0; --i)
         {
@@ -4248,8 +4314,20 @@ namespace ImmPlayer
             if (!saved.drawings.empty() && (!paint || !paint->PrepareDrawingsDeletion(
                 saved.drawings.data(), static_cast<uint32_t>(saved.drawings.size()), log))) continue;
             for (auto * member : saved.layers)
+            {
                 if (member->GetType() == Layer::Type::Paint)
                     static_cast<LayerPaintStatic *>(member->GetImplementation())->ReleaseDrawingsForRetirement();
+                if (member->GetType() == Layer::Type::Picture && pictures && renderer)
+                {
+                    pictures->UnloadInGPU(renderer, nullptr, log, member);
+                    pictures->UnloadInCPU(log, member);
+                }
+                if (member->GetType() == Layer::Type::Model && models && renderer)
+                {
+                    models->UnloadInGPU(renderer, nullptr, log, member);
+                    models->UnloadInCPU(log, member);
+                }
+            }
             for (auto * drawing : saved.drawings) paint->PresentDrawingDeletion(drawing, log);
             saved.layer->Deinit(log);
             for (auto it = saved.layers.rbegin(); it != saved.layers.rend(); ++it) delete *it;
@@ -5075,6 +5153,18 @@ namespace ImmPlayer
                 return;
             }
             std::vector<Layer *> preparedSpawnAreas;
+            Layer *reference = nullptr;
+            if (creation.mReferenceSource != UINT32_MAX)
+            {
+                reference = iFindAuthoringLayerById(mSequence.GetRoot(), creation.mReferenceSource);
+                if (!reference || reference->GetType() != creation.mType || !reference->GetImplementation())
+                {
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -4, 0, creation.mLayerId);
+                    return;
+                }
+                layer->SetPivot(reference->GetPivot());
+            }
             const bool spawnCreation = creation.mType == Layer::Type::SpawnArea;
             if (spawnCreation)
             {
@@ -5082,7 +5172,10 @@ namespace ImmPlayer
                 LayerSpawnArea::Volume volume = {};
                 volume.mType = LayerSpawnArea::Volume::Type::Sphere;
                 volume.mShape.mSphere = vec4(0.0f, 0.0f, 0.0f, 0.01f);
-                if (!spawn || !spawn->Init(volume, LayerSpawnArea::TrackingLevel::Floor))
+                auto *source = reference ? static_cast<LayerSpawnArea *>(reference->GetImplementation()) : nullptr;
+                if (!spawn || !(source ? spawn->Init(source->GetVolume(), source->GetTracking(), source->GetVersion())
+                                       : spawn->Init(volume, LayerSpawnArea::TrackingLevel::Floor)) ||
+                    (source && !spawn->CopyScreenshotFrom(*source)))
                 {
                     layer->Deinit(log);
                     iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
@@ -5090,7 +5183,7 @@ namespace ImmPlayer
                 }
                 layer->SetImplementation(spawn.release());
                 layer->SetLoaded(true);
-                if (!iPrepareSpawnAreaCache(nullptr, layer.get(), parent, parent->GetNumChildren(), preparedSpawnAreas))
+                if (!iPrepareSpawnAreaCache(nullptr, layer.get(), parent, creation.mChildIndex, preparedSpawnAreas))
                 {
                     layer->Deinit(log);
                     iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
@@ -5104,18 +5197,64 @@ namespace ImmPlayer
             if (creation.mType == Layer::Type::Model)
             {
                 auto *model = new (std::nothrow) LayerModel();
-                if (!model || !model->Init(false, LayerModel::ShadingModel::Unlit))
+                auto *source = reference ? static_cast<LayerModel *>(reference->GetImplementation()) : nullptr;
+                if (!model || !model->Init(source && source->GetRenderWireframe(),
+                                           source ? source->GetShadingModel() : LayerModel::ShadingModel::Unlit))
                 {
                     delete model;
                     layer->Deinit(log);
                     iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
                     return;
                 }
-                model->SwapMesh(*creation.mModel);
+                if (source)
+                {
+                    auto *mesh = source->GetMesh();
+                    bool ok = false;
+                    if (mesh->mVertexData.mNumVertexArrays == 1 && mesh->mFaceData.mNumIndexArrays == 1)
+                    {
+                        ok = mesh->Clone(model->GetMesh());
+                        model->GetMesh()->mBBox = mesh->mBBox;
+                    }
+                    else
+                    {
+                        // Clone only handles a single stream. Preserve all arrays on imported meshes.
+                        piTArray<uint8_t> data;
+                        if (data.Init(0, false))
+                        {
+                            ok = mesh->WriteToMemory(&data) && piMeshValidateSerialized(data.GetAddress(0), data.GetLength()) &&
+                                model->GetMesh()->ReadFromMemory(&data);
+                            data.End();
+                        }
+                    }
+                    if (!ok)
+                    {
+                        model->Deinit();
+                        delete model;
+                        layer->Deinit(log);
+                        iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                        return;
+                    }
+                }
+                else model->SwapMesh(*creation.mModel);
                 layer->SetImplementation(model);
                 layer->SetLoaded(true);
             }
-            if (creation.mType == Layer::Type::Picture)
+            if (creation.mType == Layer::Type::Picture && reference)
+            {
+                auto *source = static_cast<LayerPicture *>(reference->GetImplementation());
+                std::unique_ptr<LayerPicture> picture(new (std::nothrow) LayerPicture());
+                if (!picture || !picture->Init(source->GetType(), source->GetIsViewerLocked(), log) ||
+                    !picture->CopyImageFrom(*source))
+                {
+                    if (picture) picture->Deinit();
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                layer->SetImplementation(picture.release());
+                layer->SetLoaded(true);
+            }
+            else if (creation.mType == Layer::Type::Picture)
             {
                 std::unique_ptr<LayerPicture> picture(new (std::nothrow) LayerPicture());
                 piTArray<uint8_t> data;
@@ -5143,7 +5282,28 @@ namespace ImmPlayer
                 layer->SetImplementation(picture.release());
                 layer->SetLoaded(true);
             }
-            if (creation.mType == Layer::Type::Sound)
+            if (creation.mType == Layer::Type::Sound && reference)
+            {
+                auto *source = static_cast<LayerSound *>(reference->GetImplementation());
+                LayerSound::AttenuationParameters attenuation{};
+                LayerSound::ModifierParameters modifier{};
+                source->GetAttenuation(&attenuation);
+                source->GetModifier(&modifier);
+                std::unique_ptr<LayerSound> sound(new (std::nothrow) LayerSound());
+                if (!sound || !sound->Init(source->GetLooping(), source->GetSourcePlaying(), source->GetGain(),
+                    attenuation, modifier, source->GetType(), source->GetSourceDuration(), log) ||
+                    !sound->CopyAudioFrom(*source))
+                {
+                    if (sound) sound->Deinit();
+                    layer->Deinit(log);
+                    iRejectCommit(batch.mRevision, -5, 0, creation.mLayerId);
+                    return;
+                }
+                sound->SetPaused(mPlayerManager.GetIsPaused() || !mPlayerManager.GetIsPlaying());
+                layer->SetImplementation(sound.release());
+                layer->SetLoaded(true);
+            }
+            else if (creation.mType == Layer::Type::Sound)
             {
                 const uint64_t frames = creation.mPcm.size() / (2 * creation.mChannels);
                 std::unique_ptr<LayerSound> sound(new (std::nothrow) LayerSound());
@@ -6413,7 +6573,11 @@ namespace ImmPlayer
         for (auto & saved : mRetainedPaint)
         {
             for (auto * member : saved.layers)
+            {
                 if (member->GetType() == Layer::Type::Paint) layerPaintRender->UnloadInCPU(log, member);
+                if (member->GetType() == Layer::Type::Picture) layerRenderPicture->UnloadInCPU(log, member);
+                if (member->GetType() == Layer::Type::Model) layerRenderModel->UnloadInCPU(log, member);
+            }
             saved.layer->Deinit(log);
             for (auto it = saved.layers.rbegin(); it != saved.layers.rend(); ++it) delete *it;
         }

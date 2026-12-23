@@ -660,8 +660,11 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         requireRepeat(wait([&]() {
             ImmAuthoringCommitStatus status{};
             status.structSize = sizeof(status); status.structVersion = 1;
-            requireRepeat(ImmAuthoring_GetCommitStatus(doc, revision, &status) == IMM_AUTHORING_OK &&
-                status.state != IMM_AUTHORING_COMMIT_REJECTED, "drawing edit status");
+            const int result = ImmAuthoring_GetCommitStatus(doc, revision, &status);
+            if (status.state == IMM_AUTHORING_COMMIT_REJECTED)
+                std::fprintf(stderr, "[IMM_REPEAT_CABI_TEST] rejected revision=%llu result=%d object=%llu\n",
+                    revision, status.result, status.object);
+            requireRepeat(result == IMM_AUTHORING_OK && status.state != IMM_AUTHORING_COMMIT_REJECTED, "drawing edit status");
             return status.state == IMM_AUTHORING_COMMIT_PRESENTED;
         }), "drawing edit reaches the player");
         requireRepeat(paused(), "drawing edit preserves pause");
@@ -1205,6 +1208,45 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     uint64_t meshVersion, meshBytes;
     int32_t vertexCount, faceCount;
+    int32_t copies = -1;
+    uint32_t modelCopy, pictureCopy, spawnCopy;
+    requireRepeat(ImmAuthoring_LayerCreate(doc, sceneRoot, IMM_AUTHORING_LAYER_GROUP, "Copies", 6, &copies) == 0, "copy group");
+    present();
+    requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, modelId, copies, -1, "Mesh", 4, &modelCopy) == 0, "copy mesh");
+    present();
+    requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, panorama, copies, -1, "Sky", 3, &pictureCopy) == 0, "copy image");
+    present();
+    requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, spawn, copies, 0, "View", 4, &spawnCopy) == 0, "copy viewpoint");
+    present();
+    const int16_t tone[] = {0, 1000, -1000, 0};
+    int32_t audioId;
+    uint32_t audioCopy;
+    requireRepeat(ImmAuthoring_SoundCreatePcm16(doc, copies, "Tone", 4, 48000, 1,
+        reinterpret_cast<const uint8_t *>(tone), sizeof(tone), &audioId) == 0, "create audio source");
+    present();
+    requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, audioId, copies, -1, "Audio", 5, &audioCopy) == 0, "copy sound");
+    present();
+    uint64_t copyBytes = 0;
+    requireRepeat(thumbnailMatches(doc, spawnCopy) &&
+        ImmAuthoring_GetPaintLayerHistoryBytes(doc, copies, &copyBytes) == 0 && copyBytes &&
+        ImmAuthoring_PaintLayerHistory(doc, copies, 1) == 0, "retain mixed group");
+    present();
+    requireRepeat(!thumbnailMatches(doc, spawnCopy) && ImmAuthoring_PaintLayerHistory(doc, copies, 2) == 0,
+        "remove suspended viewpoint from playback");
+    present();
+    uint64_t copyVersion, audioBytes;
+    int32_t audioChannels;
+    requireRepeat(thumbnailMatches(doc, spawnCopy) &&
+        ImmAuthoring_GetSoundSourceInfo(doc, audioCopy, &copyVersion, &audioBytes, &audioChannels) == 0 &&
+        audioChannels == 1 && audioBytes == sizeof(tone) &&
+        ImmAuthoring_GetModelInfo(doc, modelCopy, &meshVersion, &meshBytes, &vertexCount, &faceCount) == 0 &&
+        vertexCount == 3 && faceCount == 1 &&
+        ImmAuthoring_GetPictureSettings(doc, pictureCopy, &projection, &locked, &width, &height) == 0 &&
+        projection == 1 && locked, "restore reference geometry, projection and thumbnail");
+    requireRepeat(ImmAuthoring_PaintLayerHistory(doc, copies, 1) == 0, "suspend copies");
+    present();
+    requireRepeat(ImmAuthoring_PaintLayerHistory(doc, copies, 3) == 0, "discard copies");
+
     requireRepeat(ImmAuthoring_PrepareModel(meshPositions, 4, triangles, 2, &referenceMesh) == 0, "prepare updated mesh");
     for (int i = 0; i < 3; ++i)
     {

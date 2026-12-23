@@ -124,6 +124,8 @@ namespace ImmImporter
         };
         uint64_t SourceVersion() const { return mSourceVersion; }
         void SwapSource(SourceSwap &other);
+        bool CopyAudioFrom(const LayerSound &source);
+        void InvalidateVoice() { mVoiceDirty = true; }
         bool VoiceDirty() const { return mVoiceDirty; }
         void VoiceReset() { mVoiceDirty = false; }
         float MonitorGain() const { return mMuted || mExcluded ? 0.0f : (mPreviewGain >= 0 ? mPreviewGain : mGain); }

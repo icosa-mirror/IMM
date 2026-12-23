@@ -37,6 +37,14 @@ namespace ImmImporter
 
 		ContentType GetType(void) const;
 		ImmCore::piImage  * GetImage(void);
+        bool CopyImageFrom(const LayerPicture &source)
+        {
+            if (!mImage.InitCopy(&source.mImage)) return false;
+            mSourceChannels = source.mSourceChannels;
+            importedImage = source.importedImage;
+            iComputeBBox();
+            return true;
+        }
         int GetSourceChannels() const { return mSourceChannels; }
 		const ImmCore::bound3 & GetBBox(void) const;
 		const bool HasBBox(void) const;

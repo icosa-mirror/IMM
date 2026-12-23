@@ -193,7 +193,8 @@ namespace ImmPlayer {
             ImmCore::piSoundEngine* soundEngine, ImmCore::piLog *log, const ImmCore::piTick time, const Command * command,
             const Command * queuedCommand = nullptr);
         bool UpdateStateGPU(LayerRendererPaint *layerPaintRender, LayerRendererPicture *layerRenderPicture, LayerRendererModel *layerRenderModel,
-            ImmCore::piRenderer* renderer, ImmCore::piLog *log, ImmImporter::Drawing::ColorSpace colorSpace);
+            ImmCore::piRenderer* renderer, ImmCore::piLog *log, ImmImporter::Drawing::ColorSpace colorSpace,
+            LayerRendererSound *sounds = nullptr, ImmCore::piSoundEngine *engine = nullptr);
         void UnloadSync(
             LayerRendererSound *layerRenderSound,
             LayerRendererPaint *layerPaintRender,
@@ -404,6 +405,7 @@ namespace ImmPlayer {
         int32_t GetModelInfo(uint32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
         int32_t CaptureModel(uint32_t layerId, uint64_t revision, const uint8_t **bytes, uint64_t *size, uint32_t *flags);
         int32_t QueueModelSwap(uint32_t layerId, uint64_t version, const ModelSwap &asset);
+        int32_t QueueReferenceCopy(uint32_t source, uint32_t parent, std::wstring name, int32_t index, uint32_t *id);
         int32_t QueueModelLayer(uint32_t parentId, std::wstring name, int32_t index, const ModelSwap &asset, uint32_t *id);
         struct PictureSettings
         {
@@ -631,6 +633,7 @@ namespace ImmPlayer {
             std::shared_ptr<const std::vector<uint8_t>> mImage{};
             ModelSwap mModel;
             bool mSequence = false;
+            uint32_t mReferenceSource = UINT32_MAX;
         };
 
         struct LayerDeletion
@@ -807,8 +810,9 @@ namespace ImmPlayer {
         PendingPresentation mPendingPresentation;
         int32_t iCollectPaintHistory(ImmImporter::Layer * layer, uint64_t & bytes, RetainedPaint * saved);
         int32_t iPreparePaintHistory(PendingPresentation & pending, const LayerReparent & edit);
-        bool iPresentPaintHistory(LayerRendererPaint * paint, ImmCore::piLog * log);
-        void iReleaseDiscardedPaint(LayerRendererPaint * paint, ImmCore::piLog * log);
+        bool iPresentPaintHistory(LayerRendererPaint * paint, ImmCore::piLog * log, LayerRendererSound *sounds, ImmCore::piSoundEngine *engine);
+        void iReleaseDiscardedPaint(LayerRendererPaint * paint, LayerRendererPicture * pictures,
+            LayerRendererModel * models, ImmCore::piRenderer * renderer, ImmCore::piLog * log);
 
         int32_t iQueueLayerCreation(uint32_t parentLayerId, std::wstring name,
             ImmImporter::Layer::Type type, uint32_t * layerIdOut, int32_t childIndex = -1);
