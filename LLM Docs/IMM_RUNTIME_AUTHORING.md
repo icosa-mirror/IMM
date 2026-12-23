@@ -153,6 +153,10 @@ controls and artwork. Keep items open until the interaction is verified.
    endpoints closed and Optimize retains the rim of each flat cap.
 5. [ ] Match brush shape and pressure response during drawing, after
    release and after saving and reopening the drawing.
+   Paint, Line and pending taps now use the layer and parent opacity in
+   the live preview. Animated brush strokes and held lines resample it
+   when the timeline advances. Check translucent and keyed layers in VR,
+   including a second pass over a looping drawing.
 
 #### Workspace
 

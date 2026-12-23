@@ -199,13 +199,19 @@ namespace ImmPlayer
                 // only changes the highlight, even for a large selection.
                 material.SetVector(SelectionTint, moving ? Vector4.zero : new Vector4(0.2f, 0.94f, 1, 1));
                 float opacity = moving ? 1f : 0.65f * (0.55f + 0.45f * Mathf.Cos(Time.unscaledTime * Mathf.PI));
-                material.SetFloat(PreviewOpacity, opacity);
-                Render(placement, view);
+                Render(placement, view, opacity);
             }
 
-            internal void Render(Matrix4x4 placement, Camera view)
+            private float lastPreviewOpacity = 1;
+
+            internal void Render(Matrix4x4 placement, Camera view, float opacity = 1)
             {
-                if (mesh.vertexCount == 0) return;
+                if (mesh.vertexCount == 0 || opacity <= 0) return;
+                if (opacity != lastPreviewOpacity)
+                {
+                    material.SetFloat(PreviewOpacity, opacity);
+                    lastPreviewOpacity = opacity;
+                }
                 var parameters = new RenderParams(material) { camera = view, shadowCastingMode = ShadowCastingMode.Off };
                 Graphics.RenderMesh(parameters, mesh, 0, placement);
             }

@@ -21,6 +21,8 @@ namespace ImmPlayer
         private readonly MeshRenderer renderer;
         private Vertex[] tail = new Vertex[14];
         private readonly Vector2[] section = new Vector2[7];
+        private static readonly int PreviewOpacity = Shader.PropertyToID("_PreviewOpacity");
+        private float opacity = 1;
         private Matrix4x4 placement;
         private Bounds bounds;
         private int sides, indicesPerStep;
@@ -174,6 +176,13 @@ namespace ImmPlayer
                 { bounds = bounds, vertexCount = count * sides }, Flags);
             mesh.bounds = bounds;
             renderer.enabled = true;
+        }
+
+        internal void SetOpacity(float value)
+        {
+            if (opacity == value) return;
+            opacity = value;
+            material.SetFloat(PreviewOpacity, value);
         }
 
         internal void PlaceStamp(Pose pose, float radius)

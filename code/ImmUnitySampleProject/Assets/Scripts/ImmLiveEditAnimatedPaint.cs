@@ -267,7 +267,7 @@ namespace ImmPlayer
                 pass.Root = now;
                 inkSlot = slot;
                 AppendTrail(point, pass.Elapsed);
-                if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view);
+                if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view, inkOpacity);
             }
 
             private void AppendTrail(PaintPoint point, long tick)

@@ -123,6 +123,8 @@ namespace ImmPlayer
             private int inkLayer, inkSlot;
             private ulong inkRevision;
             private float inkWidth;
+            private float inkOpacity;
+            private long inkOpacityTick;
 
 
             private VisualElement brushBar;
@@ -209,6 +211,8 @@ namespace ImmPlayer
                     stampStyle = style;
                 }
                 bool pendingTap = ink.Count == 1 && pass == null && tapCandidate;
+                // The idle brush remains visible even on a transparent layer.
+                stamp.SetOpacity(pendingTap ? inkOpacity : 1f);
                 stamp.PlaceStamp(pendingTap ? tapPose : pose, owner.brushWidth);
             }
 
@@ -245,7 +249,7 @@ namespace ImmPlayer
             private bool ResolvePaintTarget(bool running = false)
             {
                 if (page != null) return false;
-                string error = PaintTargetError(out inkSlot, out _);
+                string error = PaintTargetError(out inkSlot, out inkOpacity);
                 if (error != null) { Notice(error); return false; }
                 inkLayer = owner.selected;
                 if (Playing && !running) owner.document.Pause();
@@ -285,6 +289,8 @@ namespace ImmPlayer
                 straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
                 if (!ResolvePaintTarget(straight || StartPass())) { pass = null; return false; }
                 preview ??= new ImmStrokePreview();
+                inkOpacityTick = owner.timelineClock.local;
+                preview.SetOpacity(inkOpacity);
                 preview.Begin(owner.brushShape, worldToInk.inverse);
                 return true;
             }
@@ -625,6 +631,14 @@ namespace ImmPlayer
                     if (pressure > 0)
                     {
                         Vector3 tip = TipPosition(aim);
+                        // A held Line can cross frames, and animated strokes follow the playing layer.
+                        if ((straight || pass != null) && owner.timelineClock.local != inkOpacityTick)
+                        {
+                            inkOpacityTick = owner.timelineClock.local;
+                            var layer = owner.document.GetLayerDiagnostics(inkLayer);
+                            inkOpacity = layer?.IsWorldVisible == true ? layer.Value.WorldOpacity : 0;
+                            preview.SetOpacity(inkOpacity);
+                        }
                         int i = ink.Count;
                         if (pass != null)
                         {
