@@ -6,11 +6,51 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private bool checkedGuideStartup;
+        private const string GuideStartupKey = "Imm.Editor.ControllerGuideOnStartup";
+        private const string TouchPreviewKey = "Imm.Editor.EraseTouchPreview";
+        private const string CostKey = "Imm.Editor.PaintLayerCounts";
+        private const string LightKey = "Imm.Editor.LightTheme";
+        private const string BufferKey = "Imm.Editor.AudioBuffer";
+        private static readonly int[] AudioBuffers = { 480, 512, 960, 1024 };
+        private EditorPreferences preferences;
+
+        // Unsaved changes survive switching projects during the session.
+        private sealed class EditorPreferences
+        {
+            internal bool Counts = PlayerPrefs.GetInt(CostKey, 0) != 0;
+            internal bool Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+            internal bool Gimbal = PlayerPrefs.GetInt(GimbalStartupKey, 0) != 0;
+            internal bool Guide = PlayerPrefs.GetInt(GuideStartupKey, 1) != 0;
+            internal bool Erase = PlayerPrefs.GetInt(TouchPreviewKey, 0) != 0;
+            internal bool Light = PlayerPrefs.GetInt(LightKey, 0) != 0;
+            internal float Volume = PlayerPrefs.GetFloat(UiVolumeKey, 0.5f);
+            internal bool SupportsBuffer = true;
+            internal readonly int StartupBuffer = PlayerPrefs.GetInt(BufferKey, 512);
+            internal int Buffer;
+
+            internal EditorPreferences()
+            {
+                if (System.Array.IndexOf(AudioBuffers, StartupBuffer) < 0) StartupBuffer = 512;
+                Buffer = StartupBuffer;
+            }
+
+            internal void Save(bool left)
+            {
+                PlayerPrefs.SetInt(LeftHandKey, left ? 1 : 0);
+                PlayerPrefs.SetInt(CostKey, Counts ? 1 : 0);
+                PlayerPrefs.SetInt(HapticsKey, Haptics ? 1 : 0);
+                PlayerPrefs.SetInt(GimbalStartupKey, Gimbal ? 1 : 0);
+                PlayerPrefs.SetInt(GuideStartupKey, Guide ? 1 : 0);
+                PlayerPrefs.SetInt(TouchPreviewKey, Erase ? 1 : 0);
+                PlayerPrefs.SetInt(LightKey, Light ? 1 : 0);
+                PlayerPrefs.SetFloat(UiVolumeKey, Volume);
+                if (SupportsBuffer) PlayerPrefs.SetInt(BufferKey, Buffer);
+                PlayerPrefs.Save();
+            }
+        }
 
         private sealed partial class TimelinePanel
         {
-            private const string GuideStartupKey = "Imm.Editor.ControllerGuideOnStartup";
-            private const string TouchPreviewKey = "Imm.Editor.EraseTouchPreview";
             private UIDocument guide;
             private ImmWorkspacePointer.Surface guideControls;
             private VisualElement guideContent;
@@ -26,94 +66,102 @@ namespace ImmPlayer
             {
                 settingsBody = Element(panel, "settings-page");
                 settingsBody.style.display = DisplayStyle.None;
+                var prefs = owner.preferences;
                 var hands = Element(settingsBody, "bar");
                 hands.Add(new Label("Drawing hand"));
-                Button left = null, right = null;
-                void RefreshHands()
-                {
-                    left.EnableInClassList("primary", owner.leftHanded);
-                    right.EnableInClassList("primary", !owner.leftHanded);
-                }
-                void SelectHand(bool useLeft)
-                {
-                    if (owner.leftHanded == useLeft) return;
-                    owner.leftHanded = useLeft;
-                    pointer.SetToolHand(owner.ToolHand);
-                    UnityEngine.PlayerPrefs.SetInt(LeftHandKey, useLeft ? 1 : 0);
-                    RefreshHands();
-                }
+                Button left = null, right = null, counts = null, haptics = null, startup = null;
+                Button startupGuide = null, previewErase = null, theme = null, buffer = null;
+                var restart = new Label();
+                VisualElement fill = null;
+                Label level = null;
                 left = Control(hands, "Left", () => SelectHand(true));
                 right = Control(hands, "Right", () => SelectHand(false));
-                RefreshHands();
-                Button counts = null;
-                counts = Control(hands, "Paint layer counts", () =>
-                {
-                    showCosts = !showCosts;
-                    UnityEngine.PlayerPrefs.SetInt(CostKey, showCosts ? 1 : 0);
-                    counts.EnableInClassList("primary", showCosts);
-                    costHeader.style.display = showCosts ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (showCosts)
-                        nameWidth = System.Math.Min(nameWidth, (int)TimelineSize.x - 320 - CostWidth);
-                    zoomBar.style.width = nameWidth + CostColumn;
-                    nextCostSample = 0;
-                    list.RefreshItems();
-                });
-                counts.EnableInClassList("primary", showCosts);
+                counts = Control(hands, "Paint layer counts", () => { prefs.Counts = !prefs.Counts; RefreshOptions(); });
                 counts.tooltip = "Show draw calls, strokes and triangles beside paint layer names";
                 var options = Element(settingsBody, "bar");
-                Button haptics = null;
-                haptics = Control(options, "Button vibration", () =>
-                {
-                    pointer.Haptics = !pointer.Haptics;
-                    UnityEngine.PlayerPrefs.SetInt(HapticsKey, pointer.Haptics ? 1 : 0);
-                    haptics.EnableInClassList("primary", pointer.Haptics);
-                });
-                haptics.EnableInClassList("primary", pointer.Haptics);
-                bool onStartup = UnityEngine.PlayerPrefs.GetInt(GimbalStartupKey, 0) != 0;
-                Button startup = null;
-                startup = Control(options, "Gimbal on startup", () =>
-                {
-                    onStartup = !onStartup;
-                    UnityEngine.PlayerPrefs.SetInt(GimbalStartupKey, onStartup ? 1 : 0);
-                    startup.EnableInClassList("primary", onStartup);
-                });
-                startup.EnableInClassList("primary", onStartup);
+                haptics = Control(options, "Button vibration", () => { prefs.Haptics = !prefs.Haptics; RefreshOptions(); });
+                startup = Control(options, "Gimbal on startup", () => { prefs.Gimbal = !prefs.Gimbal; RefreshOptions(); });
                 Control(options, "Reset panels", ResetPanels);
                 var guides = Element(settingsBody, "bar");
-                bool showGuide = PlayerPrefs.GetInt(GuideStartupKey, 1) != 0;
-                Button startupGuide = null;
-                startupGuide = Control(guides, "Controller guide on startup", () =>
-                {
-                    showGuide = !showGuide;
-                    PlayerPrefs.SetInt(GuideStartupKey, showGuide ? 1 : 0);
-                    startupGuide.EnableInClassList("primary", showGuide);
-                });
-                startupGuide.EnableInClassList("primary", showGuide);
-                pointer.PreviewErase = PlayerPrefs.GetInt(TouchPreviewKey, 0) != 0 ? PreviewErase : null;
-                Button previewErase = null;
-                previewErase = Control(guides, "Erase touch preview", () =>
-                {
-                    bool enabled = pointer.PreviewErase == null;
-                    pointer.PreviewErase = enabled ? PreviewErase : null;
-                    PlayerPrefs.SetInt(TouchPreviewKey, enabled ? 1 : 0);
-                    previewErase.EnableInClassList("primary", enabled);
-                });
-                previewErase.EnableInClassList("primary", pointer.PreviewErase != null);
+                startupGuide = Control(guides, "Controller guide on startup", () => { prefs.Guide = !prefs.Guide; RefreshOptions(); });
+                previewErase = Control(guides, "Erase touch preview", () => { prefs.Erase = !prefs.Erase; RefreshOptions(); });
                 previewErase.tooltip = "Touch the drawing hand's erase button to highlight its target";
 
                 var sound = Element(settingsBody, "bar");
                 sound.Add(new Label("UI sound"));
-                float volume = owner.uiAudio.volume;
-                VisualElement fill = null;
-                Label level = null;
+
+
                 BrushSlider(sound, SetVolume, out fill, out level, commit =>
                 {
-                    if (!commit) { SetVolume(volume); return; }
-                    volume = owner.uiAudio.volume;
-                    PlayerPrefs.SetFloat(UiVolumeKey, volume);
+                    if (!commit) { SetVolume(prefs.Volume); return; }
+                    prefs.Volume = owner.uiAudio.volume;
                     owner.PlayUiSound(false);
                 });
-                SetVolume(volume);
+                var appearance = Element(settingsBody, "bar");
+                appearance.Add(new Label("Theme"));
+                theme = Control(appearance, "", () => { prefs.Light = !prefs.Light; RefreshOptions(); });
+                appearance.Add(new Label("Sound buffer"));
+                buffer = Control(appearance, "", () =>
+                {
+                    prefs.Buffer = AudioBuffers[(System.Array.IndexOf(AudioBuffers, prefs.Buffer) + 1) % AudioBuffers.Length];
+                    RefreshOptions();
+                });
+                buffer.SetEnabled(prefs.SupportsBuffer);
+                appearance.Add(restart);
+
+                var actions = Element(settingsBody, "bar");
+                Control(actions, "Reset settings", () =>
+                {
+                    prefs.Counts = prefs.Gimbal = prefs.Erase = prefs.Light = false;
+                    prefs.Guide = prefs.Haptics = true;
+                    prefs.Volume = 0.5f;
+                    prefs.Buffer = 512;
+                    SelectHand(false);
+                });
+                var save = Control(actions, "Save", () =>
+                {
+                    prefs.Save(owner.leftHanded);
+                    Notice("Settings saved.");
+                });
+                save.style.marginLeft = new StyleLength(StyleKeyword.Auto);
+                RefreshOptions();
+
+                void SelectHand(bool useLeft)
+                {
+                    if (owner.leftHanded != useLeft)
+                    {
+                        owner.leftHanded = useLeft;
+                        pointer.SetToolHand(owner.ToolHand);
+                    }
+                    RefreshOptions();
+                }
+
+                void RefreshOptions()
+                {
+                    left.EnableInClassList("primary", owner.leftHanded);
+                    right.EnableInClassList("primary", !owner.leftHanded);
+                    haptics.EnableInClassList("primary", prefs.Haptics);
+                    pointer.Haptics = prefs.Haptics;
+                    startup.EnableInClassList("primary", prefs.Gimbal);
+                    startupGuide.EnableInClassList("primary", prefs.Guide);
+                    previewErase.EnableInClassList("primary", prefs.Erase);
+                    pointer.PreviewErase = prefs.Erase ? PreviewErase : null;
+                    SetVolume(prefs.Volume);
+                    theme.text = prefs.Light ? "Light" : "Dark";
+                    buffer.text = prefs.SupportsBuffer ? $"{prefs.Buffer}" : "Unavailable";
+                    restart.text = prefs.SupportsBuffer && prefs.Buffer != prefs.StartupBuffer ? "Next launch" : "";
+                    panel.EnableInClassList("light", prefs.Light);
+                    foreach (var window in floating.Values) window.Panel.EnableInClassList("light", prefs.Light);
+                    if (guide != null) guide.rootVisualElement.Q(className: "workspace")?.EnableInClassList("light", prefs.Light);
+                    counts.EnableInClassList("primary", prefs.Counts);
+                    if (showCosts == prefs.Counts) return;
+                    showCosts = prefs.Counts;
+                    costHeader.style.display = showCosts ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (showCosts) nameWidth = System.Math.Min(nameWidth, (int)TimelineSize.x - 320 - CostWidth);
+                    zoomBar.style.width = nameWidth + CostColumn;
+                    nextCostSample = 0;
+                    list.RefreshItems();
+                }
 
                 void SetVolume(float value)
                 {
@@ -134,6 +182,7 @@ namespace ImmPlayer
                 guide.transform.localScale = Vector3.one * 0.14f;
                 guide.transform.SetPositionAndRotation(head.position + head.forward * 1.45f, head.rotation);
                 var board = Element(guide.rootVisualElement, "workspace");
+                board.EnableInClassList("light", owner.preferences.Light);
                 board.style.width = size.x;
                 board.style.height = size.y;
                 var top = Element(board, "bar");
@@ -172,7 +221,7 @@ namespace ImmPlayer
                 if (visible && layoutRestored && !owner.checkedGuideStartup)
                 {
                     owner.checkedGuideStartup = true;
-                    if (PlayerPrefs.GetInt(GuideStartupKey, 1) != 0) ToggleHelp();
+                    if (owner.preferences.Guide) ToggleHelp();
                 }
                 if (guide == null) return;
                 guide.rootVisualElement.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;

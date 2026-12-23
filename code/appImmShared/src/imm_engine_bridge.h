@@ -62,6 +62,8 @@ namespace ImmShared
         ImmEngineBridge();
         ~ImmEngineBridge();
 
+        // One launch only. Hosts that do not opt in keep the backend defaults.
+        void SetNextAudioBuffer(int frames) { mNextAudioBuffer = frames; }
         bool Init(const InitConfig &config);
         bool CompleteGraphicsInitialization();
         bool CompleteGraphicsInitialization(void *graphicsDevice);
@@ -111,6 +113,7 @@ namespace ImmShared
         MainRenderReporter *mRenderReporter;
         ImmCore::piLog mLog;
         ImmCore::piDiagnosticQueue mDiagnostics;
+        int mNextAudioBuffer = 0;
         ImmCore::piSoundEngineBackend *mSoundBackend;
         ImmCore::piTimer mTimer;
         ImmPlayer::Player mPlayer;

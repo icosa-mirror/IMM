@@ -251,4 +251,33 @@
 .guide-row { flex-direction: row; align-items: center; flex-grow: 1; border-bottom-width: 1px; border-bottom-color: var(--edge); }
 .guide-key { width: 157px; padding-left: 8px; -unity-font-style: bold; }
 .guide-nav { height: 38px; -unity-text-align: middle-center; color: var(--accent); }
+
+/* Keep colour swatches, artwork, ruler and monitor on their own palettes. */
+.workspace.light {
+    --ink: rgb(26, 42, 52);
+    --edge: rgb(167, 184, 192);
+    --accent: rgb(83, 210, 185);
+    background-color: rgb(234, 239, 241);
+    color: var(--ink);
+    border-color: var(--edge);
+}
+.light .title, .light .document-heading, .light .feedback.notice,
+.light .guide-heading, .light .guide-nav { color: rgb(0, 98, 88); }
+.light .page-handle, .light .control {
+    background-color: rgb(205, 217, 223);
+    color: var(--ink);
+}
+.light .name { color: var(--ink); }
+.light .control:hover, .light .name:hover, .light .aim, .light .page-handle.aim {
+    background-color: rgb(176, 202, 214);
+}
+.light .control.primary, .light .control:active, .light .tool-ready, .light .support-ready {
+    background-color: var(--accent);
+    color: rgb(11, 33, 38);
+}
+.light .control.delete-layer { background-color: rgb(154, 46, 49); color: white; }
+.light .chosen { background-color: rgb(164, 220, 212); }
+.light .feedback, .light .cost-heading, .light .paint-cost,
+.light .file-browser .file-detail { color: rgb(54, 77, 91); }
+.light .panel-shortcut > .unity-button__image { --unity-image-tint-color: var(--ink); }
 .timing-note { flex-grow: 1; padding-left: 10px; -unity-text-align: middle-left; white-space: normal; }

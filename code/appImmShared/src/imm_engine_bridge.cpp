@@ -521,6 +521,11 @@ namespace ImmShared
         }
 
         piSoundEngineBackend::Configuration config = {};
+        if (mNextAudioBuffer)
+        {
+            config.mBufferSize = mNextAudioBuffer;
+            mNextAudioBuffer = 0;
+        }
         config.mTempPath = mConfig.tmpFolderName;
 
         if (!mSoundBackend->Init(nullptr, deviceID, &config))

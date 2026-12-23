@@ -93,9 +93,11 @@ VR artist checklist tracks interaction in the IMM headset build.
     and [sound import](https://quill.art/tutorials_audio.html) controls.
     OBJ references support Unlit, Smooth and Wireframe. Import and Reimport
     accept mono and stereo PCM16 WAV, Ogg Vorbis and MP3. FBX remains separate.
-13. [ ] Address Settings differences. Quill offers theme, audio buffer,
-    reset and Save controls. IMM applies preferences immediately and
-    resets panel placement separately.
+13. [x] Apply Light or Dark to the workspace and detached pages. Save
+    stores preferences for future sessions. Reset settings restores
+    editor defaults and leaves panel placement alone. Sound buffer
+    selects 480, 512, 960 or 1024 samples for native audio on the next
+    launch. The default is 512. UI sound and Test use Unity audio.
 
 ### VR artist workflow checklist
 
@@ -126,7 +128,9 @@ controls and artwork. Keep items open until the interaction is verified.
    resting a thumb on the drawing hand's A or X button. Press to erase.
    This requires a controller with button touch sensing and native stroke
    queries. With a selection, pressing deletes the selected strokes instead.
-   These preferences persist between sessions.
+   Use Save in Settings to keep preferences between sessions. Reset
+   settings restores defaults for this session. Save to keep them.
+   Reset panels remains independent of the editor preferences.
    Gripping selected strokes during playback pauses at the hit and
    starts the move or ALT copy in that gesture. Empty-space navigation
    leaves playback running.

@@ -12,6 +12,8 @@ using N = ImmPlayer.ImmLiveEditNative;
 namespace ImmPlayer
 {
     /// <summary>Interactive, in-memory native live editing of real IMM documents.</summary>
+    // Supply the editor's buffer preference before the player manager opens its audio device.
+    [DefaultExecutionOrder(-100)]
     public sealed partial class ImmLiveEditPanel : MonoBehaviour
     {
         private const string Prefix = "[IMM_LIVE_PANEL]";
@@ -86,7 +88,14 @@ namespace ImmPlayer
         private void Awake()
         {
             leftHanded = PlayerPrefs.GetInt(LeftHandKey, leftHanded ? 1 : 0) != 0;
-            showGimbal = PlayerPrefs.GetInt(GimbalStartupKey, 0) != 0;
+            preferences = new EditorPreferences();
+            showGimbal = preferences.Gimbal;
+            if (startInWorkspace)
+            {
+                try { N.ImmEditor_SetNextAudioBuffer(preferences.Buffer); }
+                catch (EntryPointNotFoundException) { preferences.SupportsBuffer = false; }
+            }
+            else preferences.SupportsBuffer = false;
             N.ValidateLayouts();
             window = new Rect(12, 12, 440, Mathf.Max(250, Screen.height - 24));
             view = Camera.main;

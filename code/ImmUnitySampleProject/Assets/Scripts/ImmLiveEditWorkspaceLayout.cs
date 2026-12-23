@@ -27,7 +27,7 @@ namespace ImmPlayer
                 WorkspaceTab.Colour => new Vector2(860, 740),
                 WorkspaceTab.Document => FilesSize,
                 WorkspaceTab.Transform => new Vector2(860, 500),
-                WorkspaceTab.Settings => new Vector2(740, 300),
+                WorkspaceTab.Settings => new Vector2(740, 406),
                 WorkspaceTab.Monitor => new Vector2(860, 720),
                 WorkspaceTab.Performance => new Vector2(780, 510),
                 _ => TimelineSize
@@ -181,6 +181,7 @@ namespace ImmPlayer
                 VisualElement content = TabContent(tab);
                 var document = CreateSurface($"Workspace {tab}", PageSize(tab));
                 var window = Element(document.rootVisualElement, "workspace");
+                window.EnableInClassList("light", owner.preferences.Light);
                 window.style.width = document.worldSpaceSize.x;
                 window.style.height = document.worldSpaceSize.y;
                 var top = Element(window, "bar");

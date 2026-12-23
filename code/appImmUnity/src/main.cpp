@@ -299,6 +299,12 @@ struct ImmUnityPlugin
 // this is the only global data structure, live cycle is plugin load/unload
 static ImmUnityPlugin gImmUnityPlugin;
 
+extern "C" void UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmEditor_SetNextAudioBuffer(int frames)
+{
+    if (frames == 480 || frames == 512 || frames == 960 || frames == 1024)
+        gImmUnityPlugin.mBridge.SetNextAudioBuffer(frames);
+}
+
 static Player &iPlayer()
 {
     return *gImmUnityPlugin.mBridge.GetPlayer();

@@ -21,7 +21,7 @@ namespace ImmPlayer
             uiAudio = gameObject.AddComponent<AudioSource>();
             uiAudio.playOnAwake = false;
             uiAudio.spatialBlend = 0;
-            uiAudio.volume = PlayerPrefs.GetFloat(UiVolumeKey, 0.5f);
+            uiAudio.volume = preferences.Volume;
         }
 
         private void PlayUiSound(bool dismiss)
@@ -109,7 +109,6 @@ namespace ImmPlayer
         {
             private const int DefaultNameWidth = 388;
             private const int CostWidth = 166;
-            private const string CostKey = "Imm.Editor.PaintLayerCounts";
             private bool showCosts;
             private int CostColumn => showCosts ? CostWidth : 0;
             private readonly Label costHeader = new Label("Calls / Strokes / Tris");
@@ -173,6 +172,7 @@ namespace ImmPlayer
                 root.pickingMode = PickingMode.Ignore;
                 root.styleSheets.Add(Resources.Load<StyleSheet>("ImmTimeline"));
                 panel = Element(root, "workspace");
+                panel.EnableInClassList("light", owner.preferences.Light);
                 panel.style.position = Position.Absolute;
                 panel.style.left = panel.style.bottom = spatial ? 0 : 16;
                 panel.style.width = spatial ? document.worldSpaceSize.x : 960;
@@ -267,7 +267,7 @@ namespace ImmPlayer
                 var scaleRow = Element(timelineBody, "timeline-scale");
                 zoomBar = Element(scaleRow, "bar");
                 zoomBar.AddToClassList("zoom");
-                showCosts = spatial && PlayerPrefs.GetInt(CostKey, 0) != 0;
+                showCosts = spatial && owner.preferences.Counts;
                 zoomBar.style.width = nameWidth + CostColumn;
                 zoomBar.Add(new Label("Zoom"));
                 Control(zoomBar, "−", () => Zoom(shownRange * 2));
@@ -324,7 +324,7 @@ namespace ImmPlayer
                 BuildRange();
                 if (spatial)
                 {
-                    pointer.Haptics = PlayerPrefs.GetInt(HapticsKey, 1) != 0;
+                    pointer.Haptics = owner.preferences.Haptics;
                     BuildSettingsPage();
                     BuildTransformPage();
                     BuildMonitorPage();
