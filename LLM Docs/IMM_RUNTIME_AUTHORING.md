@@ -162,7 +162,10 @@ controls and artwork. Keep items open until the interaction is verified.
    in a looping stroke. Compare front, side and back views during a
    stroke, after release and after reopening. In Android Story Preview
    the stroke should stay visible like standalone playback. Check that
-   returning to the workspace restores the fade.
+   returning to the workspace restores the fade. For a wide stroke
+   close to the headset, compare the two eyes before and after release.
+   Live and edit previews now use the stroke centre for the fade, with
+   a shared eye midpoint when stereo matrices are available.
    Move a selection spanning translucent layers with both ordinary and
    directional paint. Check the same strokes during Grab, Colorize and
    Thickness, including a change of exposure during playback. Moving

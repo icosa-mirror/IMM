@@ -20,7 +20,7 @@ namespace ImmPlayer
         private readonly Material material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
         private readonly MeshRenderer renderer;
         private Vertex[] tail = new Vertex[14];
-        private Vector3[] directions;
+        private Vector4[] fadeData;
         private bool directionalStroke, viewFade;
 
         internal const string ViewFadeKeyword = "IMM_PREVIEW_VIEW_FADE";
@@ -69,7 +69,7 @@ namespace ImmPlayer
             var color = new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4);
             if (viewFade)
                 mesh.SetVertexBufferParams(capacity * sides, position, color,
-                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 3, 1));
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4, 1));
             else mesh.SetVertexBufferParams(capacity * sides, position, color);
             var indices = new ushort[(capacity - 1) * indicesPerStep];
             for (int i = 0, k = 0; i < capacity - 1; i++)
@@ -86,6 +86,18 @@ namespace ImmPlayer
             mesh.SetIndexBufferParams(indices.Length, IndexFormat.UInt16);
             mesh.SetIndexBufferData(indices, 0, 0, indices.Length, Flags);
             mesh.subMeshCount = 1;
+        }
+
+        // Native paint evaluates visibility at the centre before expanding the
+        // brush. Three UNorm8 direction components fit exactly in a float, so
+        // one optional float4 carries both the centre and the viewing direction.
+        internal static Vector4 FadeData(Vector3 centre, Vector3 direction)
+        {
+            direction.Normalize();
+            int x = (int)(127.5f + 127.5f * direction.x);
+            int y = (int)(127.5f + 127.5f * direction.y);
+            int z = (int)(127.5f + 127.5f * direction.z);
+            return new Vector4(centre.x, centre.y, centre.z, x | (y << 8) | (z << 16));
         }
 
         internal static int FillSection(BrushSectionType brush, Vector2[] section)
@@ -163,8 +175,8 @@ namespace ImmPlayer
             int first = dirtyFrom < 0 ? count - 2 : dirtyFrom;
             int needed = (count - first) * sides;
             if (needed > tail.Length) Array.Resize(ref tail, Mathf.NextPowerOfTwo(needed));
-            if (viewFade && (directions == null || directions.Length < needed))
-                directions = new Vector3[tail.Length];
+            if (viewFade && (fadeData == null || fadeData.Length < needed))
+                fadeData = new Vector4[tail.Length];
             if (first == 0) bounds = new Bounds(placement.MultiplyPoint3x4(points[0].Position), Vector3.zero);
             for (int i = first; i < count; i++)
             {
@@ -180,8 +192,8 @@ namespace ImmPlayer
                 color.a = point.Alpha;
                 if (viewFade)
                 {
-                    var direction = placement.MultiplyVector(point.Direction);
-                    for (int j = 0; j < sides; ++j) directions[(i - first) * sides + j] = direction;
+                    var fade = FadeData(placement.MultiplyPoint3x4(centre), placement.MultiplyVector(point.Direction));
+                    for (int j = 0; j < sides; ++j) fadeData[(i - first) * sides + j] = fade;
                 }
                 for (int j = 0; j < sides; j++)
                 {
@@ -192,7 +204,7 @@ namespace ImmPlayer
                 }
             }
             mesh.SetVertexBufferData(tail, 0, first * sides, needed, 0, Flags);
-            if (viewFade) mesh.SetVertexBufferData(directions, 0, first * sides, needed, 1, Flags);
+            if (viewFade) mesh.SetVertexBufferData(fadeData, 0, first * sides, needed, 1, Flags);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, (count - 1) * indicesPerStep)
                 { bounds = bounds, vertexCount = count * sides }, Flags);
             mesh.bounds = bounds;

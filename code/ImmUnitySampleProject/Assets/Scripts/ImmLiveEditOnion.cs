@@ -331,8 +331,8 @@ namespace ImmPlayer
                 internal int Triangles { get; private set; }
                 private readonly List<Vector3> vertices = new();
                 private readonly List<Color32> colors = new();
-                private List<Vector3> directions;
-                internal bool HasDirections => directions?.Count > 0;
+                private List<Vector4> fadeData;
+                internal bool HasDirections => fadeData?.Count > 0;
                 private readonly List<int> indices = new();
                 private readonly Vector2[] section = new Vector2[7];
 
@@ -341,7 +341,7 @@ namespace ImmPlayer
                     Triangles = 0;
                     vertices.Clear();
                     colors.Clear();
-                    directions?.Clear();
+                    fadeData?.Clear();
                     indices.Clear();
                 }
 
@@ -352,7 +352,7 @@ namespace ImmPlayer
                     mesh.indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16;
                     mesh.SetVertices(vertices);
                     mesh.SetColors(colors);
-                    if (directions?.Count > 0) mesh.SetUVs(0, directions);
+                    if (HasDirections) mesh.SetUVs(0, fadeData);
                     mesh.SetIndices(indices, Wireframe ? MeshTopology.Lines : MeshTopology.Triangles, 0);
                 }
 
@@ -362,8 +362,8 @@ namespace ImmPlayer
                     // appears. Zero marks ordinary vertices in a mixed mesh.
                     if (viewFade && !HasDirections)
                     {
-                        directions ??= new List<Vector3>();
-                        while (directions.Count < vertices.Count) directions.Add(Vector3.zero);
+                        fadeData ??= new List<Vector4>();
+                        while (fadeData.Count < vertices.Count) fadeData.Add(Vector4.zero);
                     }
                     bool writeDirections = viewFade || HasDirections;
                     var points = stroke.Points;
@@ -373,6 +373,7 @@ namespace ImmPlayer
                         var point = points[j];
                         ImmStrokePreview.Basis(points, j, out var tangent, out var u, out var v);
                         var centre = ImmStrokePreview.RingCentre(points, j, tangent);
+                        var fade = viewFade ? ImmStrokePreview.FadeData(centre, point.Direction) : Vector4.zero;
                         if (pointColors) tint = point.Color;
                         tint.a = point.Alpha * (alpha ?? (sides == 2 ? 0.32f : 0.18f));
                         if (erasedFrom != null)
@@ -383,7 +384,7 @@ namespace ImmPlayer
                             var offset = section[k] * point.Width;
                             vertices.Add(centre + u * offset.x + v * offset.y);
                             colors.Add(tint);
-                            if (writeDirections) directions.Add(viewFade ? point.Direction : Vector3.zero);
+                            if (writeDirections) fadeData.Add(fade);
                             if (j == 0 || (sides == 2 && k > 0)) continue;
                             int a = start + k, b = start + (k + 1) % sides;
                             if (Wireframe)
