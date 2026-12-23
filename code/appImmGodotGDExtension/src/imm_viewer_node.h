@@ -44,6 +44,9 @@ namespace godot
         void set_auto_play(bool enabled);
         bool get_auto_play() const;
 
+        void set_model_playback(int mode);
+        int get_model_playback() const;
+
         void set_volume(float value);
         float get_volume() const;
         void set_debug_logging(bool enabled);
@@ -161,6 +164,7 @@ namespace godot
         String _tmp_folder_path = "user://";
         bool _load_on_ready = false;
         bool _auto_play = true;
+        int _model_playback = ImmGodotModelPlayback_Solid;
         bool _debug_logging = false;
         bool _native_initialized = false;
         int _color_space = 0;

@@ -472,11 +472,19 @@ extern "C" IMMGODOT_EXPORT int ImmGodot_GetRenderPerformanceInfo(ImmGodotRenderP
 
 extern "C" IMMGODOT_EXPORT int ImmGodot_LoadFromFile(char *fileName)
 {
+    return ImmGodot_LoadFromFileWithModelPlayback(fileName, ImmGodotModelPlayback_Solid);
+}
+
+extern "C" IMMGODOT_EXPORT int ImmGodot_LoadFromFileWithModelPlayback(char *fileName, int models)
+{
+    if (models < ImmGodotModelPlayback_Solid || models > ImmGodotModelPlayback_Authored) return -1;
     if (fileName == nullptr || fileName[0] == '\0')
         return -1;
     if (!gBridge.IsInitialized() || !gBridge.IsGraphicsInitialized() || gBridge.GetPlayer() == nullptr)
         return -1;
-    return iPlayer().Load(pistr2ws(fileName));
+    LoadOptions options;
+    options.models = static_cast<ModelPlayback>(models);
+    return iPlayer().Load(pistr2ws(fileName), options);
 }
 
 extern "C" IMMGODOT_EXPORT void ImmGodot_Unload(int id)

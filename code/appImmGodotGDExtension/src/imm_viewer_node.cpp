@@ -90,6 +90,8 @@ void ImmViewerNode::_bind_methods()
     ClassDB::bind_method(D_METHOD("get_load_on_ready"), &ImmViewerNode::get_load_on_ready);
     ClassDB::bind_method(D_METHOD("set_auto_play", "enabled"), &ImmViewerNode::set_auto_play);
     ClassDB::bind_method(D_METHOD("get_auto_play"), &ImmViewerNode::get_auto_play);
+    ClassDB::bind_method(D_METHOD("set_model_playback", "mode"), &ImmViewerNode::set_model_playback);
+    ClassDB::bind_method(D_METHOD("get_model_playback"), &ImmViewerNode::get_model_playback);
     ClassDB::bind_method(D_METHOD("set_volume", "value"), &ImmViewerNode::set_volume);
     ClassDB::bind_method(D_METHOD("get_volume"), &ImmViewerNode::get_volume);
     ClassDB::bind_method(D_METHOD("set_debug_logging", "enabled"), &ImmViewerNode::set_debug_logging);
@@ -127,6 +129,7 @@ void ImmViewerNode::_bind_methods()
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "document_path"), "set_document_path", "get_document_path");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "load_on_ready"), "set_load_on_ready", "get_load_on_ready");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_play"), "set_auto_play", "get_auto_play");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "model_playback", PROPERTY_HINT_ENUM, "Solid,Disabled,Authored"), "set_model_playback", "get_model_playback");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volume", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_volume", "get_volume");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "debug_logging"), "set_debug_logging", "get_debug_logging");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "color_space", PROPERTY_HINT_ENUM, "Linear,Gamma"), "set_color_space", "get_color_space");
@@ -220,6 +223,17 @@ void ImmViewerNode::set_load_on_ready(bool enabled)
 bool ImmViewerNode::get_load_on_ready() const
 {
     return _load_on_ready;
+}
+
+void ImmViewerNode::set_model_playback(int mode)
+{
+    if (mode >= ImmGodotModelPlayback_Solid && mode <= ImmGodotModelPlayback_Authored)
+        _model_playback = mode;
+}
+
+int ImmViewerNode::get_model_playback() const
+{
+    return _model_playback;
 }
 
 void ImmViewerNode::set_auto_play(bool enabled)
@@ -402,7 +416,7 @@ int ImmViewerNode::load_document(const String &path)
 
     _document_path = resolved;
     CharString utf8 = resolve_load_path(resolved).utf8();
-    _document_id = ImmGodot_LoadFromFile(const_cast<char *>(utf8.get_data()));
+    _document_id = ImmGodot_LoadFromFileWithModelPlayback(const_cast<char *>(utf8.get_data()), _model_playback);
     if (_document_id < 0)
     {
         return _document_id;

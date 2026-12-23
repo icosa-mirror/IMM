@@ -17,6 +17,13 @@ extern "C"
         ImmGodotLayerFullNameCapacity = 256,
     };
 
+    enum ImmGodotModelPlayback
+    {
+        ImmGodotModelPlayback_Solid = 0,
+        ImmGodotModelPlayback_Disabled = 1,
+        ImmGodotModelPlayback_Authored = 2
+    };
+
     enum ImmGodotRendererApi
     {
         ImmGodotRendererApi_Auto = 0,
@@ -255,6 +262,7 @@ extern "C"
     IMMGODOT_EXPORT int ImmGodot_GetRenderPerformanceInfo(ImmGodotRenderPerformanceInfo *info);
 
     IMMGODOT_EXPORT int ImmGodot_LoadFromFile(char *fileName);
+    IMMGODOT_EXPORT int ImmGodot_LoadFromFileWithModelPlayback(char *fileName, int models);
     IMMGODOT_EXPORT void ImmGodot_Unload(int id);
     IMMGODOT_EXPORT void ImmGodot_SetDocumentToWorld(int id, float *doc2world);
     IMMGODOT_EXPORT int ImmGodot_GetPlayerInfo(ImmGodotPlayerInfo *info);
