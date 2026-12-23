@@ -20,10 +20,10 @@ namespace ImmPlayer
             {
                 bool canMove = owner.treeNodes.TryGetValue(owner.selected, out var node) && Movable(node);
                 centreLayer.SetEnabled(node != null && owner.view != null && owner.document != null);
-                bool group = canMove && node.Info.Type == ImmDocument.LayerType.Group;
-                bool copy = canMove && owner.canSavePaint && (group || node.Info.Type == ImmDocument.LayerType.Paint);
-                duplicateLayer.SetEnabled(copy);
-                mergeLayer.SetEnabled(copy && (group || node.Parent.Children[^1] != node));
+                bool group = canMove && IsLayerGroup(node);
+                bool paint = canMove && node.Info.Type == ImmDocument.LayerType.Paint;
+                duplicateLayer.SetEnabled(canMove && owner.canSavePaint && (paint || group || IsCamera(node.Info.Id)));
+                mergeLayer.SetEnabled(owner.canSavePaint && (group || (paint && node.Parent.Children[^1] != node)));
                 mergeLayer.tooltip = group ? "Flatten group" : "Merge selected layer with the layer below";
                 deleteLayer.SetEnabled(canMove &&
                     node.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group or
@@ -46,14 +46,14 @@ namespace ImmPlayer
                     return;
                 }
                 var neighbour = parent.Children[next];
-                if (neighbour.Info.Type == ImmDocument.LayerType.Group && !folded.Contains(neighbour.Info.Id))
+                if (IsLayerGroup(neighbour) && !folded.Contains(neighbour.Info.Id))
                     MoveLayer(source, neighbour, direction < 0 ? neighbour.Children.Count : 0);
                 else MoveLayer(source, parent, next);
             }
 
             private void MoveLayer(LayerNode source, LayerNode parent, int position)
             {
-                if (parent == null || !Movable(source) ||
+                if (parent == null || !IsLayerGroup(parent) || !Movable(source) ||
                     !owner.treeNodes.TryGetValue(source.Info.Id, out var current) || current != source) return;
                 if (page != null) ClosePage();
                 if (Locked(parent)) { Notice("Destination group is locked."); return; }
@@ -133,7 +133,7 @@ namespace ImmPlayer
                     if (target == source) return default;
                     bool inside = placement == Placement.Inside;
                     var parent = inside ? target : target.Parent;
-                    if (parent == null || Locked(parent) || parent.Info.Type != ImmDocument.LayerType.Group ||
+                    if (parent == null || Locked(parent) || !IsLayerGroup(parent) ||
                         (!inside && sibling < 0)) return default;
                     int position = inside ? parent.Children.Count : sibling + (placement == Placement.Below ? 1 : 0);
                     // Native indices refer to the list after removing the moving child.

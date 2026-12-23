@@ -663,6 +663,7 @@ namespace ImmPlayer
             private void PaintClips(Painter2D pen, LayerNode node, TimelineData data, long start, long end, float pixels)
             {
                 if (node.Info.Id == owner.timelineScope) return;
+                bool group = IsLayerGroup(node);
                 float width = (end - start) * pixels;
                 long stride = Math.Max(1, (long)Math.Ceiling(1 / pixels));
                 for (long root = start; root < end;)
@@ -671,7 +672,6 @@ namespace ImmPlayer
                     bool active = ActiveClip(data, local, out var span, out long next);
                     if (parent && !frozen) change = Math.Min(change, ProjectChange(root, local, next));
                     long phase = 0;
-                    bool group = node.Info.Type == ImmDocument.LayerType.Group;
                     if (parent && active && group && data.IsTimeline)
                     {
                         // Use the same clock as the child drawings so dividers follow
@@ -689,6 +689,7 @@ namespace ImmPlayer
                         {
                             pen.strokeColor = node.Info.Type switch
                             {
+                                ImmDocument.LayerType.Group => new Color32(53, 136, 148, 255), // Camera
                                 ImmDocument.LayerType.Picture => new Color32(123, 102, 170, 255),
                                 ImmDocument.LayerType.Sound => new Color32(160, 112, 76, 255),
                                 ImmDocument.LayerType.Model => new Color32(72, 126, 165, 255),

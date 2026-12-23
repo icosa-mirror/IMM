@@ -681,7 +681,7 @@ namespace ImmPlayer
             {
                 if (!Ready || !SelectionCurrent() || selectedCount == 0 ||
                     !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
-                var parent = node.Info.Type == ImmDocument.LayerType.Group ? node : node.Parent;
+                var parent = IsLayerGroup(node) ? node : node.Parent;
                 if (parent == null || Locked(parent)) return;
                 // A new selection layer is static. Use every selected drawing, including
                 // strokes outside the current frame, at each source layer's current pose.

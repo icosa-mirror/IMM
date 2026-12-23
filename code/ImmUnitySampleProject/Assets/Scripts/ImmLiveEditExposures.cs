@@ -121,7 +121,7 @@ namespace ImmPlayer
                 int layer = owner.selected;
                 if (!Ready || SelectionLocked || !owner.timelineClockValid ||
                     !owner.treeNodes.TryGetValue(layer, out var node) || node.Parent == null ||
-                    node.Info.Type != ImmDocument.LayerType.Group ||
+                    !IsLayerGroup(node) ||
                     !owner.timelineData.TryGetValue(layer, out var data)) return;
                 if (Playing) owner.document.Pause();
                 bool enabled = changeLoop || !data.IsTimeline;
@@ -394,6 +394,7 @@ namespace ImmPlayer
 
             internal void RefreshDocument()
             {
+                RefreshCameraLayers();
                 if (noticeUntil == 0) feedback.text = "";
                 RefreshRows();
                 fullRange = MeasureTimeline();
@@ -488,7 +489,7 @@ namespace ImmPlayer
                 undo.SetEnabled(ready && owner.timelineUndo.Count > 0);
                 redo.SetEnabled(ready && owner.timelineRedo.Count > 0);
                 bool group = track != null && owner.treeNodes.TryGetValue(owner.selected, out var node) &&
-                    node.Parent != null && node.Info.Type == ImmDocument.LayerType.Group;
+                    node.Parent != null && IsLayerGroup(node);
                 bool separate = editingKeys && IsSpatial && !rangeOpen && (group || track?.Drawings.Length > 0);
                 LayoutDrawingBar(separate);
                 bool showTools = !rangeOpen && (!editingKeys || separate);

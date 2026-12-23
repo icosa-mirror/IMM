@@ -48,7 +48,8 @@ namespace ImmPlayer
                 string detail = node.Info.Type.ToString();
                 if (track.Drawings.Length > 0)
                     detail = $"Paint    /    Frames    {track.Drawings.Length}    /    {track.FrameRate} fps";
-                else if (node.Info.Type == ImmDocument.LayerType.Group)
+                else if (IsCamera(node.Info.Id)) detail = "Camera";
+                else if (IsLayerGroup(node))
                     detail = $"Group    /    Children    {node.Children.Count}";
                 var readout = new Label($"{detail}    /    Position    ({values.tx:0.###}, {values.ty:0.###}, {values.tz:0.###}) m");
                 readout.AddToClassList("timing-note");

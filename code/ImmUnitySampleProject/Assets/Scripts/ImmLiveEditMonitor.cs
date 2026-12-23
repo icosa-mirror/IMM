@@ -57,6 +57,10 @@ namespace ImmPlayer
             private ulong cameraRevision = ulong.MaxValue;
             private int monitorLayer = -1, displayedCamera = -1, gridDivisions, monitorPixels = 640;
 
+            // Cameras use native group transforms, but are leaves in the project hierarchy.
+            private bool IsLayerGroup(LayerNode node) =>
+                node.Info.Type == ImmDocument.LayerType.Group && !IsCamera(node.Info.Id);
+
             private bool IsCamera(int id)
             {
                 if (cameraTrack != null)
@@ -245,19 +249,24 @@ namespace ImmPlayer
                 pen.Stroke();
             }
 
-            private void UpdateMonitor(bool visible)
+            private void RefreshCameraLayers()
             {
-                if (renderJob != null) { SetVisibleGuides(0); UpdateCameraRender(); return; }
                 if (cameraRevision != owner.revisions.Presented && owner.attached)
                 {
                     var previous = cameraTrack;
                     cameraTrack = owner.ReadCameraTrack();
-                    RefreshMarkers();
+                    if (IsSpatial) RefreshMarkers();
                     cameraRevision = owner.revisions.Presented;
                     if (!IsCamera(monitorLayer)) monitorLayer = -1;
                     if (previous?.Matches(cameraTrack) != true && (previous != null || cameraTrack != null))
                         list.RefreshItems();
                 }
+            }
+
+            private void UpdateMonitor(bool visible)
+            {
+                if (renderJob != null) { SetVisibleGuides(0); UpdateCameraRender(); return; }
+                RefreshCameraLayers();
                 DrawMarkers();
                 DrawCameras();
                 if (!visible || page?.ClassListContains("render-camera") == true ||

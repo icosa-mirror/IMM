@@ -417,8 +417,7 @@ namespace ImmPlayer
             private LayerNode CreationParent()
             {
                 if (!Ready || !owner.treeNodes.TryGetValue(owner.selected, out var selected)) return null;
-                var parent = selected.Info.Type == ImmDocument.LayerType.Group && !IsCamera(selected.Info.Id)
-                    ? selected : selected.Parent;
+                var parent = IsLayerGroup(selected) ? selected : selected.Parent;
                 return parent != null && !Locked(parent) ? parent : null;
             }
 
@@ -464,7 +463,7 @@ namespace ImmPlayer
             {
                 if (!Ready || !owner.treeNodes.TryGetValue(owner.selected, out var selected))
                 { Notice("Select a layer in the main timeline."); return; }
-                var parent = selected.Info.Type == ImmDocument.LayerType.Group ? selected : selected.Parent;
+                var parent = IsLayerGroup(selected) ? selected : selected.Parent;
                 if (parent == null || !BeginPage()) return;
                 var top = Element(page, "bar");
                 var context = new Label($"Layer    /    {selected.Info.Name}") { enableRichText = false };
@@ -487,7 +486,7 @@ namespace ImmPlayer
                 }
                 if (MergeSibling(selected) is LayerNode lower)
                     Control(top, "Merge down", () => ConfirmMerge(selected, lower));
-                else if (selected.Parent != null && selected.Info.Type == ImmDocument.LayerType.Group)
+                else if (selected.Parent != null && IsLayerGroup(selected))
                 {
                     var flatten = Control(top, "Flatten", () => ConfirmMerge(selected, null));
                     flatten.tooltip = "Combine visible, unlocked static paint into one layer";

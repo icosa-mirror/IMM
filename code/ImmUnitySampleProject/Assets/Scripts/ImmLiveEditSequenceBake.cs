@@ -44,7 +44,9 @@ namespace ImmPlayer
                 var leaves = new List<LayerNode>();
                 void Visit(LayerNode node)
                 {
-                    if (node.Info.Type == ImmDocument.LayerType.Group)
+                    if (IsCamera(node.Info.Id))
+                        throw new InvalidOperationException("Move cameras out of the sequence before baking paint.");
+                    if (IsLayerGroup(node))
                     {
                         foreach (var child in node.Children) Visit(child);
                         return;

@@ -375,6 +375,7 @@ namespace ImmPlayer
                 {
                     if (e.newRect.height > 0) needle.style.bottom = timelineBody.layout.height - e.newRect.y;
                 });
+                RefreshCameraLayers();
                 RefreshRows();
                 fitOnFirstClock = !owner.timelineClockValid;
                 fullRange = MeasureTimeline();
