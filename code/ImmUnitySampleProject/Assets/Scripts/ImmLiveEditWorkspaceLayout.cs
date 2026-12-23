@@ -11,9 +11,10 @@ namespace ImmPlayer
         private sealed partial class TimelinePanel
         {
             private enum WorkspaceTab { Timeline, Tools, Colour, Document, Transform, Settings, Monitor, Performance, Empty }
-            private static readonly WorkspaceTab[] PageOrder = { WorkspaceTab.Timeline, WorkspaceTab.Tools,
-                WorkspaceTab.Colour, WorkspaceTab.Document, WorkspaceTab.Transform, WorkspaceTab.Settings,
-                WorkspaceTab.Monitor, WorkspaceTab.Performance };
+            // Detaching a page selects the first docked page here. Shortcut positions are independent.
+            private static readonly WorkspaceTab[] PageOrder = { WorkspaceTab.Colour, WorkspaceTab.Timeline,
+                WorkspaceTab.Performance, WorkspaceTab.Tools, WorkspaceTab.Document, WorkspaceTab.Transform,
+                WorkspaceTab.Settings, WorkspaceTab.Monitor };
             // UI Toolkit points at the shared 0.5 mm per point. Keep button sizes
             // consistent and give each page the space its controls need.
             private static readonly Vector2 TimelineSize = new Vector2(920, 560);

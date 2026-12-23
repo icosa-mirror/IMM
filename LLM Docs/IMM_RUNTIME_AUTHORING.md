@@ -107,9 +107,10 @@ controls and artwork. Keep items open until the interaction is verified.
    when the panel is hidden or pinned. Animated drawings also show their
    current slot and progress through the exposure table.
 10. [ ] Pull a page out by its title bar, leaving the main panel in place.
-    Tools, Colour, Transform, Timeline, Document and Settings can each be lifted by the centre of the
-    title bar. The main surface shows another available page. Detached
-    Timeline retains its layer list, playback, frame and timing controls.
+    Grip the centre of a page title to lift it. The main surface returns
+    to Colour, then Timeline, then Performance if earlier choices are
+    already floating. A detached Timeline keeps its layer list, playback,
+    frame and timing controls.
     Detached pages can be repositioned by grip and retain their state.
 11. [ ] Keep several pages active together, including brush controls,
     camera view and the document's quick save action.
