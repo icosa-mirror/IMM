@@ -391,6 +391,8 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelDisplay(int
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelDisplay(int32_t docId, int32_t layerId, int32_t flags);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_GetModelInfo(int32_t docId, int32_t layerId, uint64_t *version, uint64_t *bytes, int32_t *vertices, int32_t *faces);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_PrepareModel(const float *vertices, uint32_t count, const uint32_t *indices, uint32_t triangles, void **handle);
+// Validate a loaded source without allocating a layer or changing document state.
+IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_CheckReferenceCopy(int32_t docId, int32_t source);
 // Copies the loaded asset and pivot. The caller supplies layer properties and keys after presentation.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueReferenceCopy(int32_t docId, int32_t source, int32_t parent, int32_t index, const char *nameUtf8, uint32_t nameLength, uint32_t *id);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_QueueModelLayer(int32_t docId, int32_t parentId, int32_t index, const char *nameUtf8, uint32_t nameLength, void *handle, uint32_t *id);

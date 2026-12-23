@@ -2860,6 +2860,13 @@ extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_Prepa
     catch (const std::bad_alloc &) { return IMM_AUTHORING_OUT_OF_MEMORY; }
 }
 
+extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_CheckReferenceCopy(int32_t docId, int32_t source)
+{
+    if (source < 0) return IMM_AUTHORING_INVALID_ARGUMENT;
+    const int state = iRequireAttachedAuthoringDocument(docId);
+    return state ? state : iPlayer().QueueReferenceCopy(docId, source, 0, {}, -1, nullptr);
+}
+
 extern "C" int32_t UNITY_INTERFACE_EXPORT UNITY_INTERFACE_API ImmAuthoring_QueueReferenceCopy(
     int32_t docId, int32_t source, int32_t parent, int32_t index, const char *nameUtf8, uint32_t nameLength, uint32_t *id)
 {

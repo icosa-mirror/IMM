@@ -73,6 +73,7 @@ namespace ImmPlayer
         [DllImport(Library)] internal static extern void ImmEditor_SetNextAudioBuffer(int frames);
         [DllImport(Library)] internal static extern int ImmAuthoring_GetModelDisplay(int doc, int layer, out int flags);
         [DllImport(Library)] internal static extern int ImmAuthoring_QueueModelDisplay(int doc, int layer, int flags);
+        [DllImport(Library)] internal static extern int ImmAuthoring_CheckReferenceCopy(int doc, int source);
         [DllImport(Library)] internal static extern int ImmAuthoring_QueueReferenceCopy(int doc, int source, int parent, int index, byte[] name, uint count, out int layer);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerCreateAt(int doc, int parent, int type, int index, byte[] name, uint count, out int layer);
         [DllImport(Library)] internal static extern int ImmAuthoring_LayerDestroy(int doc, int layer);

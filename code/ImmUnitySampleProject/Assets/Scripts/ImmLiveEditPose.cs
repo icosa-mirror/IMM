@@ -148,7 +148,7 @@ namespace ImmPlayer
                         duplicateLayerGrip = pointer.Alternate && !recordArmed;
                         if (duplicateLayerGrip && !CanDuplicateLayer(owner.treeNodes[transformLayer]))
                         {
-                            Notice("ALT grip requires paint or an unlocked group of paint layers.");
+                            Notice("This layer cannot be duplicated.");
                             return true;
                         }
                         if (recordArmed)

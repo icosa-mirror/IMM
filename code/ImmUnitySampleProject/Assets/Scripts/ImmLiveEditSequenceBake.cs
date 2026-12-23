@@ -51,6 +51,8 @@ namespace ImmPlayer
                         foreach (var child in node.Children) Visit(child);
                         return;
                     }
+                    if (node.Info.Type != ImmDocument.LayerType.Paint)
+                        throw new InvalidOperationException("Move reference and sound layers out of the sequence before baking paint.");
                     if (owner.timelineData[node.Info.Id].Keys[(int)KeyChannel.DrawIn].Length != 0)
                         throw new InvalidOperationException("Bake does not support draw-in keys.");
                     leaves.Add(node);

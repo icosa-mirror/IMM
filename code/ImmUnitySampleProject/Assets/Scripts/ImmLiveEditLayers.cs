@@ -474,7 +474,8 @@ namespace ImmPlayer
                     ClosePage();
                     OpenFiles(false, parent.Info.Id);
                 }).SetEnabled(owner.canSavePaint && !Locked(parent));
-                if (selected.Parent != null && selected.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group)
+                if (selected.Parent != null && (IsReference(selected) ||
+                    selected.Info.Type is ImmDocument.LayerType.Paint or ImmDocument.LayerType.Group))
                 {
                     var duplicate = Control(top, "Duplicate", () =>
                     {
@@ -482,7 +483,7 @@ namespace ImmPlayer
                         DuplicateLayer(selected, Matrix4x4.identity);
                     });
                     duplicate.SetEnabled(CanDuplicateLayer(selected));
-                    duplicate.tooltip = "Duplicate paint, cameras or an unlocked group of these layers";
+                    duplicate.tooltip = "Duplicate the selected layer and its contents";
                 }
                 if (MergeSibling(selected) is LayerNode lower)
                     Control(top, "Merge down", () => ConfirmMerge(selected, lower));
@@ -555,7 +556,7 @@ namespace ImmPlayer
                 // Probe the source before creating any parents, including on older plugins.
                 if (IsReference(node))
                 {
-                    try { return N.ImmAuthoring_GetPaintLayerHistoryBytes(owner.Doc, node.Info.Id, out _) == 0; }
+                    try { return N.ImmAuthoring_CheckReferenceCopy(owner.Doc, node.Info.Id) == 0; }
                     catch (EntryPointNotFoundException) { return false; }
                 }
                 foreach (var child in node.Children)

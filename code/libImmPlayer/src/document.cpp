@@ -3796,6 +3796,13 @@ namespace ImmPlayer
         const auto type = layer->GetType();
         if (type != Layer::Type::SpawnArea && type != Layer::Type::Model &&
             type != Layer::Type::Picture && type != Layer::Type::Sound) return -3;
+        if (type == Layer::Type::Sound && !static_cast<LayerSound *>(layer->GetImplementation())->GetSound()->mData)
+            return -3;
+        if (type == Layer::Type::Picture && !static_cast<LayerPicture *>(layer->GetImplementation())->GetImage()->GetData(0))
+            return -3;
+        // Check the loaded source before creating a group. Source actions are
+        // deliberately excluded from the copy and from the undo estimate.
+        if (!id) return 0;
         const int result = iQueueLayerCreation(parent, std::move(name), type, id, index);
         if (!result) mOpenLayerCreations.back().mReferenceSource = source;
         return result;

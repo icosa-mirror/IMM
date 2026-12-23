@@ -22,7 +22,7 @@ namespace ImmPlayer
                 centreLayer.SetEnabled(node != null && owner.view != null && owner.document != null);
                 bool group = canMove && IsLayerGroup(node);
                 bool paint = canMove && node.Info.Type == ImmDocument.LayerType.Paint;
-                duplicateLayer.SetEnabled(canMove && owner.canSavePaint && (paint || group || IsCamera(node.Info.Id)));
+                duplicateLayer.SetEnabled(canMove && owner.canSavePaint && (paint || group || IsCamera(node.Info.Id) || IsReference(node)));
                 mergeLayer.SetEnabled(owner.canSavePaint && (group || (paint && node.Parent.Children[^1] != node)));
                 mergeLayer.tooltip = group ? "Flatten group" : "Merge selected layer with the layer below";
                 deleteLayer.SetEnabled(canMove &&

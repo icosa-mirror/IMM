@@ -1221,6 +1221,8 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
     present();
     requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, panorama, copies, -1, "Sky", 3, &pictureCopy) == 0, "copy image");
     present();
+    requireRepeat(ImmAuthoring_CheckReferenceCopy(doc, spawn) == 0 &&
+        ImmAuthoring_CheckReferenceCopy(doc, copies) != 0, "check reference sources before copying");
     requireRepeat(ImmAuthoring_QueueReferenceCopy(doc, spawn, copies, 0, "View", 4, &spawnCopy) == 0, "copy viewpoint");
     present();
     const int16_t tone[] = {0, 1000, -1000, 0};

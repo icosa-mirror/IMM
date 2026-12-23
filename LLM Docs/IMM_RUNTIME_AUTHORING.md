@@ -66,8 +66,8 @@ VR artist checklist tracks interaction in the IMM headset build.
    Quill. Both moved the clip. This gives no basis for a separate command
    to drag a single drawing cell. Traced trim handles, key selection and
    copying, recording, interpolation, nesting and working ranges in IMM.
-7. [x] Layer operations. Duplicated a camera, viewpoint and model in
-   Quill. Fixed camera copies in IMM, including those inside groups, to
+7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
+   and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
    retain lens settings. Cameras now behave as leaves in the layer tree
    and stay out of paint flattening.
 8. [x] Playback and [audio](https://quill.art/tutorials_audio.html).
