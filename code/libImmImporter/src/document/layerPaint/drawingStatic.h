@@ -11,7 +11,7 @@
 #include "drawing.h"
 
 // 0: 36 bytes (PC/Windows)
-// 1: 32 bytes (Quest/Android, including draw-in time)
+// 1: 28 bytes (Quest/Android). Draw In adds a float only during keyed GPU uploads.
 #if defined(ANDROID)
 #define ST_VERTEX_FORMAT 1
 #else
@@ -84,7 +84,6 @@ namespace ImmImporter
 
         // GPU vertex format
 #if ST_VERTEX_FORMAT == 1
-        // 32 bytes: packed brush data plus unquantized draw-in time.
 		typedef struct
 		{
 			vec3      mPos;    // 12  ----> can be 6 bytes is we use "half[3]". chunk data then should have bbox corner
@@ -93,8 +92,15 @@ namespace ImmImporter
 			uint8_t   mAlp;    //  1
 			uint32_t  mAxU;    //  4
 			uint32_t  mAxV;    //  4
-			float     mTim;    //  4
 		}MyVertexFormat;
+
+        struct TimedVertex
+        {
+            MyVertexFormat vertex;
+            float time;
+        };
+        static_assert(sizeof(TimedVertex) == 32, "Draw In shader requires a 32-byte stride");
+        bool PackDrawIn(uint32_t brush, const MyVertexFormat *points, uint32_t count, TimedVertex *out) const;
 #else
 		// 36 (34 really, 2 unused)
 		typedef struct
@@ -110,7 +116,7 @@ namespace ImmImporter
 			float    mTim;    //  4   ----> not needed, we can recover time from the chunk data and vertex id!
 		}MyVertexFormat;
 #endif
-        static_assert(sizeof(MyVertexFormat) == (ST_VERTEX_FORMAT == 1 ? 32 : 36),
+        static_assert(sizeof(MyVertexFormat) == (ST_VERTEX_FORMAT == 1 ? 28 : 36),
             "Static paint vertex stride must match shader storage layout");
 		struct Geometry
 		{
@@ -148,7 +154,7 @@ namespace ImmImporter
 		const uint32_t GetNumStrokes(void) const override;
 		const uint32_t GetNumGeometryChunks(uint32_t type) const override;
 		const Geometry::Chunk * GetGeometryChunk(uint32_t id, uint32_t type) const;
-		const Geometry *GetGeometry(void) const;
+		const Geometry *GetGeometry(void) const { return &mGeometry; }
         int QueryStrokes(const ImmStrokeQueryV1 &query, float drawTime, int32_t layer, uint64_t handle,
             ImmStrokeHitV1 *hits, uint32_t capacity, ImmStrokeQueryStatsV1 &stats);
         struct StrokeRange

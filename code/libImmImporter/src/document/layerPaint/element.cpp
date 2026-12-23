@@ -79,19 +79,13 @@ void Element::Compute(float biggestStroke)
 
 
 	float s = 0.0f;
-	float numpf = float(nump);
 	for (uint64_t i = 0; i < nump; i++)
 	{
 		p[i].mLen = s;
 		if (i < (nump - 1))
 			s += length(p[i].mPos - p[i + 1].mPos);
 
-		//p[i].mTim = timeOffset + float(i) / 90.0f; // per curve time should come from binary file // IQIQ
-
-		// HACK: make sure that the timing across a curve is normalized to be between 0 and 1.  timeOffset
-		// is provided with the range [0., 1.]
-		float timeOffset = 0.0f;
-		p[i].mTim = clamp01( 0.5f * (timeOffset + (float(i) / numpf)));
+        p[i].mTim = DrawInTime(static_cast<uint32_t>(i), static_cast<uint32_t>(nump));
 
 		// reduce unintentional dithering due to old UI problems with opacity control
 		//if (p[i].mTra > 0.95f) p[i].mTra = 1.0f;

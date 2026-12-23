@@ -58,7 +58,9 @@ struct vertex_format_t
     uint    mColAlp;
     uint    mAxUUn2;
     uint    mAxVUn3;
+    #if DRAWIN==1
     float   mTim;
+    #endif
 };
 
 #else
@@ -146,7 +148,9 @@ void main()
 
     vertex_format_t vertex = data[bid];
     vec3  inVertex   = vec3( vertex.mPosX, vertex.mPosY, vertex.mPosZ );
+    #if VERTEX_FORMAT==0 || DRAWIN==1
     float inTime     = vertex.mTim;
+    #endif
     #if VERTEX_FORMAT==1
 	 float inWid      = 1.7*chunk_data.mData[0].mBiggestStroke * float(vertex.mWidInfo >> 8u)/32767.0;
      uint  inInfo     = uint(vertex.mWidInfo & 7u);

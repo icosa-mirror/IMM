@@ -157,7 +157,6 @@ namespace ImmImporter
             piAssert(verts[j].mAxU  != verts[j].mAxV);
 #if ST_VERTEX_FORMAT == 1
             verts[j].mWidInfo = (p->mWid << 8u) | ((uint8_t) ((static_cast<uint32_t>(visibleMode) << 7u) + (strokeID & 127u)));
-            verts[j].mTim = p->mTim;
 #else
             verts[j].mWid = p->mWid;
             verts[j].mDir[0] = int(127.5f + 127.5f*dir.x);
@@ -815,10 +814,22 @@ namespace ImmImporter
     {
         return mGeometry.mBuffers[type].mChunks.GetAddress(id);
     }
-    const DrawingStatic::Geometry *DrawingStatic::GetGeometry(void) const
+#if ST_VERTEX_FORMAT == 1
+    bool DrawingStatic::PackDrawIn(uint32_t brush, const MyVertexFormat *points, uint32_t count, TimedVertex *out) const
     {
-        return &mGeometry;
+        // Brush buffers interleave strokes in drawing order. Each stroke has its own time origin.
+        uint32_t cursor = 0;
+        for (const auto &range : mStrokeRanges)
+        {
+            if (range.brush != brush) continue;
+            if (range.start != cursor || range.count > count - cursor) return false;
+            for (uint32_t i = 0; i < range.count; ++i, ++cursor)
+                out[cursor] = {points[cursor], Element::DrawInTime(i, range.count)};
+        }
+        return cursor == count;
     }
+#endif
+
     void DrawingStatic::SetGpuId(int id)
     {
         mGpuId = id;

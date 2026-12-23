@@ -90,7 +90,10 @@ namespace ImmPlayer
         bool              mUploaded;
 
         //-----
-        const DrawingStatic::Geometry *mGeometry;
+        const DrawingStatic *mDrawing;
+#if ST_VERTEX_FORMAT == 1
+        bool mUploadedDrawIn = false;
+#endif
         LayersState       mLayerState; // per camera pass
         bool              mDrawin;     // per camera pass
         bool              mWiggle;     // per camera pass
@@ -104,7 +107,8 @@ namespace ImmPlayer
         {
             mUploaded = false;
 
-            mGeometry = dynamic_cast<const DrawingStatic *> (dr)->GetGeometry();
+            mDrawing = dynamic_cast<const DrawingStatic *>(dr);
+            mDrawin = false;
 
             for (int chunkType = 0; chunkType < LayerRendererPaintStatic::kNumChunkTypes; chunkType++)
             {
@@ -165,18 +169,39 @@ namespace ImmPlayer
         }
 
 
+        piBuffer CreatePointBuffer(piRenderer *renderer, int brush, const DrawingStatic::MyVertexFormat *points,
+            uint32_t count) const
+        {
+#if ST_VERTEX_FORMAT == 1
+            if (mUploadedDrawIn)
+            {
+                // The temporary expanded stream exists only during a keyed upload.
+                using Timed = DrawingStatic::TimedVertex;
+                std::unique_ptr<Timed[]> timed(new (std::nothrow) Timed[count]);
+                if (!timed || !mDrawing->PackDrawIn(brush, points, count, timed.get())) return nullptr;
+                return renderer->CreateStructuredBuffer(timed.get(), count, sizeof(Timed),
+                    piRenderer::BufferType::Dynamic, piRenderer::BufferUse::ShaderResource);
+            }
+#endif
+            return renderer->CreateStructuredBuffer(points, count, sizeof(*points),
+                piRenderer::BufferType::Dynamic, piRenderer::BufferUse::ShaderResource);
+        }
+
         bool Upload(piRenderer* renderer, piLog *log)
         {
+#if ST_VERTEX_FORMAT == 1
+            mUploadedDrawIn = mDrawin;
+#endif
             for (int chunkType = 0; chunkType < LayerRendererPaintStatic::kNumChunkTypes; chunkType++)
             {
                 BufferData *dst = mBuffers + chunkType;
-                const DrawingStatic::Geometry::Data *src = mGeometry->mBuffers + chunkType;
+                const DrawingStatic::Geometry::Data *src = mDrawing->GetGeometry()->mBuffers + chunkType;
                 if (src->mPoints.GetLength() == 0) continue;
 
                 const uint32_t nv = static_cast<uint32_t>(src->mPoints.GetLength());
                 const uint32_t ni = static_cast<uint32_t>(src->mIndices.GetLength());
 
-                dst->mVertexData = renderer->CreateStructuredBuffer(src->mPoints.GetAddress(0), nv, sizeof(DrawingStatic::MyVertexFormat), piRenderer::BufferType::Dynamic, piRenderer::BufferUse::ShaderResource);
+                dst->mVertexData = CreatePointBuffer(renderer, chunkType, src->mPoints.GetAddress(0), nv);
                 if (dst->mVertexData == nullptr)
                 {
                     log->Printf(LT_ERROR, L"Couldn't create data resource");
@@ -234,7 +259,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
     {
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
 #if ST_VERTEX_FORMAT == 1
-        piAssert( sizeof(DrawingStatic::MyVertexFormat)==32 );
+        piAssert( sizeof(DrawingStatic::MyVertexFormat)==28 );
 #else
         piAssert( sizeof(DrawingStatic::MyVertexFormat)==36 );
 #endif
@@ -654,8 +679,8 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
             auto * replacementInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(token);
             auto * oldInfo = (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(static_cast<uint64_t>(oldToken));
             activeStatic->SwapGeometry(replacementStatic);
-            replacementInfo->mGeometry = activeStatic->GetGeometry();
-            oldInfo->mGeometry = replacementStatic->GetGeometry();
+            replacementInfo->mDrawing = activeStatic;
+            oldInfo->mDrawing = replacementStatic;
             activeStatic->SetGpuId(static_cast<int>(token));
             activeStatic->SetAuthoringRevision(revision);
             replacementStatic->SetGpuId(oldToken);
@@ -720,9 +745,8 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
             const auto &brushVertices = vertices[brush];
             if (brushVertices.empty())
                 continue;
-            prepared[brush] = renderer->CreateStructuredBuffer(brushVertices.data(),
-                static_cast<uint32_t>(brushVertices.size()), sizeof(DrawingStatic::MyVertexFormat),
-                piRenderer::BufferType::Dynamic, piRenderer::BufferUse::ShaderResource);
+            prepared[brush] = info->CreatePointBuffer(renderer, brush, brushVertices.data(),
+                static_cast<uint32_t>(brushVertices.size()));
             if (prepared[brush] == nullptr)
             {
                 for (auto buffer : prepared)
@@ -771,7 +795,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
         if (info == nullptr || !info->mUploaded || !createdStatic->SwapGeometry(preparedStatic))
             return false;
 
-        info->mGeometry = createdStatic->GetGeometry();
+        info->mDrawing = createdStatic;
         createdStatic->SetGpuId(static_cast<int>(token));
         createdStatic->SetLoaded(preparedStatic->GetLoaded());
         createdStatic->SetAuthoringRevision(revision);
@@ -924,7 +948,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
                 (iSLayerDrawInfoStatic *)mLayerInfo.GetAddress(id);
             const DrawingStatic * selectedDrawing = dynamic_cast<const DrawingStatic *>(dr);
             const bool geometryMatches = selectedInfo != nullptr && selectedDrawing != nullptr &&
-                selectedInfo->mGeometry == selectedDrawing->GetGeometry();
+                selectedInfo->mDrawing == selectedDrawing;
             const int inFrustum = boxInFrustum(frus, bbox) != 0 ? 1 : 0;
             if (geometryMatches)
                 log->Printf(LT_MESSAGE,
@@ -946,14 +970,14 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
             for (uint32_t chunkType = 0; chunkType < kNumChunkTypes; chunkType++)
             {
-                if (me->mGeometry->mBuffers[chunkType].mPoints.GetLength() == 0) continue;
+                if (me->mDrawing->GetGeometry()->mBuffers[chunkType].mPoints.GetLength() == 0) continue;
 
-                const uint64_t numChunks = me->mGeometry->mBuffers[chunkType].mChunks.GetLength();
+                const uint64_t numChunks = me->mDrawing->GetGeometry()->mBuffers[chunkType].mChunks.GetLength();
                 mDrawCallInfo.numDrawCallsCulled += static_cast<int>(numChunks);
 
                 for (uint64_t i = 0; i < numChunks; i++)
                 {
-                    const DrawingStatic::Geometry::Chunk *srcChunk = me->mGeometry->mBuffers[chunkType].mChunks.GetAddress(i);
+                    const DrawingStatic::Geometry::Chunk *srcChunk = me->mDrawing->GetGeometry()->mBuffers[chunkType].mChunks.GetAddress(i);
                     mDrawCallInfo.numTrianglesCulled += srcChunk->mNumIndices;
                 }
             }
@@ -987,12 +1011,12 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
         for (uint32_t chunkType = 0; chunkType < kNumChunkTypes; chunkType++)
         {
             me->mBuffers[chunkType].mChunks.SetLength(0);
-            if (me->mGeometry->mBuffers[chunkType].mPoints.GetLength() == 0) continue;
+            if (me->mDrawing->GetGeometry()->mBuffers[chunkType].mPoints.GetLength() == 0) continue;
 
-            const uint64_t numChunks = me->mGeometry->mBuffers[chunkType].mChunks.GetLength();
+            const uint64_t numChunks = me->mDrawing->GetGeometry()->mBuffers[chunkType].mChunks.GetLength();
             for (uint64_t i = 0; i < numChunks; i++)
             {
-                const DrawingStatic::Geometry::Chunk *srcChunk = me->mGeometry->mBuffers[chunkType].mChunks.GetAddress(i);
+                const DrawingStatic::Geometry::Chunk *srcChunk = me->mDrawing->GetGeometry()->mBuffers[chunkType].mChunks.GetAddress(i);
                 const bool visible = boxInFrustum(frus, srcChunk->mBBox) != 0;
                 if (!visible)
                 {
@@ -1106,7 +1130,12 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
             iSLayerDrawInfoStatic* me = (iSLayerDrawInfoStatic*)mLayerInfo.GetAddress(id);
 
-            // upload to GPU, if needed. This should be commaded externally as we stream scenes. But for now we do it here
+#if ST_VERTEX_FORMAT == 1
+            // Adding the first key or removing the last changes the shader stride.
+            // Advancing playback or editing a key value leaves the buffer in place.
+            if (me->mUploaded && me->mUploadedDrawIn != me->mDrawin)
+                me->Download(renderer, log);
+#endif
             if (!me->mUploaded)
             {
                 if (!me->Upload(renderer, log))
@@ -1125,7 +1154,7 @@ bool LayerRendererPaintStatic::Init(piRenderer* renderer, piLog* log, Drawing::C
 
             renderer->AttachTextures(1, &mBlueNoise, 7);
             
-            const auto mask = std::atomic_load(&me->mGeometry->gripMask);
+            const auto mask = std::atomic_load(&me->mDrawing->GetGeometry()->gripMask);
             // for each chunk in that layer
             for (int chunkType = 0; chunkType < kNumChunkTypes; chunkType++)
             {

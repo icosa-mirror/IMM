@@ -76,6 +76,11 @@ public:
     void ComputeBasis(int i, vec3 * tan, vec3 *u, vec3 * v) const;
 
 
+    // Draw In is normalized independently for each stroke. The last point is below 0.5.
+    static float DrawInTime(uint32_t index, uint32_t count)
+    {
+        return 0.5f * (static_cast<float>(index) / static_cast<float>(count));
+    }
 	inline const uint32_t GetNumPoints(void) const { return mNumPoints; }
 	inline Point* GetPoints(void) { return mPoints; }
            float GetWidth(int vertex, float biggestStroke) const;

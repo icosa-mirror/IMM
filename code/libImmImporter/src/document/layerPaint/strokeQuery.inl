@@ -229,9 +229,14 @@ namespace Pick
     }
 
     static bool Visible(const DrawingStatic::MyVertexFormat &v, const Shape &shape, bool useEye,
-        float drawTime, const DrawingStatic::StrokeGeometry *source, uint32_t i)
+        float drawTime, const DrawingStatic::StrokeGeometry *source, uint32_t i, uint32_t count)
     {
-        if (!v.mAlp || v.mTim > drawTime) return false;
+        if (!v.mAlp) return false;
+#if ST_VERTEX_FORMAT == 1
+        if (drawTime < 0.5f && Element::DrawInTime(i, count) > drawTime) return false;
+#else
+        if (v.mTim > drawTime) return false;
+#endif
         if (!useEye) return true;
         if (source && i<source->mPoints.size())
             return source->mVisibility == Element::VisibilityType::Always ||
@@ -260,7 +265,7 @@ namespace Pick
             const float wa=Width(a,scale), wb=Width(b,scale);
             const float limit=(wa>wb ? wa : wb)*(range.brush==4 ? 1.415f : 1.001f)+s.radius;
             if (axisDistance>limit*limit) continue;
-            const bool va=Visible(a,s,useEye,drawTime,source,i-1), vb=Visible(b,s,useEye,drawTime,source,i);
+            const bool va=Visible(a,s,useEye,drawTime,source,i-1,range.count), vb=Visible(b,s,useEye,drawTime,source,i,range.count);
             if (!va && !vb) continue;
             V p[7], q[7];
             Ring(a,wa,range.brush,p);
