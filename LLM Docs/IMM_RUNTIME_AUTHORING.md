@@ -596,7 +596,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    previous document volume when toggled off. Choose Beginning or Playhead before
    adding a paint layer, group or sequence.
    Timing shows the active slot and how many slots share its drawing. The
-   frame picker uses the same one-based slot numbers. Insert a hold before
+   frame picker uses the same one-based slot numbers. Timing is disabled
+   without an editable frame. Loop still shows the active state of a
+   read-only loop key but cannot toggle it. Insert a hold before
    or after the active slot to adjust the length of a pose. Delete all frames
    keeps the first drawing and returns the layer to a static pose.
    Double all frames and Reverse all frames keep the playhead fixed.

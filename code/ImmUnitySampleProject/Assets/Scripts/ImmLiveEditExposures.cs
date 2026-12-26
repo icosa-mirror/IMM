@@ -170,7 +170,7 @@ namespace ImmPlayer
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
-            private bool shownTail;
+            private bool shownTail, shownLocked;
             private int lastChange;
 
             private void StepDrawing(int direction)
@@ -537,6 +537,7 @@ namespace ImmPlayer
                     previousDrawing.SetEnabled(ready && (index > 0 || tail));
                     nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 }
+                exposure.SetEnabled(editable);
                 blank.SetEnabled(editable);
                 holdBefore.SetEnabled(editable);
                 hold.SetEnabled(editable);
@@ -554,16 +555,22 @@ namespace ImmPlayer
                 unique.SetEnabled(editable && !tail && links > 1 && owner.canSavePaint);
                 removeKey.SetEnabled(editable && !tail && index > 0 && !IsHeldFrame(track.Drawings, index));
                 remove.SetEnabled(editable && !tail && track.Drawings.Length > 1);
-                loop.SetEnabled(editable && track.Drawings.Length > 1);
+                bool canLoop = editable && track.Drawings.Length > 1;
                 bool looping = index >= 0 && track.Repeat == 0;
                 if (index >= 0 && track.Keys.TryGetValue(7, out var loopKeys) && loopKeys.Length > 0 &&
                     owner.treeNodes.TryGetValue(owner.selected, out var paint) &&
                     owner.MapToParentTime(paint.Parent, SequenceTick(owner.timelinePlayTime), out long tick, out _, out _) &&
                     SequenceKeyAt(track, 7, tick, out var key, out _))
+                {
                     looping = key.boolean != 0;
+                    canLoop &= owner.CanEditTimelineKey(owner.selected, key);
+                }
+                loop.SetEnabled(canLoop);
                 loop.EnableInClassList("primary", looping);
 
-                if (!changed && shownSlot == index && shownTail == tail && !string.IsNullOrEmpty(exposure.text)) return;
+                if (!changed && shownSlot == index && shownTail == tail && shownLocked == locked &&
+                    !string.IsNullOrEmpty(exposure.text)) return;
+                shownLocked = locked;
                 shownSlot = index;
                 shownTail = tail;
                 bool held = tail || (index >= 0 && IsHeldFrame(track.Drawings, index));

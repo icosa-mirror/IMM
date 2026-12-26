@@ -824,8 +824,6 @@ namespace ImmPlayer
                 if (owner.boundProject != null) owner.projectFlagsChanged = true;
                 if (transformLayer >= 0 && SelectionLocked) SetTransformTarget(-1);
                 keyTick = -1;
-                shownSlot = -1;
-
                 list.RefreshItems();
             }
 
