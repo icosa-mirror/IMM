@@ -818,7 +818,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    swapping Ease in and Ease out. Gaps containing unselected keys and the
    curve after the final selected key retain their interpolation.
    Grip moves, ALT copies and range edits check that each destination
-   stays in the same parent clip clock.
+   stays in the same parent clip clock. Moving forward or backward across
+   a cut is blocked even if the time offsets match. The authored endpoint
+   of a loop remains a valid destination.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
    Outside Keys mode, touch a clip and use Delete clip to remove that span
