@@ -14,23 +14,19 @@ namespace ImmPlayer
         private bool onionEnabled = true;
         private bool onionAll;
         private int onionBefore = 3, onionAfter = 3;
+        private const float MaxOnionStrength = 1.5f;
         private float onionStrength = 1;
 
         private sealed partial class TimelinePanel
         {
-            private Button onion, onionRange;
+            private Button onion, onionRange, onionPreviewToggle;
             private StrokeGhost ghosts;
 
             private void BuildOnionOptions()
             {
                 var row = Element(page, "bar");
-                Button enabled = null;
-                enabled = Control(row, "Onion skin", () =>
-                {
-                    ToggleOnion();
-                    enabled.EnableInClassList("primary", owner.onionEnabled);
-                });
-                enabled.EnableInClassList("primary", owner.onionEnabled);
+                onionPreviewToggle = Control(row, "Onion skin", ToggleOnion);
+                onionPreviewToggle.EnableInClassList("primary", owner.onionEnabled);
                 var strength = Element(page, "bar");
                 var earlier = new Button[4];
                 var later = new Button[4];
@@ -38,12 +34,11 @@ namespace ImmPlayer
                 Counts("    Before    ", true);
                 Counts("    After    ", false);
                 strength.Add(new Label("Preview strength    "));
-                foreach (float value in new[] { 0.5f, 1f, 1.5f })
+                foreach (float value in new[] { 0.5f, 1f, MaxOnionStrength })
                 {
                     levels[(int)(value * 2) - 1] = Control(strength, $"{value:P0}", () =>
                     {
                         owner.onionStrength = value;
-                        ReleaseOnion();
                         RefreshOptions();
                     });
                 }
@@ -105,6 +100,7 @@ namespace ImmPlayer
             {
                 owner.onionEnabled = !owner.onionEnabled;
                 onion.EnableInClassList("primary", owner.onionEnabled);
+                onionPreviewToggle?.EnableInClassList("primary", owner.onionEnabled);
                 if (!owner.onionEnabled) ReleaseOnion();
                 else DescribeOnionRange();
             }
@@ -117,7 +113,9 @@ namespace ImmPlayer
 
             private void DrawOnion()
             {
-                if (layersOnly || !owner.onionEnabled || Playing || !Ready || page != null) return;
+                if (!owner.onionEnabled || Playing || !Ready) return;
+                // Keep the preview visible while adjusting it in View.
+                if (onionPreviewToggle == null && (layersOnly || page != null)) return;
                 int slot = CurrentSlot();
                 int layer = owner.selected;
                 if (slot < 0 || owner.workspaceHidden.Contains(layer)) return;
@@ -128,9 +126,9 @@ namespace ImmPlayer
                 try
                 {
                     if (!TryWorldToInk(layer, out var inverse)) return;
-                    ghosts ??= new StrokeGhost(owner.onionBefore, owner.onionAfter, owner.onionStrength, owner.onionAll);
+                    ghosts ??= new StrokeGhost(owner.onionBefore, owner.onionAfter, owner.onionAll);
                     ghosts.Draw(owner.Doc, layer, track.Drawings, slot, owner.revisions.Presented,
-                        inverse.inverse, owner.view);
+                        inverse.inverse, owner.view, owner.onionStrength);
                 }
                 catch (Exception error)
                 {
@@ -150,22 +148,20 @@ namespace ImmPlayer
             private ulong cachedRevision;
 
             private readonly int beforeCount, afterCount;
-            private readonly float strength;
             private readonly bool allDrawings;
 
-            internal StrokeGhost(int beforeCount = 1, int afterCount = 1, float strength = 1, bool allDrawings = false)
+            internal StrokeGhost(int beforeCount = 1, int afterCount = 1, bool allDrawings = false)
             {
                 this.allDrawings = allDrawings;
                 this.beforeCount = beforeCount;
                 this.afterCount = afterCount;
-                this.strength = strength;
                 material = new Material(Resources.Load<Shader>("ImmStrokePreview"));
                 material.SetInt("_ZWrite", 0);
                 material.SetInt("_Cull", (int)CullMode.Off);
             }
 
             internal void Draw(int doc, int layer, ulong[] frames, int slot, ulong revision,
-                Matrix4x4 placement, Camera view)
+                Matrix4x4 placement, Camera view, float strength)
             {
                 if (cachedDocument != doc || cachedLayer != layer || cachedRevision != revision ||
                     !SameOnionExposure(frames, cachedSlot, slot, allDrawings))
@@ -176,7 +172,9 @@ namespace ImmPlayer
                     cachedRevision = revision;
                 }
                 cachedSlot = slot;
-                Render(placement, view);
+                // The mesh carries maximum opacity. Strength changes only update
+                // the material, avoiding another read of every neighbouring stroke.
+                Render(placement, view, strength / MaxOnionStrength);
             }
 
             private static bool SameOnionExposure(ulong[] frames, int previous, int slot, bool all)
@@ -250,7 +248,7 @@ namespace ImmPlayer
                         N.Check(ImmLiveDrawingEdits.ReadStroke(doc, layer, drawing, revision, i, out var stroke, out _));
                         float opacity = allDrawings ? 0.12f :
                             (stroke.Brush == BrushSectionType.Segment ? 0.32f : 0.18f) / distance;
-                        geometry.Add(stroke, tint, opacity * strength, pointColors: allDrawings);
+                        geometry.Add(stroke, tint, opacity * MaxOnionStrength, pointColors: allDrawings);
                     }
                 }
             }

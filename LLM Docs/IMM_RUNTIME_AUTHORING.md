@@ -581,6 +581,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    on the selected layer once in its own colours. Thin strips indicate holds.
    Stepping within a hold reuses the onion skin. Returning to a linked
    drawing after another pose refreshes its numbered neighbours.
+   While paused, View keeps the onion skin visible as you change Before,
+   After or preview strength. Strength adjustments reuse the ghost mesh.
+   Playback and other dialogs still hide the preview.
    While paused, use − and + beside FPS to change playback speed across
    all paint layers, including hidden layers. Frame slots stay in order.
    The clock, playback range and animation keys keep their times. Undo

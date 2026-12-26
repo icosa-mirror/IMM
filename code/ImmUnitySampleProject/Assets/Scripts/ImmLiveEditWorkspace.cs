@@ -543,6 +543,7 @@ namespace ImmPlayer
                 CloseViewpoint();
                 owner.CancelImport();
                 folderRequest++;
+                onionPreviewToggle = null;
                 bool inDocument = page.parent == documentBody;
                 page.RemoveFromHierarchy();
                 page = null;
