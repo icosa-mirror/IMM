@@ -570,15 +570,16 @@ namespace ImmPlayer
                     }
                     return;
                 }
-                if (owner.selected != edit.Layer ||
-                    CurrentSlot() != edit.SelectionSlot || Playing || SelectionLocked) return;
+                // To frame and Paste select the appended strokes by drawing.
+                // Scrubbing changes which selection is visible, not what Redo restores.
+                if (owner.selected != edit.Layer || Playing || SelectionLocked ||
+                    edit.SelectionSlot is not int editedSlot || !owner.timelineData.TryGetValue(edit.Layer, out var track) ||
+                    (uint)editedSlot >= (uint)track.Drawings.Length || track.Drawings[editedSlot] != edit.Drawing) return;
                 var strokes = undo ? edit.Before.MovedStrokes : edit.StrokeBatch ?? edit.After.MovedStrokes;
                 if (strokes.Length != edit.StrokeIndices.Length) return;
                 ClearSelection();
                 selectionLayer = edit.Layer;
-                selectionSlot = edit.SelectionSlot.Value;
                 selectionRevision = revision ?? edit.After.Revision;
-                selectionDrawing = edit.Drawing;
                 acrossLayers = false;
                 var selection = selectedDrawings[edit.Drawing] = new DrawingHits { Layer = edit.Layer };
                 for (int i = 0; i < strokes.Length; ++i)

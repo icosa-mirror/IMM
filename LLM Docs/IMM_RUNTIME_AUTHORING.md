@@ -688,6 +688,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    spanning several drawings copy in place on each source and keep the
    playhead fixed. Undoing a grip copy, animated duplicate or To frame
    restores the source selection and pivot. Redo selects the copies.
+   For To frame and Paste, scrubbing before Redo leaves the playhead in
+   place. The copied strokes highlight on every exposure of their drawing
+   and stay selected but hidden while a different drawing is visible.
    Centre the selected layer directly from the layer bar, including locked
    layers. This shares the View page's focus action and leaves layer poses intact.
    Duplicate and Merge down are on the layer bar and in the Layer menu.
