@@ -132,6 +132,7 @@ namespace ImmPlayer
                     {
                         owner.leftHanded = useLeft;
                         pointer.SetToolHand(owner.ToolHand);
+                        ResetFrameStick();
                     }
                     RefreshOptions();
                 }

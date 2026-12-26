@@ -120,6 +120,7 @@ namespace ImmPlayer
                 }
                 owner.recallPressed = true;
                 pointer.SetToolHand(owner.ToolHand);
+                ResetFrameStick();
                 if (!owner.attached || owner.document == null) return;
                 owner.document.Pause();
                 owner.SetEditorDisplay(true);

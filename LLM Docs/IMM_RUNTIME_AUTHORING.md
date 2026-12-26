@@ -122,6 +122,11 @@ controls and artwork. Keep items open until the interaction is verified.
    yaw has no stable direction. The next valid pose resets the baseline.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
+   Grip actions and the pointer use the same frame's aim and triggers.
+   Check simultaneous ALT + grip on a selection, layer and timeline key,
+   then release ALT just before the next grip. Switching hands or leaving
+   Story Preview requires centring the frame stick before editing again.
+   Timeline grip drags suppress frame shortcuts until release.
    The non-dominant trigger remains available for multi-selecting keys
    while the drawing hand taps a pinned timeline.
    VR Settings switches the drawing hand, moves the attached panel to

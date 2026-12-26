@@ -62,6 +62,7 @@ namespace ImmPlayer
         internal void SetToolHand(XRNode hand)
         {
             CancelGesture();
+            handSampleFrame = -1;
             toolHand = hand;
             panelHand = hand == XRNode.RightHand ? XRNode.LeftHand : XRNode.RightHand;
             ToolAim = supportAim = BrushPose = null;
@@ -375,21 +376,42 @@ namespace ImmPlayer
             else if (selection && !onPage) ToggleSelection?.Invoke();
         }
 
+        private int handSampleFrame = -1;
+        private InputDevice sampledTool, sampledPanel;
+        private Pose panelGrip;
+        private bool hasToolButton;
+
+        // Grip routing runs before UI dispatch. Both must see the same ALT,
+        // trigger and aim when the grip starts, including after a hand swap.
+        internal void SampleHands()
+        {
+            if (handSampleFrame == Time.frameCount) return;
+            handSampleFrame = Time.frameCount;
+            sampledTool = InputDevices.GetDeviceAtXRNode(toolHand);
+            sampledPanel = InputDevices.GetDeviceAtXRNode(panelHand);
+            bool mounted = Track(panelHand, sampledPanel, out panelGrip, out Pose panelAim);
+            supportAim = mounted ? panelAim : null;
+            ToolAim = Track(toolHand, sampledTool, out _, out Pose aim) ? aim : null;
+            Alternate = mounted && sampledPanel.TryGetFeatureValue(CommonUsages.triggerButton, out bool alt) && alt;
+            AlternatePressure = mounted && sampledPanel.TryGetFeatureValue(CommonUsages.trigger, out float pressure)
+                ? pressure : Alternate ? 1f : 0f;
+            hasToolButton = sampledTool.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            ToolTrigger = toolDown;
+        }
+
         internal void Update(bool navigating, bool onPage)
         {
             BrushPose = null;
-            var device = InputDevices.GetDeviceAtXRNode(toolHand);
-            var panelDevice = InputDevices.GetDeviceAtXRNode(panelHand);
-            bool mounted = Track(panelHand, panelDevice, out Pose hand, out Pose panelAim);
-            supportAim = mounted ? panelAim : null;
-            bool pointing = Track(toolHand, device, out _, out Pose aim);
-            panelDevice.TryGetFeatureValue(CommonUsages.triggerButton, out bool alternate);
-            Alternate = mounted && alternate;
-            AlternatePressure = mounted && panelDevice.TryGetFeatureValue(CommonUsages.trigger, out float pressure)
-                ? pressure : Alternate ? 1f : 0f;
+            SampleHands();
+            var device = sampledTool;
+            var panelDevice = sampledPanel;
+            bool mounted = supportAim.HasValue;
+            Pose panelAim = supportAim.GetValueOrDefault();
+            bool pointing = ToolAim.HasValue;
+            Pose aim = ToolAim.GetValueOrDefault();
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis);
             panelDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool click);
-            bool hasButton = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool toolDown);
+            bool toolDown = ToolTrigger;
             // Sample even during UI drags and navigation. Leaving a panel with
             // the trigger held must not start a stroke in empty space.
             bool analog = device.TryGetFeatureValue(CommonUsages.trigger, out float toolPressure);
@@ -398,14 +420,13 @@ namespace ImmPlayer
             strokeHeld = strokeDown;
             if (waitForNeutral)
             {
-                if (toolDown || strokeDown || alternate) return;
+                if (toolDown || strokeDown || Alternate) return;
                 waitForNeutral = false;
                 pressed = false;
                 hideHeld = selectHeld = helpHeld = gimbalClick = true;
             }
-            ToolAim = pointing ? aim : null;
-            ToolTrigger = toolDown;
-            bool idle = mounted && !navigating && !movingPanel && !toolDown && !pressed && !drawing;
+            bool idle = mounted && !navigating && !movingPanel && !GrippingControl && !contact.HasValue &&
+                !pivotCaptured && !toolDown && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool toolClick);
             if (toolClick && !gimbalClick && idle && !onPage) ToggleGimbal?.Invoke();
             gimbalClick = toolClick;
@@ -431,7 +452,7 @@ namespace ImmPlayer
                 surfaces[i].Panel.style.visibility = hidden ? Visibility.Hidden : Visibility.Visible;
             if (mounted)
             {
-                var anchor = new Pose(hand.position, panelAim.rotation);
+                var anchor = new Pose(panelGrip.position, panelAim.rotation);
                 HandSurface = readoutMount.GetTransformedBy(anchor);
                 if (!Pinned)
                 {
@@ -473,10 +494,10 @@ namespace ImmPlayer
                 pressed = toolDown;
                 return;
             }
-            if (contact.HasValue || navigating || movingPanel || !pointing || !hasButton)
+            if (contact.HasValue || navigating || movingPanel || !pointing || !hasToolButton)
             {
                 CancelGesture();
-                pressed = !hasButton || toolDown;
+                pressed = !hasToolButton || toolDown;
             }
             else UpdatePointer(device, aim, show, toolDown, analog, toolPressure, strokeStart);
         }

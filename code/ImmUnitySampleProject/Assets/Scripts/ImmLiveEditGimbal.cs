@@ -399,6 +399,7 @@ namespace ImmPlayer
                     waitForGripRelease = left || right;
                     return true;
                 }
+                pointer?.SampleHands();
                 bool tool = owner.leftHanded ? left : right;
                 // Retain the grip until release even if the trigger is released
                 // first, so finishing a line cannot start dragging the workspace.
