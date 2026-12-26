@@ -1136,13 +1136,23 @@ namespace ImmPlayer
 
             private void Step(int delta)
             {
+                if (!owner.timelineClockValid) return;
                 double rate = owner.timelineFrameRate;
+                double from = PlayheadTime;
+                // Rapid taps and stick reversals can arrive before the clock catches
+                // up. Pending seeks are absolute, while the ruler shows one pass.
+                if (SeekingFrame && !owner.TimelinePreviewActive)
+                {
+                    long pending = owner.queuedTimelineSeekTicks ?? owner.requestedTimelineSeekTicks;
+                    long start = RootOccurrenceTick(owner.timelineClock, 0);
+                    if (pending >= start) from = (pending - start) / (double)SequenceTicksPerSecond;
+                }
                 // At an exclusive out point the playhead can be one tick shy of
                 // the next frame. Rounding from there would skip a frame on +1.
                 double target = owner.snapKeys
-                    ? Math.Ceiling((FrameAt(PlayheadTime) + delta) * (double)SequenceTicksPerSecond / rate)
+                    ? Math.Ceiling((FrameAt(from) + delta) * (double)SequenceTicksPerSecond / rate)
                         / SequenceTicksPerSecond
-                    : PlayheadTime + delta / rate;
+                    : from + delta / rate;
                 Seek(target, snap: false);
             }
 

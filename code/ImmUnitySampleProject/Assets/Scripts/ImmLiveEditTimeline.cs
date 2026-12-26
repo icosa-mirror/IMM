@@ -17,6 +17,7 @@ namespace ImmPlayer
         private int scrubControl;
         private long? queuedTimelineSeekTicks;
         private ulong timelineSeekRequest;
+        private long requestedTimelineSeekTicks;
         private bool revealTimelinePlayhead;
         private bool pauseBeforeTimelineSeek, timelinePauseRequested;
         private float timelineSeekDeadline;
@@ -400,6 +401,7 @@ namespace ImmPlayer
             ulong request = document.RequestSetTime(queuedTimelineSeekTicks.Value, 0);
             if (request == 0) return;
             timelineSeekRequest = request;
+            requestedTimelineSeekTicks = queuedTimelineSeekTicks.Value;
             queuedTimelineSeekTicks = null; pauseBeforeTimelineSeek = false; timelinePauseRequested = false;
         }
 

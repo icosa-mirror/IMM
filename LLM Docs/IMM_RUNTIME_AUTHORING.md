@@ -560,8 +560,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    From a finite loop's final hold, navigate within the last completed pass.
    Previous Drawing counts back from the point each enclosing clip stopped,
    so waiting on a held pose does not shift the drawing's start.
-   Flick the panel-hand stick left or right to step one frame. Hold it
-   to repeat after half a second. Ease back below 85% deflection to
+   Flick the panel-hand stick left or right to step one frame. Rapid flicks
+   and ±1f taps count from the latest requested frame, even when changing
+   direction before a seek completes. Hold the stick to repeat after half
+   a second. Ease back below 85% deflection to
    stop repeating and rearm the next flick, or reverse direction to step
    back immediately. ALT with a horizontal hold shuttles
    through larger intervals. Return to centre before changing modes.
