@@ -475,7 +475,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    opacity independently of Paint. Use 100% to restore partially erased
    strokes or a lower value to fade them. The brush centre sets the target
    directly and the soft edge blends towards it.
-   Erase previews the surviving ink before release. Colorize,
+   Erase previews the surviving ink before release. When the gesture
+   removes only whole strokes, Undo retains just those strokes and their
+   positions in each drawing. Mixed fades and removals still need a full
+   snapshot of each drawing with removals. Point edits that exceed the undo
+   budget stop before publication. Colorize,
    Grab, Nudge and Thickness replace the touched strokes in the preview too.
    During playback, leaving a drawing clears its temporary mask, keeping
    previews on other active layers intact. Older plugins use an overlay.

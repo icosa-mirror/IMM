@@ -548,11 +548,43 @@ namespace ImmPlayer
                 if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot) selectionPivot = pivot;
             }
 
+            private int QueueWholeStrokeErase(TimelineEdit edit, Dictionary<ulong, HashSet<int>> deletions)
+            {
+                // Live sweeps can revisit a drawing after releasing its point cache.
+                // Read only the removed originals from the still-published revision.
+                edit.Erased = true;
+                foreach (var pass in edit.Passes)
+                {
+                    var removed = deletions[pass.Drawing];
+                    pass.Indices = new int[removed.Count];
+                    removed.CopyTo(pass.Indices);
+                    Array.Sort(pass.Indices);
+                    pass.Strokes = new Stroke[removed.Count];
+                    for (int i = 0; i < pass.Indices.Length; i++)
+                    {
+                        N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, pass.Layer, pass.Drawing,
+                            edit.Before.Revision, pass.Indices[i], out pass.Strokes[i], out _));
+                        edit.BatchBytes += pass.Strokes[i].Points.LongLength * 80 + sizeof(int);
+                        CheckSweepHistory(edit.BatchBytes + 2 * sizeof(uint));
+                    }
+                }
+                return owner.QueuePass(edit, edit.Before, undo: false);
+            }
+
+            private void CheckSweepHistory(long bytes)
+            {
+                if (bytes <= HistoryByteLimit) return;
+                const string message = "Too large to undo. Edit fewer strokes.";
+                Notice(message);
+                throw new InvalidOperationException(message);
+            }
+
             private void CommitPointSweep(bool subdividing = false)
             {
                 var passes = new List<DrawingPass>();
                 var edits = new List<Stroke[]>();
                 var deletions = new Dictionary<ulong, HashSet<int>>();
+                bool wholeStrokes = erasing;
                 foreach (var target in pointTargets)
                 {
                     var changes = target.Changes;
@@ -563,6 +595,7 @@ namespace ImmPlayer
                     if (erasing)
                         foreach (var pair in changes)
                             if (!Array.Exists(pair.Value.Points, point => point.Alpha > 0)) removed.Add(pair.Key);
+                    wholeStrokes &= removed.Count == changes.Count;
                     if (removed.Count == 0)
                     {
                         pass.Indices = new int[changes.Count];
@@ -590,10 +623,19 @@ namespace ImmPlayer
                 };
                 owner.Submit(label, () =>
                 {
-                    owner.RecordTimelineBefore(inkLayer, PointSweepProperty, passes: passes.ToArray());
+                    owner.RecordTimelineBefore(inkLayer, wholeStrokes ? AnimatedPaintProperty : PointSweepProperty,
+                        passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
                     edit.KeepPlaybackOnPublish = liveTargets.Count != 0;
+                    if (maskedSweep)
+                    {
+                        edit.PreviousSelectionPivot = selectionPivot;
+                        edit.SelectionBeforeEdit = SweepSelection(null);
+                        edit.SelectionAfterEdit = SweepSelection(deletions);
+                        edit.BatchBytes = selectedCount * 2L * sizeof(int);
+                    }
+                    if (wholeStrokes) return QueueWholeStrokeErase(edit, deletions);
                     for (int i = 0; i < edits.Count; i++)
                     {
                         if (edits[i] != null) continue;
@@ -608,21 +650,9 @@ namespace ImmPlayer
                         edits[i] = remaining.ToArray();
                     }
                     edit.GeometrySweep = sweepTool is PaintTool.Thickness or PaintTool.Grab or PaintTool.Nudge or PaintTool.Optimize;
-                    if (sweepTool == PaintTool.Optimize)
-                    {
-                        long bytes = edit.Before.Bytes + sizeof(uint);
-                        foreach (var drawing in edits)
-                            foreach (var stroke in drawing) bytes += stroke.Points.LongLength * 80;
-                        if (maskedSweep) bytes += selectedCount * 2L * sizeof(int);
-                        if (bytes > HistoryByteLimit)
-                            throw new InvalidOperationException("Too large to undo. Edit fewer strokes.");
-                    }
-                    if (maskedSweep)
-                    {
-                        edit.SelectionBeforeEdit = SweepSelection(null);
-                        edit.SelectionAfterEdit = SweepSelection(deletions);
-                        edit.BatchBytes = selectedCount * 2L * sizeof(int);
-                    }
+                    long bytes = edit.Before.Bytes + edit.BatchBytes + sizeof(uint);
+                    foreach (var drawing in edits) bytes += StrokeHistoryBytes(drawing);
+                    CheckSweepHistory(bytes);
                     return owner.QueueSweep(edit, edit.Before, edits.ToArray());
                 });
             }
