@@ -678,8 +678,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    drawing at the current pose. Both check undo space before creating the
    layer. Move budgets for restoring the originals as well as the new drawing.
    An oversized transfer leaves the layers, selection and history untouched.
-   Undo removes the destination, returns to
-   the source row and restores any moved strokes. Redo restores the same
+   If the stroke commit fails, remove the temporary layer only if it is
+   still empty, in its original parent and at its creation revision. After
+   cleanup, restore the source row, selection and pivot.
+   Undo removes the destination, returns to the source row and restores
+   any moved strokes. Redo restores the same
    layer and drawing handles. Older plugins undo only the stroke changes
    and leave the layer empty. Transform again repeats a selection edit across
    layers and drawings. After ALT grip duplicates a targeted paint layer

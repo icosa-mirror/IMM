@@ -700,8 +700,12 @@ namespace ImmPlayer
                 if (!ImmLiveDrawingEdits.FitsDrawingLimits(strokes))
                 { Notice("Too many strokes or points for a single drawing."); return; }
                 int originalLayer = selectionLayer;
-                owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
+                int parentId = parent.Info.Id;
+                var pivot = selectionPivot;
+                owner.AddWorkspaceLayer(parentId, 1, NextLayerName(parent, "Selection"), id =>
                 {
+                    owner.WatchLayerCopy(originalLayer, id, parentId, move ? "Move" : "Copy",
+                        new TimelineEdit { Layer = originalLayer, SelectionBeforeEdit = sources, PreviousSelectionPivot = pivot });
                     try
                     {
                         // The new layer has one static drawing. Playback may already
@@ -720,7 +724,7 @@ namespace ImmPlayer
                             createdFrom: originalLayer, moving: move);
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
-                    catch (Exception error) { Notice($"New layer is empty. {error.Message}"); }
+                    catch (Exception error) { Notice($"Transfer failed. {error.Message}"); }
                 });
             }
 

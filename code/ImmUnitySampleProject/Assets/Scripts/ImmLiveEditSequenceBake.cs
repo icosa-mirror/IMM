@@ -83,7 +83,7 @@ namespace ImmPlayer
                 string name = NextLayerName(group.Parent, $"{group.Info.Name}_baked");
                 owner.AddWorkspaceLayer(group.Parent.Info.Id, (int)NewLayer.Paint, name, id =>
                 {
-                    owner.pendingLayerCopy = (source, id, "Bake");
+                    owner.WatchLayerCopy(source, id, group.Parent.Info.Id, "Bake");
                     owner.PopulateLayer(id, source, data, data.Canonical, pivot, keys,
                         revision => PublishLoop(source, id, leaves, samples, count, step, revision), bakeRate: (uint)rate);
                 });

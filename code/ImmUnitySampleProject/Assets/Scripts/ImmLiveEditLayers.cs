@@ -14,7 +14,15 @@ namespace ImmPlayer
         private const int LayerNameProperty = -5;
         private int pendingNewLayer = -1;
         private Action<int> onLayerCreated;
-        private (int source, int destination, string operation)? pendingLayerCopy;
+        private (int source, int destination, int parent, string operation, ulong? emptyRevision,
+            TimelineEdit selection)? pendingLayerCopy;
+
+        private void WatchLayerCopy(int source, int destination, int parent, string operation, TimelineEdit selection = null)
+        {
+            // Transfers fill a blank layer in one commit. Bake and Flatten publish
+            // intermediate revisions before their final drawing table is ready.
+            pendingLayerCopy = (source, destination, parent, operation, selection == null ? null : historyPresented, selection);
+        }
 
         private void CleanUpEmptyLayer()
         {
@@ -22,9 +30,11 @@ namespace ImmPlayer
             pendingLayerCopy = null;
             // A successful flatten removes the source. A successful bake clears the guard
             // when the new frame table is published. Never remove an edited destination.
+            if (pair.emptyRevision.HasValue && pair.emptyRevision.Value != historyPresented) return;
             if (!treeNodes.TryGetValue(pair.source, out var source) ||
                 !treeNodes.TryGetValue(pair.destination, out var replacement) ||
-                replacement.Parent != source.Parent || !timelineData.TryGetValue(pair.destination, out var data) ||
+                replacement.Parent?.Info.Id != pair.parent || (source != replacement.Parent && source.Parent != replacement.Parent) ||
+                !timelineData.TryGetValue(pair.destination, out var data) ||
                 data.Drawings.Length != 1) return;
             var current = HistoryRevisions();
             if (!HistoryReady(current) || current.Presented != historyPresented ||
@@ -33,11 +43,13 @@ namespace ImmPlayer
             Submit($"Remove incomplete {pair.operation}", () =>
             {
                 N.Check(N.ImmAuthoring_LayerDestroy(Doc, pair.destination));
-                continueDrawingCopy = _ =>
+                continueDrawingCopy = revision =>
                 {
                     selected = pair.source;
                     Refresh();
                     artistPanel?.FocusLayer(selected, $"{pair.operation} cancelled");
+                    if (pair.selection != null)
+                        Run(() => artistPanel?.RestoreStrokeSelection(pair.selection, true, revision));
                 };
                 return 0;
             });
@@ -854,7 +866,7 @@ namespace ImmPlayer
                 var keys = owner.ReadClipKeys(source);
                 owner.AddWorkspaceLayer(group.Parent.Info.Id, 1, group.Info.Name, id =>
                 {
-                    owner.pendingLayerCopy = (source, id, "Flatten");
+                    owner.WatchLayerCopy(source, id, group.Parent.Info.Id, "Flatten");
                     owner.PopulateLayer(id, source, data, data.Canonical, pivot, keys, expected =>
                         owner.Submit("Flatten group", () =>
                         {
