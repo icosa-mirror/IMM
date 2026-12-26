@@ -62,7 +62,11 @@ namespace ImmPlayer
                 if (recordArmed && (owner.TimelinePreviewActive || !owner.IsRootScope) &&
                     !recordingPose && opacityLayer < 0) ArmRecording(false);
                 if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
-                if (opacityLayer >= 0) return;
+                if (opacityLayer >= 0)
+                {
+                    if (recordArmed) UpdateOpacityRecording();
+                    return;
+                }
                 bool valid = owner.timelineData.TryGetValue(owner.selected, out var data) &&
                     owner.timelineClockValid && Ready;
                 fadeFill.parent.SetEnabled(valid && !recordingPose && (recordArmed ?
@@ -180,7 +184,6 @@ namespace ImmPlayer
                     if (previewOpacity) owner.document.SetLayerOpacity(opacityLayer, amount);
                     return;
                 }
-                SetFade(amount);
                 if (opacityLayer < 0)
                 {
                     if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
@@ -199,20 +202,37 @@ namespace ImmPlayer
                     if (!BeginTake()) return;
                     opacityLayer = owner.selected;
                 }
-                if (TakeEnded())
+                UpdateOpacityRecording(amount);
+            }
+
+            // A stationary slider may receive no move events for many animation frames.
+            private void UpdateOpacityRecording(float? input = null)
+            {
+                bool valid = owner.selected == opacityLayer && Ready && owner.timelineClockValid;
+                if (!valid || TakeEnded())
                 {
                     waitForOpacityRelease = true;
-                    FinishOpacityRecording(true);
+                    FinishOpacityRecording(valid);
                     return;
                 }
-                if (owner.selected != opacityLayer || !Ready ||
-                    !owner.document.SetLayerOpacity(opacityLayer, amount))
+                if (!input.HasValue)
+                {
+                    if (PlayheadTick == lastRecordTick) return;
+                    lastRecordTick = PlayheadTick;
+                    var held = lastRecordSample;
+                    held.seconds = RecordingTime();
+                    RecordSample(held);
+                    return;
+                }
+                float amount = input.Value;
+                if (!owner.document.SetLayerOpacity(opacityLayer, amount))
                 {
                     waitForOpacityRelease = true;
                     FinishOpacityRecording(false);
                     return;
                 }
                 lastRecordTick = PlayheadTick;
+                SetFade(amount);
                 fadeLabel.text = $"REC {amount * 100:0}%";
                 RecordSample(new N.Key
                 {
@@ -223,6 +243,7 @@ namespace ImmPlayer
 
             private void ReleaseOpacity(bool commit)
             {
+                if (commit && recordArmed && opacityLayer >= 0) UpdateOpacityRecording();
                 waitForOpacityRelease = false;
                 if (!recordArmed && opacityLayer >= 0)
                 {
