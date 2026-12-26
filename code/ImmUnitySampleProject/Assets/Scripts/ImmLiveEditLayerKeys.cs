@@ -266,13 +266,17 @@ namespace ImmPlayer
 
             // Playback wraps. Authored keys keep their positions beyond a loop
             // so removing that loop can reveal the later part of the track.
-            private bool KeyTime(LayerNode node, long root, out long tick, out long origin)
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin) =>
+                KeyTime(node, root, out tick, out origin, out _);
+
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin, out long next)
             {
+                next = long.MaxValue;
                 origin = 0;
                 tick = root;
                 if (node == null) return false;
                 if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return true;
-                if (!owner.MapToParentTime(node.Parent, root, out tick, out _, out bool frozen,
+                if (!owner.MapToParentTime(node.Parent, root, out tick, out next, out bool frozen,
                     out long repeatOffset) || frozen) return false;
                 tick += repeatOffset;
                 origin = root - tick;
@@ -303,12 +307,20 @@ namespace ImmPlayer
                 return KeyTime(node, PlayheadTick, out long tick, out origin) ? tick : -1;
             }
 
-            private string KeyDestinationError(LayerNode node, long tick, long origin)
+            private string KeyDestinationError(LayerNode node, long tick, long origin, long? source = null)
             {
                 if (tick < 0 || tick + origin < 0) return "Before the start of the timeline";
                 if (owner.timelineClock.duration > 0 && tick + origin >= owner.timelineClock.duration)
                     return "Past the end of the timeline";
-                if (!KeyTime(node, tick + origin, out _, out long destinationOrigin) || destinationOrigin != origin)
+                if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return null;
+
+                // Two separate clips can have identical offsets. Check the entire
+                // move in either direction, allowing the authored loop endpoint.
+                long first = origin + System.Math.Min(source ?? tick, tick);
+                long last = origin + System.Math.Max(source ?? tick, tick);
+                if (!KeyTime(node, first, out _, out long startOrigin, out long next) ||
+                    startOrigin != origin || last > next || (last == next && !WrapsAt(node, next, 0)) ||
+                    !AuthoredKeyVisible(node, origin, tick))
                     return "Outside the parent clip";
                 return null;
             }
@@ -535,7 +547,7 @@ namespace ImmPlayer
                 VisitKeyChildren(group, (layer, data, tick, origin) =>
                 {
                     var node = owner.treeNodes[layer];
-                    if (KeyDestinationError(node, tick, origin) != null || !AuthoredKeyVisible(node, origin, tick)) return;
+                    if (KeyDestinationError(node, tick, origin) != null) return;
                     bool found = SequenceKeyAt(data, KeyProperty, tick, out var previous, out _);
                     if (found && SequenceTick(previous.seconds) == tick) return;
                     var key = new N.Key
@@ -605,7 +617,7 @@ namespace ImmPlayer
                         !owner.PreviewCanEditLayer(layer) || !owner.CanEditTimelineKey(layer, item.key))
                         return "A destination track is unavailable.";
                     if (!KeyTime(node, root + item.offset, out long tick, out long origin) ||
-                        KeyDestinationError(node, tick, origin) != null || !AuthoredKeyVisible(node, origin, tick))
+                        KeyDestinationError(node, tick, origin) != null)
                         return "Paste outside an active clip.";
                     if (SequenceKeyAt(owner.timelineData[layer], KeyProperty, tick, out var key, out _) &&
                         SequenceTick(key.seconds) == tick)
@@ -1016,8 +1028,7 @@ namespace ImmPlayer
                         long tick = SequenceTick(source.seconds);
                         long destination = tick + shift;
                         if (!keySelection.TryGetValue((layer, tick), out long origin) ||
-                            KeyDestinationError(row.Node, destination, origin) != null ||
-                            !AuthoredKeyVisible(row.Node, origin, destination)) return false;
+                            KeyDestinationError(row.Node, destination, origin, tick) != null) return false;
                         if (shift == 0 || (!duplicateKey && keySelection.ContainsKey((layer, destination)))) continue;
                         int other = FirstKeyAfter(row.Keys, destination - 1);
                         if (other < row.Keys.Length && SequenceTick(row.Keys[other].seconds) == destination) return false;

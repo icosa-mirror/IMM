@@ -802,9 +802,17 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Transform and opacity recording use the parent sequence's authored time.
    A take starts at the playhead, even between frames. During playback it
    samples once per frame and ends at the work range boundary, a parent
-   clip cut or a change to the parent clock. A paused take updates one key.
+   clip cut, repeat or clock change, even when successive clips have
+   matching time offsets. Reset and flip respect the same recording range
+   as a grip or opacity drag. A new scene loop ends the take
+   even if playback skips a full cycle between samples. A paused take
+   updates one key. Holding the opacity slider still continues recording
+   the held value through release without requiring pointer movement.
+   A slider move in the same frame takes precedence over that held value.
    Recording over an existing end key preserves its outgoing easing.
-   Undo and redo seek to the take in scene time.
+   Undo and redo seek to the take in scene time. Editing an existing key
+   with a grip or the opacity slider also returns to that key on undo or
+   redo, including inside an offset sequence.
    Range key moves, copies and draw-in endpoints use the same conversion
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects
@@ -813,7 +821,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    swapping Ease in and Ease out. Gaps containing unselected keys and the
    curve after the final selected key retain their interpolation.
    Grip moves, ALT copies and range edits check that each destination
-   stays in the same parent clip clock.
+   stays in the same parent clip clock. Moving forward or backward across
+   a cut is blocked even if the time offsets match. The authored endpoint
+   of a loop remains a valid destination.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
    Outside Keys mode, touch a clip and use Delete clip to remove that span

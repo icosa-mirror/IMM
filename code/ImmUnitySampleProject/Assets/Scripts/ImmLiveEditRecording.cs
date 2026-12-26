@@ -14,10 +14,11 @@ namespace ImmPlayer
             private bool recordArmed, recordingPose;
             private bool waitForGripRelease, waitForOpacityRelease;
             private long firstRecordTick, lastRecordTick;
-            private long recordOrigin;
-            private ulong recordRevision;
+            private long recordOrigin, recordBoundary;
+            private ulong recordRevision, recordCycle;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
+            private bool heldOpacityFrame;
 
             private bool CanToggleRecording()
             {
@@ -62,7 +63,11 @@ namespace ImmPlayer
                 if (recordArmed && (owner.TimelinePreviewActive || !owner.IsRootScope) &&
                     !recordingPose && opacityLayer < 0) ArmRecording(false);
                 if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
-                if (opacityLayer >= 0) return;
+                if (opacityLayer >= 0)
+                {
+                    if (recordArmed) UpdateOpacityRecording();
+                    return;
+                }
                 bool valid = owner.timelineData.TryGetValue(owner.selected, out var data) &&
                     owner.timelineClockValid && Ready;
                 fadeFill.parent.SetEnabled(valid && !recordingPose && (recordArmed ?
@@ -93,30 +98,34 @@ namespace ImmPlayer
 
             private bool BeginTake()
             {
-                if (CurrentKeyTick(out recordOrigin) < 0)
+                if (!owner.IsRootScope || (loopRange &&
+                    (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
+                {
+                    Notice("Start inside the work range");
+                    return false;
+                }
+                // A clip cut or repeat can leave the authored time origin unchanged.
+                owner.treeNodes.TryGetValue(owner.selected, out var node);
+                if (!KeyTime(node, PlayheadTick, out long tick, out recordOrigin, out recordBoundary) || tick < 0)
                 {
                     Notice("Move the playhead inside the parent clip");
                     return false;
                 }
                 recordRevision = owner.revisions.Presented;
+                recordCycle = RootCycle(owner.timelineClock);
                 firstRecordTick = lastRecordTick = PlayheadTick;
                 recordedKeys.Clear();
                 return true;
             }
 
-            private bool TakeEnded() => PlayheadTick < lastRecordTick ||
+            // Short loops can wrap between samples and still land at a later local tick.
+            private bool TakeEnded() => RootCycle(owner.timelineClock) != recordCycle ||
+                PlayheadTick < lastRecordTick || PlayheadTick >= recordBoundary ||
                 (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)) ||
                 CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
 
             private void BeginPoseRecording(Matrix4x4 local)
             {
-                if (!owner.IsRootScope || (loopRange &&
-                    (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
-                {
-                    Notice("Start inside the work range");
-                    poseLayer = -1;
-                    return;
-                }
                 if (!BeginTake()) { poseLayer = -1; return; }
                 recordingPose = true;
                 previewLocal = local;
@@ -149,13 +158,24 @@ namespace ImmPlayer
                 poseHint.text = $"REC    F{FrameAt(PlayheadTime)}";
             }
 
-            private void RecordSample(N.Key key)
+            private void RecordSample(N.Key key, bool heldOpacity = false)
             {
                 // Keep the first sample of each frame and remember the actual
                 // endpoint so even a gesture within one frame retains its result.
                 lastRecordSample = key;
-                if (recordedKeys.Count == 0 || recordedKeys[recordedKeys.Count - 1].seconds != key.seconds)
+                int last = recordedKeys.Count - 1;
+                if (last < 0 || recordedKeys[last].seconds != key.seconds)
+                {
                     recordedKeys.Add(key);
+                    heldOpacityFrame = heldOpacity;
+                }
+                else if (heldOpacityFrame && !heldOpacity)
+                {
+                    // Pointer events can arrive after the timeline update. The
+                    // first real input for this frame supersedes its held value.
+                    recordedKeys[last] = key;
+                    heldOpacityFrame = false;
+                }
             }
 
             private int opacityLayer = -1;
@@ -177,15 +197,10 @@ namespace ImmPlayer
                     if (previewOpacity) owner.document.SetLayerOpacity(opacityLayer, amount);
                     return;
                 }
-                SetFade(amount);
                 if (opacityLayer < 0)
                 {
                     if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
-                    if (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut))
-                    {
-                        Notice("Start inside the work range");
-                        return;
-                    }
+                    if (!BeginTake()) return;
                     // Check support before installing a temporary override.
                     if (!owner.document.ClearLayerOpacityOverride(owner.selected))
                     {
@@ -193,23 +208,39 @@ namespace ImmPlayer
                         Notice("Update native plugin to record opacity");
                         return;
                     }
-                    if (!BeginTake()) return;
                     opacityLayer = owner.selected;
                 }
-                if (TakeEnded())
+                UpdateOpacityRecording(amount);
+            }
+
+            // A stationary slider may receive no move events for many animation frames.
+            private void UpdateOpacityRecording(float? input = null)
+            {
+                bool valid = owner.selected == opacityLayer && Ready && owner.timelineClockValid;
+                if (!valid || TakeEnded())
                 {
                     waitForOpacityRelease = true;
-                    FinishOpacityRecording(true);
+                    FinishOpacityRecording(valid);
                     return;
                 }
-                if (owner.selected != opacityLayer || !Ready ||
-                    !owner.document.SetLayerOpacity(opacityLayer, amount))
+                if (!input.HasValue)
+                {
+                    if (PlayheadTick == lastRecordTick) return;
+                    lastRecordTick = PlayheadTick;
+                    var held = lastRecordSample;
+                    held.seconds = RecordingTime();
+                    RecordSample(held, heldOpacity: true);
+                    return;
+                }
+                float amount = input.Value;
+                if (!owner.document.SetLayerOpacity(opacityLayer, amount))
                 {
                     waitForOpacityRelease = true;
                     FinishOpacityRecording(false);
                     return;
                 }
                 lastRecordTick = PlayheadTick;
+                SetFade(amount);
                 fadeLabel.text = $"REC {amount * 100:0}%";
                 RecordSample(new N.Key
                 {
@@ -218,8 +249,17 @@ namespace ImmPlayer
                 });
             }
 
+            private void RememberEditedKeyTime()
+            {
+                // The key is in its parent's time. Undo and redo seek on the scene ruler.
+                var edit = owner.historyRecording;
+                edit.OriginalKeyTime = edit.ResultKeyTime = PlayheadTime;
+                edit.KeepPlaybackOnPublish = true;
+            }
+
             private void ReleaseOpacity(bool commit)
             {
+                if (commit && recordArmed && opacityLayer >= 0) UpdateOpacityRecording();
                 waitForOpacityRelease = false;
                 if (!recordArmed && opacityLayer >= 0)
                 {
@@ -237,6 +277,7 @@ namespace ImmPlayer
                         owner.Submit("Update opacity key", () =>
                         {
                             owner.RecordTimelineBefore(layer, (int)KeyChannel.Opacity);
+                            RememberEditedKeyTime();
                             return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
                         });
                     }

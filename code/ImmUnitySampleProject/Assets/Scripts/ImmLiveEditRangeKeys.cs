@@ -40,8 +40,8 @@ namespace ImmPlayer
                 if (SelectionLocked) { Notice("Unlock this layer first"); return; }
                 if (!Ready || !owner.IsRootScope || !owner.timelineData.TryGetValue(layer, out var track) ||
                     !owner.treeNodes.TryGetValue(layer, out var node)) return;
-                if (!KeyTime(node, rangeIn, out long first, out long origin) ||
-                    !KeyTime(node, rangeOut - 1, out _, out long endOrigin) || endOrigin != origin)
+                if (!KeyTime(node, rangeIn, out long first, out long origin, out long next) ||
+                    rangeOut > next)
                 {
                     Notice("Place the range inside one parent clip");
                     return;
@@ -173,8 +173,9 @@ namespace ImmPlayer
                     if (delta == 0) return "Choose a nonzero offset";
                     foreach (var key in selectedKeys)
                     {
-                        long tick = SequenceTick(key.seconds) + delta;
-                        var error = KeyDestinationError(node, tick, origin);
+                        long source = SequenceTick(key.seconds);
+                        long tick = source + delta;
+                        var error = KeyDestinationError(node, tick, origin, source);
                         if (error != null) return error;
                         if (occupiedTimes.Contains(tick)) return "A key already occupies that time";
                     }
