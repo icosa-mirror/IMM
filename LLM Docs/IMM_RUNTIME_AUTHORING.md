@@ -237,9 +237,8 @@ the stated case. No IMM headset run is implied.
    separated. With Animate duplicate enabled, simultaneous ALT and grip
    on the selection produced a transformed copy and advanced one frame.
    See the gimbal and timeline checks below for constrained drags,
-   neighbouring keys and distance. The horizontal frame shortcut was
-   checked across both hand swaps below. Returning from preview and
-   vertical shortcuts remain separate comparisons.
+   neighbouring keys and distance. The checks below cover frame stepping
+   and blank insertion across hand swaps and on return from Preview.
 2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
    Locking the active paint layer in Quill selected the root in the
    test scene. The paint controls were no longer available. This did
@@ -256,7 +255,7 @@ the stated case. No IMM headset run is implied.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
 
-#### Switching hands with the frame stick held
+#### Switching hands and leaving Preview with the frame stick held
 
 Live Quill check on 26 December 2026, paused at 24 fps with a paint
 layer selected. Compare `SelectHand` in `ImmLiveEditHelp.cs` and
@@ -274,8 +273,23 @@ layer selected. Compare `SelectHand` in `ImmLiveEditHelp.cs` and
    In the reverse direction the left stick held through Save left the
    playhead at 5. A fresh press in Settings advanced it to 9. Fresh
    presses also worked in Settings with the other layout. This supports
-   IMM waiting for release on a hand swap. It does not establish a
-   threshold, repeat interval or rule for entering or leaving preview.
+   IMM waiting for release on a hand swap.
+3. [x] **Held upward input.** On a paint layer with a blank at 1,
+   hold the new panel hand's stick up through Save. The switch to
+   left-handed drawing left the timeline at 1 without adding a drawing.
+   Centre the stick and flick up. Quill inserted a blank at 2. The
+   reverse switch with the stick held left it at 2. A fresh flick added
+   a blank at 3.
+4. [x] **Leaving Preview.** In the right-handed layout, enter Preview
+   from the timeline. Hold the panel stick right, exit with B on the
+   drawing hand and keep holding. Quill stayed at 0, as it did when
+   exiting with the stick at rest. After centring, a fresh press
+   advanced to 1. Repeat with the stick held up on a new paint layer.
+   No blank appeared until the fresh flick, which inserted one at 1.
+   This supports the reset in `ImmLiveEditStoryPreview.cs` (`8bd01ad3`).
+   These checks establish what happened with sustained inputs. They do
+   not distinguish a required return to centre from a delay, or establish
+   thresholds and repeat intervals.
 
 #### Make Pivot Origin on keyed layers and groups
 
