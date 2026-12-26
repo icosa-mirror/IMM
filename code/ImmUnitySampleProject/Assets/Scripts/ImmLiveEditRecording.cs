@@ -14,7 +14,7 @@ namespace ImmPlayer
             private bool recordArmed, recordingPose;
             private bool waitForGripRelease, waitForOpacityRelease;
             private long firstRecordTick, lastRecordTick;
-            private long recordOrigin;
+            private long recordOrigin, recordBoundary;
             private ulong recordRevision, recordCycle;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
@@ -97,7 +97,15 @@ namespace ImmPlayer
 
             private bool BeginTake()
             {
-                if (CurrentKeyTick(out recordOrigin) < 0)
+                if (!owner.IsRootScope || (loopRange &&
+                    (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
+                {
+                    Notice("Start inside the work range");
+                    return false;
+                }
+                // A clip cut or repeat can leave the authored time origin unchanged.
+                owner.treeNodes.TryGetValue(owner.selected, out var node);
+                if (!KeyTime(node, PlayheadTick, out long tick, out recordOrigin, out recordBoundary) || tick < 0)
                 {
                     Notice("Move the playhead inside the parent clip");
                     return false;
@@ -111,19 +119,12 @@ namespace ImmPlayer
 
             // Short loops can wrap between samples and still land at a later local tick.
             private bool TakeEnded() => RootCycle(owner.timelineClock) != recordCycle ||
-                PlayheadTick < lastRecordTick ||
+                PlayheadTick < lastRecordTick || PlayheadTick >= recordBoundary ||
                 (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)) ||
                 CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
 
             private void BeginPoseRecording(Matrix4x4 local)
             {
-                if (!owner.IsRootScope || (loopRange &&
-                    (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
-                {
-                    Notice("Start inside the work range");
-                    poseLayer = -1;
-                    return;
-                }
                 if (!BeginTake()) { poseLayer = -1; return; }
                 recordingPose = true;
                 previewLocal = local;
@@ -187,11 +188,7 @@ namespace ImmPlayer
                 if (opacityLayer < 0)
                 {
                     if (recordingPose || !CanRecord(KeyChannel.Opacity)) return;
-                    if (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut))
-                    {
-                        Notice("Start inside the work range");
-                        return;
-                    }
+                    if (!BeginTake()) return;
                     // Check support before installing a temporary override.
                     if (!owner.document.ClearLayerOpacityOverride(owner.selected))
                     {
@@ -199,7 +196,6 @@ namespace ImmPlayer
                         Notice("Update native plugin to record opacity");
                         return;
                     }
-                    if (!BeginTake()) return;
                     opacityLayer = owner.selected;
                 }
                 UpdateOpacityRecording(amount);

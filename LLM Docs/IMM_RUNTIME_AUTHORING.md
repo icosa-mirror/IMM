@@ -802,7 +802,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Transform and opacity recording use the parent sequence's authored time.
    A take starts at the playhead, even between frames. During playback it
    samples once per frame and ends at the work range boundary, a parent
-   clip cut or a change to the parent clock. A new scene loop ends the take
+   clip cut, repeat or clock change, even when successive clips have
+   matching time offsets. Reset and flip respect the same recording range
+   as a grip or opacity drag. A new scene loop ends the take
    even if playback skips a full cycle between samples. A paused take
    updates one key. Holding the opacity slider still continues recording
    the held value through release without requiring pointer movement.

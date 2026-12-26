@@ -266,13 +266,17 @@ namespace ImmPlayer
 
             // Playback wraps. Authored keys keep their positions beyond a loop
             // so removing that loop can reveal the later part of the track.
-            private bool KeyTime(LayerNode node, long root, out long tick, out long origin)
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin) =>
+                KeyTime(node, root, out tick, out origin, out _);
+
+            private bool KeyTime(LayerNode node, long root, out long tick, out long origin, out long next)
             {
+                next = long.MaxValue;
                 origin = 0;
                 tick = root;
                 if (node == null) return false;
                 if (node == owner.ScopeNode || node.Parent == owner.ScopeNode) return true;
-                if (!owner.MapToParentTime(node.Parent, root, out tick, out _, out bool frozen,
+                if (!owner.MapToParentTime(node.Parent, root, out tick, out next, out bool frozen,
                     out long repeatOffset) || frozen) return false;
                 tick += repeatOffset;
                 origin = root - tick;
