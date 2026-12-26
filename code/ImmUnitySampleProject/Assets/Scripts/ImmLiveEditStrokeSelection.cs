@@ -685,6 +685,8 @@ namespace ImmPlayer
                     !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
                 var parent = IsLayerGroup(node) ? node : node.Parent;
                 if (parent == null || Locked(parent)) return;
+                if (Hidden(parent) || owner.document.GetLayerDiagnostics(parent.Info.Id)?.IsWorldVisible == false)
+                { Notice("Show the destination group first."); return; }
                 // PublishPass counts the new drawing plus the removed originals on
                 // a move. Check both before creating a layer or discarding Redo.
                 long bytes = StrokeHistoryBytes(selectedDrawings.Values.SelectMany(hits => hits.Values));
@@ -695,17 +697,16 @@ namespace ImmPlayer
                 { Notice("Check the destination layer scale."); return; }
                 var sources = SelectedPasses(true);
                 var strokes = ProjectSelection(sources, parent.Info.Id, worldToParent);
+                if (!ImmLiveDrawingEdits.FitsDrawingLimits(strokes))
+                { Notice("Too many strokes or points for a single drawing."); return; }
                 int originalLayer = selectionLayer;
                 owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
-                    if (owner.selected != id || !ResolvePaintTarget(running: true))
-                    {
-                        Notice("New layer is empty. The original strokes are unchanged.");
-                        return;
-                    }
                     try
                     {
-                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, inkSlot, out ulong drawing));
+                        // The new layer has one static drawing. Playback may already
+                        // have moved past the parent clip by the time it is ready.
+                        ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, 0, out ulong drawing));
                         var destination = new DrawingPass { Layer = id, Drawing = drawing, Strokes = strokes };
                         var passes = new DrawingPass[move ? sources.Length + 1 : 1];
                         passes[0] = destination;
@@ -714,7 +715,7 @@ namespace ImmPlayer
                             foreach (var source in sources) source.RemoveOnApply = true;
                             sources.CopyTo(passes, 1);
                         }
-                        owner.PublishPass(id, inkRevision, passes,
+                        owner.PublishPass(id, owner.historyPresented, passes,
                             move ? "Move selection to new layer" : "Copy selection to new layer",
                             createdFrom: originalLayer, moving: move);
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);

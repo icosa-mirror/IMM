@@ -655,7 +655,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Move and Copy to a new layer leave playback running through both
    layer creation and stroke transfer. Capture the sources and destination
    parent together at the time of the command. An animated parent may
-   keep moving while the new layer is being created.
+   keep moving while the new layer is being created. Check the group's
+   visibility and single-drawing limits up front. Finish the transfer into
+   the new drawing even if playback has passed the end of the parent clip.
    Clear the selection first to create a blank paint layer.
    With native paint layer history, Undo removes the blank layer and
    returns to the previous row. Redo selects the restored layer. Initial
