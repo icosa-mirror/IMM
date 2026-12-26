@@ -692,6 +692,10 @@ namespace ImmPlayer
                 if (parent == null || Locked(parent)) return;
                 // A new selection layer is static. Use every selected drawing, including
                 // strokes outside the current frame, at each source layer's current pose.
+                // PublishPass counts the new drawing plus the removed originals on
+                // a move. Check both before creating a layer or discarding Redo.
+                long bytes = StrokeHistoryBytes(selectedDrawings.Values.SelectMany(hits => hits.Values));
+                if (!CopyFitsHistory(move ? 2 * bytes : bytes, 0)) return;
                 var sources = SelectedPasses(true);
                 var placements = CapturePlacements(sources);
                 int count = selectedCount;
@@ -746,6 +750,13 @@ namespace ImmPlayer
                     () => Array.ConvertAll(clipboard, stroke => TransformStroke(stroke, local, scale)));
             }
 
+            private static long StrokeHistoryBytes(IEnumerable<Stroke> strokes)
+            {
+                long bytes = 0;
+                foreach (var stroke in strokes) bytes += stroke.Points.LongLength * 80;
+                return bytes;
+            }
+
             private bool CopyFitsHistory(long strokeBytes, int retainedStrokes)
             {
                 // The two history states store fixed headers. Restoring the source
@@ -769,8 +780,7 @@ namespace ImmPlayer
                     bool exclude = source.Layer == inkLayer && targets.Contains(source.Drawing);
                     if (exclude) skip.Add(source.Drawing, (first, source.Strokes.Length));
                     int repeats = targets.Count - (exclude ? 1 : 0);
-                    foreach (var stroke in source.Strokes)
-                        bytes += stroke.Points.LongLength * 80 * repeats;
+                    bytes += StrokeHistoryBytes(source.Strokes) * repeats;
                     first += source.Strokes.Length;
                 }
                 if (!CopyFitsHistory(bytes, selectedCount)) return;
@@ -817,8 +827,7 @@ namespace ImmPlayer
             private void AppendSelection(string action, ulong drawing, IEnumerable<Stroke> originals, Func<Stroke[]> project)
             {
                 bool rememberSource = selectedCount > 0 && SelectionCurrent();
-                long bytes = 0;
-                foreach (var stroke in originals) bytes += stroke.Points.LongLength * 80;
+                long bytes = StrokeHistoryBytes(originals);
                 if (!CopyFitsHistory(bytes, rememberSource ? selectedCount : 0)) return;
 
                 var source = project();

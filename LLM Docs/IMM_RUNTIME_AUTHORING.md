@@ -671,7 +671,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    over-budget ordinary deletions still require confirmation and clear history. Delete clip remains a
    separate command.
    Move to layer and Copy to layer combine selected strokes into one static
-   drawing at the current pose. Undo removes the destination, returns to
+   drawing at the current pose. Both check undo space before creating the
+   layer. Move budgets for restoring the originals as well as the new drawing.
+   An oversized transfer leaves the layers, selection and history untouched.
+   Undo removes the destination, returns to
    the source row and restores any moved strokes. Redo restores the same
    layer and drawing handles. Older plugins undo only the stroke changes
    and leave the layer empty. Transform again repeats a selection edit across
