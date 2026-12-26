@@ -809,7 +809,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    updates one key. Holding the opacity slider still continues recording
    the held value through release without requiring pointer movement.
    Recording over an existing end key preserves its outgoing easing.
-   Undo and redo seek to the take in scene time.
+   Undo and redo seek to the take in scene time. Editing an existing key
+   with a grip or the opacity slider also returns to that key on undo or
+   redo, including inside an offset sequence.
    Range key moves, copies and draw-in endpoints use the same conversion
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects

@@ -296,6 +296,7 @@ namespace ImmPlayer
                         owner.historyRecording.KeepPlaybackOnPublish = offsetTrack && Playing;
                         if (exact)
                         {
+                            RememberEditedKeyTime();
                             var key = current;
                             SetPoseKey(ref key, local);
                             return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
