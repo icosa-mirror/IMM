@@ -21,6 +21,8 @@ namespace ImmPlayer
             internal ulong Drawing;
             internal Stroke[] Strokes;
             internal int[] Indices;
+            // In an eraser pass with removals, the faded strokes survive at new indices.
+            internal (int[] indices, Stroke[] strokes)? Faded;
             internal float Width;
             internal bool RemoveOnApply;
         }
@@ -51,7 +53,19 @@ namespace ImmPlayer
                 if (!removal && count != pass.Indices[0] + (erase ? pass.Strokes.Length : 0))
                     throw new InvalidOperationException("The animated drawing changed.");
                 bool gamma = info.ColorSpace != 0, flipped = info.Flipped != 0;
-                if (erase)
+                if (pass.Faded is { } faded)
+                {
+                    // Undo removes the survivors and puts every touched original back.
+                    var strokes = undo ? pass.Strokes : faded.strokes;
+                    if (faded.indices.Length == pass.Indices.Length)
+                        N.Check(ImmLiveDrawingEdits.ReplaceStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
+                            pass.Indices, strokes, info.BiggestStroke, gamma, flipped));
+                    else
+                        N.Check(ImmLiveDrawingEdits.SpliceStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
+                            undo ? faded.indices : pass.Indices, undo ? pass.Indices : faded.indices,
+                            strokes, info.BiggestStroke, gamma, flipped));
+                }
+                else if (erase)
                     N.Check(ImmLiveDrawingEdits.EraseStrokes(Doc, pass.Layer, pass.Drawing, state.Revision,
                         pass.Indices, info.BiggestStroke));
                 else if (removal && count == 0)

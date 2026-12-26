@@ -12,8 +12,7 @@ namespace ImmPlayer
     {
         private const int PointSweepProperty = -14;
 
-        // Sparse colour edits keep native geometry intact. A sweep that also removes
-        // a stroke needs the complete drawing to restore both order and point alpha.
+        // Sweeps that change stroke order use QueuePass instead.
         private void CaptureSweep(TimelineEdit edit, TimelineState state)
         {
             ReadPassInfo(edit, state);
@@ -21,11 +20,11 @@ namespace ImmPlayer
             for (int i = 0; i < edit.Passes.Length; i++)
             {
                 var pass = edit.Passes[i];
-                int count = pass.Indices?.Length ?? checked((int)state.Drawings[i].StrokeCount);
+                int count = pass.Indices.Length;
                 var strokes = state.Sweep[i] = new Stroke[count];
                 for (int j = 0; j < count; j++)
                 {
-                    int index = pass.Indices == null ? j : pass.Indices[j];
+                    int index = pass.Indices[j];
                     N.Check(ImmLiveDrawingEdits.ReadStroke(Doc, pass.Layer, pass.Drawing, state.Revision,
                         index, out strokes[j], out _));
                     state.MovedBytes += strokes[j].Points.LongLength * 80;
@@ -59,12 +58,7 @@ namespace ImmPlayer
                 var pass = edit.Passes[i];
                 var info = (saved ?? current).Drawings[i];
                 int result;
-                if (pass.Indices == null)
-                    result = target[i].Length == 0
-                        ? ImmLiveDrawingEdits.SetBlankDrawingGeometry(Doc, pass.Layer, pass.Drawing)
-                        : ImmLiveDrawingEdits.SetDrawingGeometry(Doc, pass.Layer, pass.Drawing, target[i],
-                            info.BiggestStroke, info.ColorSpace != 0, info.Flipped != 0);
-                else if (edit.Passes.Length == 1 && !edit.GeometrySweep)
+                if (edit.Passes.Length == 1 && !edit.GeometrySweep)
                     result = ImmLiveDrawingEdits.SetStrokeColorBatch(Doc, pass.Layer, pass.Drawing,
                         current.Revision, pass.Indices, target[i]);
                 else
@@ -548,18 +542,34 @@ namespace ImmPlayer
                 if ((undo ? edit.PreviousSelectionPivot : edit.SelectionPivot) is Pose pivot) selectionPivot = pivot;
             }
 
-            private int QueueWholeStrokeErase(TimelineEdit edit, Dictionary<ulong, HashSet<int>> deletions)
+            private int QueueStrokeErase(TimelineEdit edit, List<Stroke[]> changes, Dictionary<ulong, HashSet<int>> deletions)
             {
-                // Live sweeps can revisit a drawing after releasing its point cache.
-                // Read only the removed originals from the still-published revision.
                 edit.Erased = true;
-                foreach (var pass in edit.Passes)
+                for (int p = 0; p < edit.Passes.Length; p++)
                 {
-                    var removed = deletions[pass.Drawing];
-                    pass.Indices = new int[removed.Count];
-                    removed.CopyTo(pass.Indices);
-                    Array.Sort(pass.Indices);
-                    pass.Strokes = new Stroke[removed.Count];
+                    var pass = edit.Passes[p];
+                    if (!deletions.TryGetValue(pass.Drawing, out var removed))
+                        pass.Faded = (pass.Indices, changes[p]);
+                    else if (removed.Count < pass.Indices.Length)
+                    {
+                        // A surviving stroke shifts left once per earlier deletion.
+                        int count = pass.Indices.Length - removed.Count;
+                        var indices = new int[count];
+                        var strokes = new Stroke[count];
+                        for (int i = 0, j = 0; i < pass.Indices.Length; i++)
+                        {
+                            if (removed.Contains(pass.Indices[i])) continue;
+                            indices[j] = pass.Indices[i] - (i - j);
+                            strokes[j++] = changes[p][i];
+                        }
+                        pass.Faded = (indices, strokes);
+                    }
+                    if (pass.Faded is { } faded)
+                        edit.BatchBytes += StrokeHistoryBytes(faded.strokes) + faded.indices.LongLength * sizeof(int);
+
+                    // The live sweep cache can be released between frames. Read the
+                    // originals at the published revision, only for touched strokes.
+                    pass.Strokes = new Stroke[pass.Indices.Length];
                     for (int i = 0; i < pass.Indices.Length; i++)
                     {
                         N.Check(ImmLiveDrawingEdits.ReadStroke(owner.Doc, pass.Layer, pass.Drawing,
@@ -584,31 +594,24 @@ namespace ImmPlayer
                 var passes = new List<DrawingPass>();
                 var edits = new List<Stroke[]>();
                 var deletions = new Dictionary<ulong, HashSet<int>>();
-                bool wholeStrokes = erasing;
                 foreach (var target in pointTargets)
                 {
                     var changes = target.Changes;
                     if (changes.Count == 0) continue;
                     if (sweepTool is PaintTool.Grab or PaintTool.Nudge or PaintTool.Optimize) UpdateStrokeLengths(target);
                     var pass = new DrawingPass { Layer = target.Layer, Drawing = target.Source.Drawing };
-                    var removed = new HashSet<int>();
                     if (erasing)
+                    {
+                        var removed = new HashSet<int>();
                         foreach (var pair in changes)
                             if (!Array.Exists(pair.Value.Points, point => point.Alpha > 0)) removed.Add(pair.Key);
-                    wholeStrokes &= removed.Count == changes.Count;
-                    if (removed.Count == 0)
-                    {
-                        pass.Indices = new int[changes.Count];
-                        changes.Keys.CopyTo(pass.Indices, 0);
-                        var strokes = new Stroke[changes.Count];
-                        changes.Values.CopyTo(strokes, 0);
-                        edits.Add(strokes);
+                        if (removed.Count != 0) deletions.Add(pass.Drawing, removed);
                     }
-                    else
-                    {
-                        deletions.Add(pass.Drawing, removed);
-                        edits.Add(null); // Rebuild from the undo snapshot after recording the whole drawing.
-                    }
+                    pass.Indices = new int[changes.Count];
+                    changes.Keys.CopyTo(pass.Indices, 0);
+                    var strokes = new Stroke[changes.Count];
+                    changes.Values.CopyTo(strokes, 0);
+                    edits.Add(strokes);
                     passes.Add(pass);
                 }
                 if (passes.Count == 0) return;
@@ -623,7 +626,7 @@ namespace ImmPlayer
                 };
                 owner.Submit(label, () =>
                 {
-                    owner.RecordTimelineBefore(inkLayer, wholeStrokes ? AnimatedPaintProperty : PointSweepProperty,
+                    owner.RecordTimelineBefore(inkLayer, deletions.Count != 0 ? AnimatedPaintProperty : PointSweepProperty,
                         passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != inkRevision) throw new InvalidOperationException("The drawing changed.");
@@ -635,20 +638,7 @@ namespace ImmPlayer
                         edit.SelectionAfterEdit = SweepSelection(deletions);
                         edit.BatchBytes = selectedCount * 2L * sizeof(int);
                     }
-                    if (wholeStrokes) return QueueWholeStrokeErase(edit, deletions);
-                    for (int i = 0; i < edits.Count; i++)
-                    {
-                        if (edits[i] != null) continue;
-                        ulong drawing = passes[i].Drawing;
-                        var removed = deletions[drawing];
-                        var changes = pointTargets.Find(t => t.Source.Drawing == drawing).Changes;
-                        var source = edit.Before.Sweep[i];
-                        var remaining = new List<Stroke>(source.Length - removed.Count);
-                        for (int j = 0; j < source.Length; j++)
-                            if (!removed.Contains(j))
-                                remaining.Add(changes.TryGetValue(j, out var replacement) ? replacement : source[j]);
-                        edits[i] = remaining.ToArray();
-                    }
+                    if (deletions.Count != 0) return QueueStrokeErase(edit, edits, deletions);
                     edit.GeometrySweep = sweepTool is PaintTool.Thickness or PaintTool.Grab or PaintTool.Nudge or PaintTool.Optimize;
                     long bytes = edit.Before.Bytes + edit.BatchBytes + sizeof(uint);
                     foreach (var drawing in edits) bytes += StrokeHistoryBytes(drawing);
