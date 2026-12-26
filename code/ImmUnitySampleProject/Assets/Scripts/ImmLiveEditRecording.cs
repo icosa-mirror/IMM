@@ -18,6 +18,7 @@ namespace ImmPlayer
             private ulong recordRevision, recordCycle;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
+            private bool heldOpacityFrame;
 
             private bool CanToggleRecording()
             {
@@ -157,13 +158,24 @@ namespace ImmPlayer
                 poseHint.text = $"REC    F{FrameAt(PlayheadTime)}";
             }
 
-            private void RecordSample(N.Key key)
+            private void RecordSample(N.Key key, bool heldOpacity = false)
             {
                 // Keep the first sample of each frame and remember the actual
                 // endpoint so even a gesture within one frame retains its result.
                 lastRecordSample = key;
-                if (recordedKeys.Count == 0 || recordedKeys[recordedKeys.Count - 1].seconds != key.seconds)
+                int last = recordedKeys.Count - 1;
+                if (last < 0 || recordedKeys[last].seconds != key.seconds)
+                {
                     recordedKeys.Add(key);
+                    heldOpacityFrame = heldOpacity;
+                }
+                else if (heldOpacityFrame && !heldOpacity)
+                {
+                    // Pointer events can arrive after the timeline update. The
+                    // first real input for this frame supersedes its held value.
+                    recordedKeys[last] = key;
+                    heldOpacityFrame = false;
+                }
             }
 
             private int opacityLayer = -1;
@@ -217,7 +229,7 @@ namespace ImmPlayer
                     lastRecordTick = PlayheadTick;
                     var held = lastRecordSample;
                     held.seconds = RecordingTime();
-                    RecordSample(held);
+                    RecordSample(held, heldOpacity: true);
                     return;
                 }
                 float amount = input.Value;

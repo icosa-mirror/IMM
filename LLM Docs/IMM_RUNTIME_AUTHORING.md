@@ -808,6 +808,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    even if playback skips a full cycle between samples. A paused take
    updates one key. Holding the opacity slider still continues recording
    the held value through release without requiring pointer movement.
+   A slider move in the same frame takes precedence over that held value.
    Recording over an existing end key preserves its outgoing easing.
    Undo and redo seek to the take in scene time. Editing an existing key
    with a grip or the opacity slider also returns to that key on undo or
