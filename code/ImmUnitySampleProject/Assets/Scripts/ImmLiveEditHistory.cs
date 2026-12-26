@@ -77,6 +77,7 @@ namespace ImmPlayer
             internal Matrix4x4? LayerMotion;
             internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
+            internal (int scope, long tick, bool extendedHold)? FrameOrigin;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal int[] KeyLayers;
             internal Dictionary<(int layer, long tick), long> RetainedKeys;
@@ -314,9 +315,21 @@ namespace ImmPlayer
                 artistPanel?.RestoreKeySelection(edit, undo);
             double? time = undo ? edit.OriginalKeyTime : edit.ResultKeyTime;
             if (time.HasValue && artistPanel != null && selected == (edit.SelectionAnchor ?? edit.Layer))
+            {
                 PauseAndSeekTimeline(time.Value);
-            else FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor,
-                previousCount: (undo ? edit.After : edit.Before)?.Frames.Length ?? 0);
+                return;
+            }
+            long? editTick = null;
+            int previousCount = (undo ? edit.After : edit.Before)?.Frames.Length ?? 0;
+            if (edit.FrameOrigin is { } origin && origin.scope == timelineScope)
+            {
+                // A shorter loop can lose the original pass entirely. Undo returns to
+                // the exact sample. Extending a final hold also keeps that sample.
+                editTick = origin.tick;
+                if (undo || origin.extendedHold) previousCount = 0;
+            }
+            FocusEditedSlot(edit.Layer, undo ? edit.OriginalSlot : edit.ResultSlot, edit.SelectionAnchor,
+                previousCount: previousCount, editTick: editTick);
         }
 
         private void RecordTimelineBefore(int layer, int property, ulong drawing = 0, int strokeIndex = 0,

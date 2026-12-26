@@ -552,7 +552,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    including frame zero on a single-drawing track.
    Previous and Next Drawing stay in the current loop pass. When an edit
    changes the length of the loop, locate the pass using the old frame count
-   and the destination using the new count. Undo and redo use the same rule.
+   and the destination using the new count. For playhead frame edits, Undo
+   restores the original tick and Redo uses that same starting point, even
+   after scrubbing or shrinking a loop to one drawing. Only reuse a saved
+   tick in the timeline where it was recorded. Extending a final hold
+   keeps the new key at the playhead, including after a finite repeat.
    From a finite loop's final hold, navigate within the last completed pass.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. Ease back below 85% deflection to

@@ -18,17 +18,22 @@ namespace ImmPlayer
         }
 
         private void FocusEditedSlot(int layer, int slot, int? activeRow = null, bool seekStart = false,
-            int previousCount = 0)
+            int previousCount = 0, long? editTick = null)
         {
             if (slot < 0 || artistPanel == null || selected != (activeRow ?? layer) ||
                 !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
                 slot >= data.Drawings.Length || data.FrameRate == 0 || SequenceTicksPerSecond % data.FrameRate != 0) return;
             if (selected == layer) frame = slot.ToString(CultureInfo.InvariantCulture);
-            long now = SequenceTick(timelinePlayTime);
+            long current = SequenceTick(timelinePlayTime);
+            long now = editTick ?? current;
             // A hold split can keep the same frame, including in a later loop.
             if (previousCount <= 0) previousCount = data.Drawings.Length;
             if (!seekStart && SampleExposure(node, data, now, out int active, out _, out _, out var phase) &&
-                active == slot && (previousCount == data.Drawings.Length || phase == ExposurePhase.Tail)) return;
+                active == slot && (previousCount == data.Drawings.Length || (!editTick.HasValue && phase == ExposurePhase.Tail)))
+            {
+                if (current != now) PauseAndSeekTimeline(now / (double)SequenceTicksPerSecond);
+                return;
+            }
             if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
                 SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
@@ -40,7 +45,7 @@ namespace ImmPlayer
                         step, data.Drawings.Length, previousCount, repeat, slot, out long target) &&
                     TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
                 {
-                    if (now != target) PauseAndSeekTimeline(target / (double)SequenceTicksPerSecond);
+                    if (current != target) PauseAndSeekTimeline(target / (double)SequenceTicksPerSecond);
                     return;
                 }
             }
