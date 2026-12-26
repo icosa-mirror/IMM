@@ -12,8 +12,7 @@ namespace ImmPlayer
     public sealed partial class ImmLiveEditPanel
     {
         private const int LayerNameProperty = -5;
-        private int pendingNewLayer = -1;
-        private Action<int> onLayerCreated;
+        private (int id, Action<int> created, bool transferTarget)? pendingNewLayer;
         private (int source, int destination, int parent, string operation, ulong? emptyRevision,
             TimelineEdit selection)? pendingLayerCopy;
 
@@ -65,11 +64,12 @@ namespace ImmPlayer
             treeNodes.TryGetValue(selected, out var active) && active.Parent?.Info.Id == parentId
                 ? active.Parent.Children.IndexOf(active) : -1;
 
-        private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null, bool append = false)
+        private void AddWorkspaceLayer(int parentId, int type, string name, Action<int> created = null,
+            bool append = false, bool transferTarget = false)
         {
             var bytes = Encoding.UTF8.GetBytes(name);
             int index = append ? -1 : InsertionIndex(parentId);
-            QueueLayerCreation("Create layer", Create, created);
+            QueueLayerCreation("Create layer", Create, created, transferTarget);
 
             int Create(out int id)
             {
@@ -100,17 +100,14 @@ namespace ImmPlayer
             StoreTimelineEdit(edit);
         }
 
-        private void QueueLayerCreation(string label, CreateLayerOperation create, Action<int> created = null)
+        private void QueueLayerCreation(string label, CreateLayerOperation create, Action<int> created = null,
+            bool transferTarget = false)
         {
             Submit(label, () =>
             {
                 if (HistoryRevisions().Presented != historyPresented) ClearTimelineHistory();
                 int result = create(out int id);
-                if (result == 0)
-                {
-                    pendingNewLayer = id;
-                    onLayerCreated = created;
-                }
+                if (result == 0) pendingNewLayer = (id, created, transferTarget);
                 return result;
             });
         }

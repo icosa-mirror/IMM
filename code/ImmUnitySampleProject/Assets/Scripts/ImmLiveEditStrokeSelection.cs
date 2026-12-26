@@ -725,7 +725,7 @@ namespace ImmPlayer
                         if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
                     }
                     catch (Exception error) { Notice($"Transfer failed. {error.Message}"); }
-                });
+                }, transferTarget: true);
             }
 
             private void CopyToFrames(bool all)

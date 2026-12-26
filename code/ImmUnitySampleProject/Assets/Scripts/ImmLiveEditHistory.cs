@@ -367,9 +367,8 @@ namespace ImmPlayer
         private void ClearTimelineHistory(string reason = "")
         {
             continueDrawingCopy = null;
-            pendingNewLayer = -1;
+            pendingNewLayer = null;
             pendingViewpointMetadata = false;
-            onLayerCreated = null;
             foreach (var edit in timelineUndo) ReleaseSuspendedLayer(edit, false);
             timelineUndo.Clear(); DiscardRedo();
             historyRecording?.ReleaseAssets();
@@ -382,9 +381,8 @@ namespace ImmPlayer
         {
             historyRecording?.ReleaseAssets();
             continueDrawingCopy = null;
-            pendingNewLayer = -1;
+            pendingNewLayer = null;
             pendingViewpointMetadata = false;
-            onLayerCreated = null;
             historyRecording = historyReplay = null;
         }
 
@@ -414,17 +412,15 @@ namespace ImmPlayer
                 historyPresented = revisions.Presented;
                 return;
             }
-            if (pendingNewLayer >= 0)
+            if (pendingNewLayer is { } creation)
             {
-                // Addition leaves existing layer and drawing handles valid.
-                int id = pendingNewLayer;
-                pendingNewLayer = -1;
-                DiscardRedo();
+                pendingNewLayer = null;
+                // A transfer can still roll back its empty destination. The
+                // completed stroke edit discards Redo in StoreTimelineEdit.
+                if (!creation.transferTarget) DiscardRedo();
                 historyPresented = revisions.Presented;
-                var created = onLayerCreated;
-                onLayerCreated = null;
-                artistPanel?.FocusLayer(id);
-                created?.Invoke(id);
+                artistPanel?.FocusLayer(creation.id);
+                creation.created?.Invoke(creation.id);
                 return;
             }
             if (historyReplay != null)

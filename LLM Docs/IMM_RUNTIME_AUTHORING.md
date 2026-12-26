@@ -680,7 +680,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    An oversized transfer leaves the layers, selection and history untouched.
    If the stroke commit fails, remove the temporary layer only if it is
    still empty, in its original parent and at its creation revision. After
-   cleanup, restore the source row, selection and pivot.
+   cleanup, restore the source row, selection and pivot. Creating the
+   temporary layer preserves Redo until the stroke transfer succeeds.
    Undo removes the destination, returns to the source row and restores
    any moved strokes. Redo restores the same
    layer and drawing handles. Older plugins undo only the stroke changes
