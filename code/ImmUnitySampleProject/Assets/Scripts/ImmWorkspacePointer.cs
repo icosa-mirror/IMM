@@ -220,13 +220,16 @@ namespace ImmPlayer
 
         internal bool RouteWorkspaceGrip(bool toolHeld, Pose toolPose, bool supportHeld, Pose supportPose)
         {
-            if (GrippingControl) return RouteControlGrip(supportGrip ? supportHeld : toolHeld);
+            if (GrippingControl)
+            {
+                if (!(supportGrip ? supportHeld : toolHeld)) EndDrag(true);
+                return true;
+            }
             if (movingPanel)
                 return RoutePanelGrip(supportGrip ? supportHeld : toolHeld, supportGrip ? supportPose : toolPose, null);
             if (toolHeld)
             {
                 supportGrip = false;
-                if (RouteControlGrip(true)) return true;
                 return RoutePanelGrip(true, toolPose, ToolAim is Pose aim ? TipPosition(aim) : null);
             }
             if (!supportHeld || supportAim is not Pose hand) return false;
@@ -253,14 +256,17 @@ namespace ImmPlayer
             }
             if (!held || toolTip is not Vector3 tip || hidden || pressed || drawing || drag != null || pivotCaptured) return false;
             var target = NearbyPanel(tip, supportGrip, out var projected);
-            if (target == null) return false;
-            if (supportGrip)
+            if (target != null)
             {
-                Focus(target);
-                PointAt(projected, false, default);
-                if (RouteControlGrip(true)) return true;
+                if (TryStartControlGrip(target, projected)) return true;
+                return BeginPanelMove(target, grip, OverTitle(target, projected));
             }
-            return BeginPanelMove(target, grip, OverTitle(target, projected));
+
+            // A distant ray may grip a timeline control, never the panel itself.
+            if (supportGrip || ToolAim is not Pose aim) return false;
+            var ray = new Ray(aim.position, aim.rotation * Vector3.forward);
+            target = RayPanel(ray, supportAim.HasValue || Pinned, out projected, out _);
+            return target != null && TryStartControlGrip(target, projected);
         }
 
         // The hover cue and physical grab use the same controller-tip projection.
@@ -378,7 +384,6 @@ namespace ImmPlayer
 
         private int handSampleFrame = -1;
         private InputDevice sampledTool, sampledPanel;
-        private Pose panelGrip;
         private bool hasToolButton;
 
         // Grip routing runs before UI dispatch. Both must see the same ALT,
@@ -389,7 +394,17 @@ namespace ImmPlayer
             handSampleFrame = Time.frameCount;
             sampledTool = InputDevices.GetDeviceAtXRNode(toolHand);
             sampledPanel = InputDevices.GetDeviceAtXRNode(panelHand);
-            bool mounted = Track(panelHand, sampledPanel, out panelGrip, out Pose panelAim);
+            bool mounted = Track(panelHand, sampledPanel, out Pose panelGrip, out Pose panelAim);
+            if (mounted)
+            {
+                var anchor = new Pose(panelGrip.position, panelAim.rotation);
+                HandSurface = readoutMount.GetTransformedBy(anchor);
+                if (!Pinned)
+                {
+                    var panelPose = mount.GetTransformedBy(anchor);
+                    surface.SetPositionAndRotation(panelPose.position, panelPose.rotation);
+                }
+            }
             supportAim = mounted ? panelAim : null;
             ToolAim = Track(toolHand, sampledTool, out _, out Pose aim) ? aim : null;
             Alternate = mounted && sampledPanel.TryGetFeatureValue(CommonUsages.triggerButton, out bool alt) && alt;
@@ -450,16 +465,6 @@ namespace ImmPlayer
             main.Panel.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
             for (int i = 1; i < surfaces.Count; ++i)
                 surfaces[i].Panel.style.visibility = hidden ? Visibility.Hidden : Visibility.Visible;
-            if (mounted)
-            {
-                var anchor = new Pose(panelGrip.position, panelAim.rotation);
-                HandSurface = readoutMount.GetTransformedBy(anchor);
-                if (!Pinned)
-                {
-                    var panelPose = mount.GetTransformedBy(anchor);
-                    surface.SetPositionAndRotation(panelPose.position, panelPose.rotation);
-                }
-            }
             if (hidden || navigating || movingPanel || drawing || pivotCaptured || GrippingControl)
                 ClearProximity();
             else
@@ -574,41 +579,28 @@ namespace ImmPlayer
         private VisualElement hint;
         private Label hintText;
         private float hintAt;
-        private Vector3 hoverPoint;
         internal bool GrippingControl { get; private set; }
         internal float ControlY { get; private set; }
 
-        private bool RouteControlGrip(bool held)
+        private bool TryStartControlGrip(Surface item, Vector3 point)
         {
-            if (GrippingControl)
-            {
-                if (!held) EndDrag(true);
-                return true;
-            }
-            if (!held || pressed || drawing || drag != null ||
-                hovered?.userData is not Slider slider || slider.Grab == null) return false;
-            var local = Local(hovered, hoverPoint);
-            float fraction = local.x / hovered.layout.width;
+            var control = Hit(item.Panel, point);
+            if (control?.userData is not Slider slider || slider.Grab == null) return false;
+            Focus(item);
+            var local = Local(control, point);
+            float fraction = local.x / control.layout.width;
             ControlY = local.y;
             GrippingControl = true;
             if (!slider.Grab(fraction)) { GrippingControl = false; return false; }
-            drag = hovered;
+            drag = control;
             return true;
         }
         private bool pressed, strokeHeld;
 
-        // Use the same button actions and normalised scrub positions as desktop pointer events.
-        // Work in UIDocument space so the ray also follows a moved or scaled panel.
-        private void UpdatePointer(InputDevice device, Pose aim, bool mounted, bool trigger,
-            bool analog, float pressure, bool strokeStart)
+        private Surface RayPanel(Ray ray, bool mounted, out Vector3 point, out float distance)
         {
-            bool pressureBrush = analog && PressurePainting?.Invoke() == true;
-            float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
-            Vector3 origin = aim.position;
-            Quaternion rotation = aim.rotation;
-            var ray = new Ray(origin, rotation * Vector3.forward);
-            float distance = float.PositiveInfinity;
-            Vector3 point = default;
+            distance = float.PositiveInfinity;
+            point = default;
             Surface target = null;
             foreach (var item in surfaces)
             {
@@ -621,6 +613,20 @@ namespace ImmPlayer
                 distance = t;
                 target = item;
             }
+            return target;
+        }
+
+        // Use the same button actions and normalised scrub positions as desktop pointer events.
+        // Work in UIDocument space so the ray also follows a moved or scaled panel.
+        private void UpdatePointer(InputDevice device, Pose aim, bool mounted, bool trigger,
+            bool analog, float pressure, bool strokeStart)
+        {
+            bool pressureBrush = analog && PressurePainting?.Invoke() == true;
+            float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
+            Vector3 origin = aim.position;
+            Quaternion rotation = aim.rotation;
+            var ray = new Ray(origin, rotation * Vector3.forward);
+            Surface target = RayPanel(ray, mounted, out Vector3 point, out float distance);
             if (toolNear.surface != null && drag == null)
             {
                 target = toolNear.surface;
@@ -881,7 +887,6 @@ namespace ImmPlayer
         {
             bool down = trigger && !pressed;
             pressed = trigger;
-            hoverPoint = point;
             if (!trigger && drag != null && !GrippingControl) EndDrag(true);
             Vector2 local = Local(panel, point);
             if (!new Rect(Vector2.zero, panel.layout.size).Contains(local) && drag == null) { PointerExit(); return; }

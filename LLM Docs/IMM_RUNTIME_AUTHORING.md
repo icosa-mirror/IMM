@@ -188,7 +188,9 @@ controls and artwork. Keep items open until the interaction is verified.
    hand or reposition a pinned workspace. Release leaves it in place.
    Either hand can reposition floating pages. On a pinned timeline the
    non-dominant hand can also grip keys directly. A timeline grip control
-   takes precedence over lifting the panel.
+   takes precedence over lifting the panel. Check a grip while moving
+   between adjacent keys. Both hands use the current tip position. The
+   drawing hand can also grip a key under the current ray at a distance.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
    Approach the pinned panel from the front and touch it with either
