@@ -631,7 +631,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    placement. To all copies strokes from every selected source into each
    distinct drawing of the active layer, skipping only that drawing's own
    selected strokes. The original selection remains active after To all,
-   including undo and redo. Large copies are checked against the undo budget.
+   including undo and redo. To frame, To all, Paste and Paste all reject
+   copies over the undo budget before changing the drawing or clearing
+   the existing history.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.

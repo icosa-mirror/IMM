@@ -732,28 +732,38 @@ namespace ImmPlayer
                 {
                     if (!SelectionCurrent()) return;
                     var sources = SelectedPasses(true);
-                    var strokes = ProjectSelection(sources, CapturePlacements(sources), selectedCount);
-                    if (all) CopyToOtherDrawings(frames, sources, strokes);
-                    else AppendSelection("Copy to frame", frames[inkSlot], strokes);
+                    Stroke[] Project() => ProjectSelection(sources, CapturePlacements(sources), selectedCount);
+                    if (all) CopyToOtherDrawings(frames, sources, Project);
+                    else AppendSelection("Copy to frame", frames[inkSlot], sources.SelectMany(pass => pass.Strokes), Project);
                     return;
                 }
                 if (!all || clipboard == null) return;
                 var local = ClipboardPlacement();
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
-                var copies = Array.ConvertAll(clipboard, stroke => TransformStroke(stroke, local, scale));
                 var source = new DrawingPass { Layer = clipboardLayer, Drawing = clipboardDrawing, Strokes = clipboard };
-                CopyToOtherDrawings(frames, new[] { source }, copies);
+                CopyToOtherDrawings(frames, new[] { source },
+                    () => Array.ConvertAll(clipboard, stroke => TransformStroke(stroke, local, scale)));
             }
 
-            private void CopyToOtherDrawings(ulong[] frames, DrawingPass[] sources, Stroke[] strokes)
+            private bool CopyFitsHistory(long strokeBytes, int retainedStrokes)
+            {
+                // The two history states store fixed headers. Restoring the source
+                // selection also retains one ordinal per selected stroke.
+                long bytes = strokeBytes + retainedStrokes * (long)sizeof(int) + 2 * sizeof(uint);
+                if (bytes <= HistoryByteLimit) return true;
+                Notice("Too many points to undo. Select fewer strokes.");
+                return false;
+            }
+
+            private void CopyToOtherDrawings(ulong[] frames, DrawingPass[] sources, Func<Stroke[]> project)
             {
                 // ProjectSelection emits contiguous runs in source order. Each target
                 // gets the whole selection except the run that already belongs to it.
                 var targets = new HashSet<ulong>(frames);
                 var skip = new Dictionary<ulong, (int first, int count)>();
                 int first = 0;
-                long bytes = selectedCount * (long)sizeof(int);
+                long bytes = 0;
                 foreach (var source in sources)
                 {
                     bool exclude = source.Layer == inkLayer && targets.Contains(source.Drawing);
@@ -763,9 +773,9 @@ namespace ImmPlayer
                         bytes += stroke.Points.LongLength * 80 * repeats;
                     first += source.Strokes.Length;
                 }
-                if (bytes > HistoryByteLimit - 2 * sizeof(uint))
-                { Notice("Too many points to undo. Select fewer strokes."); return; }
+                if (!CopyFitsHistory(bytes, selectedCount)) return;
 
+                var strokes = project();
                 var passes = new List<DrawingPass>();
                 foreach (ulong drawing in targets)
                 {
@@ -800,11 +810,18 @@ namespace ImmPlayer
                 ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, inkLayer, inkSlot, out var drawing));
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
-                AppendSelection("Paste", drawing, Array.ConvertAll(strokes, stroke => TransformStroke(stroke, local, scale)));
+                AppendSelection("Paste", drawing, strokes,
+                    () => Array.ConvertAll(strokes, stroke => TransformStroke(stroke, local, scale)));
             }
 
-            private void AppendSelection(string action, ulong drawing, Stroke[] source)
+            private void AppendSelection(string action, ulong drawing, IEnumerable<Stroke> originals, Func<Stroke[]> project)
             {
+                bool rememberSource = selectedCount > 0 && SelectionCurrent();
+                long bytes = 0;
+                foreach (var stroke in originals) bytes += stroke.Points.LongLength * 80;
+                if (!CopyFitsHistory(bytes, rememberSource ? selectedCount : 0)) return;
+
+                var source = project();
                 owner.Submit($"{action} {source.Length} strokes", () =>
                 {
                     owner.RecordTimelineBefore(inkLayer, PaintStrokeProperty, drawing);
@@ -813,7 +830,8 @@ namespace ImmPlayer
                         throw new InvalidOperationException("Drawing changed before copying strokes.");
                     var info = edit.Before.Geometry;
                     int count = checked((int)info.StrokeCount);
-                    if (selectedCount > 0 && SelectionCurrent()) RememberCopySource(edit);
+                    edit.BatchBytes = bytes;
+                    if (rememberSource) RememberCopySource(edit);
                     edit.SelectionSlot = inkSlot;
                     edit.StrokeIndices = new int[source.Length];
                     edit.Gamma = info.ColorSpace != 0;
@@ -823,7 +841,6 @@ namespace ImmPlayer
                     for (int i = 0; i < source.Length; i++)
                     {
                         var copy = source[i];
-                        edit.BatchBytes += copy.Points.LongLength * 80;
                         edit.StrokeIndices[i] = count + i;
                         foreach (var point in copy.Points) width = Mathf.Max(width, point.Width);
                     }
