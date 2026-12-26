@@ -653,7 +653,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    act on selected drawings across frames when All frames is enabled.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
    Move and Copy to a new layer leave playback running through both
-   layer creation and stroke transfer.
+   layer creation and stroke transfer. Capture the sources and destination
+   parent together at the time of the command. An animated parent may
+   keep moving while the new layer is being created.
    Clear the selection first to create a blank paint layer.
    With native paint layer history, Undo removes the blank layer and
    returns to the previous row. Redo selects the restored layer. Initial

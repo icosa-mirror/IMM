@@ -655,27 +655,22 @@ namespace ImmPlayer
                 Notice($"Copied {clipboard.Length} strokes. Select a frame or layer and press Paste.");
             }
 
-            private Dictionary<int, Matrix4x4> CapturePlacements(DrawingPass[] sources)
+            private Stroke[] ProjectSelection(DrawingPass[] sources, int targetLayer, Matrix4x4 worldToTarget)
             {
                 var placements = new Dictionary<int, Matrix4x4>();
                 foreach (var pass in sources)
                 {
                     if (placements.ContainsKey(pass.Layer)) continue;
-                    if (!TryWorldToInk(pass.Layer, out var inverse))
-                        throw new InvalidOperationException("Check the source layer scale.");
-                    placements.Add(pass.Layer, owner.navigation.View.inverse * inverse.inverse);
+                    if (pass.Layer == targetLayer) placements.Add(pass.Layer, Matrix4x4.identity);
+                    else if (TryWorldToInk(pass.Layer, out var inverse)) placements.Add(pass.Layer, worldToTarget * inverse.inverse);
+                    else throw new InvalidOperationException("Check the source layer scale.");
                 }
-                return placements;
-            }
 
-            private Stroke[] ProjectSelection(DrawingPass[] sources, Dictionary<int, Matrix4x4> placements, int count)
-            {
-                var strokes = new Stroke[count];
+                var strokes = new Stroke[selectedCount];
                 int index = 0;
                 foreach (var pass in sources)
                 {
-                    var local = pass.Layer == inkLayer ? Matrix4x4.identity :
-                        worldToInk * owner.navigation.View * placements[pass.Layer];
+                    var local = placements[pass.Layer];
                     float scale = local.MultiplyVector(Vector3.right).magnitude;
                     if (!(scale > 0) || !float.IsFinite(scale)) throw new InvalidOperationException("Check the layer scale.");
                     foreach (var stroke in pass.Strokes)
@@ -690,15 +685,16 @@ namespace ImmPlayer
                     !owner.treeNodes.TryGetValue(selectionLayer, out var node)) return;
                 var parent = IsLayerGroup(node) ? node : node.Parent;
                 if (parent == null || Locked(parent)) return;
-                // A new selection layer is static. Use every selected drawing, including
-                // strokes outside the current frame, at each source layer's current pose.
                 // PublishPass counts the new drawing plus the removed originals on
                 // a move. Check both before creating a layer or discarding Redo.
                 long bytes = StrokeHistoryBytes(selectedDrawings.Values.SelectMany(hits => hits.Values));
                 if (!CopyFitsHistory(move ? 2 * bytes : bytes, 0)) return;
+                // New paint layers start at identity under their parent. Project
+                // now, before playback can move that parent during layer creation.
+                if (!TryWorldToInk(parent.Info.Id, out var worldToParent))
+                { Notice("Check the destination layer scale."); return; }
                 var sources = SelectedPasses(true);
-                var placements = CapturePlacements(sources);
-                int count = selectedCount;
+                var strokes = ProjectSelection(sources, parent.Info.Id, worldToParent);
                 int originalLayer = selectionLayer;
                 owner.AddWorkspaceLayer(parent.Info.Id, 1, NextLayerName(parent, "Selection"), id =>
                 {
@@ -709,7 +705,6 @@ namespace ImmPlayer
                     }
                     try
                     {
-                        var strokes = ProjectSelection(sources, placements, count);
                         ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetFrameDrawing(owner.Doc, id, inkSlot, out ulong drawing));
                         var destination = new DrawingPass { Layer = id, Drawing = drawing, Strokes = strokes };
                         var passes = new DrawingPass[move ? sources.Length + 1 : 1];
@@ -736,7 +731,7 @@ namespace ImmPlayer
                 {
                     if (!SelectionCurrent()) return;
                     var sources = SelectedPasses(true);
-                    Stroke[] Project() => ProjectSelection(sources, CapturePlacements(sources), selectedCount);
+                    Stroke[] Project() => ProjectSelection(sources, inkLayer, worldToInk);
                     if (all) CopyToOtherDrawings(frames, sources, Project);
                     else AppendSelection("Copy to frame", frames[inkSlot], sources.SelectMany(pass => pass.Strokes), Project);
                     return;
