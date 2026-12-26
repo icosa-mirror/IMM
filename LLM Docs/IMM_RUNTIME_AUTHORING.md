@@ -118,8 +118,8 @@ below establish which behaviours differ. They do not mark fixes complete.
    left an 80% key at 2:23 beyond its 2:09 endpoint. With a regular group
    hidden from 1:17 to 1:19, one continuous grip recorded child keys
    on both sides of the gap. IMM stops at the first parent boundary in
-   `BeginTake` and `TakeEnded`. Reset and Flip outside the working range
-   remain unverified.
+   `BeginTake` and `TakeEnded`. For paused commands outside the range,
+   see **Flip and Reset Transform outside the working range** below.
 4. [ ] **Key dragging — discrepancy.** In that regular group, Quill
    moved a child opacity key from 1:01 to 2:16 across the gap. Dragging
    past a sequence loop instead put a key at the 2:09 endpoint. IMM's
@@ -139,6 +139,24 @@ below establish which behaviours differ. They do not mark fixes complete.
 
 See **Adding a second grip to a gimbal drag** and **Make Pivot Origin
 on keyed layers and groups** for the live transform comparisons.
+
+#### Flip and Reset Transform outside the working range
+
+1. [ ] **Paused recording discrepancy.** In Quill on 26 December 2026
+   set In to 2 and Out to 8 at 24 fps. With looping off, playback
+   stopped at 8. Enable [Loop range playback](https://quill.art/media/tutorials_timeline/timeline_options.png)
+   and confirm playback continues through multiple passes. Pause on a
+   fresh paint layer with no transform keys and make it the transform
+   target. Arm Record, step past Out and use Flip X at 10 followed
+   by Reset Transform at 11. Disarm Record and rewind to 2. Next key
+   reached 10 then 11. Repeat before In at 0 and 1. Previous key from
+   2 reached 1 then 0. All four keys remained visible together.
+2. **IMM source.** The record path for these commands in
+   `ImmLiveEditPose.cs` has called `BeginTake` since 17 December
+   (`d10a0227`). The range check in `ImmLiveEditRecording.cs`
+   (`5fc35e95`, 26 December) rejects all four edits with the loop
+   active. The result concerns discrete paused commands. It does not
+   establish how a continuous grip should be split into undo steps.
 
 #### Selection and frame editing comparisons
 
@@ -377,6 +395,8 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    single selected opacity key at 3, holding ALT before gripping,
    pressing it after gripping or pressing it midway through the drag
    each left one key at 8. From zero, Next key went straight to 8.
+   Starting ALT and grip together at full or partial trigger pressure
+   also moved that key without leaving a copy.
    A single transform key also moved from 3 to 8 without a copy.
    As a control, select opacity key 3 with Next key and touch key 6
    with ALT held. Both keys highlighted together, confirming that
