@@ -246,10 +246,8 @@ the stated case. No IMM headset run is implied.
    Locking the active paint layer in Quill selected the root in the
    test scene. The paint controls were no longer available. This did
    not isolate a read-only Loop key on an otherwise editable layer.
-   Check that case, linked occurrences after Make Unique and frame-block
-   insertion beyond the last drawing.
-   Ordinary Duplicate keyframe and animated ALT-grip are insufficient
-   evidence for those commands.
+   See **Drawing keys, holds and linked exposures** below for the
+   single-drawing Loop check and the limits of the duplication evidence.
 
 **IMM safeguards and storage**
 
@@ -259,6 +257,47 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Drawing keys, holds and linked exposures
+
+Live Quill comparison on 26 December 2026 at 24 fps, using zero-based
+frames. The [timeline guide](https://quill.art/tutorials_timeline.html)
+and its [animation controls](https://quill.art/media/tutorials_timeline/animation_options.png)
+identify the commands. The frame ranges below come from exercising
+those commands on a new paint layer.
+
+1. [x] **Duplicate keyframe within a hold.** Start with one stroke at 0
+   and a blank key at 5, Loop off. Duplicate at 2 and paint another
+   stroke. Frame 1 still showed one stroke, 2–4 showed both and 5
+   stayed blank. The playhead stayed at 2. IMM's Duplicate also splits
+   the rest of the hold in `ChangeFrameTable` in `ImmLiveEditTimelineData.cs`.
+2. [x] **Duplicate on a key and insert holds.** Duplicating again at
+   key 2 placed the copy and playhead at 3 and shifted key 5 to 6.
+   Insert frame before at 3 extended the previous drawing, moved keys
+   3 and 6 to 4 and 7 and left the playhead at 3. After Undo, Insert
+   frame after at 3 kept key 3, moved key 6 to 7 and advanced to 4.
+   The IMM frame table operations agree in these cases.
+3. [ ] **Loop with one drawing.** On a fresh layer with one painted
+   key, press Loop, then add a blank key. Quill repeated the drawings.
+   On a fresh layer without that press, adding the blank key left the
+   sequence unrepeated until Loop was pressed. IMM disables the Loop
+   button for a one-slot track (`ImmLiveEditExposures.cs`, condition
+   `track.Drawings.Length > 1`). This is separate from checking whether
+   a particular Loop key is writable in `980a2560`.
+4. [ ] **Make Unique** (`202d350b`, 15 December). IMM isolates one
+   shared slot and leaves subsequent slots referencing the original.
+   Quill's Duplicate keyframe changed the rest of the hold in case 1.
+   No separate one-slot operation was identified in the controls checked.
+   The later change in `3560edfe` concerns where history seeks. That
+   behaviour has no confirmed Quill comparison for this command.
+5. [ ] **Insert link and Insert copy** (`013e2d81`, 15 December,
+   extended to blocks in `419065e5`, 17 December). The earlier save
+   and reopen check established that in IMM, editing a linked drawing
+   across a blank changes the source while editing a copy leaves it
+   alone. It supplied no Quill comparison. ALT-grabbing the drawing row
+   in the current check moved the clip. It did not establish a way to
+   reference a drawing again after a gap, or how inserting a block
+   beyond the last drawing should behave (`56bea097`).
 
 #### Evidence from the 23 December audit
 
