@@ -51,7 +51,7 @@ Close a discrepancy after recording the correction and rechecking it.
    In IMM the drawing hand controls size, undo/redo and the gimbal. The
    other hand controls ALT, play, stepping and frame changes. Followed
    grip ownership through panel interaction and two-hand scene movement.
-   Constrained scaling and hand-swap timing remain open below.
+   See the gimbal and hand-swap checks below for the observed limits.
 2. [x] [Paint and Line](https://quill.art/tutorials_tools.html).
    Traced brush size during drawing, pressure, taper, the moving line
    origin and animated strokes across loop boundaries. ALT changes Paint
@@ -237,8 +237,9 @@ the stated case. No IMM headset run is implied.
    separated. With Animate duplicate enabled, simultaneous ALT and grip
    on the selection produced a transformed copy and advanced one frame.
    See the gimbal and timeline checks below for constrained drags,
-   neighbouring keys and distance. Both handedness layouts and rearming
-   after a hand swap or preview still need comparison.
+   neighbouring keys and distance. The horizontal frame shortcut was
+   checked across both hand swaps below. Returning from preview and
+   vertical shortcuts remain separate comparisons.
 2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
    Locking the active paint layer in Quill selected the root in the
    test scene. The paint controls were no longer available. This did
@@ -254,6 +255,27 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Switching hands with the frame stick held
+
+Live Quill check on 26 December 2026, paused at 24 fps with a paint
+layer selected. Compare `SelectHand` in `ImmLiveEditHelp.cs` and
+`ResetFrameStick` in `ImmLiveEditExposures.cs` (`8bd01ad3`).
+
+1. [ ] **When the panel switches.** In Settings, checking Left handed
+   left the panel on the left controller. Pressing Save moved it to
+   the right controller. Unchecking and saving reversed this. In IMM
+   selecting the hand changes the controller roles immediately. Save
+   persists the setting.
+2. [x] **Held horizontal input.** Starting at frame 0, hold the right
+   stick to the right before pressing Save to switch to left-handed
+   drawing. Keep holding after the panel switches. Quill stayed at 0.
+   After centring, a fresh rightward press advanced the playhead.
+   In the reverse direction the left stick held through Save left the
+   playhead at 5. A fresh press in Settings advanced it to 9. Fresh
+   presses also worked in Settings with the other layout. This supports
+   IMM waiting for release on a hand swap. It does not establish a
+   threshold, repeat interval or rule for entering or leaving preview.
 
 #### Make Pivot Origin on keyed layers and groups
 
