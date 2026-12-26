@@ -26,6 +26,7 @@ namespace ImmPlayer
                     return ImmLiveDrawingEdits.SetFrameSequence(Doc, layer, new[] { frames[0] });
                 }
                 int count = last - first + 1;
+                edit.FrameOrigin = FrameEditOrigin();
                 edit.OriginalSlot = slot;
                 edit.ResultSlot = first;
                 switch (action)

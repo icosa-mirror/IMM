@@ -839,19 +839,6 @@ namespace ImmPlayer
                 });
             }
 
-            private static ulong[] InsertAnimatedFrame(ulong[] frames, int destination, ulong drawing)
-            {
-                var result = new ulong[Math.Max(frames.Length, destination) + 1];
-                Array.Copy(frames, result, Math.Min(destination, frames.Length));
-                // Materialise an open hold through the playhead. Within the
-                // stored sequence, shift all later exposures without relinking.
-                for (int i = frames.Length; i < destination; ++i) result[i] = frames[frames.Length - 1];
-                result[destination] = drawing;
-                if (destination < frames.Length)
-                    Array.Copy(frames, destination, result, destination + 1, frames.Length - destination);
-                return result;
-            }
-
             private void AnimateDuplicate(Matrix4x4 local, float scale, DrawingHits hits)
             {
                 int source = hits.Layer;
@@ -876,9 +863,7 @@ namespace ImmPlayer
                     int destination = owner.InsertionSlot(source, data, slot) + 1;
                     if (Math.Max(frames.Length, destination) >= 1_000_000)
                         throw new InvalidOperationException("The copy would exceed the one-million-frame sequence limit.");
-                    // After undo the removed frame can still show the original
-                    // drawing as a hold. Its handle alone cannot restore time.
-                    edit.OriginalKeyTime = owner.timelinePlayTime;
+                    edit.FrameOrigin = owner.FrameEditOrigin(extendedHold: destination > slot + 1);
                     var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];
@@ -894,7 +879,8 @@ namespace ImmPlayer
                     ImmLiveEditNative.Check(ImmLiveDrawingEdits.GetDrawingInfo(owner.Doc, source,
                         frames[slot], selectionRevision, out var info));
                     ulong drawing = owner.CreatePaintDrawing(source, strokes, width, info.ColorSpace != 0, info.Flipped != 0);
-                    var result = InsertAnimatedFrame(frames, destination, drawing);
+                    var result = MakeFrameGap(frames, destination, 1);
+                    result[destination] = drawing;
                     edit.OriginalSlot = slot;
                     edit.ResultSlot = destination;
                     edit.SelectionSlot = destination;

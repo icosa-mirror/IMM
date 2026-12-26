@@ -134,7 +134,7 @@ namespace ImmPlayer
                 bool insert = action is FrameAction.Blank or FrameAction.Duplicate or FrameAction.Hold or FrameAction.HoldBefore;
                 int destination = atPlayhead && insert ? InsertionSlot(selected, data, index) : index;
                 if (atPlayhead)
-                    historyRecording.FrameOrigin = (timelineScope, SequenceTick(timelinePlayTime), destination > index);
+                    historyRecording.FrameOrigin = FrameEditOrigin(extendedHold: destination > index);
                 var next = new List<ulong>(Math.Max(before.Length, destination + 1));
                 next.AddRange(before);
                 while (next.Count <= destination) next.Add(before[index]);

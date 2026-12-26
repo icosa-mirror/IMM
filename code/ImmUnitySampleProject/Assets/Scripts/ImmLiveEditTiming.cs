@@ -35,19 +35,34 @@ namespace ImmPlayer
                 artistPanel?.Notice("The sequence changed. Reopen Timing.");
                 return;
             }
-            if (target.Drawings.Length + source.frames.Length > 1_000_000)
+            int start = InsertionSlot(destination, target, slot) + 1;
+            if (Math.Max(target.Drawings.Length, start) + source.frames.Length > 1_000_000)
             {
                 artistPanel?.Notice("The destination would exceed one million frames.");
                 return;
             }
-            CopyFrameSequence((source.layer, source.frames), slot, linked, revision);
+            CopyFrameSequence((source.layer, source.frames), (slot, start), linked, revision);
         }
 
-        // A new layer replaces its placeholder frame. Timing inserts after a chosen slot.
-        private void CopyFrameSequence((int layer, ulong[] frames) source, int? after, bool linked, ulong revision,
+        private static ulong[] MakeFrameGap(ulong[] frames, int start, int count)
+        {
+            var result = new ulong[checked(Math.Max(frames.Length, start) + count)];
+            Array.Copy(frames, result, Math.Min(start, frames.Length));
+            // Hold the last drawing through the playhead, or shift the remaining
+            // exposures together so that their links stay intact.
+            if (start > frames.Length) Array.Fill(result, frames[^1], frames.Length, start - frames.Length);
+            else if (start < frames.Length) Array.Copy(frames, start, result, start + count, frames.Length - start);
+            return result;
+        }
+
+        // A new layer replaces its placeholder frame. Timing inserts after the playhead.
+        private void CopyFrameSequence((int layer, ulong[] frames) source, (int slot, int start)? after, bool linked, ulong revision,
             Action<ulong> completed = null, UnityEngine.Matrix4x4? layerMotion = null)
         {
             int destination = selected;
+            // A deep copy may take several commits. Keep the position from the initial request.
+            int start = after?.start ?? 0;
+            var origin = FrameEditOrigin(extendedHold: after.HasValue && start > after.Value.slot + 1);
             var originals = new Queue<ulong>();
             var copies = new Dictionary<ulong, ulong>();
             if (!linked)
@@ -116,18 +131,16 @@ namespace ImmPlayer
                 edit.LayerMotion = layerMotion;
                 if (!linked) CopyNext(expected);
                 var frames = after.HasValue ? edit.Before.Frames : Array.Empty<ulong>();
-                int start = after.HasValue ? after.Value + 1 : 0;
-                var result = new ulong[checked(frames.Length + source.frames.Length)];
-                Array.Copy(frames, result, start);
+                var result = MakeFrameGap(frames, start, source.frames.Length);
                 for (int i = 0; i < source.frames.Length; i++)
                 {
                     ulong original = source.frames[i];
                     result[start + i] = linked ? original : copies[original];
                 }
-                Array.Copy(frames, start, result, start + source.frames.Length, frames.Length - start);
                 if (after.HasValue)
                 {
-                    edit.OriginalSlot = after.Value;
+                    edit.FrameOrigin = origin;
+                    edit.OriginalSlot = after.Value.slot;
                     edit.ResultSlot = start;
                 }
                 return ImmLiveDrawingEdits.SetFrameSequence(Doc, destination, result);
@@ -157,6 +170,7 @@ namespace ImmPlayer
                     Array.Copy(source, result, start);
                     Array.Fill(result, source[slot], start, length);
                     Array.Copy(source, end, result, start + length, source.Length - end);
+                    edit.FrameOrigin = FrameEditOrigin();
                     edit.OriginalSlot = slot;
                     edit.ResultSlot = Math.Min(slot, start + length - 1);
                 }

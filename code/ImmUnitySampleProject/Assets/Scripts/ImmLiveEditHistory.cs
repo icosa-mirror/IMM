@@ -290,6 +290,9 @@ namespace ImmPlayer
             return state;
         }
 
+        private (int scope, long tick, bool extendedHold) FrameEditOrigin(bool extendedHold = false) =>
+            (timelineScope, SequenceTick(timelinePlayTime), extendedHold);
+
         private void FocusHistoryEdit(TimelineEdit edit, bool undo)
         {
             if (edit.FallbackLayer is int fallback)

@@ -625,6 +625,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.
+   Both start one frame after the playhead. On an open hold they extend
+   the last drawing through the gap. Timing edits, frame blocks and
+   animated duplicates remember the playhead's loop pass for Undo and Redo.
+   Whole-layer commands that keep the playhead fixed still do so.
    In the [Selection tool](https://quill.art/tutorials_tools.html), All frames
    and All layers work independently. Changing either scope preserves
    the selection. Switching the active layer also keeps selected strokes
