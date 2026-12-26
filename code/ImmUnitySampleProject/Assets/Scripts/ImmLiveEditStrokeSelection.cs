@@ -76,13 +76,18 @@ namespace ImmPlayer
             private void DeleteSelectedStrokes()
             {
                 if (!Ready || !SelectionCurrent() || selectedCount == 0) return;
+                long bytes = StrokeHistoryBytes(selectedDrawings.Values.SelectMany(hits => hits.Values));
+                if (!SelectionFitsHistory(bytes, selectedCount)) return;
                 owner.Submit($"Delete {selectedCount} strokes", () =>
                 {
                     var edit = RecordSelectedDrawings(AnimatedPaintProperty);
                     edit.Erased = true;
                     edit.KeepPlaybackOnPublish = Playing;
-                    foreach (var pass in edit.Passes)
-                        foreach (var stroke in pass.Strokes) edit.BatchBytes += stroke.Points.LongLength * 80;
+                    // The removal passes already hold the strokes and original indices
+                    // for Undo. Clear the selection only once the deletion publishes.
+                    edit.PreviousSelectionPivot = selectionPivot;
+                    edit.SelectionAfterEdit = Array.Empty<DrawingPass>();
+                    edit.BatchBytes = bytes + selectedCount * (long)sizeof(int);
                     return owner.QueuePass(edit, edit.Before, undo: false);
                 });
             }
@@ -690,7 +695,7 @@ namespace ImmPlayer
                 // PublishPass counts the new drawing plus the removed originals on
                 // a move. Check both before creating a layer or discarding Redo.
                 long bytes = StrokeHistoryBytes(selectedDrawings.Values.SelectMany(hits => hits.Values));
-                if (!CopyFitsHistory(move ? 2 * bytes : bytes, 0)) return;
+                if (!SelectionFitsHistory(move ? 2 * bytes : bytes, 0)) return;
                 // New paint layers start at identity under their parent. Project
                 // now, before playback can move that parent during layer creation.
                 if (!TryWorldToInk(parent.Info.Id, out var worldToParent))
@@ -757,7 +762,7 @@ namespace ImmPlayer
                 return bytes;
             }
 
-            private bool CopyFitsHistory(long strokeBytes, int retainedStrokes)
+            private bool SelectionFitsHistory(long strokeBytes, int retainedStrokes)
             {
                 // The two history states store fixed headers. Restoring the source
                 // selection also retains one ordinal per selected stroke.
@@ -783,7 +788,7 @@ namespace ImmPlayer
                     bytes += StrokeHistoryBytes(source.Strokes) * repeats;
                     first += source.Strokes.Length;
                 }
-                if (!CopyFitsHistory(bytes, selectedCount)) return;
+                if (!SelectionFitsHistory(bytes, selectedCount)) return;
 
                 var strokes = project();
                 var passes = new List<DrawingPass>();
@@ -828,7 +833,7 @@ namespace ImmPlayer
             {
                 bool rememberSource = selectedCount > 0 && SelectionCurrent();
                 long bytes = StrokeHistoryBytes(originals);
-                if (!CopyFitsHistory(bytes, rememberSource ? selectedCount : 0)) return;
+                if (!SelectionFitsHistory(bytes, rememberSource ? selectedCount : 0)) return;
 
                 var source = project();
                 owner.Submit($"{action} {source.Length} strokes", () =>

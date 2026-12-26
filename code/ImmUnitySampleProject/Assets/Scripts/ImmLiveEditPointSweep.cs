@@ -527,10 +527,12 @@ namespace ImmPlayer
             internal void RestoreStrokeSelection(TimelineEdit edit, bool undo, ulong revision)
             {
                 ClearSelection();
+                var passes = undo ? edit.SelectionBeforeEdit : edit.SelectionAfterEdit;
+                if (passes.Length == 0) return;
                 selectionLayer = edit.SelectionAnchor ?? edit.Layer;
                 if (owner.selected != selectionLayer) return;
                 selectionRevision = revision;
-                foreach (var pass in undo ? edit.SelectionBeforeEdit : edit.SelectionAfterEdit)
+                foreach (var pass in passes)
                 {
                     var hits = new DrawingHits { Layer = pass.Layer };
                     foreach (int index in pass.Indices)

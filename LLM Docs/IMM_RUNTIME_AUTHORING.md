@@ -649,7 +649,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    ALT can add or remove hits within the new scope, while
    Select all replaces the selection without pausing playback. It takes
    the current drawings at the instant of the command unless All frames
-   is enabled. Erase, Recolour, Grab and Thickness
+   is enabled. Delete selection and the dominant hand's lower button remove
+   the selection once per drawing. Undo restores the strokes, selection and
+   pivot. Redo clears the selection when the deletion completes. Oversized
+   deletions leave the drawings and undo history intact.
+   Erase, Recolour, Grab and Thickness
    act on selected drawings across frames when All frames is enabled.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
    Move and Copy to a new layer leave playback running through both
