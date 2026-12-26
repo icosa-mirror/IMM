@@ -127,6 +127,8 @@ controls and artwork. Keep items open until the interaction is verified.
    then release ALT just before the next grip. Switching hands or leaving
    Story Preview requires centring the frame stick before editing again.
    Timeline grip drags suppress frame shortcuts until release.
+   With both grips down on a selection, a constrained gimbal drag uses
+   the drawing hand's stick for scale. A free grip uses the hand span.
    The non-dominant trigger remains available for multi-selecting keys
    while the drawing hand taps a pinned timeline.
    VR Settings switches the drawing hand, moves the attached panel to
