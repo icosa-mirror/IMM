@@ -34,11 +34,17 @@ Export IMM creates a separate playback copy.
 
 ### Creation workflow audit
 
-The audit covers the editing loop from painting through animation and
-playback. Completion requires both the nine comparisons and the four
-implementation tasks below. Items 1–9 track comparisons with editor source.
-Quill interactions exercised directly are identified below. The separate
-VR artist checklist tracks interaction in the IMM headset build.
+The audit remains open. A completed comparison covers only the gesture
+and conditions described. The separate VR artist checklist tracks IMM
+headset testing.
+
+For this audit, establish the exact behaviour in Quill before proposing
+or implementing a parity change. Cite the relevant documentation or
+record the setup, gesture and result observed in Quill. Compare the same
+case in IMM and distinguish source review from live testing. Where the
+Quill result is unknown, keep the question open for investigation.
+Missing evidence alone justifies neither a change nor a rollback.
+Close a discrepancy after recording the correction and rechecking it.
 
 1. [x] [Controller roles](https://quill.art/tutorials_button_mapping.html).
    Switched hands in Quill and checked the menu and frame shortcuts.
@@ -62,10 +68,10 @@ VR artist checklist tracks interaction in the IMM headset build.
    In Quill, inserting a blank and stepping back revealed the original
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
-6. [x] Timing and keys. Compared clip movement with and without ALT in
-   Quill. Both moved the clip. This gives no basis for a separate command
-   to drag a single drawing cell. Traced trim handles, key selection and
-   copying, recording, interpolation, nesting and working ranges in IMM.
+6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
+   without ALT. The initial review of recording, interpolation, nesting
+   and working ranges traced IMM source. See the [recording and key
+   editing comparisons](#recording-and-key-editing-comparisons) below.
 7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
    and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
    retain lens settings. Cameras now behave as leaves in the layer tree
@@ -79,6 +85,59 @@ VR artist checklist tracks interaction in the IMM headset build.
    shortcuts. Aligned the first fallback pages in IMM with that workflow.
    Compared all eight IMM shortcuts. Export remains split between
    Document and Monitor pending the dedicated page on the roadmap.
+
+#### Recording and key editing comparisons
+
+The [timeline guide](https://quill.art/tutorials_timeline.html) describes
+recording, grip moves and ALT duplication. The comparisons below use direct
+observations in Quill at 24 fps and a review of the IMM editor source.
+Times use seconds and frames, so 2:09 means two seconds and nine frames.
+The six changes originated from IMM implementation assumptions. The checks
+below establish which behaviours differ. They do not mark fixes complete.
+
+1. [ ] **Scene loops and working ranges — discrepancy.** With Record on,
+   hold one transform grip through a root Loop marker. Quill wrote keys
+   in the next pass, including frame 1 before the original grip began.
+   Repeating with a working range also wrote keys after the wrap. In IMM,
+   `TakeEnded` stops on a cycle change or a backwards playhead jump.
+   The skipped-cycle case has no separate Quill observation.
+2. [ ] **Opacity holds and drags — discrepancy.** On a fresh child layer,
+   hold opacity at 35% during playback from 0:13 through 2:06 and release.
+   Quill's Next Key found one key at 2:07. A subsequent drag from 18% to
+   80% added one key at 4:20. Holding across a working-range wrap and
+   releasing at 68% added a key on the new pass. IMM's
+   `UpdateOpacityRecording` samples the held value every animation frame.
+   Quill recorded a moving transform grip frame by frame.
+3. [ ] **Nested recording — discrepancy.** Hold a transform grip across
+   a parent sequence's loop at 2:07. Removing the loop in Quill revealed
+   the later child keys. A separate opacity drag across a sequence loop
+   left an 80% key at 2:23 beyond its 2:09 endpoint. With a regular group
+   hidden from 1:17 to 1:19, one continuous grip recorded child keys
+   on both sides of the gap. IMM stops at the first parent boundary in
+   `BeginTake` and `TakeEnded`. Reset and Flip outside the working range
+   remain unverified.
+4. [ ] **Key dragging — discrepancy.** In that regular group, Quill
+   moved a child opacity key from 1:01 to 2:16 across the gap. Dragging
+   past a sequence loop instead put a key at the 2:09 endpoint. IMM's
+   `KeyDestinationError` rejects moves past the first boundary. ALT
+   produced a move in the gap test, but a second copy was not confirmed.
+   Keep ALT copies and range edits open as separate comparisons.
+5. [ ] **Direct key edits and history — discrepancy.** With Record off,
+   edit an existing key, seek elsewhere, then undo and redo. In Quill the
+   playhead stayed at zero for an opacity edit at 2:05. Revisiting the
+   key confirmed 100% after Undo and 28% after Redo. For a transform edit
+   at 2:09 it stayed at 2:07, and revisiting 2:09 confirmed both poses.
+   IMM's `RememberEditedKeyTime` returns to the edited key on both actions.
+6. [ ] **Same-frame opacity input — IMM implementation choice.**
+   `RecordSample` lets live input replace a synthetic held sample in
+   the same frame. The observed Quill slider gestures produced a single
+   release key. They establish no corresponding event-order rule.
+
+Two other questions remain open under [Transform](https://quill.art/tutorials_transform.html).
+Which controller drives a constrained gimbal when both grips are held?
+Can Quill permanently redefine the origin of a group or a layer with
+transform keys? Free two-hand scaling and moving the pivot do not answer
+those questions.
 
 #### Creation workflow implementation
 
@@ -407,7 +466,8 @@ layer's frame table. It applies the inverse pivot to each distinct drawing
 once, including linked holds, and resets the pivot to identity. Undo restores
 the stroke coordinates, base pose and pivot together. The command requires a
 paused layer with no stroke selection and a rigid pivot. It refuses edits
-that exceed the undo budget. Groups and keyed transforms remain pending.
+that exceed the undo budget. Groups and layers with transform keys are
+unsupported. Their Quill behaviour remains an open audit question.
 
 In VR, rest the pointer over a control with help text for 0.6 seconds
 to read its hint. Pressing, dragging or leaving the control dismisses it.
