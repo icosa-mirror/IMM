@@ -341,9 +341,15 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    single selected opacity key at 3, holding ALT before gripping,
    pressing it after gripping or pressing it midway through the drag
    each left one key at 8. From zero, Next key went straight to 8.
-   IMM samples ALT at grip start to request a copy. Retain the guide
-   as evidence for that feature. The live result leaves the required
-   selection and modifier conditions unresolved.
+   A single transform key also moved from 3 to 8 without a copy.
+   As a control, select opacity key 3 with Next key and touch key 6
+   with ALT held. Both keys highlighted together, confirming that
+   Quill recognised ALT for multi-selection. Keeping it held through
+   the grip moved the pair to 8 and 11. Releasing and pressing ALT
+   again before the grip produced the same result. Next key from
+   zero skipped the original positions in both trials.
+   IMM samples ALT at grip start to request a copy. The guide supports
+   duplication. These checks leave its exact activation unresolved.
 
 #### Drawing keys, holds and linked exposures
 
@@ -385,6 +391,15 @@ those commands on a new paint layer.
    in the current check moved the clip. It did not establish a way to
    reference a drawing again after a gap, or how inserting a block
    beyond the last drawing should behave (`56bea097`).
+
+**File evidence for linked drawings.** The timeline guide distinguishes
+independent drawing keys from holds. In 30 local version 1 Quill projects,
+1,234 paint tracks had a nonempty frame list. Of these, 538 referenced
+multiple drawings and 349 had consecutive repeats. After collapsing
+each run of equal drawing indices, no track referenced an earlier
+index again. This tests reuse across an intervening drawing within one
+track, excluding playback repeats. It neither proves a format restriction
+nor establishes which UI operations produced these files.
 
 #### Evidence from the 23 December audit
 
