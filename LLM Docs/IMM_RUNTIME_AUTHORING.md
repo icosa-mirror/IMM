@@ -137,9 +137,8 @@ below establish which behaviours differ. They do not mark fixes complete.
    the same frame. The observed Quill slider gestures produced a single
    release key. They establish no corresponding event-order rule.
 
-See **Adding a second grip to a gimbal drag** for the constrained
-transform check. Whether Quill can permanently redefine the origin
-of a group or a layer with transform keys remains open.
+See **Adding a second grip to a gimbal drag** and **Make Pivot Origin
+on keyed layers and groups** for the live transform comparisons.
 
 #### Selection and frame editing comparisons
 
@@ -255,6 +254,32 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Make Pivot Origin on keyed layers and groups
+
+The [transform guide](https://quill.art/tutorials_transform.html)
+describes moving a pivot and resetting a transform. To check the
+separate Make Pivot Origin command on 26 December 2026, set the
+timeline row as the Transform Object with no stroke selection. When
+the camera was the target, the panel omitted the pivot commands.
+
+1. [ ] **Paint layer with a transform key.** Add a transform key at
+   frame 3. Use Next key to select it. Move the X pivot away from
+   the stroke with the index trigger. Quill enabled Make Pivot Origin.
+   Pressing it kept the stroke and pivot in place and disabled the
+   command. Reset Pivot centred the pivot on the artwork and enabled
+   the command again. After returning to the timeline, Next key still
+   found the transform key at 3. IMM's `CanMakeOrigin` in
+   `ImmLiveEditGimbal.cs` rejects layers with pose keys (`39d4efe1`,
+   17 December). This confirms a difference in command availability.
+   Preservation of interpolation across multiple keys was not tested.
+2. [ ] **Group with a painted child.** Quill showed the command for
+   a group with Sequence on and off. After moving the pivot and
+   pressing Make Pivot Origin the button stayed enabled. With Sequence
+   off, translate the group, press Make Pivot Origin and then Reset
+   Transform. The child returned to its original position. This check
+   did not demonstrate a permanent change of group origin. IMM requires
+   a paint drawing for this command.
 
 #### Adding a second grip to a gimbal drag
 
@@ -722,7 +747,8 @@ once, including linked holds, and resets the pivot to identity. Undo restores
 the stroke coordinates, base pose and pivot together. The command requires a
 paused layer with no stroke selection and a rigid pivot. It refuses edits
 that exceed the undo budget. Groups and layers with transform keys are
-unsupported. Their Quill behaviour remains an open audit question.
+unsupported in IMM. See **Make Pivot Origin on keyed layers and groups**
+for the Quill checks.
 
 In VR, rest the pointer over a control with help text for 0.6 seconds
 to read its hint. Pressing, dragging or leaving the control dismisses it.
