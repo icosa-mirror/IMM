@@ -97,15 +97,14 @@ namespace ImmPlayer
             return false;
         }
 
-        // A finite end has a raw elapsed cycle beyond its last occurrence.
-        private static ulong RootCycle(N.TimelineClock clock) =>
-            (clock.flags & ClockClamped) != 0 && clock.effectiveRepeat > 0
-                ? clock.effectiveRepeat - 1 : clock.cycle;
-
         private static long RootOccurrenceTick(N.TimelineClock clock, long localTick)
         {
             if (clock.duration <= 0) return localTick;
-            return checked(checked((long)RootCycle(clock) * clock.duration) + localTick);
+            ulong cycle = clock.cycle;
+            // A finite end has a raw elapsed cycle beyond its last occurrence.
+            // Rewind within the last valid cycle, not from the clamped pose delta.
+            if ((clock.flags & ClockClamped) != 0 && clock.effectiveRepeat > 0) cycle = clock.effectiveRepeat - 1;
+            return checked(checked((long)cycle * clock.duration) + localTick);
         }
 
         private void OpenTimelineScope(int layer)
