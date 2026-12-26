@@ -634,6 +634,10 @@ namespace ImmPlayer
                     if (maskedSweep)
                     {
                         edit.PreviousSelectionPivot = selectionPivot;
+                        // These edits leave the selected strokes' position bounds intact.
+                        if (subdividing || (deletions.Count == 0 &&
+                            sweepTool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Thickness))
+                            edit.SelectionPivot = selectionPivot;
                         edit.SelectionBeforeEdit = SweepSelection(null);
                         edit.SelectionAfterEdit = SweepSelection(deletions);
                         edit.BatchBytes = selectedCount * 2L * sizeof(int);
