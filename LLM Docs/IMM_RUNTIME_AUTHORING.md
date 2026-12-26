@@ -46,11 +46,12 @@ Quill result is unknown, keep the question open for investigation.
 Missing evidence alone justifies neither a change nor a rollback.
 Close a discrepancy after recording the correction and rechecking it.
 
-1. [x] [Controller roles](https://quill.art/tutorials_button_mapping.html).
+1. [ ] [Controller roles](https://quill.art/tutorials_button_mapping.html).
    Switched hands in Quill and checked the menu and frame shortcuts.
    In IMM the drawing hand controls size, undo/redo and the gimbal. The
    other hand controls ALT, play, stepping and frame changes. Followed
    grip ownership through panel interaction and two-hand scene movement.
+   Constrained scaling and hand-swap timing remain open below.
 2. [x] [Paint and Line](https://quill.art/tutorials_tools.html).
    Traced brush size during drawing, pressure, taper, the moving line
    origin and animated strokes across loop boundaries. ALT changes Paint
@@ -177,8 +178,9 @@ the stated case. No IMM headset run is implied.
    a drawing at 3 within a hold, rewind to 0, undo and redo. The key
    disappeared and returned while the playhead stayed at 0. The same
    happened for Delete frame after rewinding. IMM's frame history
-   seeks back to the edited time. Loop-pass choice and Make Unique
-   require separate checks.
+   seeks back to the edited time. On a two-drawing loop, deleting at 5
+   and moving to 3 before Undo also left Quill at 3 through Undo and
+   Redo. Make Unique requires a separate check.
 4. [ ] **Animated duplication on an open hold** (`67658331`, 20 December,
    shared insertion code touched by `56bea097`). Start with one drawing
    at 0, select its stroke, enable Animate duplicate transform selection,
@@ -188,6 +190,12 @@ the stated case. No IMM headset run is implied.
    at 6 using `InsertionSlot + 1`. The earlier check on a single drawing
    established playhead advance only. Frame-block Insert copy and Insert
    link are separate commands.
+5. [ ] **Previous key on repeated drawings** (`48f8d002`, 19 December).
+   Enable looping on two drawing keys at 0 and 1. In two Quill trials
+   Previous key from 5 returned to 1. From 4 it returned to 0. Next key
+   from 4 advanced to 5. IMM's `StepDrawing` searches within the current
+   pass, targeting 4 from 5 and finding no earlier slot from 4.
+   This is distinct from the non-looping hold check below.
 
 **Confirmed cases and limits**
 
@@ -227,14 +235,19 @@ the stated case. No IMM headset run is implied.
 
 1. [ ] **Controller routing** (`8bd01ad3`, `393b7f12`, `fb7e9176`).
    The earlier hand-swap check verified controller roles. The transform
-   guide describes two-hand scaling by changing the distance between
-   hands. Neither establishes which stick controls a constrained
-   selection drag with both grips held. Test that case in each handedness,
-   ALT and grip arriving together, grip while crossing adjacent keys,
+   guide describes scaling by changing the distance between hands. In
+   Quill, a free two-hand grip scaled a selected stroke as the hands
+   separated. With Animate duplicate enabled, simultaneous ALT and grip
+   on the selection produced a transformed copy and advanced one frame.
+   Neither check establishes which stick drives a constrained drag with
+   both grips held. Test both handedness layouts, grip across adjacent keys,
    distant ray grabs and rearming after a hand swap or preview.
 2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
-   Check command availability on read-only layers, linked occurrences
-   after Make Unique, and frame-block insertion beyond the last drawing.
+   Locking the active paint layer in Quill selected the root in the
+   test scene. The paint controls were no longer available. This did
+   not isolate a read-only Loop key on an otherwise editable layer.
+   Check that case, linked occurrences after Make Unique and frame-block
+   insertion beyond the last drawing.
    Ordinary Duplicate keyframe and animated ALT-grip are insufficient
    evidence for those commands.
 
@@ -246,6 +259,39 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Evidence from the 23 December audit
+
+The live comparison in `ed14e947` and implementation checklist in
+`1e6e1386` preceded the 26 commits through `3702efc0`, including the
+build trigger. These are the sources for that interval.
+
+1. **Layer duplication** (`84f35d32`, `5345093a`, `e8443f96`). The
+   original Quill checks duplicated a camera, viewpoint, model, picture
+   and sound. Mixed-group restoration, copying vertex streams and
+   availability checks were validated or implemented on the IMM side.
+   Individual layer duplication does not establish mixed-group history
+   behaviour in Quill.
+2. **Mounted palette** (`1d6b0f94`). Artist feedback requested frame and
+   loop progress on the panel hand. Keeping that readout clear of the
+   attached panel addressed overlap in IMM. The dimensions and gap are
+   IMM layout decisions.
+3. **Sound and model controls** (`1f7138b8`, `77511137`, `b021160e`).
+   Quill's [audio guide](https://quill.art/tutorials_audio.html)
+   lists WAV, OGG and MP3. Its [model guide](https://quill.art/developers_models_in_quill.html)
+   describes unlit and smooth lighting plus wireframe. These establish
+   the choices available in the editor. Codec limits and standalone
+   player defaults are separate compatibility decisions.
+4. **Preferences** (`a96dc599`). The live Quill check found that Light
+   and Dark applied immediately and the audio buffer offered 480, 512,
+   960 and 1024 samples. IMM's audio restart timing is specific to its
+   playback engine.
+5. **Playback and platform work.** The remaining changes cover a plugin
+   refresh, opt-in model playback, rendering costs, Draw In buffers and
+   visual consistency between the brush preview and rendered paint.
+   Their references are the [playback contract](../docs/playback-compatibility.md)
+   and IMM's own rendered results. They provide no additional evidence
+   about gestures or timeline semantics.
 
 #### Creation workflow implementation
 
