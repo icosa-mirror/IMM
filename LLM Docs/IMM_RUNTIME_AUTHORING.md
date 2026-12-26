@@ -240,8 +240,9 @@ the stated case. No IMM headset run is implied.
    separated. With Animate duplicate enabled, simultaneous ALT and grip
    on the selection produced a transformed copy and advanced one frame.
    Neither check establishes which stick drives a constrained drag with
-   both grips held. Test both handedness layouts, grip across adjacent keys,
-   distant ray grabs and rearming after a hand swap or preview.
+   both grips held. See **Timeline grip targets** for the neighbouring
+   keys and distance checks. Both handedness layouts and rearming
+   after a hand swap or preview still need comparison.
 2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
    Locking the active paint layer in Quill selected the root in the
    test scene. The paint controls were no longer available. This did
@@ -257,6 +258,44 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Timeline grip targets
+
+The [Quill timeline guide](https://quill.art/tutorials_timeline.html)
+describes selecting clips and keys by touch and grabbing while hovering.
+These 26 December 2026 checks used the drawing hand, a paint layer
+starting at 0 and the opacity channel at 24 fps. The IMM comparison is
+from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
+
+1. [ ] **Selected key versus neighbour** (`e0f94819`, 21 December).
+   Place opacity keys at 3 and 4. Select 4 with key navigation and grip
+   it near the panel. Dragging right moved 4 to 9 while 3 and the clip
+   start stayed put. Select 3 instead and grip 4 at the same point.
+   The clip start moved to about 5 and both keys moved to 8 and 9.
+   Selecting 4 and gripping 3 also moved the clip. IMM clears the old
+   selection and grabs the newly hit key in both neighbour cases.
+   The clip fallback runs only when the key handler declines the grip.
+2. [ ] **Distance** (`393b7f12`). A close grip moved a clip. With
+   the hand about 22 cm farther from the panel, neither the same lateral
+   position nor lining up the tip visually with the row moved it. A
+   close grip moved it again. The same checks on a selected opacity
+   key left it at 3 at a distance and moved it to 8 up close. IMM
+   explicitly accepts drawing-hand ray hits on timeline controls.
+   No equivalent distant grab was demonstrated in Quill. The guide
+   gives no distance threshold.
+3. [ ] **Crossing between keys** (`393b7f12`). With 4 selected,
+   moving from 3 to 4 and starting the grip together produced both
+   outcomes on repeat trials. Settling over 4 before gripping moved
+   just 4. This does not establish Quill's input sampling order. IMM
+   uses the current hit when grip starts.
+4. [ ] **ALT duplication, guide and app disagree in this check.**
+   The guide describes ALT duplication during a key drag. On a
+   single selected opacity key at 3, holding ALT before gripping,
+   pressing it after gripping or pressing it midway through the drag
+   each left one key at 8. From zero, Next key went straight to 8.
+   IMM samples ALT at grip start to request a copy. Retain the guide
+   as evidence for that feature. The live result leaves the required
+   selection and modifier conditions unresolved.
 
 #### Drawing keys, holds and linked exposures
 
