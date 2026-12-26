@@ -163,6 +163,7 @@ namespace ImmPlayer
             private TimelineData paintTrack;
             private readonly Dictionary<ulong, int> usage = new();
             private int shownSlot = -1;
+            private bool shownTail;
             private int lastChange;
 
             private void StepDrawing(int direction)
@@ -370,11 +371,11 @@ namespace ImmPlayer
                 copyToFrame.tooltip = "Copy selected strokes to the drawing at the playhead";
                 copyToAll = Control(frameTools, "To all", () => CopyToFrames(true));
                 copyToAll.tooltip = "Copy selected strokes to every other drawing on this layer";
-                unique = Control(frameTools, "Unique", () => EditFrame(owner.MakeFrameUnique));
+                unique = Control(frameTools, "Unique", () => EditFrame(owner.MakeFrameUnique, requiresStoredFrame: true));
                 unique.tooltip = "Make this frame independent of the other frames using its drawing";
-                removeKey = Control(frameTools, "− Key", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.RemoveKey)));
+                removeKey = Control(frameTools, "− Key", () => EditFrame(FrameAction.RemoveKey));
                 removeKey.tooltip = "Remove the drawing key without shortening the sequence";
-                remove = Control(frameTools, "− Frame", () => EditFrame(index => owner.ChangeFrameTable(FrameAction.Remove)));
+                remove = Control(frameTools, "− Frame", () => EditFrame(FrameAction.Remove));
                 remove.tooltip = "Remove one frame and shift later frames earlier";
                 loop = Control(frameTools, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
                 groupTools = Element(exposureBar, "bar");
@@ -429,12 +430,16 @@ namespace ImmPlayer
                 !owner.TimelinePreviewActive && !SeekingFrame;
 
             private void EditFrame(FrameAction action) =>
-                EditFrame(_ => owner.ChangeFrameTable(action, atPlayhead: true));
+                EditFrame(_ => owner.ChangeFrameTable(action, atPlayhead: true),
+                    requiresStoredFrame: action is FrameAction.Remove or FrameAction.RemoveKey);
 
-            private void EditFrame(Action<int> edit)
+            private void EditFrame(Action<int> edit, bool requiresStoredFrame = false)
             {
-                int index = CurrentSlot();
+                int index = CurrentSlot(out bool tail);
                 if (!Ready || index < 0 || SelectionLocked) return;
+                // Playback still shows the final drawing past the stored frames.
+                // A stick shortcut bypasses the toolbar's disabled state.
+                if (tail && requiresStoredFrame) return;
                 owner.frame = index.ToString(CultureInfo.InvariantCulture);
                 if (Playing) owner.document.Pause();
                 edit(index);
@@ -539,9 +544,9 @@ namespace ImmPlayer
                 copyToAll.SetEnabled(canCopy && (selectedCount > 0
                     ? fromSelection && (usage.Count > 1 || selectedDrawings.Count > 1 || !selectedDrawings.ContainsKey(track.Drawings[index]))
                     : clipboard != null && (usage.Count > 1 || clipboardLayer != owner.selected || clipboardDrawing != track.Drawings[index])));
-                unique.SetEnabled(editable && links > 1 && owner.canSavePaint);
-                removeKey.SetEnabled(editable && index > 0 && !IsHeldFrame(track.Drawings, index));
-                remove.SetEnabled(editable && track.Drawings.Length > 1);
+                unique.SetEnabled(editable && !tail && links > 1 && owner.canSavePaint);
+                removeKey.SetEnabled(editable && !tail && index > 0 && !IsHeldFrame(track.Drawings, index));
+                remove.SetEnabled(editable && !tail && track.Drawings.Length > 1);
                 loop.SetEnabled(editable && track.Drawings.Length > 1);
                 bool looping = index >= 0 && track.Repeat == 0;
                 if (index >= 0 && track.Keys.TryGetValue(7, out var loopKeys) && loopKeys.Length > 0 &&
@@ -551,9 +556,10 @@ namespace ImmPlayer
                     looping = key.boolean != 0;
                 loop.EnableInClassList("primary", looping);
 
-                if (!changed && shownSlot == index && !string.IsNullOrEmpty(exposure.text)) return;
+                if (!changed && shownSlot == index && shownTail == tail && !string.IsNullOrEmpty(exposure.text)) return;
                 shownSlot = index;
-                bool held = index >= 0 && IsHeldFrame(track.Drawings, index);
+                shownTail = tail;
+                bool held = tail || (index >= 0 && IsHeldFrame(track.Drawings, index));
                 blank.text = held ? "Blank" : "+ Blank";
                 blank.tooltip = held ? "Start a blank drawing here and keep the remaining holds" :
                     "Insert a blank drawing after this frame";
@@ -561,6 +567,7 @@ namespace ImmPlayer
                     "Insert an independent copy after this frame";
                 exposure.tooltip = links > 1 ? $"Editing this drawing changes all {links} frames that use it" : "Edit drawing timing";
                 exposure.text = locked ? "Layer locked" : index < 0 ? "Select a paint frame" :
+                    tail ? "Timing…   Hold" :
                     $"Timing…   {(held ? "Hold" : "Key")} {index + 1}/{track.Drawings.Length}{(links > 1 ? $"   ×{links}" : "")}";
             }
         }

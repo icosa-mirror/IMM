@@ -543,7 +543,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Beyond the last stored frame, Blank and Duplicate hold the previous
    drawing across the gap and create the new key at the playhead. Hold
    extends the final exposure through that frame. A single undo removes
-   the extension. Repeating drawings edit the sampled slot as before.
+   the extension. Beyond the last stored frame the toolbar shows Hold.
+   Delete frame (including ALT + stick down), Remove key and Unique
+   leave the last stored drawing alone. Returning to a stored frame
+   restores the applicable commands. Repeating drawings edit the sampled
+   slot as before.
    Previous Drawing on an open hold returns to the start of its drawing,
    including frame zero on a single-drawing track.
    Previous and Next Drawing stay in the current loop pass. When an edit
