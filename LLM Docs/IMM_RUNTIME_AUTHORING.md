@@ -802,7 +802,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Transform and opacity recording use the parent sequence's authored time.
    A take starts at the playhead, even between frames. During playback it
    samples once per frame and ends at the work range boundary, a parent
-   clip cut or a change to the parent clock. A paused take updates one key.
+   clip cut or a change to the parent clock. A new scene loop ends the take
+   even if playback skips a full cycle between samples. A paused take
+   updates one key.
    Recording over an existing end key preserves its outgoing easing.
    Undo and redo seek to the take in scene time.
    Range key moves, copies and draw-in endpoints use the same conversion

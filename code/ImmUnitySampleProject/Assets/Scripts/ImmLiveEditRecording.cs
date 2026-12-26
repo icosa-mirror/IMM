@@ -15,7 +15,7 @@ namespace ImmPlayer
             private bool waitForGripRelease, waitForOpacityRelease;
             private long firstRecordTick, lastRecordTick;
             private long recordOrigin;
-            private ulong recordRevision;
+            private ulong recordRevision, recordCycle;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
 
@@ -99,12 +99,15 @@ namespace ImmPlayer
                     return false;
                 }
                 recordRevision = owner.revisions.Presented;
+                recordCycle = RootCycle(owner.timelineClock);
                 firstRecordTick = lastRecordTick = PlayheadTick;
                 recordedKeys.Clear();
                 return true;
             }
 
-            private bool TakeEnded() => PlayheadTick < lastRecordTick ||
+            // Short loops can wrap between samples and still land at a later local tick.
+            private bool TakeEnded() => RootCycle(owner.timelineClock) != recordCycle ||
+                PlayheadTick < lastRecordTick ||
                 (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)) ||
                 CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
 
