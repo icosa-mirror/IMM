@@ -59,15 +59,18 @@ Close a discrepancy after recording the correction and rechecking it.
    replacement to addition and then subtraction. Grab moved selected
    strokes and left neighbours alone. Compared both selection scopes,
    Colorize's 14 blend modes, falloff, thinning and local optimisation.
-4. [x] [Transform and repeat](https://quill.art/tutorials_transform.html).
+4. [ ] [Transform and repeat](https://quill.art/tutorials_transform.html).
    Followed an ALT grip copy through undo, redo and repeated transforms.
    In Quill, animated duplication advanced a single drawing one frame per
    repeat. With strokes from several frames selected, it copied in place
    and left the playhead still. IMM distinguishes these cases too.
-5. [x] [Frame editing](https://quill.art/tutorials_timeline.html).
+   Drawing placement on an open hold differs. See the
+   [selection and frame editing comparisons](#selection-and-frame-editing-comparisons).
+5. [ ] [Frame editing](https://quill.art/tutorials_timeline.html).
    In Quill, inserting a blank and stepping back revealed the original
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
+   Open-hold deletion and playhead behaviour on undo remain unresolved.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. The initial review of recording, interpolation, nesting
    and working ranges traced IMM source. See the [recording and key
@@ -138,6 +141,111 @@ Which controller drives a constrained gimbal when both grips are held?
 Can Quill permanently redefine the origin of a group or a layer with
 transform keys? Free two-hand scaling and moving the pivot do not answer
 those questions.
+
+#### Selection and frame editing comparisons
+
+This review covers the 22 editor commits between `3702efc0` and
+`8fe24f9d` (build triggers excluded). All 22 updated this document.
+Those updates described IMM behaviour. The original review consulted
+the [tools](https://quill.art/tutorials_tools.html),
+[transform](https://quill.art/tutorials_transform.html),
+[timeline](https://quill.art/tutorials_timeline.html) and
+[controller](https://quill.art/tutorials_button_mapping.html) guides,
+which leave several edge cases unspecified.
+
+The observations below come from replaying the gestures in Quill at
+24 fps on 26 December 2026 and comparing them with IMM source. Frame
+numbers are zero-based. Commit IDs identify the code reviewed, including
+cases where the behaviour predates that commit. A match applies only to
+the stated case. No IMM headset run is implied.
+
+**Observed differences**
+
+1. [ ] **Delete selection** (`56efb6d6`). Select one stroke, move its
+   pivot, press Delete selection, then undo. Quill restored the stroke.
+   Tools showed no selection and there was no selection gimbal. Redo
+   deleted it again. IMM's `DeleteSelectedStrokes` also restores the
+   selection and pivot on Undo. This comparison concerns the selection
+   command, not the eraser.
+2. [ ] **Delete on an open hold** (`28ebad10`). On a non-looping layer
+   with keys at 0 and 5, step to 9. In separate trials, Delete frame and
+   Remove key each removed the key at 5. From 0, Next key then stayed
+   at 0. Undo restored the key. IMM disables both actions beyond the last
+   stored frame. The difference affects whether a drawing can be lost.
+   Keep the deletion safeguard under review.
+3. [ ] **Frame history after seeking** (`bddf01f1`). In Quill, duplicate
+   a drawing at 3 within a hold, rewind to 0, undo and redo. The key
+   disappeared and returned while the playhead stayed at 0. The same
+   happened for Delete frame after rewinding. IMM's frame history
+   seeks back to the edited time. Loop-pass choice and Make Unique
+   require separate checks.
+4. [ ] **Animated duplication on an open hold** (`67658331`, 20 December,
+   shared insertion code touched by `56bea097`). Start with one drawing
+   at 0, select its stroke, enable Animate duplicate transform selection,
+   step to 5 and ALT-grip a copy. Quill advanced to 6. Rewind and use
+   Next key twice. Both times it landed at 1, where the transformed copy
+   began. Undo and Redo from 3 stayed at 3. IMM inserts the new drawing
+   at 6 using `InsertionSlot + 1`. The earlier check on a single drawing
+   established playhead advance only. Frame-block Insert copy and Insert
+   link are separate commands.
+
+**Confirmed cases and limits**
+
+1. **Placed pivot** (`1bf8c96f`). On a selected stroke, drag the centre
+   with the trigger to place the pivot off the stroke. Colorize, Thicken
+   and a low-strength eraser pass left the pivot in place on returning
+   to Selection, including after Undo and Redo. IMM agrees on these
+   cases. Subdivision and complete erasure remain separate.
+2. **Move and Copy to new layer** (`4f1024c5`, `4f40715c`). On a static
+   drawing, both commands selected a new destination row. Undo removed
+   that row and returned to the source. Redo recreated the destination.
+   This agrees with IMM's layer history. These trials do not establish
+   which instant supplies an animated parent's pose or how a transfer
+   in progress behaves when its destination stops playing.
+3. **Copy selection to current frame** (`208e5268`). On a blank at 1,
+   copy the selection from 0, undo, step to 3 and redo. Quill stayed at
+   3. Returning to 1 showed the copy. IMM also keeps the playhead in
+   place. Tools reported one selected element while away from 1.
+   That count does not establish which stroke was selected. Check
+   selection identity, linked exposures and Paste independently.
+4. **Open holds and navigation** (`28ebad10`, `7bdeab8e`). Duplicate
+   keyframe on an open hold at 5 made a key at 5. Previous key at 9
+   returned to 5. IMM agrees on this simple hold. This does not test
+   an enclosing sequence held at the end of its last finite repeat.
+5. **Frame stepping** (`4d491126`). Five rapid forward flicks followed
+   by two backward flicks on the panel hand landed at 3 from 0.
+   Holding forward repeated. This supports counting each flick.
+   Exact thresholds and IMM's pending-seek handling are implementation
+   details.
+6. **Onion skin** (`87245236`). On a blank between drawings, switching
+   the onion control on made the neighbouring pose visible. It remained
+   visible with Monitor, Transform and Tools open. IMM keeps the preview
+   while adjusting View. The guide describes paused preview. It does
+   not establish IMM's rules for other dialogs or geometry reuse.
+
+**Open comparisons**
+
+1. [ ] **Controller routing** (`8bd01ad3`, `393b7f12`, `fb7e9176`).
+   The earlier hand-swap check verified controller roles. The transform
+   guide describes two-hand scaling by changing the distance between
+   hands. Neither establishes which stick controls a constrained
+   selection drag with both grips held. Test that case in each handedness,
+   ALT and grip arriving together, grip while crossing adjacent keys,
+   distant ray grabs and rearming after a hand swap or preview.
+2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
+   Check command availability on read-only layers, linked occurrences
+   after Make Unique, and frame-block insertion beyond the last drawing.
+   Ordinary Duplicate keyframe and animated ALT-grip are insufficient
+   evidence for those commands.
+
+**IMM safeguards and storage**
+
+1. `108d7b15` and `80394779` check undo capacity before copying frames
+   or creating a destination layer. `56efb6d6` also checks deletion cost.
+2. `8b39a1ab` and `79e41fee` clean up a rejected transfer and preserve
+   Redo during provisional layer creation.
+3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
+   strokes. These storage choices establish no Quill interaction rules.
 
 #### Creation workflow implementation
 
