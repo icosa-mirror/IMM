@@ -547,7 +547,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Delete frame (including ALT + stick down), Remove key and Unique
    leave the last stored drawing alone. Returning to a stored frame
    restores the applicable commands. Repeating drawings edit the sampled
-   slot as before.
+   slot as before. Unique breaks just the selected slot's link. Undo and
+   Redo return to that occurrence even after scrubbing to a different one.
    Previous Drawing on an open hold returns to the start of its drawing,
    including frame zero on a single-drawing track.
    Previous and Next Drawing stay in the current loop pass. When an edit

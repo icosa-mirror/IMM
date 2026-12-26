@@ -86,6 +86,8 @@ namespace ImmPlayer
                 if (Array.IndexOf(before.Frames, source) == Array.LastIndexOf(before.Frames, source))
                     throw new InvalidOperationException("This drawing is already independent.");
 
+                historyRecording.FrameOrigin = FrameEditOrigin();
+                historyRecording.OriginalSlot = historyRecording.ResultSlot = index;
                 ulong copy = CopyDrawing(source, before.Revision);
                 return ImmLiveDrawingEdits.SetFrameDrawing(Doc, selected, index, copy);
             });
