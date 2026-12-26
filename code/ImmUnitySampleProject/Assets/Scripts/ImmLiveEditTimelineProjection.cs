@@ -75,11 +75,16 @@ namespace ImmPlayer
         // a local clock. Report the next change in the original ruler coordinates.
         private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
             bool beforeRepeat = false)
-            => MapToParentTime(node, root, out tick, out next, out frozen, out _, beforeRepeat);
+            => MapToParentTime(node, root, out tick, out next, out frozen, out _, out _, beforeRepeat);
 
         private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
             out long repeatOffset, bool beforeRepeat = false, int? scopeId = null)
+            => MapToParentTime(node, root, out tick, out next, out frozen, out repeatOffset, out _, beforeRepeat, scopeId);
+
+        private bool MapToParentTime(LayerNode node, long root, out long tick, out long next, out bool frozen,
+            out long repeatOffset, out long sampleRoot, bool beforeRepeat = false, int? scopeId = null)
         {
+            sampleRoot = root;
             repeatOffset = 0;
             tick = root;
             next = long.MaxValue;
@@ -93,7 +98,8 @@ namespace ImmPlayer
                 if (end > 0 && end < long.MaxValue) next = end + 1;
                 if (node.Parent != null) return true;
             }
-            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen, out repeatOffset, scopeId: scopeId)) return false;
+            else if (!MapToParentTime(node.Parent, root, out tick, out next, out frozen, out repeatOffset,
+                out sampleRoot, scopeId: scopeId)) return false;
 
             bool active = SequenceKeyAt(data, 0, tick, out var visibility, out long change);
             if (!frozen) next = Math.Min(next, ProjectChange(root, tick, change));
@@ -115,6 +121,9 @@ namespace ImmPlayer
             repeatOffset += tick - tick % duration;
             if (repeat != 0 && tick / duration >= repeat)
             {
+                // The ruler can keep advancing after a clip stops. To seek back
+                // from its held pose, subtract the extra time at each nesting level.
+                if (sampleRoot >= 0) sampleRoot -= tick - duration * repeat;
                 tick = duration;
                 frozen = true;
                 return true;

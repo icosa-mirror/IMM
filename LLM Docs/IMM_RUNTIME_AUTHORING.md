@@ -558,6 +558,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    tick in the timeline where it was recorded. Extending a final hold
    keeps the new key at the playhead, including after a finite repeat.
    From a finite loop's final hold, navigate within the last completed pass.
+   Previous Drawing counts back from the point each enclosing clip stopped,
+   so waiting on a held pose does not shift the drawing's start.
    Flick the panel-hand stick left or right to step one frame. Hold it
    to repeat after half a second. Ease back below 85% deflection to
    stop repeating and rearm the next flick, or reverse direction to step

@@ -34,14 +34,14 @@ namespace ImmPlayer
                 if (current != now) PauseAndSeekTimeline(now / (double)SequenceTicksPerSecond);
                 return;
             }
-            if (MapToParentTime(node.Parent, now, out long localNow, out _, out _) &&
-                SequenceKeyAt(data, 0, localNow, out var start, out _))
+            if (MapToParentTime(node.Parent, now, out long localNow, out _, out _, out _, out long sampleRoot) &&
+                sampleRoot >= 0 && SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
                 long offset = SequenceKeyAt(data, 8, localNow, out var key, out _) ? key.ticks : 0;
                 long step = SequenceTicksPerSecond / data.FrameRate;
                 uint repeat = SequenceKeyAt(data, 7, localNow, out var loop, out _)
                     ? (loop.boolean != 0 ? 0u : 1u) : data.Repeat;
-                if (TryFocusDrawingTick(now, localNow, SequenceTick(start.seconds), offset,
+                if (TryFocusDrawingTick(sampleRoot, localNow, SequenceTick(start.seconds), offset,
                         step, data.Drawings.Length, previousCount, repeat, slot, out long target) &&
                     TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
                 {
