@@ -137,11 +137,9 @@ below establish which behaviours differ. They do not mark fixes complete.
    the same frame. The observed Quill slider gestures produced a single
    release key. They establish no corresponding event-order rule.
 
-Two other questions remain open under [Transform](https://quill.art/tutorials_transform.html).
-Which controller drives a constrained gimbal when both grips are held?
-Can Quill permanently redefine the origin of a group or a layer with
-transform keys? Free two-hand scaling and moving the pivot do not answer
-those questions.
+See **Adding a second grip to a gimbal drag** for the constrained
+transform check. Whether Quill can permanently redefine the origin
+of a group or a layer with transform keys remains open.
 
 #### Selection and frame editing comparisons
 
@@ -239,9 +237,8 @@ the stated case. No IMM headset run is implied.
    Quill, a free two-hand grip scaled a selected stroke as the hands
    separated. With Animate duplicate enabled, simultaneous ALT and grip
    on the selection produced a transformed copy and advanced one frame.
-   Neither check establishes which stick drives a constrained drag with
-   both grips held. See **Timeline grip targets** for the neighbouring
-   keys and distance checks. Both handedness layouts and rearming
+   See the gimbal and timeline checks below for constrained drags,
+   neighbouring keys and distance. Both handedness layouts and rearming
    after a hand swap or preview still need comparison.
 2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
    Locking the active paint layer in Quill selected the root in the
@@ -258,6 +255,32 @@ the stated case. No IMM headset run is implied.
    Redo during provisional layer creation.
 3. `8056c7bd` and `747dc7f8` reduce history storage for erased and faded
    strokes. These storage choices establish no Quill interaction rules.
+
+#### Adding a second grip to a gimbal drag
+
+The [transform guide](https://quill.art/tutorials_transform.html)
+describes axis handles and scaling with hand separation. The following
+transition was checked in Quill on 26 December 2026 with one selected
+stroke, another stroke as a fixed reference and the right drawing hand.
+
+1. [x] **One grip.** Grab the X arrow. Move the drawing hand 6 cm
+   horizontally and then 6 cm vertically. The selection followed X
+   and ignored the vertical movement. This established the constraint
+   before testing the second grip.
+2. [ ] **Two grips.** Keep the drawing hand still, add the other grip
+   and move that hand away and back, then closer and back. The selected
+   stroke grew and shrank, returning to its original size at the starting
+   separation. Its angle also changed. The reference stroke stayed fixed.
+   Releasing the second grip restored X-only motion for the same drag.
+   IMM's `RouteGrip` in `ImmLiveEditGimbal.cs` discards the second
+   grip while a handle is active (`3649c2c1`, 16 December).
+   `fb7e9176` on 26 December changed which stick IMM reads. The
+   observed scale change required no stick input. Whether Quill also
+   accepts either stick during that transition remains unverified.
+3. [ ] **Visibility.** Quill hid the manipulator during this X drag
+   and showed it again on release. IMM's `DrawGimbal` continues to
+   draw the active handle frame. This check covers the X arrow on a
+   selection. Layer handles, planes and rings were not exercised.
 
 #### Timeline grip targets
 
