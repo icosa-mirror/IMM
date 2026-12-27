@@ -338,6 +338,9 @@ IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_ProjectVersion(void
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_AdoptProjectPaintV1(int32_t docId, uint32_t *frameRate);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_Attach(int32_t docId);
 // Nonroot group/paint/spawn only. Readback reports the presented pivot.
+// With drawing replacements and a base transform on one paint layer, changing
+// the pivot rebases all transform keys at publication. Keyed rebases require
+// rigid pivots. A standalone pivot change leaves key values untouched.
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerSetPivot(int32_t docId,
     int32_t layerId, const ImmAuthoringLayerPivot * pivot);
 IMM_AUTHORING_EXPORT int32_t IMM_AUTHORING_CALL ImmAuthoring_LayerGetPivot(int32_t docId,

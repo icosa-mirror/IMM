@@ -491,16 +491,20 @@ separate Make Pivot Origin command on 26 December 2026, set the
 timeline row as the Transform Object with no stroke selection. When
 the camera was the target, the panel omitted the pivot commands.
 
-1. [ ] **Paint layer with a transform key.** Add a transform key at
+1. [x] **Paint layer with a transform key.** Add a transform key at
    frame 3. Use Next key to select it. Move the X pivot away from
    the stroke with the index trigger. Quill enabled Make Pivot Origin.
    Pressing it kept the stroke and pivot in place and disabled the
    command. Reset Pivot centred the pivot on the artwork and enabled
    the command again. After returning to the timeline, Next key still
-   found the transform key at 3. IMM's `CanMakeOrigin` in
-   `ImmLiveEditGimbal.cs` rejects layers with pose keys (`39d4efe1`,
-   17 December). This confirms a difference in command availability.
-   Preservation of interpolation across multiple keys was not tested.
+   found the transform key at 3. On 27 December repeated on a
+   translated paint layer with keys at 3 and 8. Both remained and
+   the off-centre pivot followed the artwork at both frames. IMM
+   now transforms the native keys in the same revision as the strokes
+   and pivot. A Windows WARP test verified both key values before
+   and after presentation, their times and curves and the reverse
+   change. Compiled the editor scripts. Rotating interpolation in
+   Quill and the complete gesture in IMM VR remain unverified.
 2. [ ] **Group with a painted child.** Quill showed the command for
    a group with Sequence on and off. After moving the pivot and
    pressing Make Pivot Origin the button stayed enabled. With Sequence
@@ -994,16 +998,18 @@ estimate excludes GPU allocations and allocator overhead.
 Paint layer origin changes can use a single native revision. Queue replacements
 for existing drawings of one paint layer first, then its base transform and
 pivot together. The renderer publishes the coordinates after all drawing swaps
-succeed. This combination excludes transform keys, timeline preview, drawing
-creation and unrelated layer properties.
+succeed. On keyed paint it transforms each key so the key transform
+multiplied by the pivot stays constant. This preserves the inputs to
+pivot-relative interpolation. The batch excludes explicit key edits,
+timeline preview, drawing creation and unrelated layer properties.
 
 Transform > Make pivot origin keeps the artwork in place across the paint
 layer's frame table. It applies the inverse pivot to each distinct drawing
 once, including linked holds, and resets the pivot to identity. Undo restores
 the stroke coordinates, base pose and pivot together. The command requires a
 paused layer with no stroke selection and a rigid pivot. It refuses edits
-that exceed the undo budget. Groups and layers with transform keys are
-unsupported in IMM. See **Make Pivot Origin on keyed layers and groups**
+that exceed the undo budget. Keyed layers require a rebuilt native plugin.
+Groups remain unsupported in IMM. See **Make Pivot Origin on keyed layers and groups**
 for the Quill checks.
 
 In VR, rest the pointer over a control with help text for 0.6 seconds

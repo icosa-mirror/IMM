@@ -199,7 +199,7 @@ namespace ImmPlayer
                     if (!CanMakeOrigin()) return;
                     MakePivotOrigin(transformLayer);
                 });
-                origin.tooltip = "Use the pivot as the local origin without moving the artwork. Requires a paused paint layer without transform keys.";
+                origin.tooltip = "Use the pivot as the local origin without moving the artwork. Requires a paused paint layer.";
                 transformBody.Add(detail);
                 refreshTransform = () =>
                 {
@@ -215,7 +215,8 @@ namespace ImmPlayer
                 bool CanMakeOrigin()
                 {
                     var p = owner.pivot;
-                    return CanResetPivot() && !owner.TimelinePreviewActive && !HasPoseKeys() &&
+                    return CanResetPivot() && !owner.TimelinePreviewActive &&
+                        (!HasPoseKeys() || owner.CanEditTimelineChannel(transformLayer, (int)KeyChannel.Transform)) &&
                         owner.timelineData.TryGetValue(transformLayer, out var data) && data.Drawings.Length > 0 &&
                         p.flip == 0 && p.scale == 1 &&
                         (p.tx != 0 || p.ty != 0 || p.tz != 0 || p.qx != 0 || p.qy != 0 || p.qz != 0);
@@ -362,6 +363,8 @@ namespace ImmPlayer
                         for (int i = 0; i < indices.Length; ++i) indices[i] = i;
                         passes.Add(new DrawingPass { Layer = layer, Drawing = handle, Indices = indices });
                     }
+                    if (passes.Count == 0)
+                        throw new InvalidOperationException("No painted strokes to rebase.");
                     owner.RecordTimelineBefore(layer, OriginProperty, passes: passes.ToArray());
                     var edit = owner.historyRecording;
                     var before = edit.Before;

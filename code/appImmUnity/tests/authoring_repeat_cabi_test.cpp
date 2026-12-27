@@ -994,6 +994,45 @@ static void checkSplitHold(const wchar_t * fixture, const Wait & wait)
         ImmAuthoring_LayerGetPivot(doc, layer, &origin) == 0 && origin.tx == newPivot.tx,
         "present drawing coordinate change with geometry");
     requireRepeat(evaluatedDrawing() == edited, "transformed drawing keeps the same handle");
+
+    // Changing a keyed drawing's coordinates must preserve each key * pivot.
+    ImmAuthoringKey poseKey{sizeof(ImmAuthoringKey), 1};
+    poseKey.property = IMM_AUTHORING_ANIM_PROPERTY_TRANSFORM;
+    poseKey.interpolation = IMM_AUTHORING_INTERPOLATION_LINEAR;
+    poseKey.qw = poseKey.scale = 1.0f;
+    for (int i = 0; i < 2; ++i)
+    {
+        poseKey.timeSeconds = i;
+        poseKey.tx = 1.0f + i;
+        requireRepeat(ImmAuthoring_KeySet(doc, layer, &poseKey) == 0, "prepare keyed origin");
+    }
+    present();
+    auto checkOriginKeys = [&](float offset) {
+        for (int i = 0; i < 2; ++i)
+        {
+            ImmAuthoringKey key{sizeof(ImmAuthoringKey), 1};
+            requireRepeat(ImmAuthoring_KeyGet(doc, layer, poseKey.property, i, &key) == 0 &&
+                key.timeSeconds == i && key.interpolation == poseKey.interpolation &&
+                key.tx == 1.0f + i + offset, "keyed origin timing, curve and position");
+        }
+    };
+    for (float shift : {-0.5f, 0.0f})
+    {
+        auto pose = newPose;
+        auto pivot = newPivot;
+        pose.tx += shift;
+        pivot.tx -= shift;
+        requireRepeat(ImmAuthoring_GetRevisions(doc, &colorRevision) == 0 &&
+            ImmAuthoring_DrawingReplaceStrokes(doc, layer, edited, colorRevision.presented, indices, &geometry) == 0 &&
+            ImmAuthoring_LayerSetProperties(doc, layer, &pose) == 0 &&
+            ImmAuthoring_LayerSetPivot(doc, layer, &pivot) == 0, "queue keyed origin and undo");
+        checkOriginKeys(-0.5f - shift);
+        present();
+        checkOriginKeys(shift);
+    }
+    requireRepeat(ImmAuthoring_KeyRemove(doc, layer, poseKey.property, 0.0) == 0 &&
+        ImmAuthoring_KeyRemove(doc, layer, poseKey.property, 1.0) == 0, "remove origin test keys");
+    present();
     checkFrames(split);
     std::puts("[IMM_TRANSFORM_CABI_TEST] pass=1 mixedBrushes=1 hold=1 staleRejected=1");
 

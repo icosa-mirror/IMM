@@ -2251,6 +2251,14 @@ namespace ImmPlayer
                     {
                         pending.mLayer->SetCanonicalTransform(pending.mLayerTransform);
                         pending.mLayer->SetPivot(pending.mLayerPivot);
+                        const auto channel = Layer::AnimProperty::Transform;
+                        if (pending.mTracks.Has(channel))
+                        {
+                            pending.mLayer->ReplaceAnimKeys(channel,
+                                std::move(pending.mTracks.keys[static_cast<unsigned>(channel)]));
+                            pending.mLayer->mEditedTracks |= pending.mTracks.mask;
+                            pending.mLayer->ReevaluateTransformAt(mLastCPUTime, log);
+                        }
                         ++mEvaluationRevision;
                         mSceneEdited = true;
                     }
@@ -3307,8 +3315,7 @@ namespace ImmPlayer
             return -1;
         if (rebase)
         {
-            if (layer->GetType() != Layer::Type::Paint ||
-                layer->GetNumAnimKeys(Layer::AnimProperty::Transform) != 0) return -3;
+            if (layer->GetType() != Layer::Type::Paint) return -3;
             for (const auto & edit : mOpenGeometryEdits)
                 if (edit.mLayerId != layerId) return -7;
         }
@@ -5915,11 +5922,33 @@ namespace ImmPlayer
             {
                 const auto & edit = batch.mLayerPropertyEdits.front();
                 staged.mLayer = iFindAuthoringLayerById(mSequence.GetRoot(), edit.mLayerId);
-                if (!staged.mLayer || staged.mLayer->GetType() != Layer::Type::Paint ||
-                    staged.mLayer->GetNumAnimKeys(Layer::AnimProperty::Transform) != 0)
+                if (!staged.mLayer || staged.mLayer->GetType() != Layer::Type::Paint)
                 {
                     iRejectCommit(batch.mRevision, -3, 0, edit.mLayerId);
                     return;
+                }
+                const auto channel = Layer::AnimProperty::Transform;
+                if (staged.mLayer->GetNumAnimKeys(channel) != 0)
+                {
+                    const auto oldPivot = staged.mLayer->GetPivot();
+                    if (oldPivot.mScale != 1.0 || oldPivot.mFlip != flip3::N ||
+                        edit.mPivot.mScale != 1.0 || edit.mPivot.mFlip != flip3::N)
+                    {
+                        iRejectCommit(batch.mRevision, -3, 0, edit.mLayerId);
+                        return;
+                    }
+                    auto & keys = staged.mTracks.keys[static_cast<unsigned>(channel)];
+                    if (!staged.mLayer->CopyAnimKeys(channel, keys))
+                    {
+                        iRejectCommit(batch.mRevision, -5, 0, edit.mLayerId);
+                        return;
+                    }
+                    // Transform interpolation works on key * pivot. Keep that
+                    // product invariant, including when restoring the old pivot.
+                    const auto offset = oldPivot * invert(edit.mPivot);
+                    for (auto & key : keys)
+                        key.mValue.mTransform = key.mValue.mTransform * offset;
+                    staged.mTracks.mask = 1u << static_cast<unsigned>(channel);
                 }
                 staged.mSetLayerPivot = true;
                 staged.mLayerPivot = edit.mPivot;
