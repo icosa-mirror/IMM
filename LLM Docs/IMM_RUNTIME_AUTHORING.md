@@ -51,7 +51,9 @@ Close a discrepancy after recording the correction and rechecking it.
    In IMM the drawing hand controls size, undo/redo and the gimbal. The
    other hand controls ALT, play, stepping and frame changes. Followed
    grip ownership through panel interaction and two-hand scene movement.
-   See the gimbal and hand-swap checks below for the observed limits.
+   Changes on 27 December cover switching hands on Save, joining
+   constrained drags with a free support hand, and gripping nearby
+   selected keys or their clips. ALT during key retiming remains open.
 2. [x] [Paint and Line](https://quill.art/tutorials_tools.html).
    Traced brush size during drawing, pressure, taper, the moving line
    origin and animated strokes across loop boundaries. ALT changes Paint
@@ -60,7 +62,7 @@ Close a discrepancy after recording the correction and rechecking it.
    replacement to addition and then subtraction. Grab moved selected
    strokes and left neighbours alone. Compared both selection scopes,
    Colorize's 14 blend modes, falloff, thinning and local optimisation.
-4. [ ] [Transform and repeat](https://quill.art/tutorials_transform.html).
+4. [x] [Transform and repeat](https://quill.art/tutorials_transform.html).
    Followed an ALT grip copy through undo, redo and repeated transforms.
    In Quill, animated duplication advanced a single drawing one frame per
    repeat. With strokes from several frames selected, it copied in place
@@ -73,8 +75,9 @@ Close a discrepancy after recording the correction and rechecking it.
    edits and undo, hide it on blank frames and drop unreferenced drawings.
    Undo now keeps the playhead in place. Open-hold deletion remains open.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
-   without ALT. The initial review of recording, interpolation, nesting
-   and working ranges traced IMM source. See the [recording and key
+   without ALT. Checked recording across loops and parent gaps, opacity
+   at release, paused range edits and single-key drags in Quill. IMM
+   corrections are recorded below. ALT key duplication remains open. See the [recording and key
    editing comparisons](#recording-and-key-editing-comparisons) below.
 7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
    and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
@@ -201,9 +204,12 @@ the stated case. No IMM headset run is implied.
 2. [ ] **Delete on an open hold** (`28ebad10`). On a non-looping layer
    with keys at 0 and 5, step to 9. In separate trials, Delete frame and
    Remove key each removed the key at 5. From 0, Next key then stayed
-   at 0. Undo restored the key. IMM disables both actions beyond the last
-   stored frame. The difference affects whether a drawing can be lost.
-   Keep the deletion safeguard under review.
+   at 0. On 27 December repeated with two visibly different painted
+   strokes. Each command replaced the second stroke with the first.
+   Undo restored the second, Redo removed it and the clock stayed at 9.
+   After inserting an extra hold after 5, neither command at 10
+   removed the second stroke. IMM currently guards both beyond the
+   last stored frame. Keep this destructive difference open.
 3. [x] **Frame history after seeking** (`bddf01f1`). In Quill, duplicate
    a drawing at 3 within a hold, rewind to 0, undo and redo. The key
    disappeared and returned while the playhead stayed at 0. The same
@@ -382,7 +388,12 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    selecting all separately on 0, 2 and 4 still found one stroke
    apiece. Selecting the stroke again on 0 and using Delete selection
    removed it. The initial indicator alone does not identify an
-   editable source or copy.
+   editable source or copy. On 27 December a second run showed that
+   gripping the selection's X handle moved its pivot while each of
+   0, 2 and 4 retained a stroke at the original position. The source
+   was not highlighted. IMM keeps a usable source selection on the
+   first publication. Reproducing an apparently empty selection with
+   an active handle remains unresolved.
 3. [x] **History.** Undo at 0 removed the two copies and showed one
    selected element. Redo restored the two copies but showed no
    selection. This happened both at 0 and after stepping to 3 before
@@ -505,13 +516,16 @@ the camera was the target, the panel omitted the pivot commands.
    and after presentation, their times and curves and the reverse
    change. Compiled the editor scripts. Rotating interpolation in
    Quill and the complete gesture in IMM VR remain unverified.
-2. [ ] **Group with a painted child.** Quill showed the command for
+2. [x] **Group with a painted child.** Quill showed the command for
    a group with Sequence on and off. After moving the pivot and
    pressing Make Pivot Origin the button stayed enabled. With Sequence
    off, translate the group, press Make Pivot Origin and then Reset
    Transform. The child returned to its original position. This check
-   did not demonstrate a permanent change of group origin. IMM requires
-   a paint drawing for this command.
+   did not demonstrate a permanent change of group origin. On 27
+   December, moved the pivot, pressed the highlighted command on a
+   sequence group and undid once. Undo reversed the pivot move.
+   The paint child's command disabled itself and had a separate
+   undo step. No group rebase was established. Keep IMM paint-only.
 
 #### Adding a second grip to a gimbal drag
 
@@ -598,7 +612,10 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    again before the grip produced the same result. Next key from
    zero skipped the original positions in both trials.
    IMM samples ALT at grip start to request a copy. The guide supports
-   duplication. These checks leave its exact activation unresolved.
+   duplication. On 27 December, with the panel pinned, gripping
+   transform key 4 with ALT moved it to 6. Releasing ALT just before
+   the grip ended also left no copy. Keep the documented option
+   pending a reproducible example of its activation in Quill.
 
 #### Drawing keys, holds and linked exposures
 
@@ -1148,7 +1165,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    include other depth-writing objects. Painting or drawing lines with an
    active selection keeps the original strokes selected. The new ink stays
    outside the mask. The selection and custom pivot survive undo and redo
-   of the append, including animated strokes and To all.
+   of ordinary painting and animated strokes. Redo of To all clears
+   the selection.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
