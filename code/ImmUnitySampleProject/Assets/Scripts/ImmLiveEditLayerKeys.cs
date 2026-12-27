@@ -432,8 +432,11 @@ namespace ImmPlayer
                 var destination = keys[selected[i]];
                 var key = keys[selected[source]];
                 key.seconds = destination.seconds;
-                // Interpolation belongs to the outgoing interval. Leave the
-                // curve after the selection and gaps containing unselected keys alone.
+                // Transform and opacity carry their curve with the value, even across gaps.
+                if (key.property == (int)KeyChannel.Transform || key.property == (int)KeyChannel.Opacity)
+                    return key;
+
+                // Other channels retain the existing interval-based reversal.
                 key.interpolation = destination.interpolation;
                 if (source > 0 && selected[i + 1] == selected[i] + 1 &&
                     selected[source] == selected[source - 1] + 1)

@@ -661,6 +661,17 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    Redo restored 5. IMM keeps the original keys in its history so
    Undo recovers the overwritten work, including the 87% opacity.
 
+7. [x] **Reverse selected transform and opacity keys.** On 27 December
+   in Quill, Select all on opacity keys at 2, 3, 5 and 8 moved the
+   playhead to 2. Reverse kept those times and reversed the values and
+   curve settings together. The curve from 5 moved to 3 without
+   swapping easing direction. Frame 4 then read 55% between 100%
+   and 49%. Repeating with four distinct curves confirmed the order.
+   Transform keys at 2, 5 and 8 also carried their curves. Selecting
+   only 2 and 8 exchanged their curves and left 5 unchanged.
+   IMM now keeps each selected key's interpolation with its value
+   on both tracks. Other channels retain their earlier rules.
+
 #### Drawing keys, holds and linked exposures
 
 Live Quill comparison on 26 December 2026 at 24 fps, using zero-based
@@ -1507,9 +1518,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects
    the track and seeks its first key. Reverse exchanges the selected values
-   at fixed times. It reverses easing between adjacent selected keys,
-   swapping Ease in and Ease out. Gaps containing unselected keys and the
-   curve after the final selected key retain their interpolation.
+   at fixed times. Each value carries its own interpolation, including
+   the last selected key. Unselected keys remain unchanged.
    Grip moves, ALT copies and range edits check that each destination
    stays in the same parent clip clock. Moving forward or backward across
    a cut is blocked even if the time offsets match. The authored endpoint
