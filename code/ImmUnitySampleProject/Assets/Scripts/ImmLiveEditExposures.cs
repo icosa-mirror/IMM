@@ -18,7 +18,7 @@ namespace ImmPlayer
         }
 
         private void FocusEditedSlot(int layer, int slot, int? activeRow = null, bool seekStart = false,
-            int previousCount = 0, long? editTick = null)
+            int previousCount = 0, long? editTick = null, bool firstPass = false)
         {
             if (slot < 0 || artistPanel == null || selected != (activeRow ?? layer) ||
                 !treeNodes.TryGetValue(layer, out var node) || !timelineData.TryGetValue(layer, out var data) ||
@@ -34,13 +34,20 @@ namespace ImmPlayer
                 if (current != now) PauseAndSeekTimeline(now / (double)SequenceTicksPerSecond);
                 return;
             }
-            if (MapToParentTime(node.Parent, now, out long localNow, out _, out _, out _, out long sampleRoot) &&
+            if (MapToParentTime(node.Parent, now, out long localNow, out _, out _, out long parentRepeat, out long sampleRoot) &&
                 sampleRoot >= 0 && SequenceKeyAt(data, 0, localNow, out var start, out _))
             {
                 long offset = SequenceKeyAt(data, 8, localNow, out var key, out _) ? key.ticks : 0;
                 long step = SequenceTicksPerSecond / data.FrameRate;
                 uint repeat = SequenceKeyAt(data, 7, localNow, out var loop, out _)
                     ? (loop.boolean != 0 ? 0u : 1u) : data.Repeat;
+                if (firstPass)
+                {
+                    // Previous on a repeat seeks the authored drawing key.
+                    if (parentRepeat > sampleRoot) return;
+                    sampleRoot -= parentRepeat;
+                    repeat = 1;
+                }
                 if (TryFocusDrawingTick(sampleRoot, localNow, SequenceTick(start.seconds), offset,
                         step, data.Drawings.Length, previousCount, repeat, slot, out long target) &&
                     TrySampleSequence(node, data, target, out int mapped, out _, out _) && mapped == slot)
@@ -175,15 +182,15 @@ namespace ImmPlayer
 
             private void StepDrawing(int direction)
             {
-                int slot = CurrentSlot(out bool tail);
+                int slot = CurrentSlot(out bool tail, out bool repeated);
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;
                 // From a hold the most recent key starts the current drawing.
-                int target = direction < 0 ? (tail ? slot : slot - 1) : AdjacentDrawing(frames, slot, 1);
+                int target = direction < 0 ? (tail || repeated ? slot : slot - 1) : AdjacentDrawing(frames, slot, 1);
                 if (target < 0) return;
                 // Land on the first exposure, even when stepping back over a long hold.
                 while (target > 0 && frames[target - 1] == frames[target]) target--;
-                owner.Run(() => owner.FocusEditedSlot(owner.selected, target, seekStart: true));
+                owner.Run(() => owner.FocusEditedSlot(owner.selected, target, seekStart: true, firstPass: direction < 0 && repeated));
             }
             private readonly Button rateLabel;
             private bool rateUnavailable, hasPaint;
@@ -420,14 +427,16 @@ namespace ImmPlayer
 
             private int CurrentSlot() => CurrentSlot(out _);
 
-            private int CurrentSlot(out bool tail)
+            private int CurrentSlot(out bool tail) => CurrentSlot(out tail, out _);
+
+            private int CurrentSlot(out bool tail, out bool repeated)
             {
-                tail = false;
+                tail = repeated = false;
                 if (!owner.timelineClockValid || !owner.treeNodes.TryGetValue(owner.selected, out var node) ||
                     !owner.timelineData.TryGetValue(owner.selected, out var data) || data.Drawings.Length == 0)
                     return -1;
                 if (!owner.SampleExposure(node, data, SequenceTick(owner.timelinePlayTime), out int slot,
-                    out _, out _, out var phase)) return -1;
+                    out _, out _, out var phase, out repeated)) return -1;
                 tail = phase == ExposurePhase.Tail;
                 return slot;
             }
@@ -493,7 +502,7 @@ namespace ImmPlayer
                         }
                 }
 
-                int index = CurrentSlot(out bool tail);
+                int index = CurrentSlot(out bool tail, out bool repeated);
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool locked = SelectionLocked;
@@ -534,7 +543,7 @@ namespace ImmPlayer
                 }
                 if (!editingKeys)
                 {
-                    previousDrawing.SetEnabled(ready && (index > 0 || tail));
+                    previousDrawing.SetEnabled(ready && index >= 0 && (index > 0 || tail || repeated));
                     nextDrawing.SetEnabled(ready && index >= 0 && index <= lastChange);
                 }
                 exposure.SetEnabled(editable);

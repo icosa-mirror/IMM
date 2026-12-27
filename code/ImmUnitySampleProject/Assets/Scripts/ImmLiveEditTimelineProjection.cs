@@ -53,13 +53,22 @@ namespace ImmPlayer
         private bool SampleExposure(LayerNode node, TimelineData data, long tick,
             out int slot, out bool held, out long nextChange, out ExposurePhase phase)
         {
+            return SampleExposure(node, data, tick, out slot, out held, out nextChange, out phase, out _);
+        }
+
+        private bool SampleExposure(LayerNode node, TimelineData data, long tick,
+            out int slot, out bool held, out long nextChange, out ExposurePhase phase, out bool repeated)
+        {
+            repeated = false;
             phase = ExposurePhase.FirstPass;
             slot = -1;
             held = false;
             nextChange = long.MaxValue;
             if (node == null || data == null || tick < 0 || data.Drawings.Length == 0) return false;
-            if (!MapToParentTime(node.Parent, tick, out long localTick, out nextChange, out bool frozen)) return false;
+            if (!MapToParentTime(node.Parent, tick, out long localTick, out nextChange, out bool frozen,
+                out long parentRepeat)) return false;
             bool result = SampleDrawing(data, localTick, out slot, out held, out long nextLocal, out phase);
+            repeated = !frozen && (parentRepeat > 0 || phase == ExposurePhase.Repeat);
             if (!frozen) nextChange = Math.Min(nextChange, ProjectChange(tick, localTick, nextLocal));
             else { held = true; phase = ExposurePhase.Tail; }
             return result;

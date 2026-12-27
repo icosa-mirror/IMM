@@ -209,12 +209,13 @@ the stated case. No IMM headset run is implied.
    at 6 using `InsertionSlot + 1`. The earlier check on a single drawing
    established playhead advance only. Frame-block Insert copy and Insert
    link are separate commands.
-5. [ ] **Previous key on repeated drawings** (`48f8d002`, 19 December).
+5. [x] **Previous key on repeated drawings** (`48f8d002`, 19 December).
    Enable looping on two drawing keys at 0 and 1. In two Quill trials
    Previous key from 5 returned to 1. From 4 it returned to 0. Next key
-   from 4 advanced to 5. IMM's `StepDrawing` searches within the current
-   pass, targeting 4 from 5 and finding no earlier slot from 4.
-   This is distinct from the non-looping hold check below.
+   from 4 advanced to 5. IMM now seeks the authored start of the
+   current drawing on a repeat for Previous. Next still moves forward
+   within the pass. Checked the target tick calculation for these
+   examples and compiled the editor scripts on 27 December.
 
 **Confirmed cases and limits**
 
@@ -258,12 +259,12 @@ the child. The ruler shows repeats of its keys at 5 and 8. Start
 each navigation command from the indicated frame independently.
 
 1. [x] **First pass.** Previous key took 3 to 0 and 4 to 3.
-2. [ ] **Second pass.** Previous key took 5, 6 and 7 to 0 and took
+2. [x] **Second pass.** Previous key took 5, 6 and 7 to 0 and took
    8 and 9 to 3. Next key took 6 to 8 and left 8 and 9 unchanged.
-   In IMM, `StepDrawing` and `TryFocusDrawingTick` seek within the
-   current parent pass. For a non-looping child with slots A, A, A,
-   B, Previous from 6 targets 5 and from 9 targets 8. This extends
-   the earlier previous-key discrepancy to a looping ancestor.
+   IMM now subtracts elapsed parent repeats for Previous and checks
+   that the destination resolves to the intended drawing. Verified
+   target ticks for Previous from 6 and 9 and Next from 6. The
+   finite final hold below continues to use its last active pass.
 3. [ ] **After a finite repeat count.** The parent loop control
    established a period, without setting a finite number of repeats.
    In the 30 local version 1 projects, all 169 timeline animations
@@ -1123,11 +1124,12 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Redo return to that occurrence even after scrubbing to a different one.
    Previous Drawing on an open hold returns to the start of its drawing,
    including frame zero on a single-drawing track.
-   Previous and Next Drawing stay in the current loop pass. When an edit
+   On a repeat, Previous Drawing seeks the original drawing key.
+   Next Drawing looks ahead within the current pass. When an edit
    changes the length of the loop, locate the pass using the old frame count
    and the destination using the new count. For playhead frame edits, Undo
-   restores the original tick and Redo uses that same starting point, even
-   after scrubbing or shrinking a loop to one drawing. Only reuse a saved
+   and Redo of Duplicate and Delete frame preserve the playhead.
+   Other edits that restore a saved tick only reuse that
    tick in the timeline where it was recorded. Extending a final hold
    keeps the new key at the playhead, including after a finite repeat.
    From a finite loop's final hold, navigate within the last completed pass.
