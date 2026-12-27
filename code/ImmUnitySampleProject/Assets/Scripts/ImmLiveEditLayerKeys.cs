@@ -926,6 +926,7 @@ namespace ImmPlayer
                         if (snapped >= 0) target = snapped / (double)SequenceTicksPerSecond;
                     }
                 }
+                target = LimitKeyDrag(node, target);
                 if (target == proposedTime) return true;
                 proposedTime = target;
                 long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
@@ -1028,6 +1029,30 @@ namespace ImmPlayer
                 FocusSelectedKeys();
             }
 
+            private bool SingleKeyMove => GripSelectedKeys && !duplicateKey && keySelection.Count == 1;
+
+            // A regular group gates visibility but does not restart its children's
+            // clock. A sequence still owns the clock, including its loop endpoint.
+            private LayerNode KeyClockRow(LayerNode node)
+            {
+                while (node != owner.ScopeNode && node.Parent is LayerNode parent && parent != owner.ScopeNode &&
+                    owner.timelineData.TryGetValue(parent.Info.Id, out var data) && !data.IsTimeline)
+                    node = parent;
+                return node;
+            }
+
+            private double LimitKeyDrag(LayerNode node, double target)
+            {
+                if (!SingleKeyMove || target <= grabbedKey.seconds) return target;
+                var row = KeyClockRow(node);
+                long start = grabbedOriginTick + SequenceTick(grabbedKey.seconds);
+                if (WrapsAt(row, start, 0)) return grabbedKey.seconds;
+                if (KeyTime(row, start, out _, out long origin, out long next) &&
+                    origin == grabbedOriginTick && next < origin + SequenceTick(target) && WrapsAt(row, next, 0))
+                    return (next - origin) / (double)SequenceTicksPerSecond;
+                return target;
+            }
+
             private bool CanShiftKeys(long shift)
             {
                 if (dragRevision != owner.revisions.Presented || movingKeys.Count == 0) return false;
@@ -1041,8 +1066,10 @@ namespace ImmPlayer
                         var source = row.Keys[index];
                         long tick = SequenceTick(source.seconds);
                         long destination = tick + shift;
-                        if (!keySelection.TryGetValue((layer, tick), out long origin) ||
-                            KeyDestinationError(row.Node, destination, origin, tick) != null) return false;
+                        if (!keySelection.TryGetValue((layer, tick), out long origin)) return false;
+                        var clockRow = SingleKeyMove ? KeyClockRow(row.Node) : row.Node;
+                        if (KeyDestinationError(clockRow, destination, origin, tick) != null ||
+                            (clockRow != row.Node && !AuthoredKeyVisible(row.Node, origin, destination))) return false;
                         if (shift == 0 || (!duplicateKey && keySelection.ContainsKey((layer, destination)))) continue;
                         int other = FirstKeyAfter(row.Keys, destination - 1);
                         if (other < row.Keys.Length && SequenceTick(row.Keys[other].seconds) == destination) return false;

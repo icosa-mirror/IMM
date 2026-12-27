@@ -130,12 +130,15 @@ Corrections include the scope of the follow-up check.
    Checked the mapping and submission paths in source. The precise
    pose on re-entry still needs a headset comparison. For paused commands
    see **Flip and Reset Transform outside the working range** below.
-4. [ ] **Key dragging — discrepancy.** In that regular group, Quill
+4. [x] **Single-key dragging.** In that regular group, Quill
    moved a child opacity key from 1:01 to 2:16 across the gap. Dragging
-   past a sequence loop instead put a key at the 2:09 endpoint. IMM's
-   `KeyDestinationError` rejects moves past the first boundary. ALT
-   produced a move in the gap test, but a second copy was not confirmed.
-   Keep ALT copies and range edits open as separate comparisons.
+   past a sequence loop instead put a key at the 2:09 endpoint. IMM
+   VR now checks visible destinations against the enclosing sequence
+   clock and clamps single moves to its loop endpoint. On 27 December
+   ran the editor mapping methods with those frame positions. A move
+   from 25 to 64 passed across hidden frames 41–42, 42 was rejected
+   as a destination and a drag to 72 stopped at 57 on the sequence.
+   ALT copies and range edits remain separate comparisons.
 5. [x] **Direct key edits and history.** With Record off,
    edit an existing key, seek elsewhere, then undo and redo. In Quill the
    playhead stayed at zero for an opacity edit at 2:05. Revisiting the
