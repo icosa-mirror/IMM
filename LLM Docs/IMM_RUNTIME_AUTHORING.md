@@ -170,7 +170,7 @@ the [tools](https://quill.art/tutorials_tools.html),
 which leave several edge cases unspecified.
 
 The observations below come from replaying the gestures in Quill at
-24 fps on 26 December 2026 and comparing them with IMM source. Frame
+24 fps on 26 and 27 December 2026 and comparing them with IMM source. Frame
 numbers are zero-based. Commit IDs identify the code reviewed, including
 cases where the behaviour predates that commit. A match applies only to
 the stated case. No IMM headset run is implied.
@@ -232,8 +232,8 @@ the stated case. No IMM headset run is implied.
    by moving the selection and examining the frames after deselecting.
 4. **Open holds and navigation** (`28ebad10`, `7bdeab8e`). Duplicate
    keyframe on an open hold at 5 made a key at 5. Previous key at 9
-   returned to 5. IMM agrees on this simple hold. This does not test
-   an enclosing sequence held at the end of its last finite repeat.
+   returned to 5. IMM agrees on this simple hold. See **Drawing keys
+   inside a repeating parent** for the nested case.
 5. **Frame stepping** (`4d491126`). Five rapid forward flicks followed
    by two backward flicks on the panel hand landed at 3 from 0.
    Holding forward repeated. This supports counting each flick.
@@ -244,6 +244,28 @@ the stated case. No IMM headset run is implied.
    visible with Monitor, Transform and Tools open. IMM keeps the preview
    while adjusting View. The guide describes paused preview. It does
    not establish IMM's rules for other dialogs or geometry reuse.
+
+**Drawing keys inside a repeating parent**
+
+On 27 December 2026 in Quill, create a sequence with one paint child
+and drawing keys at 0 and 3. Set the parent loop at 5 using the
+[timeline guide](https://quill.art/tutorials_timeline.html). Select
+the child. The ruler shows repeats of its keys at 5 and 8. Start
+each navigation command from the indicated frame independently.
+
+1. [x] **First pass.** Previous key took 3 to 0 and 4 to 3.
+2. [ ] **Second pass.** Previous key took 5, 6 and 7 to 0 and took
+   8 and 9 to 3. Next key took 6 to 8 and left 8 and 9 unchanged.
+   In IMM, `StepDrawing` and `TryFocusDrawingTick` seek within the
+   current parent pass. For a non-looping child with slots A, A, A,
+   B, Previous from 6 targets 5 and from 9 targets 8. This extends
+   the earlier previous-key discrepancy to a looping ancestor.
+3. [ ] **After a finite repeat count.** The parent loop control
+   established a period, without setting a finite number of repeats.
+   In the 30 local version 1 projects, all 169 timeline animations
+   with positive duration had a zero maximum repeat count. Neither
+   check exercises the held final pass handled by `7bdeab8e`. The
+   navigation difference above occurs while playback still repeats.
 
 **Transfers under an animated parent**
 
