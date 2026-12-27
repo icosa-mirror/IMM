@@ -200,15 +200,18 @@ the stated case. No IMM headset run is implied.
    Redo. IMM now focuses the result of Duplicate and Delete frame
    only on initial publication. Reviewed both replay paths and compiled
    the scripts on 27 December. Make Unique requires a separate check.
-4. [ ] **Animated duplication on an open hold** (`67658331`, 20 December,
+4. [x] **Animated duplication on an open hold** (`67658331`, 20 December,
    shared insertion code touched by `56bea097`). Start with one drawing
    at 0, select its stroke, enable Animate duplicate transform selection,
    step to 5 and ALT-grip a copy. Quill advanced to 6. Rewind and use
    Next key twice. Both times it landed at 1, where the transformed copy
-   began. Undo and Redo from 3 stayed at 3. IMM inserts the new drawing
-   at 6 using `InsertionSlot + 1`. The earlier check on a single drawing
-   established playhead advance only. Frame-block Insert copy and Insert
-   link are separate commands.
+   began. Undo and Redo from 3 stayed at 3. On 27 December a second
+   copy at 6 added key 2 and stayed at 6. Starting on key 2 instead
+   advanced to 3. On another layer with keys at 0 and 2, duplicating
+   at 6 added key 3 without moving the cursor. IMM now inserts after
+   the sampled slot and separates cursor movement from placement.
+   Reviewed the insertion and replay paths and compiled the scripts.
+   Frame-block Insert copy and Insert link remain separate commands.
 5. [x] **Previous key on repeated drawings** (`48f8d002`, 19 December).
    Enable looping on two drawing keys at 0 and 1. In two Quill trials
    Previous key from 5 returned to 1. From 4 it returned to 0. Next key
@@ -1272,11 +1275,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Auto select can target a layer or group or stay
    off. Follow the [transform workflow](https://quill.art/tutorials_transform.html)
    for ALT grip. Animate duplicates adds a drawing on the selected
-   strokes' source layer, even when a different row is active. Each copy
-   inserts one frame immediately after the playhead. On an open hold,
-   extend the last drawing through the playhead before placing the copy.
-   Undo returns to the exact source time, including when the source
-   layer is different from the active row. Later stored holds keep
+   strokes' source layer, even when a different row is active. Insert
+   immediately after the sampled slot. Beyond the stored frames, the
+   first copy on a static layer advances the playhead once. Subsequent
+   copies extend the animation without padding the gap. Undo and Redo
+   preserve the playhead. Later stored holds keep
    their original drawing and move one frame later. Selections
    spanning several drawings copy in place on each source and keep the
    playhead fixed. Undoing a grip copy, animated duplicate or To frame

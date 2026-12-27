@@ -875,7 +875,7 @@ namespace ImmPlayer
                 int source = hits.Layer;
                 if (!owner.canSavePaint || !owner.treeNodes.TryGetValue(source, out var node) ||
                     !owner.timelineData.TryGetValue(source, out var data) ||
-                    !owner.TrySampleSequence(node, data, SequenceTick(owner.timelinePlayTime), out int slot, out _, out _) ||
+                    !owner.SampleExposure(node, data, SequenceTick(owner.timelinePlayTime), out int slot, out _, out _, out var phase) ||
                     !selectedDrawings.ContainsKey(data.Drawings[slot]))
                 {
                     Notice("Select strokes on a visible paint drawing.");
@@ -890,11 +890,20 @@ namespace ImmPlayer
                         throw new InvalidOperationException("The selected drawing changed.");
                     RememberCopySource(edit);
                     var frames = edit.Before.Frames;
-                    // Each animated copy advances one frame, even within a hold.
-                    int destination = owner.InsertionSlot(source, data, slot) + 1;
-                    if (Math.Max(frames.Length, destination) >= 1_000_000)
+                    // Open holds do not add stored frames between animated copies.
+                    int destination = slot + 1;
+                    if (frames.Length >= 1_000_000)
                         throw new InvalidOperationException("The copy would exceed the one-million-frame sequence limit.");
-                    edit.FrameOrigin = owner.FrameEditOrigin(extendedHold: destination > slot + 1);
+                    edit.FocusOnPublishOnly = true;
+                    edit.FrameOrigin = owner.FrameEditOrigin();
+                    if (phase == ExposurePhase.Tail)
+                    {
+                        // A static layer advances once. Further copies extend the
+                        // sequence under the stationary playhead until it catches up.
+                        if (frames.Length == 1 && data.FrameRate > 0)
+                            edit.ResultKeyTime = owner.timelinePlayTime + 1.0 / data.FrameRate;
+                        else edit.KeepPlaybackOnPublish = true;
+                    }
                     var placement = ToSelection(source);
                     var motion = placement.inverse * local * placement;
                     var strokes = new Stroke[hits.Count];
