@@ -96,8 +96,8 @@ The [timeline guide](https://quill.art/tutorials_timeline.html) describes
 recording, grip moves and ALT duplication. The comparisons below use direct
 observations in Quill at 24 fps and a review of the IMM editor source.
 Times use seconds and frames, so 2:09 means two seconds and nine frames.
-The six changes originated from IMM implementation assumptions. The checks
-below establish which behaviours differ. They do not mark fixes complete.
+The six checks below distinguish app observations from IMM choices.
+Corrections include the scope of the follow-up check.
 
 1. [ ] **Scene loops and working ranges — discrepancy.** With Record on,
    hold one transform grip through a root Loop marker. Quill wrote keys
@@ -105,12 +105,14 @@ below establish which behaviours differ. They do not mark fixes complete.
    Repeating with a working range also wrote keys after the wrap. In IMM,
    `TakeEnded` stops on a cycle change or a backwards playhead jump.
    The skipped-cycle case has no separate Quill observation.
-2. [ ] **Opacity holds and drags — discrepancy.** On a fresh child layer,
+2. [x] **Opacity holds and drags.** On a fresh child layer,
    hold opacity at 35% during playback from 0:13 through 2:06 and release.
    Quill's Next Key found one key at 2:07. A subsequent drag from 18% to
    80% added one key at 4:20. Holding across a working-range wrap and
-   releasing at 68% added a key on the new pass. IMM's
-   `UpdateOpacityRecording` samples the held value every animation frame.
+   releasing at 68% added a key on the new pass. On 27 December IMM
+   changed to preview opacity until release and write a single key
+   at the current authored time, including after a wrap. Checked
+   cancellation, revision and release paths and compiled the scripts.
    Quill recorded a moving transform grip frame by frame.
 3. [ ] **Nested recording — discrepancy.** Hold a transform grip across
    a parent sequence's loop at 2:07. Removing the loop in Quill revealed
@@ -134,10 +136,9 @@ below establish which behaviours differ. They do not mark fixes complete.
    On 27 December removed the replay seek from these two direct edits.
    Checked the history paths and compiled the scripts. Recorded takes
    and key retiming retain their own replay policies.
-6. [ ] **Same-frame opacity input — IMM implementation choice.**
-   `RecordSample` lets live input replace a synthetic held sample in
-   the same frame. The observed Quill slider gestures produced a single
-   release key. They establish no corresponding event-order rule.
+6. [x] **Same-frame opacity input.** Removing synthetic held samples
+   also removed the IMM-specific event ordering rule. The release key
+   uses the last slider value.
 
 See **Adding a second grip to a gimbal drag** and **Make Pivot Origin
 on keyed layers and groups** for the live transform comparisons.
@@ -1384,9 +1385,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    matching time offsets. Paused Reset and Flip can set keys outside
    the playback range. A new scene loop ends the take
    even if playback skips a full cycle between samples. A paused take
-   updates one key. Holding the opacity slider still continues recording
-   the held value through release without requiring pointer movement.
-   A slider move in the same frame takes precedence over that held value.
+   updates one key. Opacity drags preview the value until release
+   and set one key at release, even when playback crosses a loop.
    Recording over an existing end key preserves its outgoing easing.
    Undo and redo seek to the take in scene time. Direct edits to an
    existing transform or opacity key leave the playhead where it is
@@ -1439,7 +1439,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Rec sits beside Play
    in VR. Rec stays armed across layer changes and gestures. Grip a transform
    target or drag opacity in the layer row. Paused gestures set one key at
-   the playhead. Play records a continuous take. Release leaves playback
+   the playhead. Play records continuous grip motion. Release leaves playback
    unchanged. The last sample survives and the take replaces prior keys within
    the recorded interval on that channel. Check that returning to painting restores the
    intended layer, drawing and tool.

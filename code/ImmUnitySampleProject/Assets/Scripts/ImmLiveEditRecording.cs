@@ -18,7 +18,6 @@ namespace ImmPlayer
             private ulong recordRevision, recordCycle;
             private readonly List<N.Key> recordedKeys = new();
             private N.Key lastRecordSample;
-            private bool heldOpacityFrame;
 
             private bool CanToggleRecording()
             {
@@ -52,7 +51,7 @@ namespace ImmPlayer
                 recordButton.EnableInClassList("primary", armed);
                 recordButton.text = armed ? "REC" : "Rec";
                 opacityTick = keyTick = -1;
-                if (armed) Notice("Drag opacity or grip a transform target. Play for continuous recording.");
+                if (armed) Notice("Release opacity to key it. Grip a transform target to record motion.");
             }
 
             private bool CanRecord(KeyChannel property) => recordArmed && Ready && owner.IsRootScope &&
@@ -65,7 +64,11 @@ namespace ImmPlayer
                 if (IsSpatial) recordButton.SetEnabled(CanToggleRecording());
                 if (opacityLayer >= 0)
                 {
-                    if (recordArmed) UpdateOpacityRecording();
+                    if (recordArmed && !OpacityTakeValid)
+                    {
+                        waitForOpacityRelease = true;
+                        FinishOpacityRecording(false);
+                    }
                     return;
                 }
                 bool valid = owner.timelineData.TryGetValue(owner.selected, out var data) &&
@@ -158,25 +161,17 @@ namespace ImmPlayer
                 poseHint.text = $"REC    F{FrameAt(PlayheadTime)}";
             }
 
-            private void RecordSample(N.Key key, bool heldOpacity = false)
+            private void RecordSample(N.Key key)
             {
-                // Keep the first sample of each frame and remember the actual
-                // endpoint so even a gesture within one frame retains its result.
+                // Keep the first sample per frame and the actual end pose.
                 lastRecordSample = key;
                 int last = recordedKeys.Count - 1;
                 if (last < 0 || recordedKeys[last].seconds != key.seconds)
-                {
                     recordedKeys.Add(key);
-                    heldOpacityFrame = heldOpacity;
-                }
-                else if (heldOpacityFrame && !heldOpacity)
-                {
-                    // Pointer events can arrive after the timeline update. The
-                    // first real input for this frame supersedes its held value.
-                    recordedKeys[last] = key;
-                    heldOpacityFrame = false;
-                }
             }
+
+            private bool OpacityTakeValid => owner.selected == opacityLayer && Ready &&
+                owner.timelineClockValid && owner.revisions.Presented == recordRevision;
 
             private int opacityLayer = -1;
 
@@ -210,48 +205,18 @@ namespace ImmPlayer
                     }
                     opacityLayer = owner.selected;
                 }
-                UpdateOpacityRecording(amount);
-            }
-
-            // A stationary slider may receive no move events for many animation frames.
-            private void UpdateOpacityRecording(float? input = null)
-            {
-                bool valid = owner.selected == opacityLayer && Ready && owner.timelineClockValid;
-                if (!valid || TakeEnded())
-                {
-                    waitForOpacityRelease = true;
-                    FinishOpacityRecording(valid);
-                    return;
-                }
-                if (!input.HasValue)
-                {
-                    if (PlayheadTick == lastRecordTick) return;
-                    lastRecordTick = PlayheadTick;
-                    var held = lastRecordSample;
-                    held.seconds = RecordingTime();
-                    RecordSample(held, heldOpacity: true);
-                    return;
-                }
-                float amount = input.Value;
-                if (!owner.document.SetLayerOpacity(opacityLayer, amount))
+                if (!OpacityTakeValid || !owner.document.SetLayerOpacity(opacityLayer, amount))
                 {
                     waitForOpacityRelease = true;
                     FinishOpacityRecording(false);
                     return;
                 }
-                lastRecordTick = PlayheadTick;
                 SetFade(amount);
                 fadeLabel.text = $"REC {amount * 100:0}%";
-                RecordSample(new N.Key
-                {
-                    size = 80, version = 1, property = (int)KeyChannel.Opacity,
-                    seconds = RecordingTime(), interpolation = 1, value = amount
-                });
             }
 
             private void ReleaseOpacity(bool commit)
             {
-                if (commit && recordArmed && opacityLayer >= 0) UpdateOpacityRecording();
                 waitForOpacityRelease = false;
                 if (!recordArmed && opacityLayer >= 0)
                 {
@@ -293,11 +258,24 @@ namespace ImmPlayer
             {
                 if (opacityLayer < 0) return;
                 int layer = opacityLayer;
+                bool write = commit && OpacityTakeValid;
                 opacityLayer = -1;
                 owner.document?.ClearLayerOpacityOverride(layer);
                 opacityTick = -1;
-                if (commit && recordedKeys.Count > 0 && owner.selected == layer)
-                    SubmitRecording(layer, KeyChannel.Opacity);
+                if (!write) return;
+
+                // The slider previews throughout the drag. Only its release
+                // writes a key, using the parent clock on the current pass.
+                long tick = CurrentKeyTick(out recordOrigin);
+                if (tick < 0) { Notice("Move the playhead inside the parent clip"); return; }
+                double seconds = tick / (double)SequenceTicksPerSecond;
+                RecordSample(new N.Key
+                {
+                    size = 80, version = 1, property = (int)KeyChannel.Opacity,
+                    seconds = Playing ? FrameAt(seconds) / (double)owner.timelineFrameRate : seconds,
+                    interpolation = 1, value = fadeAmount
+                });
+                SubmitRecording(layer, KeyChannel.Opacity);
             }
 
             private void SubmitRecording(int layer, KeyChannel track)
