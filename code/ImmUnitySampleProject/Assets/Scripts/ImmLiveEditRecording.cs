@@ -96,9 +96,9 @@ namespace ImmPlayer
                     SequenceKeyAt(data, property, tick, out key, out _) && SequenceTick(key.seconds) == tick;
             }
 
-            private bool BeginTake()
+            private bool BeginTake(bool pausedCommand = false)
             {
-                if (!owner.IsRootScope || (loopRange &&
+                if (!owner.IsRootScope || (!pausedCommand && loopRange &&
                     (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)))
                 {
                     Notice("Start inside the work range");

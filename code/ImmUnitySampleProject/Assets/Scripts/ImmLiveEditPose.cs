@@ -250,7 +250,7 @@ namespace ImmPlayer
                 }
                 if (recordArmed)
                 {
-                    if (!BeginTake()) return;
+                    if (!BeginTake(pausedCommand: !Playing)) return;
                     SamplePose(result);
                     SubmitRecording(transformLayer, KeyChannel.Transform);
                 }

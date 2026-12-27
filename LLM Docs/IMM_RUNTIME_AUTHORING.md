@@ -144,7 +144,7 @@ on keyed layers and groups** for the live transform comparisons.
 
 #### Flip and Reset Transform outside the working range
 
-1. [ ] **Paused recording discrepancy.** In Quill on 26 December 2026
+1. [x] **Paused Flip and Reset Transform.** In Quill on 26 December 2026
    set In to 2 and Out to 8 at 24 fps. With looping off, playback
    stopped at 8. Enable [Loop range playback](https://quill.art/media/tutorials_timeline/timeline_options.png)
    and confirm playback continues through multiple passes. Pause on a
@@ -156,9 +156,10 @@ on keyed layers and groups** for the live transform comparisons.
 2. **IMM source.** The record path for these commands in
    `ImmLiveEditPose.cs` has called `BeginTake` since 17 December
    (`d10a0227`). The range check in `ImmLiveEditRecording.cs`
-   (`5fc35e95`, 26 December) rejects all four edits with the loop
-   active. The result concerns discrete paused commands. It does not
-   establish how a continuous grip should be split into undo steps.
+   (`5fc35e95`, 26 December) rejected all four edits with looping on.
+   On 27 December paused Flip and Reset bypass the playback range
+   check. Reviewed the shared command path. Root scope and valid
+   parent time are still required.
 
 #### Selection and frame editing comparisons
 
@@ -1380,8 +1381,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    A take starts at the playhead, even between frames. During playback it
    samples once per frame and ends at the work range boundary, a parent
    clip cut, repeat or clock change, even when successive clips have
-   matching time offsets. Reset and flip respect the same recording range
-   as a grip or opacity drag. A new scene loop ends the take
+   matching time offsets. Paused Reset and Flip can set keys outside
+   the playback range. A new scene loop ends the take
    even if playback skips a full cycle between samples. A paused take
    updates one key. Holding the opacity slider still continues recording
    the held value through release without requiring pointer movement.
