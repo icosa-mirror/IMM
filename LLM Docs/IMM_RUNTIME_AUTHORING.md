@@ -216,9 +216,13 @@ the stated case. No IMM headset run is implied.
    happened for Delete frame after rewinding.
    On a two-drawing loop, deleting at 5
    and moving to 3 before Undo also left Quill at 3 through Undo and
-   Redo. IMM now focuses the result of Duplicate and Delete frame
+   Redo. On 27 December, inserted a blank at 5 and stepped to 2
+   before Undo and Redo. Both stayed at 2. In separate trials at 5,
+   Remove key and Insert frame before left the cursor at 5 and Insert
+   frame after advanced to 6. After rewinding, Undo and Redo of each
+   stayed at 0. IMM now focuses the result of these playhead commands
    only on initial publication. Reviewed both replay paths and compiled
-   the scripts on 27 December. Make Unique requires a separate check.
+   the scripts. Make Unique requires a separate check.
 4. [x] **Animated duplication on an open hold** (`67658331`, 20 December,
    shared insertion code touched by `56bea097`). Start with one drawing
    at 0, select its stroke, enable Animate duplicate transform selection,
@@ -1186,7 +1190,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Next Drawing looks ahead within the current pass. When an edit
    changes the length of the loop, locate the pass using the old frame count
    and the destination using the new count. For playhead frame edits, Undo
-   and Redo of Duplicate and Delete frame preserve the playhead.
+   and Redo of Blank, Duplicate, Insert before/after, Remove key and
+   Delete frame preserve the playhead.
    Other edits that restore a saved tick only reuse that
    tick in the timeline where it was recorded. Extending a final hold
    keeps the new key at the playhead, including after a finite repeat.
