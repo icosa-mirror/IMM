@@ -73,12 +73,13 @@ Close a discrepancy after recording the correction and rechecking it.
    In Quill, inserting a blank and stepping back revealed the original
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
-   Undo now keeps the playhead in place. Open-hold deletion remains open.
+   Undo and Redo now keep the playhead in place. The open-hold
+   deletion safeguard still differs from Quill.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. Checked recording across loops and parent gaps, opacity
    at release, paused range edits and single-key drags in Quill. IMM
-   corrections are recorded below. ALT key duplication remains open. See the [recording and key
-   editing comparisons](#recording-and-key-editing-comparisons) below.
+   ALT key duplication remains open. See the [recording and key
+   editing comparisons](#recording-and-key-editing-comparisons).
 7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
    and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
    retain lens settings. Cameras now behave as leaves in the layer tree
@@ -1269,16 +1270,19 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    including selected strokes already there. Other layers use their current
    placement. To all copies strokes from every selected source into each
    distinct drawing of the active layer, skipping only that drawing's own
-   selected strokes. The original selection remains active after To all,
-   including undo and redo. To frame, To all, Paste and Paste all reject
+   selected strokes. IMM keeps the original selection on To all and
+   Undo, and clears it on Redo. See the Copy selection to all frames
+   comparison for the first-publication difference.
+   To frame, To all, Paste and Paste all reject
    copies over the undo budget before changing the drawing or clearing
    the existing history.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
    Set source, then Insert copy on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.
    Both start one frame after the playhead. On an open hold they extend
-   the last drawing through the gap. Timing edits, frame blocks and
-   animated duplicates remember the playhead's loop pass for Undo and Redo.
+   the last drawing through the gap. Timing edits and frame blocks
+   remember the playhead's loop pass for Undo and Redo. Animated
+   duplicate keeps the current playhead on replay.
    Whole-layer commands that keep the playhead fixed still do so.
    In the [Selection tool](https://quill.art/tutorials_tools.html), All frames
    and All layers work independently. Changing either scope preserves
