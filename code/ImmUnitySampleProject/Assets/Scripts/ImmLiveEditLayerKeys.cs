@@ -969,7 +969,7 @@ namespace ImmPlayer
                         if (snapped >= 0) target = snapped / (double)SequenceTicksPerSecond;
                     }
                 }
-                target = LimitKeyDrag(node, target);
+                target = LimitKeyDrag(target);
                 if (target == proposedTime) return true;
                 proposedTime = target;
                 long shift = SequenceTick(target) - SequenceTick(grabbedKey.seconds);
@@ -1095,11 +1095,22 @@ namespace ImmPlayer
                 {
                     var keys = row.Keys;
                     var indices = row.Indices;
+                    var clockRow = KeyClockRow(row.Node);
                     for (int i = 0; i < indices.Count; ++i)
                     {
                         int index = indices[i];
                         long tick = SequenceTick(keys[index].seconds);
                         long origin = keySelection[(row.Node.Info.Id, tick)];
+                        // The last selected key in a sequence can reach its loop
+                        // endpoint, but cannot pull the selection into another pass.
+                        if (i == indices.Count - 1 && clockRow != owner.ScopeNode && clockRow.Parent != owner.ScopeNode)
+                        {
+                            long start = origin + tick;
+                            if (WrapsAt(clockRow, start, 0)) maximumKeyShift = 0;
+                            else if (KeyTime(clockRow, start, out _, out long mappedOrigin, out long next) &&
+                                mappedOrigin == origin && next != long.MaxValue && WrapsAt(clockRow, next, 0))
+                                maximumKeyShift = System.Math.Min(maximumKeyShift, next - start);
+                        }
                         long earliest = System.Math.Max(0, -origin);
                         if (index > 0 && (i == 0 || indices[i - 1] != index - 1))
                             earliest = System.Math.Max(earliest, SequenceTick(keys[index - 1].seconds) + frame);
@@ -1117,22 +1128,12 @@ namespace ImmPlayer
                 maximumKeyShift = System.Math.Max(0, maximumKeyShift);
             }
 
-            private double LimitKeyDrag(LayerNode node, double target)
+            private double LimitKeyDrag(double target)
             {
-                if (SpatialTransformOrOpacityKeys && !duplicateKey)
-                {
-                    long startTick = SequenceTick(grabbedKey.seconds);
-                    long shift = System.Math.Clamp(SequenceTick(target) - startTick, minimumKeyShift, maximumKeyShift);
-                    target = (startTick + shift) / (double)SequenceTicksPerSecond;
-                }
-                if (!SingleKeyMove || target <= grabbedKey.seconds) return target;
-                var row = KeyClockRow(node);
-                long start = grabbedOriginTick + SequenceTick(grabbedKey.seconds);
-                if (WrapsAt(row, start, 0)) return grabbedKey.seconds;
-                if (KeyTime(row, start, out _, out long origin, out long next) &&
-                    origin == grabbedOriginTick && next < origin + SequenceTick(target) && WrapsAt(row, next, 0))
-                    return (next - origin) / (double)SequenceTicksPerSecond;
-                return target;
+                if (!SpatialTransformOrOpacityKeys || duplicateKey) return target;
+                long start = SequenceTick(grabbedKey.seconds);
+                long shift = System.Math.Clamp(SequenceTick(target) - start, minimumKeyShift, maximumKeyShift);
+                return (start + shift) / (double)SequenceTicksPerSecond;
             }
 
             private bool CanShiftKeys(long shift)

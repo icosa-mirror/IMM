@@ -712,6 +712,23 @@ from moving keys on a paint layer starting at zero.
    the active selection on these VR edits. Reviewed the history and
    refresh paths and compiled the Unity scripts.
 
+5. [x] **Sequence loop.** In Quill set a sequence to loop at 5,
+   add transform keys at 1 and 3 on a new paint child, then select
+   both. Dragging right past the loop stopped at 3 and 5. Next key
+   from zero visited 3 and then 5. Grabbing the later key on a fresh
+   child gave the same positions. IMM now limits the shift using the
+   last selected key on each row. Checked the shift calculation with
+   a five-frame loop and compiled the editor scripts. On the second
+   Quill trial Undo showed just the endpoint marker, so this comparison
+   covers the move only. IMM retains both keys for Undo.
+6. [ ] **Snapping to other tracks.** With frame snapping off, put a
+   transform key at 4 on a second visible layer. Repeating a short
+   grip drag on the first layer with snapping to other spans or keys
+   on and off left the pair near 3.7 and 6.7 both times. The same
+   comparison nearer 4 also gave matching positions. This establishes
+   neither an attraction distance nor which other tracks qualify.
+   IMM's existing item snapping remains unchanged.
+
 #### Drawing keys, holds and linked exposures
 
 Live Quill comparison on 26 December 2026 at 24 fps, using zero-based
