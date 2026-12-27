@@ -581,13 +581,13 @@ those commands on a new paint layer.
    3 and 6 to 4 and 7 and left the playhead at 3. After Undo, Insert
    frame after at 3 kept key 3, moved key 6 to 7 and advanced to 4.
    The IMM frame table operations agree in these cases.
-3. [ ] **Loop with one drawing.** On a fresh layer with one painted
+3. [x] **Loop with one drawing.** On a fresh layer with one painted
    key, press Loop, then add a blank key. Quill repeated the drawings.
    On a fresh layer without that press, adding the blank key left the
-   sequence unrepeated until Loop was pressed. IMM disables the Loop
-   button for a one-slot track (`ImmLiveEditExposures.cs`, condition
-   `track.Drawings.Length > 1`). This is separate from checking whether
-   a particular Loop key is writable in `980a2560`.
+   sequence unrepeated until Loop was pressed. IMM now allows Loop
+   on a single editable slot. On 27 December checked the command
+   path through `TogglePaintLoop`, including the existing guard
+   for a read-only Loop key in `980a2560`.
 4. [ ] **Make Unique** (`202d350b`, 15 December). IMM isolates one
    shared slot and leaves subsequent slots referencing the original.
    Quill's Duplicate keyframe changed the rest of the hold in case 1.

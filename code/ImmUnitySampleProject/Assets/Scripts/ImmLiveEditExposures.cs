@@ -555,7 +555,7 @@ namespace ImmPlayer
                 unique.SetEnabled(editable && !tail && links > 1 && owner.canSavePaint);
                 removeKey.SetEnabled(editable && !tail && index > 0 && !IsHeldFrame(track.Drawings, index));
                 remove.SetEnabled(editable && !tail && track.Drawings.Length > 1);
-                bool canLoop = editable && track.Drawings.Length > 1;
+                bool canLoop = editable;
                 bool looping = index >= 0 && track.Repeat == 0;
                 if (index >= 0 && track.Keys.TryGetValue(7, out var loopKeys) && loopKeys.Length > 0 &&
                     owner.treeNodes.TryGetValue(owner.selected, out var paint) &&
