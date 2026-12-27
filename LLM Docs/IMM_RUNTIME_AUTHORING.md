@@ -218,7 +218,8 @@ the stated case. No IMM headset run is implied.
    with the trigger to place the pivot off the stroke. Colorize, Thicken
    and a low-strength eraser pass left the pivot in place on returning
    to Selection, including after Undo and Redo. IMM agrees on these
-   cases. Subdivision and complete erasure remain separate.
+   cases. See **Erasing selected strokes completely** for the effect
+   of removing a stroke. Subdivision is a separate comparison.
 2. **Move and Copy to new layer** (`4f1024c5`, `4f40715c`). On a static
    drawing, both commands selected a new destination row. Undo removed
    that row and returned to the source. Redo recreated the destination.
@@ -244,6 +245,33 @@ the stated case. No IMM headset run is implied.
    visible with Monitor, Transform and Tools open. IMM keeps the preview
    while adjusting View. The guide describes paused preview. It does
    not establish IMM's rules for other dialogs or geometry reuse.
+
+**Erasing selected strokes completely**
+
+The [Quill eraser guide](https://quill.art/tutorials_tools.html)
+distinguishes fading points from removing an entire stroke. The
+selection and pivot results below come from Quill on 27 December 2026.
+Use full eraser strength and sweep beyond both ends of the stroke.
+
+1. [ ] **Last selected stroke.** Move the pivot off the stroke and
+   erase it. Undo restored the stroke with no selection or selection
+   gimbal. Redo removed it again. This agrees with the separate
+   Delete selection observation above. IMM restores the pre-erase
+   selection on Undo.
+2. [ ] **One of two selected strokes.** Place the pivot above the
+   pair and erase the left stroke. Quill kept one selected stroke
+   and the offset pivot. Undo restored the left stroke without adding
+   it to the selection. Redo removed it again. After another Undo,
+   dragging the selection down moved only the right stroke. The
+   offset pivot remained in place through the history operations.
+
+In IMM, `SweepSelection` and `RestoreStrokeSelection` in
+`ImmLiveEditPointSweep.cs` retain the full original set for Undo
+(`56efb6d6`). The pivot rule in `1bf8c96f` retains the prior pivot for
+an eraser pass only when no strokes are deleted. On deletion with
+survivors, `UpdateSelectionMesh` centres their pivot. These are two
+distinct differences. The checks cover the Erase tool on one drawing,
+not quick erase or a selection spanning multiple layers.
 
 **Selection after Copy selection to current frame**
 
