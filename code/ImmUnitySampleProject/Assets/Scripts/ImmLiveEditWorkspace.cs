@@ -102,8 +102,7 @@ namespace ImmPlayer
                     var rig = view.transform.parent;
                     bool left = ImmWorkspaceNavigation.ReadGrip(XRNode.LeftHand, rig, out var a, out float ls);
                     bool right = ImmWorkspaceNavigation.ReadGrip(XRNode.RightHand, rig, out var b, out float rs);
-                    // A constrained gimbal grip stays with the tool hand even
-                    // if the other grip joins. Free two-hand scaling uses span.
+                    // Use the drawing stick for handles. Two-hand transforms use span.
                     float stick = left && (!right || leftHanded) ? ls : rs;
                     if ((navigation.Grabbing || artistPanel == null ||
                         !artistPanel.RouteGrip(left, a, right, b, stick)) &&

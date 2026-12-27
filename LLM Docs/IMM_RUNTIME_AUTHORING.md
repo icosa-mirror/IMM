@@ -505,20 +505,24 @@ stroke, another stroke as a fixed reference and the right drawing hand.
    horizontally and then 6 cm vertically. The selection followed X
    and ignored the vertical movement. This established the constraint
    before testing the second grip.
-2. [ ] **Two grips.** Keep the drawing hand still, add the other grip
+2. [x] **Two grips.** Keep the drawing hand still, add the other grip
    and move that hand away and back, then closer and back. The selected
    stroke grew and shrank, returning to its original size at the starting
    separation. Its angle also changed. The reference stroke stayed fixed.
    Releasing the second grip restored X-only motion for the same drag.
-   IMM's `RouteGrip` in `ImmLiveEditGimbal.cs` discards the second
-   grip while a handle is active (`3649c2c1`, 16 December).
-   `fb7e9176` on 26 December changed which stick IMM reads. The
-   observed scale change required no stick input. Whether Quill also
-   accepts either stick during that transition remains unverified.
-3. [ ] **Visibility.** Quill hid the manipulator during this X drag
-   and showed it again on release. IMM's `DrawGimbal` continues to
-   draw the active handle frame. This check covers the X arrow on a
-   selection. Layer handles, planes and rings were not exercised.
+   Repeated on 27 December with the same hand paths. With the panel
+   attached and visible the second grip had no effect. Pinned or hidden,
+   the second hand scaled and rotated the selection without stick input.
+   Also confirmed the transition on a paint layer with the panel hidden.
+   IMM now uses the two-hand transform while the support hand is free,
+   then resumes the constraint from the resulting pose. Reviewed the
+   shared preview and single commit path. Check the transition in IMM VR,
+   including which stick, if any, Quill accepts with both grips held.
+3. [x] **Visibility.** Quill hid the manipulator during the X drag
+   and showed it again on release. Confirmed on selection X and Y
+   and layer X on 27 December. IMM skips drawing during object grips
+   and retains the trigger pivot preview. Planes and rings share this
+   code but were not individually tested in Quill.
 
 #### Timeline grip targets
 
@@ -696,8 +700,9 @@ controls and artwork. Keep items open until the interaction is verified.
    then release ALT just before the next grip. Switching hands or leaving
    Story Preview requires centring the frame stick before editing again.
    Timeline grip drags suppress frame shortcuts until release.
-   With both grips down on a selection, a constrained gimbal drag uses
-   the drawing hand's stick for scale. A free grip uses the hand span.
+   With the panel pinned or hidden, join a gimbal drag with the second
+   grip, change hand separation, then release it and resume the drag.
+   With the panel mounted and visible, check the original constraint.
    The non-dominant trigger remains available for multi-selecting keys
    while the drawing hand taps a pinned timeline.
    VR Settings switches the drawing hand, moves the attached panel to
@@ -1328,7 +1333,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Grip the centre sphere for a free transform, even with a repositioned
    pivot. The same Translate, Rotate and Scale settings apply. Resize with
    the gripping hand's stick or by moving both hands together or apart.
-   Dragging an axis, plane or ring keeps the constrained gimbal visible.
+   The gimbal also hides during handle drags and returns on release.
    Targeting a layer keeps the current track open. With playback paused and recording off, grip
    at a transform key to edit just that pose. Between keys, the same motion
    offsets every transform key together in one undo step, preserving timing

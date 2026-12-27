@@ -208,6 +208,7 @@ namespace ImmPlayer
         }
         internal static Vector3 TipPosition(Pose aim) => aim.position + aim.forward * 0.05f;
         internal bool TouchingPanel => contact.HasValue;
+        internal bool SupportHandFree => hidden || Pinned;
         private bool movingPanel;
         private bool supportGrip;
         private Pose? supportAim;

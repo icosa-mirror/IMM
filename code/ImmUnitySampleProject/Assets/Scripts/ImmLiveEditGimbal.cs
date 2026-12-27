@@ -40,6 +40,9 @@ namespace ImmPlayer
             private Pose selectionPivot, pivotPreview;
             private Matrix4x4 gimbalMotion, pivotInverse;
             private float selectionHandleScale;
+            private ImmWorkspaceNavigation joinedGrip;
+            private Matrix4x4 handleBase;
+            private Pose handleOrigin;
             private int pivotLayer;
             private bool pivotForSelection;
 
@@ -107,10 +110,10 @@ namespace ImmPlayer
             private void DrawGimbal()
             {
                 if (pointer == null || !owner.showGimbal || (page != null && !movingSound)) return;
+                if (layerGrip != null || selectionGrip != null) return;
                 Pose frame;
-                if (gimbal.Active != Handle.None)
+                if (movingPivot)
                     frame = PlacePivot(gimbalMotion, gimbal.Origin);
-                else if (layerGrip != null || selectionGrip != null) return;
                 else if (!GetGimbalFrame(out frame, out _)) return;
                 var hover = pointer.ToolAim is Pose aim ?
                     ImmTransformGimbal.Pick(frame, TipPosition(aim)) : Handle.None;
@@ -421,12 +424,32 @@ namespace ImmPlayer
                         centreGrip = handle == Handle.Centre;
                         if (!centreGrip && handle != Handle.None)
                         {
+                            handleOrigin = frame;
+                            handleBase = gimbalMotion = Matrix4x4.identity;
                             gimbal.Begin(handle, frame, tip);
                             selectionHandleScale = 1f;
                         }
                     }
-                    if (gimbal.Active != Handle.None)
+                    if (gimbal.Active != Handle.None && left && right && pointer.SupportHandFree)
                     {
+                        if (joinedGrip == null)
+                        {
+                            handleBase = gimbalMotion;
+                            joinedGrip = FreeGrip(handleBase.MultiplyPoint3x4(handleOrigin.position));
+                        }
+                        joinedGrip.Apply(left, a, right, b, 0, Time.unscaledDeltaTime, false);
+                        gimbalMotion = joinedGrip.View * handleBase;
+                    }
+                    else if (gimbal.Active != Handle.None)
+                    {
+                        if (joinedGrip != null)
+                        {
+                            // Resume the constraint from the current pose, without a jump.
+                            joinedGrip = null;
+                            handleBase = gimbalMotion;
+                            gimbal.Begin(gimbal.Active, PlacePivot(handleBase, handleOrigin), tip);
+                            selectionHandleScale = 1f;
+                        }
                         gimbalMotion = gimbal.Motion(tip, pointer.ToolTrigger ? 360f / snapSteps : 0);
                         if (selectionGrip != null && freeScale)
                         {
@@ -437,6 +460,7 @@ namespace ImmPlayer
                             gimbalMotion *= Matrix4x4.TRS(pivot, Quaternion.identity, Vector3.one * selectionHandleScale)
                                 * Matrix4x4.Translate(-pivot);
                         }
+                        gimbalMotion *= handleBase;
                     }
                 }
                 if (gimbal.Active != Handle.None)
@@ -445,7 +469,14 @@ namespace ImmPlayer
                     right = !owner.leftHanded && tool;
                 }
                 try { return RouteObjectGrip(left, a, right, b, stick, centreGrip); }
-                finally { if (layerGrip == null && selectionGrip == null) gimbal.End(); }
+                finally
+                {
+                    if (layerGrip == null && selectionGrip == null)
+                    {
+                        joinedGrip = null;
+                        gimbal.End();
+                    }
+                }
             }
         }
     }
