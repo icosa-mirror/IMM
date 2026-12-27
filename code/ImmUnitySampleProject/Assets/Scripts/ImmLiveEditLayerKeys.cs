@@ -745,12 +745,22 @@ namespace ImmPlayer
                 });
             }
 
-            private void RetainKeySelection(long shift = 0)
+            private void RetainKeySelection(long shift = 0, bool followLive = false)
             {
                 var edit = owner.historyRecording;
                 edit.RetainedKeys = new(keySelection);
                 edit.BatchBytes += keySelection.Count * 48L;
                 edit.KeySelectionShift = shift;
+                edit.FollowLiveKeySelection = followLive;
+            }
+
+            private bool StillSelectedAfterMove(TimelineEdit edit)
+            {
+                if (keySelection.Count != edit.RetainedKeys.Count) return false;
+                foreach (var pair in edit.RetainedKeys)
+                    if (!keySelection.TryGetValue((pair.Key.layer, pair.Key.tick + edit.KeySelectionShift),
+                            out long origin) || origin != pair.Value) return false;
+                return true;
             }
 
             internal void RestoreKeySelection(TimelineEdit edit, bool undo)
@@ -758,6 +768,21 @@ namespace ImmPlayer
                 if (!(editingKeys || RootActions) || KeyProperty != edit.Property ||
                     !owner.timelineData.TryGetValue(edit.Layer, out var track)) return;
                 selectedKeyData = track;
+                if (edit.FollowLiveKeySelection && owner.historyReplay == edit &&
+                    (edit.KeySelectionShift == 0 || !undo || !StillSelectedAfterMove(edit)))
+                {
+                    // Curve edits keep the current selection. A replayed move drops
+                    // the departing keys without reselecting them at the destination.
+                    if (edit.KeySelectionShift != 0)
+                    {
+                        long departing = undo ? edit.KeySelectionShift : 0;
+                        foreach (var id in edit.RetainedKeys.Keys)
+                            keySelection.Remove((id.layer, id.tick + departing));
+                    }
+                    keyTick = -1;
+                    list.RefreshItems();
+                    return;
+                }
                 keySelection.Clear();
                 long delta = undo ? 0 : edit.KeySelectionShift;
                 foreach (var pair in edit.RetainedKeys)
@@ -799,7 +824,7 @@ namespace ImmPlayer
                 owner.Submit(multiple ? $"{action} selected keys" : $"{action} {(KeyChannel)KeyProperty} key", () =>
                 {
                     RecordKeyRows(rows, KeyProperty);
-                    if (multiple) RetainKeySelection();
+                    if (multiple) RetainKeySelection(followLive: interpolation.HasValue && SpatialTransformOrOpacityKeys);
                     foreach (var row in rows)
                     {
                         foreach (int index in row.Indices)
@@ -1149,7 +1174,7 @@ namespace ImmPlayer
                         edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
                         edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;
                     }
-                    RetainKeySelection(delta);
+                    RetainKeySelection(delta, followLive: !duplicateKey && SpatialTransformOrOpacityKeys);
                     foreach (var row in movingKeys)
                     {
                         int layer = row.Node.Info.Id;

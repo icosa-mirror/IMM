@@ -700,6 +700,17 @@ from moving keys on a paint layer starting at zero.
    showed Linear at both ends and the existing curve at 5. Undo
    restored the two different original curves. IMM's `EditExistingKeys`
    sets only the chosen indices.
+4. [x] **Selection during history.** Move 2 and 5 to 4 and 7. In
+   Quill, immediate Undo selected 2 and 5. Redo restored 4 and 7
+   unselected. Gripping 4 then moved the entire clip, including the
+   untouched key at 8. Repeated with a single key and a pair moved
+   one frame, and with opacity keys. After stepping away from the
+   move, Undo and Redo kept the new time and left the keys unselected.
+   Choosing the untouched key at 8 before Undo kept it selected.
+   Changing interpolation kept the selection through immediate Undo
+   and Redo, but stepping away first kept it cleared. IMM now follows
+   the active selection on these VR edits. Reviewed the history and
+   refresh paths and compiled the Unity scripts.
 
 #### Drawing keys, holds and linked exposures
 
@@ -1575,9 +1586,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    unselected markers, grip the selected layer's clip to move or trim
    it. Keys move with the clip in the preview. Both trigger and grip
    target the closest marker in two dimensions, including opacity height.
-   Check the playhead stays put during a key move and replay. After a
-   move or ALT copy the resulting keys stay selected. Undo restores the
-   original selection and Redo selects the shifted keys again.
+   Check the playhead stays put during a key move and replay. Dragging
+   a selection stops all keys together before a stationary neighbour.
+   After a move, the resulting keys stay selected. Immediate Undo
+   selects the original keys. Redo leaves the moved keys unselected.
+   Step away before Undo and check the selection stays cleared.
    For VR transform and opacity Paste, check the inserted keys are
    unselected. Paste over a different value and check Undo restores
    that value. Undo and Redo should keep the current playhead.

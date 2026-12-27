@@ -83,6 +83,7 @@ namespace ImmPlayer
             internal int[] KeyLayers;
             internal Dictionary<(int layer, long tick), long> RetainedKeys;
             internal long KeySelectionShift;
+            internal bool FollowLiveKeySelection;
             internal TimelineState Before, After;
             internal ImmLiveDrawingEdits.Stroke Stroke;
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
