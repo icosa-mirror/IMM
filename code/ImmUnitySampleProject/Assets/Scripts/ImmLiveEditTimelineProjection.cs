@@ -53,13 +53,13 @@ namespace ImmPlayer
         private bool SampleExposure(LayerNode node, TimelineData data, long tick,
             out int slot, out bool held, out long nextChange, out ExposurePhase phase)
         {
-            return SampleExposure(node, data, tick, out slot, out held, out nextChange, out phase, out _);
+            return SampleExposure(node, data, tick, out slot, out held, out nextChange, out phase, out _, out _);
         }
 
         private bool SampleExposure(LayerNode node, TimelineData data, long tick,
-            out int slot, out bool held, out long nextChange, out ExposurePhase phase, out bool repeated)
+            out int slot, out bool held, out long nextChange, out ExposurePhase phase, out bool repeated, out bool openHold)
         {
-            repeated = false;
+            openHold = repeated = false;
             phase = ExposurePhase.FirstPass;
             slot = -1;
             held = false;
@@ -67,10 +67,10 @@ namespace ImmPlayer
             if (node == null || data == null || tick < 0 || data.Drawings.Length == 0) return false;
             if (!MapToParentTime(node.Parent, tick, out long localTick, out nextChange, out bool frozen,
                 out long parentRepeat)) return false;
-            bool result = SampleDrawing(data, localTick, out slot, out held, out long nextLocal, out phase);
+            bool result = SampleDrawing(data, localTick, out slot, out held, out long nextLocal, out phase, out openHold);
             repeated = !frozen && (parentRepeat > 0 || phase == ExposurePhase.Repeat);
             if (!frozen) nextChange = Math.Min(nextChange, ProjectChange(tick, localTick, nextLocal));
-            else { held = true; phase = ExposurePhase.Tail; }
+            else { held = true; phase = ExposurePhase.Tail; openHold = false; }
             return result;
         }
 
@@ -181,8 +181,13 @@ namespace ImmPlayer
         }
 
         private static bool SampleDrawing(TimelineData data, long tick, out int slot, out bool held,
-            out long nextChange, out ExposurePhase phase)
+            out long nextChange, out ExposurePhase phase) =>
+            SampleDrawing(data, tick, out slot, out held, out nextChange, out phase, out _);
+
+        private static bool SampleDrawing(TimelineData data, long tick, out int slot, out bool held,
+            out long nextChange, out ExposurePhase phase, out bool openHold)
         {
+            openHold = false;
             phase = ExposurePhase.FirstPass;
             slot = -1;
             held = false;
@@ -226,6 +231,9 @@ namespace ImmPlayer
             uint repeat = activeLoop ? (loopKey.boolean != 0 ? 0u : 1u) : data.Repeat;
             ulong cycle = frameNumber / count;
             bool clamped = repeat != 0 && cycle >= repeat;
+            // Only a single non-looping pass exposes its last slot for deletion.
+            // A completed finite repeat and a frozen parent are separate cases.
+            openHold = clamped && repeat == 1;
             if (clamped) phase = ExposurePhase.Tail;
             else if (cycle > 0) phase = ExposurePhase.Repeat;
             slot = clamped ? data.Drawings.Length - 1 : (int)(frameNumber % count);

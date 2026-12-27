@@ -182,7 +182,7 @@ namespace ImmPlayer
 
             private void StepDrawing(int direction)
             {
-                int slot = CurrentSlot(out bool tail, out bool repeated);
+                int slot = CurrentSlot(out bool tail, out bool repeated, out _);
                 if (!Ready || slot < 0) return;
                 var frames = owner.timelineData[owner.selected].Drawings;
                 // From a hold the most recent key starts the current drawing.
@@ -385,13 +385,13 @@ namespace ImmPlayer
                 copyToFrame.tooltip = "Copy selected strokes to the drawing at the playhead";
                 copyToAll = Control(frameTools, "To all", () => CopyToFrames(true));
                 copyToAll.tooltip = "Copy selected strokes to every other drawing on this layer";
-                unique = Control(frameTools, "Unique", () => EditFrame(owner.MakeFrameUnique, requiresStoredFrame: true));
+                unique = Control(frameTools, "Unique", () => EditFrame((index, _) => owner.MakeFrameUnique(index), requiresStoredFrame: true));
                 unique.tooltip = "Make this frame independent of the other frames using its drawing";
                 removeKey = Control(frameTools, "− Key", () => EditFrame(FrameAction.RemoveKey));
                 removeKey.tooltip = "Remove the drawing key without shortening the sequence";
                 remove = Control(frameTools, "− Frame", () => EditFrame(FrameAction.Remove));
                 remove.tooltip = "Remove one frame and shift later frames earlier";
-                loop = Control(frameTools, "Loop", () => EditFrame(index => owner.TogglePaintLoop()));
+                loop = Control(frameTools, "Loop", () => EditFrame((_, _) => owner.TogglePaintLoop()));
                 groupTools = Element(exposureBar, "bar");
                 groupTools.style.flexGrow = 1;
                 groupTools.style.display = DisplayStyle.None;
@@ -425,18 +425,16 @@ namespace ImmPlayer
                 noticeUntil = Time.unscaledTime + 3;
             }
 
-            private int CurrentSlot() => CurrentSlot(out _);
+            private int CurrentSlot() => CurrentSlot(out _, out _, out _);
 
-            private int CurrentSlot(out bool tail) => CurrentSlot(out tail, out _);
-
-            private int CurrentSlot(out bool tail, out bool repeated)
+            private int CurrentSlot(out bool tail, out bool repeated, out bool openHold)
             {
-                tail = repeated = false;
+                tail = repeated = openHold = false;
                 if (!owner.timelineClockValid || !owner.treeNodes.TryGetValue(owner.selected, out var node) ||
                     !owner.timelineData.TryGetValue(owner.selected, out var data) || data.Drawings.Length == 0)
                     return -1;
                 if (!owner.SampleExposure(node, data, SequenceTick(owner.timelinePlayTime), out int slot,
-                    out _, out _, out var phase, out repeated)) return -1;
+                    out _, out _, out var phase, out repeated, out openHold)) return -1;
                 tail = phase == ExposurePhase.Tail;
                 return slot;
             }
@@ -446,19 +444,21 @@ namespace ImmPlayer
                 !owner.TimelinePreviewActive && !SeekingFrame;
 
             private void EditFrame(FrameAction action) =>
-                EditFrame(_ => owner.ChangeFrameTable(action, atPlayhead: true),
-                    requiresStoredFrame: action is FrameAction.Remove or FrameAction.RemoveKey);
+                EditFrame((_, keepTime) => owner.ChangeFrameTable(action, atPlayhead: true, keepTime: keepTime),
+                    deleting: action is FrameAction.Remove or FrameAction.RemoveKey);
 
-            private void EditFrame(Action<int> edit, bool requiresStoredFrame = false)
+            private static bool CanRemoveFrame(TimelineData track, bool tail, bool openHold) =>
+                (!tail || openHold) && track.Drawings.Length > 1;
+
+            private void EditFrame(Action<int, bool> edit, bool requiresStoredFrame = false, bool deleting = false)
             {
-                int index = CurrentSlot(out bool tail);
-                if (!Ready || index < 0 || SelectionLocked) return;
-                // Playback still shows the final drawing past the stored frames.
-                // A stick shortcut bypasses the toolbar's disabled state.
-                if (tail && requiresStoredFrame) return;
+                int index = CurrentSlot(out bool tail, out _, out bool openHold);
+                if (!Ready || index < 0 || SelectionLocked || (tail && requiresStoredFrame)) return;
+                // ALT + stick down bypasses the toolbar, so check the same limits here.
+                if (deleting && !CanRemoveFrame(owner.timelineData[owner.selected], tail, openHold)) return;
                 owner.frame = index.ToString(CultureInfo.InvariantCulture);
                 if (Playing) owner.document.Pause();
-                edit(index);
+                edit(index, deleting && openHold);
                 if (!owner.awaitingCommit && owner.pending == 0) Notice(owner.status);
             }
 
@@ -502,7 +502,7 @@ namespace ImmPlayer
                         }
                 }
 
-                int index = CurrentSlot(out bool tail, out bool repeated);
+                int index = CurrentSlot(out bool tail, out bool repeated, out bool openHold);
                 int links = index >= 0 ? usage[track.Drawings[index]] : 0;
                 bool ready = Ready;
                 bool locked = SelectionLocked;
@@ -562,8 +562,9 @@ namespace ImmPlayer
                     ? fromSelection && (usage.Count > 1 || selectedDrawings.Count > 1 || !selectedDrawings.ContainsKey(track.Drawings[index]))
                     : clipboard != null && (usage.Count > 1 || clipboardLayer != owner.selected || clipboardDrawing != track.Drawings[index])));
                 unique.SetEnabled(editable && !tail && links > 1 && owner.canSavePaint);
-                removeKey.SetEnabled(editable && !tail && index > 0 && !IsHeldFrame(track.Drawings, index));
-                remove.SetEnabled(editable && !tail && track.Drawings.Length > 1);
+                bool canRemove = editable && CanRemoveFrame(track, tail, openHold);
+                removeKey.SetEnabled(canRemove && index > 0 && !IsHeldFrame(track.Drawings, index));
+                remove.SetEnabled(canRemove);
                 bool canLoop = editable;
                 bool looping = index >= 0 && track.Repeat == 0;
                 if (index >= 0 && track.Keys.TryGetValue(7, out var loopKeys) && loopKeys.Length > 0 &&

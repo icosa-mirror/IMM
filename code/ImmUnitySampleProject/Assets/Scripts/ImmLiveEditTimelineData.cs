@@ -116,7 +116,7 @@ namespace ImmPlayer
         private static bool IsHeldFrame(ulong[] drawings, int index) =>
             index > 0 && index < drawings.Length && drawings[index] == drawings[index - 1];
 
-        private void ChangeFrameTable(FrameAction action, bool atPlayhead = false)
+        private void ChangeFrameTable(FrameAction action, bool atPlayhead = false, bool keepTime = false)
         {
             Submit(action == FrameAction.Blank ? "New frame" :
                 action == FrameAction.Duplicate ? "Duplicate frame" :
@@ -182,6 +182,7 @@ namespace ImmPlayer
                 }
                 if (artistPanel != null)
                 {
+                    historyRecording.KeepPlaybackOnPublish = keepTime;
                     historyRecording.FocusOnPublishOnly = atPlayhead || action is FrameAction.Duplicate or FrameAction.Remove;
                     historyRecording.OriginalSlot = index;
                     historyRecording.ResultSlot = destination;

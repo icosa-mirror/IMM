@@ -69,12 +69,12 @@ Close a discrepancy after recording the correction and rechecking it.
    and left the playhead still. IMM distinguishes these cases too.
    For the corrected placement on an open hold see the
    [selection and frame editing comparisons](#selection-and-frame-editing-comparisons).
-5. [ ] [Frame editing](https://quill.art/tutorials_timeline.html).
+5. [x] [Frame editing](https://quill.art/tutorials_timeline.html).
    In Quill, inserting a blank and stepping back revealed the original
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
-   Undo and Redo now keep the playhead in place. The open-hold
-   deletion safeguard still differs from Quill.
+   Undo and Redo now keep the playhead in place. Deleting on an open
+   hold targets the final stored slot.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. Checked recording across loops and parent gaps, opacity
    at release, paused range edits and single-key drags in Quill. IMM
@@ -202,15 +202,21 @@ the stated case. No IMM headset run is implied.
    deleted it again. IMM now records empty selection sets in both
    directions. Checked the publication and replay paths and compiled
    the editor scripts on 27 December.
-2. [ ] **Delete on an open hold** (`28ebad10`). On a non-looping layer
+2. [x] **Delete on an open hold** (`28ebad10`). On a non-looping layer
    with keys at 0 and 5, step to 9. In separate trials, Delete frame and
    Remove key each removed the key at 5. From 0, Next key then stayed
    at 0. On 27 December repeated with two visibly different painted
    strokes. Each command replaced the second stroke with the first.
    Undo restored the second, Redo removed it and the clock stayed at 9.
    After inserting an extra hold after 5, neither command at 10
-   removed the second stroke. IMM currently guards both beyond the
-   last stored frame. Keep this destructive difference open.
+   removed the second stroke. IMM now applies both commands to the
+   final stored slot on a non-looping layer. Delete frame shortens the
+   sequence. Remove key keeps its length and requires an actual key.
+   Neither seeks on publication or replay. Compiled the editor scripts
+   and exercised the sampling and deletion calculations for both cases,
+   a single frame, an active loop and a completed finite repeat.
+   The toolbar and ALT shortcut share the deletion guard. IMM headset
+   interaction remains to be checked.
 3. [x] **Frame history after seeking** (`bddf01f1`). In Quill, duplicate
    a drawing at 3 within a hold, rewind to 0, undo and redo. The key
    disappeared and returned while the playhead stayed at 0. The same
@@ -1182,10 +1188,12 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    drawing across the gap and create the new key at the playhead. Hold
    extends the final exposure through that frame. A single undo removes
    the extension. Beyond the last stored frame the toolbar shows Hold.
-   Delete frame (including ALT + stick down), Remove key and Unique
-   leave the last stored drawing alone. Returning to a stored frame
-   restores the applicable commands. Repeating drawings edit the sampled
-   slot as before. Unique breaks just the selected slot's link. Undo and
+   On an open hold, Delete frame (including ALT + stick down) deletes
+   the final slot. Remove key is available if that slot begins a new
+   drawing. Check both leave the playhead in place. Keep at least one
+   frame. Frozen parents and completed finite repeats still block deletion.
+   Repeating drawings edit the sampled slot. Unique requires a stored
+   frame and breaks just the selected slot's link. Undo and
    Redo return to that occurrence even after scrubbing to a different one.
    Previous Drawing on an open hold returns to the start of its drawing,
    including frame zero on a single-drawing track.
