@@ -177,12 +177,12 @@ the stated case. No IMM headset run is implied.
 
 **Observed differences**
 
-1. [ ] **Delete selection** (`56efb6d6`). Select one stroke, move its
+1. [x] **Delete selection** (`56efb6d6`). Select one stroke, move its
    pivot, press Delete selection, then undo. Quill restored the stroke.
    Tools showed no selection and there was no selection gimbal. Redo
-   deleted it again. IMM's `DeleteSelectedStrokes` also restores the
-   selection and pivot on Undo. This comparison concerns the selection
-   command, not the eraser.
+   deleted it again. IMM now records empty selection sets in both
+   directions. Checked the publication and replay paths and compiled
+   the editor scripts on 27 December.
 2. [ ] **Delete on an open hold** (`28ebad10`). On a non-looping layer
    with keys at 0 and 5, step to 9. In separate trials, Delete frame and
    Remove key each removed the key at 5. From 0, Next key then stayed
@@ -301,25 +301,25 @@ distinguishes fading points from removing an entire stroke. The
 selection and pivot results below come from Quill on 27 December 2026.
 Use full eraser strength and sweep beyond both ends of the stroke.
 
-1. [ ] **Last selected stroke.** Move the pivot off the stroke and
+1. [x] **Last selected stroke.** Move the pivot off the stroke and
    erase it. Undo restored the stroke with no selection or selection
    gimbal. Redo removed it again. This agrees with the separate
-   Delete selection observation above. IMM restores the pre-erase
-   selection on Undo.
-2. [ ] **One of two selected strokes.** Place the pivot above the
+   Delete selection observation above. IMM now restores the stroke
+   without selecting it.
+2. [x] **One of two selected strokes.** Place the pivot above the
    pair and erase the left stroke. Quill kept one selected stroke
    and the offset pivot. Undo restored the left stroke without adding
    it to the selection. Redo removed it again. After another Undo,
    dragging the selection down moved only the right stroke. The
    offset pivot remained in place through the history operations.
 
-In IMM, `SweepSelection` and `RestoreStrokeSelection` in
-`ImmLiveEditPointSweep.cs` retain the full original set for Undo
-(`56efb6d6`). The pivot rule in `1bf8c96f` retains the prior pivot for
-an eraser pass only when no strokes are deleted. On deletion with
-survivors, `UpdateSelectionMesh` centres their pivot. These are two
-distinct differences. The checks cover the Erase tool on one drawing,
-not quick erase or a selection spanning multiple layers.
+The previous IMM behaviour came from `56efb6d6` and `1bf8c96f`.
+On 27 December, changed `SweepSelection` to record only survivors
+using the indices valid before and after deletion. Erase keeps their
+placed pivot in both directions. Compiled the editor scripts and
+exercised the selection calculation with interleaved removals and
+fully erased drawings. Quill checks covered one drawing and excluded
+quick erase.
 
 **Selection after Copy selection to current frame**
 
@@ -1040,7 +1040,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Erase previews the surviving ink before release. A gesture can remove
    whole strokes and fade others across several drawings in one undo step.
    History keeps the touched originals and the faded strokes at their new
-   indices. Undo restores the original order, alpha and selection. Untouched
+   indices. Undo restores order and alpha. Only survivors stay selected. Untouched
    strokes stay in place without a full drawing snapshot. Point edits that
    exceed the undo budget stop before publication. Colorize,
    Grab, Nudge and Thickness replace the touched strokes in the preview too.
@@ -1217,12 +1217,12 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Select all replaces the selection without pausing playback. It takes
    the current drawings at the instant of the command unless All frames
    is enabled. Delete selection and the dominant hand's lower button remove
-   the selection once per drawing. Undo restores the strokes, selection and
-   pivot. Redo clears the selection when the deletion completes. Oversized
+   the selection once per drawing. Undo restores the strokes without
+   selecting them. Redo also leaves no selection. Oversized
    deletions leave the drawings and undo history intact.
    Erase, Recolour, Grab and Thickness act on selected drawings across
    frames when All frames is enabled. Colorize, Thicken/Thin, Subdivide
-   and erasing without removing a stroke preserve a manually positioned
+   and Erase preserve a surviving selection’s manually positioned
    selection pivot through the edit, Undo and Redo.
    With strokes selected, + Paint changes to + Move and runs Move to layer.
    Move and Copy to a new layer leave playback running through both

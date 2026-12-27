@@ -85,8 +85,7 @@ namespace ImmPlayer
                     edit.KeepPlaybackOnPublish = Playing;
                     // The removal passes already hold the strokes and original indices
                     // for Undo. Clear the selection only once the deletion publishes.
-                    edit.PreviousSelectionPivot = selectionPivot;
-                    edit.SelectionAfterEdit = Array.Empty<DrawingPass>();
+                    edit.SelectionBeforeEdit = edit.SelectionAfterEdit = Array.Empty<DrawingPass>();
                     edit.BatchBytes = bytes + selectedCount * (long)sizeof(int);
                     return owner.QueuePass(edit, edit.Before, undo: false);
                 });

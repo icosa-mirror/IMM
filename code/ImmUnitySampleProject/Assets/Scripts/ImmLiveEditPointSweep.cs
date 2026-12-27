@@ -498,7 +498,7 @@ namespace ImmPlayer
                 target.Preview?.Render(target.Inverse.inverse, owner.view, target.Opacity);
             }
 
-            private DrawingPass[] SweepSelection(Dictionary<ulong, HashSet<int>> deletions)
+            private DrawingPass[] SweepSelection(Dictionary<ulong, HashSet<int>> deletions, bool after)
             {
                 var result = new List<DrawingPass>();
                 foreach (var pair in selectedDrawings)
@@ -510,7 +510,7 @@ namespace ImmPlayer
                     {
                         if (deletions != null && deletions.TryGetValue(pair.Key, out var removed) &&
                             removed.Contains(index)) shift++;
-                        else indices.Add(index - shift);
+                        else indices.Add(after ? index - shift : index);
                     }
                     if (indices.Count != 0)
                         result.Add(new DrawingPass { Layer = pair.Value.Layer, Drawing = pair.Key, Indices = indices.ToArray() });
@@ -634,12 +634,14 @@ namespace ImmPlayer
                     if (maskedSweep)
                     {
                         edit.PreviousSelectionPivot = selectionPivot;
-                        // These edits leave the selected strokes' position bounds intact.
-                        if (subdividing || (deletions.Count == 0 &&
-                            sweepTool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Thickness))
+                        // Erasing strokes leaves the placed pivot with the survivors.
+                        if (subdividing || sweepTool is PaintTool.Recolour or PaintTool.Erase or PaintTool.Thickness)
                             edit.SelectionPivot = selectionPivot;
-                        edit.SelectionBeforeEdit = SweepSelection(null);
-                        edit.SelectionAfterEdit = SweepSelection(deletions);
+                        // Undo restores geometry, but only the surviving selection.
+                        // Its ordinals shift on deletion and shift back on Undo.
+                        edit.SelectionBeforeEdit = SweepSelection(deletions, after: false);
+                        edit.SelectionAfterEdit = deletions.Count == 0
+                            ? edit.SelectionBeforeEdit : SweepSelection(deletions, after: true);
                         edit.BatchBytes = selectedCount * 2L * sizeof(int);
                     }
                     if (deletions.Count != 0) return QueueStrokeErase(edit, edits, deletions);
