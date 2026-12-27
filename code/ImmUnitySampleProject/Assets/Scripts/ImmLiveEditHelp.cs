@@ -67,6 +67,7 @@ namespace ImmPlayer
                 settingsBody = Element(panel, "settings-page");
                 settingsBody.style.display = DisplayStyle.None;
                 var prefs = owner.preferences;
+                bool pendingLeft = owner.leftHanded;
                 var hands = Element(settingsBody, "bar");
                 hands.Add(new Label("Drawing hand"));
                 Button left = null, right = null, counts = null, haptics = null, startup = null;
@@ -120,6 +121,12 @@ namespace ImmPlayer
                 });
                 var save = Control(actions, "Save", () =>
                 {
+                    if (owner.leftHanded != pendingLeft)
+                    {
+                        owner.leftHanded = pendingLeft;
+                        pointer.SetToolHand(owner.ToolHand);
+                        ResetFrameStick();
+                    }
                     prefs.Save(owner.leftHanded);
                     Notice("Settings saved.");
                 });
@@ -128,19 +135,14 @@ namespace ImmPlayer
 
                 void SelectHand(bool useLeft)
                 {
-                    if (owner.leftHanded != useLeft)
-                    {
-                        owner.leftHanded = useLeft;
-                        pointer.SetToolHand(owner.ToolHand);
-                        ResetFrameStick();
-                    }
+                    pendingLeft = useLeft;
                     RefreshOptions();
                 }
 
                 void RefreshOptions()
                 {
-                    left.EnableInClassList("primary", owner.leftHanded);
-                    right.EnableInClassList("primary", !owner.leftHanded);
+                    left.EnableInClassList("primary", pendingLeft);
+                    right.EnableInClassList("primary", !pendingLeft);
                     haptics.EnableInClassList("primary", prefs.Haptics);
                     pointer.Haptics = prefs.Haptics;
                     startup.EnableInClassList("primary", prefs.Gimbal);

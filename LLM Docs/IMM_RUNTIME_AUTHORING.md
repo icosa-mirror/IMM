@@ -65,13 +65,13 @@ Close a discrepancy after recording the correction and rechecking it.
    In Quill, animated duplication advanced a single drawing one frame per
    repeat. With strokes from several frames selected, it copied in place
    and left the playhead still. IMM distinguishes these cases too.
-   Drawing placement on an open hold differs. See the
+   For the corrected placement on an open hold see the
    [selection and frame editing comparisons](#selection-and-frame-editing-comparisons).
 5. [ ] [Frame editing](https://quill.art/tutorials_timeline.html).
    In Quill, inserting a blank and stepping back revealed the original
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
-   Open-hold deletion and playhead behaviour on undo remain unresolved.
+   Undo now keeps the playhead in place. Open-hold deletion remains open.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. The initial review of recording, interpolation, nesting
    and working ranges traced IMM source. See the [recording and key
@@ -451,11 +451,13 @@ Live Quill check on 26 December 2026, paused at 24 fps with a paint
 layer selected. Compare `SelectHand` in `ImmLiveEditHelp.cs` and
 `ResetFrameStick` in `ImmLiveEditExposures.cs` (`8bd01ad3`).
 
-1. [ ] **When the panel switches.** In Settings, checking Left handed
+1. [x] **When the panel switches.** In Settings, checking Left handed
    left the panel on the left controller. Pressing Save moved it to
-   the right controller. Unchecking and saving reversed this. In IMM
-   selecting the hand changes the controller roles immediately. Save
-   persists the setting.
+   the right controller. Unchecking and saving reversed this. On 27
+   December the unsaved choice survived a trip to Timeline and back
+   with the panel still on the original hand. IMM now stages the choice
+   on Settings and switches hands and resets the frame stick on Save.
+   Checked the callback and compiled the scripts.
 2. [x] **Held horizontal input.** Starting at frame 0, hold the right
    stick to the right before pressing Save to switch to left-handed
    drawing. Keep holding after the panel switches. Quill stayed at 0.
@@ -724,7 +726,7 @@ controls and artwork. Keep items open until the interaction is verified.
    With the panel mounted and visible, check the original constraint.
    The non-dominant trigger remains available for multi-selecting keys
    while the drawing hand taps a pinned timeline.
-   VR Settings switches the drawing hand, moves the attached panel to
+   Saving the drawing hand in Settings moves the attached panel to
    the opposite controller and mirrors the controller guide. Button
    vibration follows the hand pressing the control. UI sound adjusts
    button clicks and dismissals independently of document playback.
