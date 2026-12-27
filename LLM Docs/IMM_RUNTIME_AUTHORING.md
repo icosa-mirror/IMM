@@ -304,9 +304,10 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
 1. [x] **Drawings versus holds.** After copying, clear the selection
    and use Select all on each frame from 0 through 4 with All frames
    off. Each frame reported one stroke. Neither the source nor either
-   two-frame hold acquired an extra stroke. IMM's `CopyToOtherDrawings`
-   (`8dac3d6a`, 17 December) targets distinct drawings and excludes
-   strokes already belonging to each destination.
+   two-frame hold acquired an extra stroke. IMM introduced the command
+   in `8dac3d6a` on 17 December. The implementation of
+   `CopyToOtherDrawings` in `fa1310c7` targets distinct drawings and
+   excludes strokes already belonging to each destination.
 2. [ ] **Selection immediately after copying.** Tools showed one
    selected element. Delete selection cleared the indicator, but
    selecting all separately on 0, 2 and 4 still found one stroke
@@ -320,6 +321,32 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    `RetainSelectionOnAppend` (`e1e93aa6`, 17 December) records the same
    source selection for Undo and Redo. Unlike the current-frame command,
    it does not select the appended strokes.
+
+**Commands without a confirmed Quill equivalent**
+
+The [tools guide](https://quill.art/tutorials_tools.html) and the
+27 December 2026 panel checks below distinguish the feature requested
+from the specific controls IMM uses to provide it.
+
+1. [ ] **Stroke density and Subdivide.** The artist request was for
+   more geometry to edit with Grab. IMM added 2× and 4× density on
+   new strokes and Selection → Subdivide on existing strokes in
+   `b23c2f2b` on 21 December. In Quill, with two strokes selected,
+   Optimize showed a threshold and actions for the current layer and
+   all layers. It reduces geometry. Neither this panel, Paint nor
+   Selection showed a corresponding subdivision control. Preserving
+   a placed pivot during Subdivide (`1bf8c96f`) is an IMM choice.
+   The observed pivot behaviour for Thicken does not establish it.
+2. [ ] **Clipboard.** Quill's Selection panel offered move or copy to
+   a new layer. Timeline tooltips identified direct copies to the
+   current frame and to all frames. Neither panel exposed an intermediate
+   clipboard or a separate Paste action in the states checked.
+   IMM introduced Copy and Paste in `aff2d59f` on 15 December and
+   Paste all in `8dac3d6a` on 17 December. Tests of direct frame
+   copies cannot verify clipboard placement or selection on Paste.
+
+These findings concern the panels and documentation checked. Other
+entry points remain unverified.
 
 **Open comparisons**
 
