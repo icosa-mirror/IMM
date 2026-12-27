@@ -99,11 +99,13 @@ namespace ImmPlayer
             int i = 0;
             foreach (var pair in drawings)
                 passes[i++] = new DrawingPass { Layer = layer, Drawing = pair.Key, Strokes = pair.Value.ToArray() };
-            PublishPass(layer, revision, passes, action, retainSelection: true);
+            PublishPass(layer, revision, passes, action, AppendSelectionMode.Preserve);
         }
 
+        private enum AppendSelectionMode { None, Preserve, RestoreOnUndo }
+
         private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action,
-            bool retainSelection = false, int? createdFrom = null, bool moving = false, bool clearSelectionOnRedo = false)
+            AppendSelectionMode selection = AppendSelectionMode.None, int? createdFrom = null, bool moving = false)
         {
             Submit(action, () =>
             {
@@ -122,11 +124,8 @@ namespace ImmPlayer
                 if (historyRecording.Before.Revision != revision)
                     throw new InvalidOperationException("The drawing changed during the edit.");
                 historyRecording.BatchBytes = bytes;
-                if (retainSelection)
-                {
-                    artistPanel?.RetainSelectionOnAppend(historyRecording);
-                    historyRecording.ClearSelectionOnRedo = clearSelectionOnRedo;
-                }
+                if (selection != AppendSelectionMode.None)
+                    artistPanel?.RetainSelectionOnAppend(historyRecording, selection);
                 N.Check(QueuePass(historyRecording, historyRecording.Before, false));
                 if (createdFrom.HasValue && SupportsPaintLayerHistory(layer))
                 {

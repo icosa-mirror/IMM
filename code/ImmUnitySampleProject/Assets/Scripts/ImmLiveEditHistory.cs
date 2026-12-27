@@ -88,7 +88,6 @@ namespace ImmPlayer
             internal ImmLiveDrawingEdits.Stroke[] StrokeBatch;
             internal DrawingPass[] Passes;
             internal DrawingPass[] SelectionBeforeEdit, SelectionAfterEdit;
-            internal bool ClearSelectionOnRedo;
             internal long BatchBytes;
             internal ImmLiveDrawingEdits.SoundSwap SoundSwap;
             internal ImmReferenceMesh ModelSwap;
@@ -468,11 +467,7 @@ namespace ImmPlayer
             if (recorded.LayerMotion.HasValue)
                 artistPanel?.RememberLayerMotion(recorded.Layer, recorded.LayerMotion.Value);
             if (recorded.SelectionAfterEdit != null)
-            {
                 artistPanel?.RestoreStrokeSelection(recorded, false, recorded.After.Revision);
-                // Copy to all keeps the source on first publication, but Redo clears it.
-                if (recorded.ClearSelectionOnRedo) recorded.SelectionAfterEdit = Array.Empty<DrawingPass>();
-            }
             if (recorded.SelectionSlot.HasValue) artistPanel?.SelectPresentedStrokes(recorded);
             StoreTimelineEdit(recorded);
         }

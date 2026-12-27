@@ -394,7 +394,7 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    in `8dac3d6a` on 17 December. The implementation of
    `CopyToOtherDrawings` in `fa1310c7` targets distinct drawings and
    excludes strokes already belonging to each destination.
-2. [ ] **Selection immediately after copying.** Tools showed one
+2. [x] **Selection immediately after copying.** Tools showed one
    selected element. Delete selection cleared the indicator, but
    selecting all separately on 0, 2 and 4 still found one stroke
    apiece. Selecting the stroke again on 0 and using Delete selection
@@ -402,17 +402,23 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    editable source or copy. On 27 December a second run showed that
    gripping the selection's X handle moved its pivot while each of
    0, 2 and 4 retained a stroke at the original position. The source
-   was not highlighted. IMM keeps a usable source selection on the
-   first publication. Reproducing an apparently empty selection with
-   an active handle remains unresolved.
+   was not highlighted. Repeated with the source at 2 and the
+   destination at 4. Fresh selections on 0, 2 and 4 each revealed one
+   stroke in its original position. With two source strokes, To frame
+   immediately after To all left two on the source drawing. Reselecting
+   those two strokes first produced four. Across layers, Delete selection
+   after To all left all four strokes on both the source and destination.
+   IMM now clears the active selection on publication. Quill's count and
+   movable handle with no editable targets are a visual difference.
 3. [x] **History.** Undo at 0 removed the two copies and showed one
    selected element. Redo restored the two copies but showed no
    selection. This happened both at 0 and after stepping to 3 before
-   Redo. Returning to 0 did not restore the selection. The shared
-   append path (`e1e93aa6`, 17 December) retained the same selection
-   in both directions. On 27 December, separated Copy to all's Redo
-   from the first publication. Reviewed the replay path and compiled
-   the editor scripts. Ordinary painting and Paste all are unchanged.
+   Redo. Returning to 0 did not restore the selection. On 27 December
+   a separate Undo followed by an X grip moved the source stroke.
+   IMM stores the source and pivot for Undo and the empty selection
+   for publication and Redo. Reviewed the shared append and replay
+   paths and compiled the editor scripts. Ordinary painting and Paste
+   all are unchanged.
 
 **Commands without a confirmed Quill equivalent**
 
@@ -1178,8 +1184,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    include other depth-writing objects. Painting or drawing lines with an
    active selection keeps the original strokes selected. The new ink stays
    outside the mask. The selection and custom pivot survive undo and redo
-   of ordinary painting and animated strokes. Redo of To all clears
-   the selection.
+   of ordinary painting and animated strokes. To all clears the selection.
+   Undo restores it and Redo clears it again.
 2. **Make the next pose.** Follow the [paint layer workflow](https://quill.art/tutorials_timeline.html).
    Blank and Duplicate now split a hold at the playhead. On a key they
    insert a frame after it. The rest of the contiguous hold follows the new
@@ -1278,9 +1284,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    including selected strokes already there. Other layers use their current
    placement. To all copies strokes from every selected source into each
    distinct drawing of the active layer, skipping only that drawing's own
-   selected strokes. IMM keeps the original selection on To all and
-   Undo, and clears it on Redo. See the Copy selection to all frames
-   comparison for the first-publication difference.
+   selected strokes. After To all, check that a grip or another copy
+   cannot affect the source without reselecting it. Undo restores the
+   source selection. Redo clears it.
    To frame, To all, Paste and Paste all reject
    copies over the undo budget before changing the drawing or clearing
    the existing history.
