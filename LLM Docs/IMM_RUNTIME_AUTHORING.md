@@ -126,12 +126,14 @@ below establish which behaviours differ. They do not mark fixes complete.
    `KeyDestinationError` rejects moves past the first boundary. ALT
    produced a move in the gap test, but a second copy was not confirmed.
    Keep ALT copies and range edits open as separate comparisons.
-5. [ ] **Direct key edits and history — discrepancy.** With Record off,
+5. [x] **Direct key edits and history.** With Record off,
    edit an existing key, seek elsewhere, then undo and redo. In Quill the
    playhead stayed at zero for an opacity edit at 2:05. Revisiting the
    key confirmed 100% after Undo and 28% after Redo. For a transform edit
    at 2:09 it stayed at 2:07, and revisiting 2:09 confirmed both poses.
-   IMM's `RememberEditedKeyTime` returns to the edited key on both actions.
+   On 27 December removed the replay seek from these two direct edits.
+   Checked the history paths and compiled the scripts. Recorded takes
+   and key retiming retain their own replay policies.
 6. [ ] **Same-frame opacity input — IMM implementation choice.**
    `RecordSample` lets live input replace a synthetic held sample in
    the same frame. The observed Quill slider gestures produced a single
@@ -189,13 +191,15 @@ the stated case. No IMM headset run is implied.
    at 0. Undo restored the key. IMM disables both actions beyond the last
    stored frame. The difference affects whether a drawing can be lost.
    Keep the deletion safeguard under review.
-3. [ ] **Frame history after seeking** (`bddf01f1`). In Quill, duplicate
+3. [x] **Frame history after seeking** (`bddf01f1`). In Quill, duplicate
    a drawing at 3 within a hold, rewind to 0, undo and redo. The key
    disappeared and returned while the playhead stayed at 0. The same
-   happened for Delete frame after rewinding. IMM's frame history
-   seeks back to the edited time. On a two-drawing loop, deleting at 5
+   happened for Delete frame after rewinding.
+   On a two-drawing loop, deleting at 5
    and moving to 3 before Undo also left Quill at 3 through Undo and
-   Redo. Make Unique requires a separate check.
+   Redo. IMM now focuses the result of Duplicate and Delete frame
+   only on initial publication. Reviewed both replay paths and compiled
+   the scripts on 27 December. Make Unique requires a separate check.
 4. [ ] **Animated duplication on an open hold** (`67658331`, 20 December,
    shared insertion code touched by `56bea097`). Start with one drawing
    at 0, select its stroke, enable Animate duplicate transform selection,
@@ -1373,9 +1377,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the held value through release without requiring pointer movement.
    A slider move in the same frame takes precedence over that held value.
    Recording over an existing end key preserves its outgoing easing.
-   Undo and redo seek to the take in scene time. Editing an existing key
-   with a grip or the opacity slider also returns to that key on undo or
-   redo, including inside an offset sequence.
+   Undo and redo seek to the take in scene time. Direct edits to an
+   existing transform or opacity key leave the playhead where it is
+   when undoing or redoing the edit.
    Range key moves, copies and draw-in endpoints use the same conversion
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects

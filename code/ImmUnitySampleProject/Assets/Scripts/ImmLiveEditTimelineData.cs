@@ -182,6 +182,7 @@ namespace ImmPlayer
                 }
                 if (artistPanel != null)
                 {
+                    historyRecording.FocusOnPublishOnly = action is FrameAction.Duplicate or FrameAction.Remove;
                     historyRecording.OriginalSlot = index;
                     historyRecording.ResultSlot = destination;
                 }

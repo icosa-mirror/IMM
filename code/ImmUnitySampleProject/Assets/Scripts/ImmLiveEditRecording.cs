@@ -249,14 +249,6 @@ namespace ImmPlayer
                 });
             }
 
-            private void RememberEditedKeyTime()
-            {
-                // The key is in its parent's time. Undo and redo seek on the scene ruler.
-                var edit = owner.historyRecording;
-                edit.OriginalKeyTime = edit.ResultKeyTime = PlayheadTime;
-                edit.KeepPlaybackOnPublish = true;
-            }
-
             private void ReleaseOpacity(bool commit)
             {
                 if (commit && recordArmed && opacityLayer >= 0) UpdateOpacityRecording();
@@ -277,7 +269,7 @@ namespace ImmPlayer
                         owner.Submit("Update opacity key", () =>
                         {
                             owner.RecordTimelineBefore(layer, (int)KeyChannel.Opacity);
-                            RememberEditedKeyTime();
+                            owner.historyRecording.KeepPlaybackOnPublish = true;
                             return N.ImmAuthoring_KeySet(owner.Doc, layer, ref key);
                         });
                     }

@@ -77,6 +77,7 @@ namespace ImmPlayer
             internal Matrix4x4? LayerMotion;
             internal Pose? SelectionPivot, PreviousSelectionPivot;
             internal int OriginalSlot = -1, ResultSlot = -1;
+            internal bool FocusOnPublishOnly;
             internal (int scope, long tick, bool extendedHold)? FrameOrigin;
             internal double? OriginalKeyTime, ResultKeyTime;
             internal int[] KeyLayers;
@@ -437,7 +438,7 @@ namespace ImmPlayer
                     inspectedStroke.revision = revisions.Presented;
                 from.RemoveAt(from.Count - 1); to.Add(entry);
                 if (entry.ModelSwap != null) SetModelSource(entry.Layer, expected.ModelSource);
-                FocusHistoryEdit(entry, replayIsUndo);
+                if (!entry.FocusOnPublishOnly) FocusHistoryEdit(entry, replayIsUndo);
                 if (!replayIsUndo && entry.LayerMotion.HasValue)
                     artistPanel?.RememberLayerMotion(entry.Layer, entry.LayerMotion.Value);
                 artistPanel?.FollowSelectionRevision(entry, historyPresented);
