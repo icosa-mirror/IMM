@@ -542,14 +542,20 @@ These 26 December 2026 checks used the drawing hand, a paint layer
 starting at 0 and the opacity channel at 24 fps. The IMM comparison is
 from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
 
-1. [ ] **Selected key versus neighbour** (`e0f94819`, 21 December).
+1. [x] **Selected key versus neighbour** (`e0f94819`, 21 December).
    Place opacity keys at 3 and 4. Select 4 with key navigation and grip
    it near the panel. Dragging right moved 4 to 9 while 3 and the clip
    start stayed put. Select 3 instead and grip 4 at the same point.
    The clip start moved to about 5 and both keys moved to 8 and 9.
-   Selecting 4 and gripping 3 also moved the clip. IMM clears the old
-   selection and grabs the newly hit key in both neighbour cases.
-   The clip fallback runs only when the key handler declines the grip.
+   Selecting 4 and gripping 3 also moved the clip. On 27 December
+   repeated without any selected key at 6. This also moved the clip.
+   Next Key selected 6 and the same grip moved just that key. The
+   playhead stayed at 6 and, after stepping to 2, Undo and Redo left it
+   at 2. A grip moved transform key 19 past the range end and replay
+   stayed at 17. IMM VR now selects a key on Previous/Next, routes
+   an unselected hit to the underlying clip and keeps time fixed on
+   key moves and replay. Checked the grip/clip and selection restore
+   paths and compiled. Covers Transform and Opacity, excluding ALT copies.
 2. [ ] **Distance** (`393b7f12`). A close grip moved a clip. With
    the hand about 22 cm farther from the panel, neither the same lateral
    position nor lining up the tip visually with the row moved it. A
@@ -1424,14 +1430,14 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Five curve buttons apply Step, Linear, Ease in, Ease out or Ease in & out
    directly to the selected keys. Imported Spline and Auto values play as
    linear and survive pose and opacity edits until a curve is chosen.
-   With keys visible, touch the clip to select it. Grip a key marker to
-   retime the key, or grip away from the markers to move the selected clip
-   or trim its ends. Keys move with the clip in the drag preview. For dense
-   fades both trigger and grip target the closest visible marker in two
-   dimensions, including its opacity height.
-   After a grip move or ALT copy, the resulting keys stay selected. The
-   playhead follows the key you grabbed. Undo restores the original selection
-   and redo selects the shifted keys again.
+   In VR use Previous/Next or tap to select an opacity or transform
+   key. Grip a selected marker to retime it. Elsewhere, including on
+   unselected markers, grip the selected layer's clip to move or trim
+   it. Keys move with the clip in the preview. Both trigger and grip
+   target the closest marker in two dimensions, including opacity height.
+   Check the playhead stays put during a key move and replay. After a
+   move or ALT copy the resulting keys stay selected. Undo restores the
+   original selection and Redo selects the shifted keys again.
    Snap frames controls timing edits. Snap clips/keys is independent and
    off by default. During a grip, nearby visible clip edges or keys take
    precedence over the frame grid. A moved clip can align either end.

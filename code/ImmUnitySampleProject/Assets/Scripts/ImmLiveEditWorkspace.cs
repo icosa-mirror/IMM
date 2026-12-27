@@ -1077,6 +1077,7 @@ namespace ImmPlayer
                         Select(node);
                         return true;
                     }
+                    if (GripSelectedKeys && owner.selected == node.Info.Id) PickClip(node, fraction);
                     return GrabClip(target, node, fraction);
                 };
             }

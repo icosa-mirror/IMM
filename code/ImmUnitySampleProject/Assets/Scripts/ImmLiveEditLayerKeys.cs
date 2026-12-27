@@ -392,15 +392,27 @@ namespace ImmPlayer
                 if (!Ready || keyTrack == null) return;
                 long tick = CurrentKeyTick(out keyOrigin);
                 if (tick < 0) return;
+                long target;
                 if (direction < 0)
                 {
-                    if (SequenceKeyAt(keyTrack, KeyProperty, tick - 1, out var previous, out _))
-                        Seek(RulerTime(previous.seconds), snap: false);
-                    return;
+                    if (!SequenceKeyAt(keyTrack, KeyProperty, tick - 1, out var previous, out _)) return;
+                    target = SequenceTick(previous.seconds);
                 }
-                SequenceKeyAt(keyTrack, KeyProperty, tick, out _, out long next);
-                if (next != long.MaxValue) Seek((next + keyOrigin) / (double)SequenceTicksPerSecond, snap: false);
+                else
+                {
+                    SequenceKeyAt(keyTrack, KeyProperty, tick, out _, out target);
+                    if (target == long.MaxValue) return;
+                }
+                Seek((target + keyOrigin) / (double)SequenceTicksPerSecond, snap: false);
+                if (!GripSelectedKeys) return;
+                selectedKeyData = keyTrack;
+                keySelection[(owner.selected, target)] = keyOrigin;
+                keyTick = -1;
+                RepaintKeyRows();
             }
+
+            private bool GripSelectedKeys => IsSpatial && editingKeys &&
+                (channel == KeyChannel.Opacity || channel == KeyChannel.Transform);
 
             private void SelectAllKeys()
             {
@@ -862,14 +874,16 @@ namespace ImmPlayer
                     int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
                     if (!PickLayerKey(node, data, property, time, origin, track.layout.width, out var key)) return false;
                     bool grip = pointer?.GrippingControl == true || !IsSpatial;
+                    long picked = SequenceTick(key.seconds);
+                    var id = (node.Info.Id, picked);
+                    // A grip on an unselected marker belongs to the clip underneath.
+                    if (grip && GripSelectedKeys && !keySelection.ContainsKey(id)) return false;
                     if (Locked(node) || !owner.PreviewCanEditLayer(node.Info.Id) || !owner.CanEditTimelineKey(node.Info.Id, key))
                     {
                         Notice("This key is locked or read-only.");
                         return true;
                     }
                     if (Playing) owner.document.Pause();
-                    long picked = SequenceTick(key.seconds);
-                    var id = (node.Info.Id, picked);
                     if (grip ? !keySelection.ContainsKey(id) : pointer?.Alternate != true)
                         keySelection.Clear();
                     selectedKeyData = data;
@@ -1046,8 +1060,11 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != dragRevision)
                         throw new System.InvalidOperationException("Select keys again after changing the layer.");
-                    edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
-                    edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;
+                    if (duplicateKey || !GripSelectedKeys)
+                    {
+                        edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
+                        edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;
+                    }
                     RetainKeySelection(delta);
                     foreach (var row in movingKeys)
                     {
