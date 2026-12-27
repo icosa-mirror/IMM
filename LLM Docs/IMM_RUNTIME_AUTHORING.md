@@ -295,6 +295,32 @@ in `ImmLiveEditStrokeSelection.cs` agree with these cases. They record
 the source for Undo and select the appended strokes by drawing on Redo.
 These checks do not cover clipboard Paste or reusing a drawing after a gap.
 
+**Copy selection to all frames**
+
+Quill's timeline offers this separately from Copy selection to current
+frame. On 27 December 2026, use a single paint layer with one stroke
+at 0 and blank keys at 2 and 4. Select the stroke at 0.
+
+1. [x] **Drawings versus holds.** After copying, clear the selection
+   and use Select all on each frame from 0 through 4 with All frames
+   off. Each frame reported one stroke. Neither the source nor either
+   two-frame hold acquired an extra stroke. IMM's `CopyToOtherDrawings`
+   (`8dac3d6a`, 17 December) targets distinct drawings and excludes
+   strokes already belonging to each destination.
+2. [ ] **Selection immediately after copying.** Tools showed one
+   selected element. Delete selection cleared the indicator, but
+   selecting all separately on 0, 2 and 4 still found one stroke
+   apiece. Selecting the stroke again on 0 and using Delete selection
+   removed it. The initial indicator alone does not identify an
+   editable source or copy.
+3. [ ] **History.** Undo at 0 removed the two copies and showed one
+   selected element. Redo restored the two copies but showed no
+   selection. This happened both at 0 and after stepping to 3 before
+   Redo. Returning to 0 did not restore the selection. IMM's
+   `RetainSelectionOnAppend` (`e1e93aa6`, 17 December) records the same
+   source selection for Undo and Redo. Unlike the current-frame command,
+   it does not select the appended strokes.
+
 **Open comparisons**
 
 1. [ ] **Controller routing** (`8bd01ad3`, `393b7f12`, `fb7e9176`).
