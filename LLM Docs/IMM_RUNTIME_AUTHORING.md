@@ -1035,7 +1035,9 @@ once, including linked holds, and resets the pivot to identity. Undo restores
 the stroke coordinates, base pose and pivot together. The command requires a
 paused layer with no stroke selection and a rigid pivot. It refuses edits
 that exceed the undo budget. Keyed layers require a rebuilt native plugin.
-Groups remain unsupported in IMM. See **Make Pivot Origin on keyed layers and groups**
+The packaged Windows x64 DLL includes this change. Its key ABI checks
+passed. Other platforms require a rebuild. Groups remain unsupported
+in IMM. See **Make Pivot Origin on keyed layers and groups**
 for the Quill checks.
 
 In VR, rest the pointer over a control with help text for 0.6 seconds
