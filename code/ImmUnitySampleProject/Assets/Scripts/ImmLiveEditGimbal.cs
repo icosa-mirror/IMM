@@ -394,7 +394,6 @@ namespace ImmPlayer
 
             internal bool RouteGrip(bool left, Pose a, bool right, Pose b, float stick)
             {
-                // A take ends at the loop boundary. Do not overwrite it on the next pass.
                 if (waitForGripRelease && (left || right)) return true;
                 waitForGripRelease = false;
                 if (pointer?.TouchingPanel == true)

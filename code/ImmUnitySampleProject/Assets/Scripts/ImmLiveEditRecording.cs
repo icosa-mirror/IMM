@@ -16,7 +16,9 @@ namespace ImmPlayer
             private long firstRecordTick, lastRecordTick;
             private long recordOrigin, recordBoundary;
             private ulong recordRevision, recordCycle;
-            private readonly List<N.Key> recordedKeys = new();
+            private readonly SortedDictionary<long, N.Key> recordedKeys = new();
+            private readonly List<(long start, long end)> recordedSpans = new();
+            private long spanStart, sampleTick;
             private N.Key lastRecordSample;
 
             private bool CanToggleRecording()
@@ -118,14 +120,37 @@ namespace ImmPlayer
                 recordCycle = RootCycle(owner.timelineClock);
                 firstRecordTick = lastRecordTick = PlayheadTick;
                 recordedKeys.Clear();
+                recordedSpans.Clear();
+                spanStart = -1;
                 return true;
             }
 
-            // Short loops can wrap between samples and still land at a later local tick.
-            private bool TakeEnded() => RootCycle(owner.timelineClock) != recordCycle ||
-                PlayheadTick < lastRecordTick || PlayheadTick >= recordBoundary ||
-                (loopRange && (PlayheadTick < rangeIn || PlayheadTick >= rangeOut)) ||
-                CurrentKeyTick(out long origin) < 0 || origin != recordOrigin;
+            // A grip can span several playback passes. Keep a single edit, but
+            // never erase intervening keys across a wrap or an invisible clip.
+            private bool PreparePoseSample()
+            {
+                long now = PlayheadTick;
+                owner.treeNodes.TryGetValue(poseLayer, out var node);
+                if ((loopRange && (now < rangeIn || now >= rangeOut)) ||
+                    !KeyTime(node, now, out long tick, out long origin, out long next) || tick < 0)
+                {
+                    FinishSpan();
+                    return false;
+                }
+                ulong cycle = RootCycle(owner.timelineClock);
+                bool wrapped = cycle != recordCycle || now < lastRecordTick;
+                if (wrapped || origin != recordOrigin || spanStart < 0 ||
+                    (now >= recordBoundary && !WrapsAt(node, recordBoundary, 0)))
+                {
+                    FinishSpan();
+                    firstRecordTick = wrapped && origin == recordOrigin
+                        ? Math.Max(origin, loopRange ? rangeIn : 0) : now;
+                    recordOrigin = origin;
+                    recordCycle = cycle;
+                }
+                recordBoundary = next;
+                return true;
+            }
 
             private void BeginPoseRecording(Matrix4x4 local)
             {
@@ -163,11 +188,31 @@ namespace ImmPlayer
 
             private void RecordSample(N.Key key)
             {
-                // Keep the first sample per frame and the actual end pose.
+                long tick = SequenceTick(key.seconds);
+                if (spanStart >= 0 && tick < sampleTick) FinishSpan();
+                if (spanStart < 0 || sampleTick != tick)
+                    recordedKeys[tick] = key;
+                if (spanStart < 0) spanStart = tick;
+                sampleTick = tick;
                 lastRecordSample = key;
-                int last = recordedKeys.Count - 1;
-                if (last < 0 || recordedKeys[last].seconds != key.seconds)
-                    recordedKeys.Add(key);
+            }
+
+            private void FinishSpan()
+            {
+                if (spanStart < 0) return;
+                // Preserve the last movement even for a sub-frame gesture.
+                recordedKeys[sampleTick] = lastRecordSample;
+                long first = spanStart, last = sampleTick;
+                spanStart = -1;
+                for (int i = recordedSpans.Count - 1; i >= 0; i--)
+                {
+                    var span = recordedSpans[i];
+                    if (first > span.end || last < span.start) continue;
+                    first = Math.Min(first, span.start);
+                    last = Math.Max(last, span.end);
+                    recordedSpans.RemoveAt(i);
+                }
+                recordedSpans.Add((first, last));
             }
 
             private bool OpacityTakeValid => owner.selected == opacityLayer && Ready &&
@@ -281,6 +326,7 @@ namespace ImmPlayer
             private void SubmitRecording(int layer, KeyChannel track)
             {
                 if (recordedKeys.Count == 0) return;
+                FinishSpan();
                 var endpoint = lastRecordSample;
                 long last = SequenceTick(endpoint.seconds);
                 // A paused single-key recording uses the same curve choice as
@@ -288,7 +334,10 @@ namespace ImmPlayer
                 if (recordedKeys.Count == 1 && !Playing && editingKeys && channel == track &&
                     keyTick == last && keyOrigin == recordOrigin &&
                     owner.timelineData.TryGetValue(layer, out var data) && keyTrack == data)
+                {
                     endpoint.interpolation = fadeCurve;
+                    recordedKeys[last] = endpoint;
+                }
                 int property = (int)track;
                 owner.Submit(track == KeyChannel.Transform ? "Record transform" : "Record opacity", () =>
                 {
@@ -297,25 +346,24 @@ namespace ImmPlayer
                     edit.KeepPlaybackOnPublish = true;
                     if (edit.Before.Revision != recordRevision)
                         throw new InvalidOperationException("Layer changed while recording motion.");
-                    double origin = recordOrigin / (double)SequenceTicksPerSecond;
-                    edit.OriginalKeyTime = recordedKeys[0].seconds + origin;
-                    edit.ResultKeyTime = recordedKeys[recordedKeys.Count - 1].seconds + origin;
-                    // A dropped sample or a pre-existing subframe key must not
-                    // reintroduce the old motion inside this take.
-                    long first = SequenceTick(recordedKeys[0].seconds);
-                    var samples = new HashSet<long>();
-                    foreach (var sample in recordedKeys) samples.Add(SequenceTick(sample.seconds));
                     foreach (var old in edit.Before.Keys)
                     {
                         long tick = SequenceTick(old.seconds);
-                        // The outgoing interval belongs to the animation after
-                        // the take. Only samples inside the take need linear keys.
-                        if (tick == last) endpoint.interpolation = old.interpolation;
-                        if (tick >= first && tick <= last && !samples.Contains(tick))
-                            N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, property, old.seconds));
+                        foreach (var span in recordedSpans)
+                        {
+                            if (tick < span.start || tick > span.end) continue;
+                            if (tick == span.end)
+                            {
+                                var tail = recordedKeys[tick];
+                                tail.interpolation = old.interpolation;
+                                recordedKeys[tick] = tail;
+                            }
+                            else if (!recordedKeys.ContainsKey(tick))
+                                N.Check(N.ImmAuthoring_KeyRemove(owner.Doc, layer, property, old.seconds));
+                            break;
+                        }
                     }
-                    recordedKeys[recordedKeys.Count - 1] = endpoint;
-                    foreach (var sample in recordedKeys)
+                    foreach (var sample in recordedKeys.Values)
                     {
                         var key = sample;
                         N.Check(N.ImmAuthoring_KeySet(owner.Doc, layer, ref key));

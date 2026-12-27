@@ -99,12 +99,18 @@ Times use seconds and frames, so 2:09 means two seconds and nine frames.
 The six checks below distinguish app observations from IMM choices.
 Corrections include the scope of the follow-up check.
 
-1. [ ] **Scene loops and working ranges — discrepancy.** With Record on,
+1. [x] **Scene loops and working ranges.** With Record on,
    hold one transform grip through a root Loop marker. Quill wrote keys
    in the next pass, including frame 1 before the original grip began.
-   Repeating with a working range also wrote keys after the wrap. In IMM,
-   `TakeEnded` stops on a cycle change or a backwards playhead jump.
-   The skipped-cycle case has no separate Quill observation.
+   Repeating with a working range also wrote keys after the wrap.
+   On 27 December recorded across a 0–19 range in Quill. From frame
+   16, one Undo removed keys from both passes and Redo restored them.
+   The playhead stayed at 16. An armed opacity edit at 6 replayed at
+   8 with the playhead still at 8 (17%, 38%, 17%). IMM now keeps a
+   single edit across wraps, replaces repeated samples at the same tick,
+   and leaves the playhead alone on replay. Compiled and checked the
+   sample accumulator over a gap and 500 repeated passes. A fully
+   skipped cycle has no separate Quill observation.
 2. [x] **Opacity holds and drags.** On a fresh child layer,
    hold opacity at 35% during playback from 0:13 through 2:06 and release.
    Quill's Next Key found one key at 2:07. A subsequent drag from 18% to
@@ -114,13 +120,15 @@ Corrections include the scope of the follow-up check.
    at the current authored time, including after a wrap. Checked
    cancellation, revision and release paths and compiled the scripts.
    Quill recorded a moving transform grip frame by frame.
-3. [ ] **Nested recording — discrepancy.** Hold a transform grip across
+3. [x] **Nested recording.** Hold a transform grip across
    a parent sequence's loop at 2:07. Removing the loop in Quill revealed
    the later child keys. A separate opacity drag across a sequence loop
    left an 80% key at 2:23 beyond its 2:09 endpoint. With a regular group
    hidden from 1:17 to 1:19, one continuous grip recorded child keys
-   on both sides of the gap. IMM stops at the first parent boundary in
-   `BeginTake` and `TakeEnded`. For paused commands outside the range,
+   on both sides of the gap. IMM now keeps authored time through
+   repeats, skips unavailable parent time and resumes in a new span.
+   Checked the mapping and submission paths in source. The precise
+   pose on re-entry still needs a headset comparison. For paused commands
    see **Flip and Reset Transform outside the working range** below.
 4. [ ] **Key dragging — discrepancy.** In that regular group, Quill
    moved a child opacity key from 1:01 to 2:16 across the gap. Dragging
@@ -134,8 +142,8 @@ Corrections include the scope of the follow-up check.
    key confirmed 100% after Undo and 28% after Redo. For a transform edit
    at 2:09 it stayed at 2:07, and revisiting 2:09 confirmed both poses.
    On 27 December removed the replay seek from these two direct edits.
-   Checked the history paths and compiled the scripts. Recorded takes
-   and key retiming retain their own replay policies.
+   Checked the history paths and compiled the scripts. See the separate
+   recording check above. Key retiming has its own replay policy.
 6. [x] **Same-frame opacity input.** Removing synthetic held samples
    also removed the IMM-specific event ordering rule. The release key
    uses the last slider value.
@@ -1379,18 +1387,15 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    markers are references. A key at the loop endpoint remains visible and
    editable from either side of the marker. Later authored keys are retained.
    Transform and opacity recording use the parent sequence's authored time.
-   A take starts at the playhead, even between frames. During playback it
-   samples once per frame and ends at the work range boundary, a parent
-   clip cut, repeat or clock change, even when successive clips have
-   matching time offsets. Paused Reset and Flip can set keys outside
-   the playback range. A new scene loop ends the take
-   even if playback skips a full cycle between samples. A paused take
+   A transform grip samples once per frame through timeline and range
+   loops. A hidden parent interrupts sampling. Check the next visible
+   interval resumes recording and untouched gaps retain their keys.
+   Paused Reset and Flip can set keys outside the playback range. A paused take
    updates one key. Opacity drags preview the value until release
    and set one key at release, even when playback crosses a loop.
    Recording over an existing end key preserves its outgoing easing.
-   Undo and redo seek to the take in scene time. Direct edits to an
-   existing transform or opacity key leave the playhead where it is
-   when undoing or redoing the edit.
+   Undo and redo leave the playhead in place for recorded gestures
+   and direct edits to existing transform and opacity keys.
    Range key moves, copies and draw-in endpoints use the same conversion
    inside a parent clip. The range and destination must share its clock.
    On Opacity and Transform tracks, All keys selects

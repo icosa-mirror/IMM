@@ -169,13 +169,6 @@ namespace ImmPlayer
                         var center = owner.pivotSupported ? new Vector3(pivot.tx, pivot.ty, pivot.tz) : Vector3.zero;
                         layerGrip = FreeGrip(startWorld.MultiplyPoint3x4(center));
                     }
-                    if (recordingPose && TakeEnded())
-                    {
-                        waitForGripRelease = left || right;
-                        layerGrip = null;
-                        FinishPoseRecording();
-                        return true;
-                    }
                     if (!left && !right)
                     {
                         layerGrip = null;
@@ -201,6 +194,7 @@ namespace ImmPlayer
                     }
                     if (gimbal.Active == ImmTransformGimbal.Handle.None)
                         layerGrip.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, false);
+                    if (recordingPose && !PreparePoseSample()) return true;
                     var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? layerGrip.View : gimbalMotion;
                     if (!poseChanged && motion == Matrix4x4.identity)
                     {
