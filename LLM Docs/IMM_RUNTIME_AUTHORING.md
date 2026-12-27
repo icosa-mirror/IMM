@@ -228,9 +228,8 @@ the stated case. No IMM headset run is implied.
 3. **Copy selection to current frame** (`208e5268`). On a blank at 1,
    copy the selection from 0, undo, step to 3 and redo. Quill stayed at
    3. Returning to 1 showed the copy. IMM also keeps the playhead in
-   place. Tools reported one selected element while away from 1.
-   That count does not establish which stroke was selected. Check
-   selection identity, linked exposures and Paste independently.
+   place. The 27 December checks below establish selection identity
+   by moving the selection and examining the frames after deselecting.
 4. **Open holds and navigation** (`28ebad10`, `7bdeab8e`). Duplicate
    keyframe on an open hold at 5 made a key at 5. Previous key at 9
    returned to 5. IMM agrees on this simple hold. This does not test
@@ -245,6 +244,28 @@ the stated case. No IMM headset run is implied.
    visible with Monitor, Transform and Tools open. IMM keeps the preview
    while adjusting View. The guide describes paused preview. It does
    not establish IMM's rules for other dialogs or geometry reuse.
+
+**Selection after Copy selection to current frame**
+
+Live Quill checks on 27 December 2026 at 24 fps. Only one paint
+layer was involved. Inspect each frame after clearing the selection
+to distinguish the current stroke from onion skin and the highlight.
+
+1. [x] **Copy.** Copy a selected stroke from 0 to a blank at 1.
+   Grip the selection and move it left. The stroke on 1 moved. The
+   original on 0 remained in place.
+2. [x] **Redo on a hold.** Copy from 1 to a blank at 2, undo,
+   advance to 4 and redo. Quill stayed at 4. Grip the selection and
+   move it right. Frames 2 and 4 showed the moved copy. Frame 1
+   retained the original position.
+3. [x] **Undo.** Copy from 1 to a blank at 3, undo and step back
+   to 1. Dragging the selection down moved the source on 1. Frame
+   2 remained unchanged and 3 stayed blank.
+
+IMM's `CopyToFrames`, `RememberCopySource` and `RestoreStrokeSelection`
+in `ImmLiveEditStrokeSelection.cs` agree with these cases. They record
+the source for Undo and select the appended strokes by drawing on Redo.
+These checks do not cover clipboard Paste or reusing a drawing after a gap.
 
 **Open comparisons**
 
