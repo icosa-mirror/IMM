@@ -840,6 +840,7 @@ namespace ImmPlayer
             }
 
             private readonly List<KeyRow> movingKeys = new();
+            private long minimumKeyShift, maximumKeyShift;
             private TimelineData selectedKeyData;
             private ulong dragRevision;
             private VisualElement draggedTrack;
@@ -919,6 +920,8 @@ namespace ImmPlayer
                     grabbedFraction = fraction;
                     grabbedKey = key;
                     duplicateKey = grip && pointer?.Alternate == true;
+                    if (grip && SpatialTransformOrOpacityKeys && !duplicateKey)
+                        FindKeyShiftLimits();
                     if (grip) CollectSnapTargets(track, node, origin, true);
                     proposedTime = key.seconds;
                     occupied = false;
@@ -1056,8 +1059,47 @@ namespace ImmPlayer
                 return node;
             }
 
+            private void FindKeyShiftLimits()
+            {
+                // Move the selection as one unit. Only the ends of each selected
+                // run can meet a stationary key. SelectedRows sorts the indices.
+                long frame = SequenceTick(1.0 / owner.timelineFrameRate);
+                minimumKeyShift = long.MinValue;
+                maximumKeyShift = long.MaxValue;
+                foreach (var row in movingKeys)
+                {
+                    var keys = row.Keys;
+                    var indices = row.Indices;
+                    for (int i = 0; i < indices.Count; ++i)
+                    {
+                        int index = indices[i];
+                        long tick = SequenceTick(keys[index].seconds);
+                        long origin = keySelection[(row.Node.Info.Id, tick)];
+                        long earliest = System.Math.Max(0, -origin);
+                        if (index > 0 && (i == 0 || indices[i - 1] != index - 1))
+                            earliest = System.Math.Max(earliest, SequenceTick(keys[index - 1].seconds) + frame);
+                        minimumKeyShift = System.Math.Max(minimumKeyShift, earliest - tick);
+                        if (index + 1 < keys.Length && (i + 1 == indices.Count || indices[i + 1] != index + 1))
+                        {
+                            long latest = SequenceTick(keys[index + 1].seconds) - frame;
+                            maximumKeyShift = System.Math.Min(maximumKeyShift, latest - tick);
+                        }
+                    }
+                }
+                // Imported keys may already be closer than a frame. Don't push
+                // them apart just because the user picked one up.
+                minimumKeyShift = System.Math.Min(0, minimumKeyShift);
+                maximumKeyShift = System.Math.Max(0, maximumKeyShift);
+            }
+
             private double LimitKeyDrag(LayerNode node, double target)
             {
+                if (SpatialTransformOrOpacityKeys && !duplicateKey)
+                {
+                    long startTick = SequenceTick(grabbedKey.seconds);
+                    long shift = System.Math.Clamp(SequenceTick(target) - startTick, minimumKeyShift, maximumKeyShift);
+                    target = (startTick + shift) / (double)SequenceTicksPerSecond;
+                }
                 if (!SingleKeyMove || target <= grabbedKey.seconds) return target;
                 var row = KeyClockRow(node);
                 long start = grabbedOriginTick + SequenceTick(grabbedKey.seconds);

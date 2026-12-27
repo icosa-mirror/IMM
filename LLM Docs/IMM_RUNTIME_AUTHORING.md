@@ -672,6 +672,35 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    IMM now keeps each selected key's interpolation with its value
    on both tracks. Other channels retain their earlier rules.
 
+#### Retiming selected keys
+
+Live Quill checks on 27 December 2026, at 24 fps. The
+[timeline guide](https://quill.art/tutorials_timeline.html) describes
+selection, dragging and the two snapping modes. The limits below come
+from moving keys on a paint layer starting at zero.
+
+1. [x] **Stationary neighbours.** Select transform keys 2 and 5 with
+   another key at 8. Gripping either selected key and dragging past 8
+   stopped the pair at 4 and 7. Dragging left past zero stopped them at
+   0 and 3. With only 2 and 8 selected, dragging right stopped at 4
+   and 10, leaving 5 untouched. Moving just 2 also stopped at 4.
+   On opacity, selecting 3 and 5 between 2 and 8 stopped at 5 and 7.
+   IMM now limits a VR move to the tightest gap across the selected
+   runs. Checked the four group results with `FindKeyShiftLimits`.
+   If imported keys are closer than one frame, IMM permits movement
+   apart without forcing an initial jump. This safeguard is unverified
+   in Quill. ALT copies and desktop edits keep their existing rules.
+2. [x] **Frame snapping.** With frame snapping off, dragging 2 and 5
+   kept their spacing at fractional positions near 3.5 and 6.5.
+   A longer drag still stopped at 4 and 7 before key 8. With snapping
+   on, repeating the shorter motion placed both keys on whole frames.
+   IMM applies the neighbour limit independently of frame snapping.
+3. [x] **Interpolation across a gap.** On transform keys 2, 5 and 8,
+   select 2 and 8 and choose Linear. Visiting all three with Next key
+   showed Linear at both ends and the existing curve at 5. Undo
+   restored the two different original curves. IMM's `EditExistingKeys`
+   sets only the chosen indices.
+
 #### Drawing keys, holds and linked exposures
 
 Live Quill comparison on 26 December 2026 at 24 fps, using zero-based
