@@ -404,14 +404,14 @@ namespace ImmPlayer
                     if (target == long.MaxValue) return;
                 }
                 Seek((target + keyOrigin) / (double)SequenceTicksPerSecond, snap: false);
-                if (!GripSelectedKeys) return;
+                if (!SpatialTransformOrOpacityKeys) return;
                 selectedKeyData = keyTrack;
                 keySelection[(owner.selected, target)] = keyOrigin;
                 keyTick = -1;
                 RepaintKeyRows();
             }
 
-            private bool GripSelectedKeys => IsSpatial && editingKeys &&
+            private bool SpatialTransformOrOpacityKeys => IsSpatial && editingKeys &&
                 (channel == KeyChannel.Opacity || channel == KeyChannel.Transform);
 
             private void SelectAllKeys()
@@ -633,7 +633,10 @@ namespace ImmPlayer
                         return "Paste outside an active clip.";
                     if (SequenceKeyAt(owner.timelineData[layer], KeyProperty, tick, out var key, out _) &&
                         SequenceTick(key.seconds) == tick)
-                        return "A key already exists there.";
+                    {
+                        if (!SpatialTransformOrOpacityKeys) return "A key already exists there.";
+                        if (!owner.CanEditTimelineKey(layer, key)) return "The destination key is read-only.";
+                    }
                     if (!plan.Add(layer, tick, origin, item.key)) return "Paste crosses a clip boundary.";
                 }
                 return null;
@@ -652,6 +655,7 @@ namespace ImmPlayer
             {
                 int property = KeyProperty;
                 int layer = plan.FirstLayer;
+                bool spatialPaste = !keepGroup && SpatialTransformOrOpacityKeys;
                 if (!keepGroup) Select(owner.treeNodes[layer]);
                 owner.Submit(keepGroup ? "Key children" : "Paste keys", () =>
                 {
@@ -665,7 +669,7 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != owner.revisions.Presented)
                         throw new System.InvalidOperationException("The document changed. Try again.");
-                    if (!keepGroup && GripSelectedKeys)
+                    if (spatialPaste)
                     {
                         // Pasting leaves keys unselected and history keeps the current playhead.
                         edit.RetainedKeys = new();
@@ -885,7 +889,7 @@ namespace ImmPlayer
                     long picked = SequenceTick(key.seconds);
                     var id = (node.Info.Id, picked);
                     // A grip on an unselected marker belongs to the clip underneath.
-                    if (grip && GripSelectedKeys && !keySelection.ContainsKey(id)) return false;
+                    if (grip && SpatialTransformOrOpacityKeys && !keySelection.ContainsKey(id)) return false;
                     if (Locked(node) || !owner.PreviewCanEditLayer(node.Info.Id) || !owner.CanEditTimelineKey(node.Info.Id, key))
                     {
                         Notice("This key is locked or read-only.");
@@ -1037,7 +1041,7 @@ namespace ImmPlayer
                 FocusSelectedKeys();
             }
 
-            private bool SingleKeyMove => GripSelectedKeys && !duplicateKey && keySelection.Count == 1;
+            private bool SingleKeyMove => SpatialTransformOrOpacityKeys && !duplicateKey && keySelection.Count == 1;
 
             // A regular group gates visibility but does not restart its children's
             // clock. A sequence still owns the clock, including its loop endpoint.
@@ -1095,7 +1099,7 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != dragRevision)
                         throw new System.InvalidOperationException("Select keys again after changing the layer.");
-                    if (duplicateKey || !GripSelectedKeys)
+                    if (duplicateKey || !SpatialTransformOrOpacityKeys)
                     {
                         edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
                         edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;

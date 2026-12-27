@@ -650,6 +650,16 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    key after Undo and found 8 again after Redo. IMM now clears key
    selection on spatial transform and opacity Paste and leaves history
    at the current time. Child stamping uses a separate focus rule.
+6. [x] **Paste onto existing keys.** In Quill on 27 December, set
+   opacity at 2, 5 and 8 to 49%, 87% and 31%. Copy 2 and paste at 5.
+   The value at 5 became 49%. In a separate pass, pasting three keys
+   at 4, 7 and 10 retained the intervening keys at 5 and 8.
+   IMM now replaces exact editable matches on VR transform and opacity
+   Paste. Other channels and child stamping keep their previous rules.
+   **Intentional Undo difference.** On both transform and opacity,
+   Quill Undo after replacing 5 left Next from 3 going to 8, then
+   Redo restored 5. IMM keeps the original keys in its history so
+   Undo recovers the overwritten work, including the 87% opacity.
 
 #### Drawing keys, holds and linked exposures
 
@@ -1529,6 +1539,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Check the playhead stays put during a key move and replay. After a
    move or ALT copy the resulting keys stay selected. Undo restores the
    original selection and Redo selects the shifted keys again.
+   For VR transform and opacity Paste, check the inserted keys are
+   unselected. Paste over a different value and check Undo restores
+   that value. Undo and Redo should keep the current playhead.
    Snap frames controls timing edits. Snap clips/keys is independent and
    off by default. During a grip, nearby visible clip edges or keys take
    precedence over the frame grid. A moved clip can align either end.
