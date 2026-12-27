@@ -435,13 +435,18 @@ from the specific controls IMM uses to provide it.
    Selection showed a corresponding subdivision control. Preserving
    a placed pivot during Subdivide (`1bf8c96f`) is an IMM choice.
    The observed pivot behaviour for Thicken does not establish it.
-2. [ ] **Clipboard.** Quill's Selection panel offered move or copy to
+2. [ ] **Stroke clipboard.** Quill's Selection panel offered move or copy to
    a new layer. Timeline tooltips identified direct copies to the
    current frame and to all frames. Neither panel exposed an intermediate
    clipboard or a separate Paste action in the states checked.
    IMM introduced Copy and Paste in `aff2d59f` on 15 December and
    Paste all in `8dac3d6a` on 17 December. Tests of direct frame
-   copies cannot verify clipboard placement or selection on Paste.
+   copies cannot verify stroke clipboard placement or selection on Paste.
+   Checked the full drawing toolbar on 27 December, including Duplicate
+   keyframe, the two direct stroke copies and the three bulk commands
+   below. The separate Copy and Paste pair on the row beneath edits
+   animation keys. Its behaviour is documented under Timeline grip
+   targets and provides no evidence for copying selected strokes.
 
 These findings concern the panels and documentation checked. Other
 entry points remain unverified.
@@ -686,6 +691,21 @@ those commands on a new paint layer.
    in the current check moved the clip. It did not establish a way to
    reference a drawing again after a gap, or how inserting a block
    beyond the last drawing should behave (`56bea097`).
+   On 27 December, copied one selected stroke from 0 to an empty
+   drawing at 4, across a blank at 2. After adding a second stroke
+   at 4, Select all reported two at 4, none at 2 and one at 0.
+   This verifies an independent stroke copy into an existing drawing.
+   It does not insert a frame or link the two drawings.
+6. [x] **Double, Reverse and Delete all frames.** In Quill on
+   27 December, start with a painted key at 0 and a blank at 3.
+   Repeat all frames twice at 4 moved the blank to 6 without moving
+   the playhead. Undo and Redo at 1 moved the blank to 3 and back to
+   6 and kept the playhead at 1. Reverse put the blank at 0 and the
+   painted drawing at 2. Loop then repeated at 8. Delete all frames
+   at 3 kept the first drawing (blank), confirmed with Select all.
+   IMM's `RetimeDrawing` doubles each slot in place and `EditBlock`
+   reverses the full slot list or keeps its first entry. The partial
+   block Repeat command appends a block and is a different operation.
 
 **File evidence for linked drawings.** The timeline guide distinguishes
 independent drawing keys from holds. In 30 local version 1 Quill projects,
