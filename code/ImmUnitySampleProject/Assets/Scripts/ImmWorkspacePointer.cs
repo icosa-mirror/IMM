@@ -263,11 +263,11 @@ namespace ImmPlayer
                 return BeginPanelMove(target, grip, OverTitle(target, projected));
             }
 
-            // A distant ray may grip a timeline control, never the panel itself.
+            // Range and divider controls can still accept a distant grip.
             if (supportGrip || ToolAim is not Pose aim) return false;
             var ray = new Ray(aim.position, aim.rotation * Vector3.forward);
             target = RayPanel(ray, supportAim.HasValue || Pinned, out projected, out _);
-            return target != null && TryStartControlGrip(target, projected);
+            return target != null && TryStartControlGrip(target, projected, rayHit: true);
         }
 
         // The hover cue and physical grab use the same controller-tip projection.
@@ -490,10 +490,12 @@ namespace ImmPlayer
                 primaryHeld = secondaryHeld = true;
                 return;
             }
-            if (GrippingControl && supportGrip && mounted && !navigating && !hidden)
+            // Continue a direct row grab with the same tip projection that started it.
+            if (GrippingControl && !navigating && !hidden &&
+                (supportGrip ? mounted : pointing && drag?.userData is Slider { NearGripOnly: true }))
             {
                 var plane = active.Pose;
-                var tip = TipPosition(panelAim);
+                var tip = TipPosition(supportGrip ? panelAim : aim);
                 float gap = Vector3.Dot(plane.position - tip, plane.forward);
                 PointAt(plane.InverseTransformPoint(tip + gap * plane.forward), false, default);
                 controllers.HideRay();
@@ -583,10 +585,10 @@ namespace ImmPlayer
         internal bool GrippingControl { get; private set; }
         internal float ControlY { get; private set; }
 
-        private bool TryStartControlGrip(Surface item, Vector3 point)
+        private bool TryStartControlGrip(Surface item, Vector3 point, bool rayHit = false)
         {
             var control = Hit(item.Panel, point);
-            if (control?.userData is not Slider slider || slider.Grab == null) return false;
+            if (control?.userData is not Slider slider || slider.Grab == null || (rayHit && slider.NearGripOnly)) return false;
             Focus(item);
             var local = Local(control, point);
             float fraction = local.x / control.layout.width;
@@ -701,6 +703,7 @@ namespace ImmPlayer
         {
             internal float LocalY;
             internal Func<float, bool> Grab;
+            internal bool NearGripOnly;
             internal Action<float, bool> Sample;
             internal Action<bool> Finish;
         }

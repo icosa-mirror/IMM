@@ -1068,7 +1068,9 @@ namespace ImmPlayer
                     ((ImmWorkspacePointer.Slider)target.userData).Grab = GrabRange;
                     return;
                 }
-                ((ImmWorkspacePointer.Slider)target.userData).Grab = fraction =>
+                var rowSlider = (ImmWorkspacePointer.Slider)target.userData;
+                rowSlider.NearGripOnly = true;
+                rowSlider.Grab = fraction =>
                 {
                     if (target.parent?.userData is not LayerNode node) return false;
                     bool keys = editingKeys || (!rangeOpen && owner.IsRootScope && node == owner.ScopeNode);

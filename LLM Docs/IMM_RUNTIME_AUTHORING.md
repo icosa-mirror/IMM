@@ -565,14 +565,19 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    an unselected hit to the underlying clip and keeps time fixed on
    key moves and replay. Checked the grip/clip and selection restore
    paths and compiled. Covers Transform and Opacity, excluding ALT copies.
-2. [ ] **Distance** (`393b7f12`). A close grip moved a clip. With
+2. [x] **Distance** (`393b7f12`). A close grip moved a clip. With
    the hand about 22 cm farther from the panel, neither the same lateral
    position nor lining up the tip visually with the row moved it. A
    close grip moved it again. The same checks on a selected opacity
-   key left it at 3 at a distance and moved it to 8 up close. IMM
-   explicitly accepts drawing-hand ray hits on timeline controls.
-   No equivalent distant grab was demonstrated in Quill. The guide
-   gives no distance threshold.
+   key left it at 3 at a distance and moved it to 8 up close.
+   On 27 December a selected transform key followed a close grip.
+   Repeating the motion 4 cm and 10 cm farther back left the key still.
+   Returning close moved the key again. A neighbouring clip grab
+   likewise worked close and failed 6 cm and 18 cm farther back.
+   IMM now starts clip and key grips inside the existing panel hover
+   area and follows the gripping tip. Reviewed both hands' routing and
+   compiled. The exact Quill cutoff is unknown. The ruler and divider
+   keep their existing behaviour.
 3. [ ] **Crossing between keys** (`393b7f12`). With 4 selected,
    moving from 3 to 4 and starting the grip together produced both
    outcomes on repeat trials. Settling over 4 before gripping moved
@@ -790,8 +795,8 @@ controls and artwork. Keep items open until the interaction is verified.
    Either hand can reposition floating pages. On a pinned timeline the
    non-dominant hand can also grip keys directly. A timeline grip control
    takes precedence over lifting the panel. Check a grip while moving
-   between adjacent keys. Both hands use the current tip position. The
-   drawing hand can also grip a key under the current ray at a distance.
+   between adjacent keys. Both hands use the current tip position.
+   A distant drawing-hand ray must not start a key or clip grip.
 8. [ ] Let either hand operate floating UI, including direct offhand taps.
    Avoid painting or moving the scene through a panel.
    Approach the pinned panel from the front and touch it with either
