@@ -223,9 +223,8 @@ the stated case. No IMM headset run is implied.
 2. **Move and Copy to new layer** (`4f1024c5`, `4f40715c`). On a static
    drawing, both commands selected a new destination row. Undo removed
    that row and returned to the source. Redo recreated the destination.
-   This agrees with IMM's layer history. These trials do not establish
-   which instant supplies an animated parent's pose or how a transfer
-   in progress behaves when its destination stops playing.
+   This agrees with IMM's layer history. See **Transfers under an
+   animated parent** for the pose and playback checks.
 3. **Copy selection to current frame** (`208e5268`). On a blank at 1,
    copy the selection from 0, undo, step to 3 and redo. Quill stayed at
    3. Returning to 1 showed the copy. IMM also keeps the playhead in
@@ -245,6 +244,33 @@ the stated case. No IMM headset run is implied.
    visible with Monitor, Transform and Tools open. IMM keeps the preview
    while adjusting View. The guide describes paused preview. It does
    not establish IMM's rules for other dialogs or geometry reuse.
+
+**Transfers under an animated parent**
+
+Live Quill checks on 27 December 2026 at 24 fps. Create a group with
+Sequence off and a paint child containing a single stroke. Key both
+transforms at 0 and 5. Translate the group left and the child down
+at 5 to distinguish inherited horizontal motion from the source's
+vertical motion.
+
+1. [x] **Copy to new layer.** Select at 0, step to 5 and copy.
+   A new sibling appeared above the source. At 5 the two strokes
+   coincided. At 0 both followed the parent to the right, but the
+   copy stayed low while the original returned to its initial height.
+2. [x] **Move to new layer.** Select at 5, step to 0 and move.
+   The stroke stayed high as the group moved left at 5. Undo at 5
+   restored the source in its lower position. Redo at 5 restored
+   the sibling in its higher position.
+3. **During playback.** Select at 0 and start playback. Copy after
+   passing the last transform key. Playback continued with the new
+   sibling selected. On rewind the copy again retained the lower pose.
+
+These results support using the source pose at the command, expressed
+relative to its parent. IMM's `TransferSelectionToLayer` projects the
+strokes before creating the sibling (`4f1024c5`) and writes to its
+static drawing (`4f40715c`). The playback trial used a held pose.
+It does not establish exact sampling during interpolation or what
+happens if the parent clip ends while the transfer is pending.
 
 **Erasing selected strokes completely**
 
