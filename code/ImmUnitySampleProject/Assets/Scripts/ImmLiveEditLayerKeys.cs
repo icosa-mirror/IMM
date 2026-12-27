@@ -1072,8 +1072,6 @@ namespace ImmPlayer
                 FocusSelectedKeys();
             }
 
-            private bool SingleKeyMove => SpatialTransformOrOpacityKeys && !duplicateKey && keySelection.Count == 1;
-
             // A regular group gates visibility but does not restart its children's
             // clock. A sequence still owns the clock, including its loop endpoint.
             private LayerNode KeyClockRow(LayerNode node)
@@ -1144,15 +1142,14 @@ namespace ImmPlayer
                     int layer = row.Node.Info.Id;
                     if (Locked(row.Node) || !owner.timelineData.TryGetValue(layer, out var data) ||
                         data != row.Data || !owner.PreviewCanEditLayer(layer)) return false;
+                    var clockRow = SpatialTransformOrOpacityKeys && !duplicateKey ? KeyClockRow(row.Node) : row.Node;
                     foreach (int index in row.Indices)
                     {
                         var source = row.Keys[index];
                         long tick = SequenceTick(source.seconds);
                         long destination = tick + shift;
                         if (!keySelection.TryGetValue((layer, tick), out long origin)) return false;
-                        var clockRow = SingleKeyMove ? KeyClockRow(row.Node) : row.Node;
-                        if (KeyDestinationError(clockRow, destination, origin, tick) != null ||
-                            (clockRow != row.Node && !AuthoredKeyVisible(row.Node, origin, destination))) return false;
+                        if (KeyDestinationError(clockRow, destination, origin, tick) != null) return false;
                         if (shift == 0 || (!duplicateKey && keySelection.ContainsKey((layer, destination)))) continue;
                         int other = FirstKeyAfter(row.Keys, destination - 1);
                         if (other < row.Keys.Length && SequenceTick(row.Keys[other].seconds) == destination) return false;
@@ -1238,6 +1235,10 @@ namespace ImmPlayer
                 System.Action<long, long> collect = null)
             {
                 if (!data.Keys.TryGetValue((int)track, out var keys) || keys.Length == 0) return;
+                // A regular group's hidden spans still show its children's keys.
+                // Keep hit collection and snapping on the visible projection.
+                var clockRow = pen != null && SpatialTransformOrOpacityKeys && track == channel
+                    ? KeyClockRow(node) : node;
                 long stride = System.Math.Max(1, (long)System.Math.Ceiling(1 / pixels));
                 // Include the outgoing clock when the viewport starts on a wrap.
                 for (long root = System.Math.Max(0, start - 1); root < end;)
@@ -1245,8 +1246,8 @@ namespace ImmPlayer
                     long local = root, next = long.MaxValue;
                     bool frozen = false;
                     long repeatOffset = 0;
-                    if (node == owner.ScopeNode || node.Parent == owner.ScopeNode ||
-                        (owner.MapToParentTime(node.Parent, root, out local,
+                    if (clockRow == owner.ScopeNode || clockRow.Parent == owner.ScopeNode ||
+                        (owner.MapToParentTime(clockRow.Parent, root, out local,
                         out next, out frozen, out repeatOffset) && !frozen))
                     {
                         long origin = root - local;
@@ -1255,17 +1256,17 @@ namespace ImmPlayer
                         {
                             long tick = SequenceTick(keys[i].seconds);
                             if (origin + tick > end || origin + tick > next) break;
-                            if (origin + tick == next && !WrapsAt(node, next, repeatOffset)) break;
+                            if (origin + tick == next && !WrapsAt(clockRow, next, repeatOffset)) break;
                             if (snapOrigin.HasValue)
                             {
                                 long destination = origin + tick - snapOrigin.Value;
                                 if (destination >= 0 && (draggedTrack == null || !keySelection.ContainsKey((node.Info.Id, tick)))) snapTargets.Add(destination);
                             }
                             else if (collect != null)
-                        {
-                            if (repeatOffset == 0 && AuthoredKeyVisible(node, origin, tick)) collect(tick, origin);
-                        }
-                        else DrawKey(keys[i], tick, origin, repeatOffset != 0);
+                            {
+                                if (repeatOffset == 0 && AuthoredKeyVisible(node, origin, tick)) collect(tick, origin);
+                            }
+                            else DrawKey(keys[i], tick, origin, repeatOffset != 0);
                         }
                     }
                     root = System.Math.Max(root + stride, next);
@@ -1273,6 +1274,11 @@ namespace ImmPlayer
 
                 void DrawKey(N.Key key, long tick, long origin, bool repeated)
                 {
+                    if (clockRow != node && !repeated && !AuthoredKeyVisible(node, origin, tick))
+                    {
+                        Diamond(origin + tick, KeyHeight(key), new Color32(173, 188, 206, 110));
+                        return;
+                    }
                     bool selected = keySelection.ContainsKey((node.Info.Id, tick));
                     bool moving = selected && draggedTrack != null && movingKeys.Count > 0;
                     float y = KeyHeight(key);

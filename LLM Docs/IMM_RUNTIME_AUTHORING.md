@@ -137,11 +137,10 @@ Corrections include the scope of the follow-up check.
 4. [x] **Single-key dragging.** In that regular group, Quill
    moved a child opacity key from 1:01 to 2:16 across the gap. Dragging
    past a sequence loop instead put a key at the 2:09 endpoint. IMM
-   VR now checks visible destinations against the enclosing sequence
-   clock and clamps single moves to its loop endpoint. On 27 December
-   ran the editor mapping methods with those frame positions. A move
-   from 25 to 64 passed across hidden frames 41–42, 42 was rejected
-   as a destination and a drag to 72 stopped at 57 on the sequence.
+   VR checks the enclosing sequence clock and clamps moves to its loop
+   endpoint. The earlier IMM mapping check rejected hidden frame 42.
+   Testing a hidden destination in Quill later showed that restriction
+   was incorrect. See **Retiming selected keys** below.
    ALT copies and range edits remain separate comparisons.
 5. [x] **Direct key edits and history.** With Record off,
    edit an existing key, seek elsewhere, then undo and redo. In Quill the
@@ -728,6 +727,16 @@ from moving keys on a paint layer starting at zero.
    comparison nearer 4 also gave matching positions. This establishes
    neither an attraction distance nor which other tracks qualify.
    IMM's existing item snapping remains unchanged.
+7. [x] **Regular group visibility.** Set child transform keys at 6
+   and 8, trim the start of the parent group to 4 and drag both keys
+   left. Quill allowed the keys to land at 0 and 2. The timeline
+   showed faint markers before the parent started. Extending the
+   group to zero revealed both keys. A separate drag moved a single
+   child key from 5 to 1 while its neighbour remained at 7.
+   IMM now uses the enclosing timeline for VR transform and opacity
+   moves through ordinary groups and displays dim keys in hidden spans.
+   This changes neither playback nor ALT copies. Direct picking inside
+   hidden spans remains unconfirmed and unchanged. Compiled the scripts.
 
 #### Drawing keys, holds and linked exposures
 
@@ -1577,10 +1586,11 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the track and seeks its first key. Reverse exchanges the selected values
    at fixed times. Each value carries its own interpolation, including
    the last selected key. Unselected keys remain unchanged.
-   Grip moves, ALT copies and range edits check that each destination
-   stays in the same parent clip clock. Moving forward or backward across
-   a cut is blocked even if the time offsets match. The authored endpoint
-   of a loop remains a valid destination.
+   A VR transform or opacity grip can move keys outside an ordinary
+   group's visible span. Check that dim keys reappear when the group
+   is extended. Moves still respect enclosing sequence cuts, and the
+   authored loop endpoint is a valid destination. ALT copies and range
+   edits retain the parent clip checks.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
    Outside Keys mode, touch a clip and use Delete clip to remove that span
