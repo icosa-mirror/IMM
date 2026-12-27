@@ -103,7 +103,7 @@ namespace ImmPlayer
         }
 
         private void PublishPass(int layer, ulong revision, DrawingPass[] passes, string action,
-            bool retainSelection = false, int? createdFrom = null, bool moving = false)
+            bool retainSelection = false, int? createdFrom = null, bool moving = false, bool clearSelectionOnRedo = false)
         {
             Submit(action, () =>
             {
@@ -122,7 +122,11 @@ namespace ImmPlayer
                 if (historyRecording.Before.Revision != revision)
                     throw new InvalidOperationException("The drawing changed during the edit.");
                 historyRecording.BatchBytes = bytes;
-                if (retainSelection) artistPanel?.RetainSelectionOnAppend(historyRecording);
+                if (retainSelection)
+                {
+                    artistPanel?.RetainSelectionOnAppend(historyRecording);
+                    historyRecording.ClearSelectionOnRedo = clearSelectionOnRedo;
+                }
                 N.Check(QueuePass(historyRecording, historyRecording.Before, false));
                 if (createdFrom.HasValue && SupportsPaintLayerHistory(layer))
                 {

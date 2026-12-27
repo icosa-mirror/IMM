@@ -362,13 +362,14 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    apiece. Selecting the stroke again on 0 and using Delete selection
    removed it. The initial indicator alone does not identify an
    editable source or copy.
-3. [ ] **History.** Undo at 0 removed the two copies and showed one
+3. [x] **History.** Undo at 0 removed the two copies and showed one
    selected element. Redo restored the two copies but showed no
    selection. This happened both at 0 and after stepping to 3 before
-   Redo. Returning to 0 did not restore the selection. IMM's
-   `RetainSelectionOnAppend` (`e1e93aa6`, 17 December) records the same
-   source selection for Undo and Redo. Unlike the current-frame command,
-   it does not select the appended strokes.
+   Redo. Returning to 0 did not restore the selection. The shared
+   append path (`e1e93aa6`, 17 December) retained the same selection
+   in both directions. On 27 December, separated Copy to all's Redo
+   from the first publication. Reviewed the replay path and compiled
+   the editor scripts. Ordinary painting and Paste all are unchanged.
 
 **Commands without a confirmed Quill equivalent**
 

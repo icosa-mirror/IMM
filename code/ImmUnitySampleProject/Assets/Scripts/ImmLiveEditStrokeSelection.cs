@@ -805,7 +805,7 @@ namespace ImmPlayer
                 }
                 if (passes.Count > 0)
                     owner.PublishPass(inkLayer, inkRevision, passes.ToArray(), "Copy selection to all frames",
-                        retainSelection: true);
+                        retainSelection: true, clearSelectionOnRedo: selectedCount > 0);
             }
 
             private Matrix4x4 ClipboardPlacement() => clipboardLayer == inkLayer ? Matrix4x4.identity :
