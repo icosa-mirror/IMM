@@ -665,12 +665,20 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != owner.revisions.Presented)
                         throw new System.InvalidOperationException("The document changed. Try again.");
-                    edit.OriginalKeyTime = edit.ResultKeyTime = PlayheadTime;
-                    if (keepGroup) edit.SelectionAnchor = owner.selected;
+                    if (!keepGroup && GripSelectedKeys)
+                    {
+                        // Pasting leaves keys unselected and history keeps the current playhead.
+                        edit.RetainedKeys = new();
+                    }
                     else
                     {
-                        edit.RetainedKeys = plan.Selection;
-                        edit.BatchBytes += plan.Selection.Count * 48L;
+                        edit.OriginalKeyTime = edit.ResultKeyTime = PlayheadTime;
+                        if (keepGroup) edit.SelectionAnchor = owner.selected;
+                        else
+                        {
+                            edit.RetainedKeys = plan.Selection;
+                            edit.BatchBytes += plan.Selection.Count * 48L;
+                        }
                     }
                     foreach (var item in plan.Values)
                     {

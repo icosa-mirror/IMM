@@ -633,6 +633,18 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    transform key 4 with ALT moved it to 6. Releasing ALT just before
    the grip ended also left no copy. Keep the documented option
    pending a reproducible example of its activation in Quill.
+   Filling the key clipboard before ALT-gripping a selected transform
+   key also moved the key without leaving one at the source.
+5. [x] **Copy and Paste keys.** In Quill on 27 December, Copy on a
+   selected transform key at 2 and Paste at 8 produced an unselected
+   key. Undo and Redo from 1 kept the playhead at 1. Opacity 2 to 7
+   behaved the same from 4. Gripping a newly pasted opacity key moved
+   the clip until Next key selected it. Select all and Copy on opacity
+   keys 1, 2 and 7, then Paste at 8, produced keys 8, 9 and 14.
+   Undo and Redo from 3 stayed there. Next key from 7 found no later
+   key after Undo and found 8 again after Redo. IMM now clears key
+   selection on spatial transform and opacity Paste and leaves history
+   at the current time. Child stamping uses a separate focus rule.
 
 #### Drawing keys, holds and linked exposures
 
