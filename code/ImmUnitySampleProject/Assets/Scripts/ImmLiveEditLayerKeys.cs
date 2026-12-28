@@ -307,6 +307,20 @@ namespace ImmPlayer
                 return KeyTime(node, PlayheadTick, out long tick, out origin) ? tick : -1;
             }
 
+            // A regular group can hide an existing key without changing its
+            // authored time. Keep recording and new samples on CurrentKeyTick.
+            private long KeyNavigationTick(out long origin, out bool hidden)
+            {
+                long tick = CurrentKeyTick(out origin);
+                hidden = false;
+                if (tick >= 0 || !SpatialTransformOrOpacityKeys ||
+                    !owner.treeNodes.TryGetValue(owner.selected, out var node)) return tick;
+                var clock = KeyClockRow(node);
+                if (clock == node || !KeyTime(clock, PlayheadTick, out tick, out origin)) return -1;
+                hidden = true;
+                return tick;
+            }
+
             private string KeyDestinationError(LayerNode node, long tick, long origin, long? source = null)
             {
                 if (tick < 0 || tick + origin < 0) return "Before the start of the timeline";
@@ -337,7 +351,7 @@ namespace ImmPlayer
             private void UpdateKeyBar(TimelineData track)
             {
                 if (opacityLayer >= 0) return;
-                long tick = CurrentKeyTick(out long origin);
+                long tick = KeyNavigationTick(out long origin, out bool hidden);
                 bool ready = Ready && owner.timelineClockValid && track != null && !Playing && tick >= 0;
                 keyTools.SetEnabled(ready);
                 if (!ready)
@@ -359,20 +373,21 @@ namespace ImmPlayer
                 keyTick = tick;
                 bool found = SequenceKeyAt(track, KeyProperty, tick, out var key, out long next);
                 bool exact = found && SequenceTick(key.seconds) == tick;
-                bool writable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
+                bool editable = !SelectionLocked && owner.CanEditTimelineChannel(owner.selected, KeyProperty);
+                bool writable = editable && !hidden;
                 allKeys.SetEnabled(writable && track.Keys.TryGetValue(KeyProperty, out var available) && available.Length > 0);
                 bool children = !SelectionLocked && owner.treeNodes.TryGetValue(owner.selected, out var group) && group.Children.Count > 0;
                 childKeys.SetEnabled(children);
                 stampChildren.SetEnabled(children && owner.PreviewCanEditSelected);
                 copyKeys.SetEnabled(selectedKeyData == track && keySelection.Count > 0);
-                pasteKeys.SetEnabled(ClipboardMatches && (multiLayerCopy || writable));
+                pasteKeys.SetEnabled(!hidden && ClipboardMatches && (multiLayerCopy || writable));
                 reverseKeys.SetEnabled(writable && selectedKeyData == track && keySelection.Count > 1);
                 previousKey.SetEnabled(SequenceKeyAt(track, KeyProperty, tick - 1, out _, out _));
                 nextKey.SetEnabled(next != long.MaxValue);
                 setKey.tooltip = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
                 deleteKey.tooltip = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
-                deleteKey.SetEnabled(writable && exact);
+                deleteKey.SetEnabled(editable && exact);
                 if (channel == KeyChannel.Visibility)
                 {
                     visibleValue.SetEnabled(writable);
@@ -390,7 +405,7 @@ namespace ImmPlayer
             private void SeekLayerKey(int direction)
             {
                 if (!Ready || keyTrack == null) return;
-                long tick = CurrentKeyTick(out keyOrigin);
+                long tick = KeyNavigationTick(out keyOrigin, out _);
                 if (tick < 0) return;
                 long target;
                 if (direction < 0)
@@ -799,14 +814,15 @@ namespace ImmPlayer
             private bool MultipleKeysAtPlayhead => selectedKeyData == keyTrack &&
                 keySelection.Count > 1 && keySelection.ContainsKey((owner.selected, keyTick));
 
-            private bool CanWriteKey() => Ready && !SelectionLocked && keyTrack != null &&
+            private bool CanWriteKey(bool deleting = false) => Ready && !SelectionLocked && keyTrack != null &&
                 owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
                 owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick >= 0 &&
-                keyTick == CurrentKeyTick(out _);
+                keyTick == (deleting ? KeyNavigationTick(out _, out _) : CurrentKeyTick(out _));
 
             private void EditExistingKeys(int? interpolation)
             {
-                if (!CanWriteKey() || !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
+                if (!CanWriteKey(deleting: !interpolation.HasValue) ||
+                    !keyTrack.Keys.TryGetValue(KeyProperty, out var keys)) return;
                 bool multiple = MultipleKeysAtPlayhead;
                 var rows = new List<KeyRow>();
                 if (multiple)
@@ -908,13 +924,16 @@ namespace ImmPlayer
                 {
                     if (!Ready || !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return false;
                     double time = shownStart + fraction * shownRange;
-                    if (!KeyTime(node, SequenceTick(time), out _, out long origin)) return false;
+                    bool grip = pointer?.GrippingControl == true || !IsSpatial;
+                    // Direct touch still scrubs the hidden span. A grip can
+                    // retime a key already selected through Previous or Next.
+                    var clock = grip && SpatialTransformOrOpacityKeys ? KeyClockRow(node) : node;
+                    if (!KeyTime(clock, SequenceTick(time), out _, out long origin)) return false;
                     grabbedOriginTick = origin;
                     grabbedOrigin = origin / (double)SequenceTicksPerSecond;
                     time -= grabbedOrigin;
                     int property = editingKeys ? (int)channel : (int)KeyChannel.Action;
-                    if (!PickLayerKey(node, data, property, time, origin, track.layout.width, out var key)) return false;
-                    bool grip = pointer?.GrippingControl == true || !IsSpatial;
+                    if (!PickLayerKey(clock, data, property, time, origin, track.layout.width, out var key)) return false;
                     long picked = SequenceTick(key.seconds);
                     var id = (node.Info.Id, picked);
                     // A grip on an unselected marker belongs to the clip underneath.
@@ -1274,12 +1293,12 @@ namespace ImmPlayer
 
                 void DrawKey(N.Key key, long tick, long origin, bool repeated)
                 {
-                    if (clockRow != node && !repeated && !AuthoredKeyVisible(node, origin, tick))
+                    bool selected = keySelection.ContainsKey((node.Info.Id, tick));
+                    if (!selected && clockRow != node && !repeated && !AuthoredKeyVisible(node, origin, tick))
                     {
                         Diamond(origin + tick, KeyHeight(key), new Color32(173, 188, 206, 110));
                         return;
                     }
-                    bool selected = keySelection.ContainsKey((node.Info.Id, tick));
                     bool moving = selected && draggedTrack != null && movingKeys.Count > 0;
                     float y = KeyHeight(key);
                     if (clipTrack != null && clipLayer == node.Info.Id && clipHandle == ClipHandle.Body &&

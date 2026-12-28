@@ -735,8 +735,28 @@ from moving keys on a paint layer starting at zero.
    child key from 5 to 1 while its neighbour remained at 7.
    IMM now uses the enclosing timeline for VR transform and opacity
    moves through ordinary groups and displays dim keys in hidden spans.
-   This changes neither playback nor ALT copies. Direct picking inside
-   hidden spans remains unconfirmed and unchanged. Compiled the scripts.
+   This changes neither playback nor ALT copies. Compiled the scripts.
+8. [x] **Hidden transform keys.** On 28 December 2026 in Quill at
+   24 fps, create keys at 2, 6 and 8 on a paint child. Trim the
+   ordinary group to start at 4. Check that the markers stay at
+   2, 6 and 8. Moving the whole parent clip would shift all three.
+   With the child clip selected, Previous from 8 visited 6 then 2.
+   Next from 0 visited 2, 6 and 8. Delete on 2 made Next from 0
+   visit 6. Undo restored the dim marker at 2.
+
+   Touching the dim marker moved the playhead to 2 and dismissed
+   the key controls. Selecting 2 with Next instead kept the controls
+   active. A close grip on that selection moved just 2 to 4, both
+   with the group starting at zero and with it starting at 4.
+   Next confirmed 4, 6 and 8 after the hidden-key move.
+
+   IMM now uses the enclosing clock for Previous, Next, Delete and
+   gripping an already selected hidden key. A direct tap scrubs.
+   The key toolbar stays in place in IMM. New samples, recording
+   and playback retain the parent visibility checks. Opacity shares
+   this interaction path. Only transform was exercised live. Compiled
+   both Unity assemblies and checked the editor time mapping for eight
+   ordinary group, nested sequence and non-spatial cases.
 
 #### Drawing keys, holds and linked exposures
 
@@ -1588,7 +1608,9 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the last selected key. Unselected keys remain unchanged.
    A VR transform or opacity grip can move keys outside an ordinary
    group's visible span. Check that dim keys reappear when the group
-   is extended. Moves still respect enclosing sequence cuts, and the
+   is extended. Select a dim key with Previous or Next to move it
+   with a grip or delete it. Direct touch scrubs to its time.
+   Moves still respect enclosing sequence cuts, and the
    authored loop endpoint is a valid destination. ALT copies and range
    edits retain the parent clip checks.
    Stepping or scrubbing away clears the selection, as do the key arrows.
