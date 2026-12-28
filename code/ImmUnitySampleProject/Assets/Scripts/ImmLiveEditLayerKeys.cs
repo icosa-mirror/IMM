@@ -387,7 +387,7 @@ namespace ImmPlayer
                 setKey.tooltip = SelectionLocked ? "Locked" : !writable ? "Read only" : exact ? "Update key" : "Add key";
                 setKey.SetEnabled(writable);
                 deleteKey.tooltip = MultipleKeysAtPlayhead ? $"Delete {keySelection.Count} keys" : "Delete key";
-                deleteKey.SetEnabled(editable && exact);
+                deleteKey.SetEnabled(editable && exact && CanDeleteAtPlayhead(hidden));
                 if (channel == KeyChannel.Visibility)
                 {
                     visibleValue.SetEnabled(writable);
@@ -814,10 +814,16 @@ namespace ImmPlayer
             private bool MultipleKeysAtPlayhead => selectedKeyData == keyTrack &&
                 keySelection.Count > 1 && keySelection.ContainsKey((owner.selected, keyTick));
 
+            // Tapping a dim marker scrubs and clears the picked clip. Stepping
+            // with a clip picked, or navigating to the key, still allows Delete.
+            private bool CanDeleteAtPlayhead(bool hidden) => !hidden || clipLayer == owner.selected ||
+                (selectedKeyData == keyTrack && keySelection.ContainsKey((owner.selected, keyTick)));
+
             private bool CanWriteKey(bool deleting = false) => Ready && !SelectionLocked && keyTrack != null &&
                 owner.timelineData.TryGetValue(owner.selected, out var track) && track == keyTrack &&
                 owner.CanEditTimelineChannel(owner.selected, KeyProperty) && keyTick >= 0 &&
-                keyTick == (deleting ? KeyNavigationTick(out _, out _) : CurrentKeyTick(out _));
+                (deleting ? keyTick == KeyNavigationTick(out _, out bool hidden) && CanDeleteAtPlayhead(hidden)
+                          : keyTick == CurrentKeyTick(out _));
 
             private void EditExistingKeys(int? interpolation)
             {

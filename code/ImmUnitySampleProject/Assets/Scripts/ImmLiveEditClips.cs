@@ -413,6 +413,7 @@ namespace ImmPlayer
 
             private void PickClip(LayerNode node, float fraction)
             {
+                if (SpatialTransformOrOpacityKeys) keyTick = -1;
                 clipLayer = -1;
                 if (node.Info.Id != owner.timelineScope &&
                     owner.timelineData.TryGetValue(node.Info.Id, out var data) &&

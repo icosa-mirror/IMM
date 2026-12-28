@@ -751,8 +751,10 @@ from moving keys on a paint layer starting at zero.
    Next confirmed 4, 6 and 8 after the hidden-key move.
 
    IMM now uses the enclosing clock for Previous, Next, Delete and
-   gripping an already selected hidden key. A direct tap scrubs.
-   The key toolbar stays in place in IMM. New samples, recording
+   gripping an already selected hidden key. A direct tap scrubs
+   without enabling Delete. Stepping with a clip picked or explicitly
+   selecting a key permits deletion. IMM keeps the toolbar in place
+   so Previous and Next stay available. New samples, recording
    and playback retain the parent visibility checks. Opacity shares
    this interaction path. Only transform was exercised live. Compiled
    both Unity assemblies and checked the editor time mapping for eight
