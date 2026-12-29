@@ -75,7 +75,9 @@ Close a discrepancy after recording the correction and rechecking it.
    selection. Fixed IMM to retain selection by drawing across exposure
    edits and undo, hide it on blank frames and drop unreferenced drawings.
    Undo and Redo now keep the playhead in place. Deleting on an open
-   hold targets the final stored slot.
+   hold targets the final stored slot. For shared drawing references
+   and IMM-specific commands see [Drawing keys, holds and linked
+   exposures](#drawing-keys-holds-and-linked-exposures).
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. Checked recording across loops and parent gaps, opacity
    at release, paused range edits, key drags with ALT and snapping in
@@ -230,7 +232,7 @@ the stated case. No IMM headset run is implied.
    frame after advanced to 6. After rewinding, Undo and Redo of each
    stayed at 0. IMM now focuses the result of these playhead commands
    only on initial publication. Reviewed both replay paths and compiled
-   the scripts. Make Unique requires a separate check.
+   the scripts. See Drawing keys, holds and linked exposures for Unique.
 4. [x] **Animated duplication on an open hold** (`67658331`, 20 December,
    shared insertion code touched by `56bea097`). Start with one drawing
    at 0, select its stroke, enable Animate duplicate transform selection,
@@ -653,7 +655,9 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    movement limits, preview and history as a plain grip. Use Copy
    and Paste to duplicate. This differs from the [timeline guide](https://quill.art/tutorials_timeline.html)
    and in-app button guide. Other channels, desktop, layer and
-   stroke gestures are unchanged.
+   stroke gestures are unchanged. Reviewed the selection, drag and
+   undo paths and compiled the runtime and editor sample assemblies.
+   The live controller comparisons were in Quill.
 5. [x] **Copy and Paste keys.** In Quill on 27 December, Copy on a
    selected transform key at 2 and Paste at 8 produced an unselected
    key. Undo and Redo from 1 kept the playhead at 1. Opacity 2 to 7
@@ -813,25 +817,40 @@ those commands on a new paint layer.
    on a single editable slot. On 27 December checked the command
    path through `TogglePaintLoop`, including the existing guard
    for a read-only Loop key in `980a2560`.
-4. [ ] **Make Unique** (`202d350b`, 15 December). IMM isolates one
-   shared slot and leaves subsequent slots referencing the original.
-   Quill's Duplicate keyframe changed the rest of the hold in case 1.
-   No separate one-slot operation was identified in the controls checked.
-   The later change in `3560edfe` concerns where history seeks. That
-   behaviour has no confirmed Quill comparison for this command.
-5. [ ] **Insert link and Insert copy** (`013e2d81`, 15 December,
-   extended to blocks in `419065e5`, 17 December). The earlier save
-   and reopen check established that in IMM, editing a linked drawing
-   across a blank changes the source while editing a copy leaves it
-   alone. It supplied no Quill comparison. ALT-grabbing the drawing row
-   in the current check moved the clip. It did not establish a way to
-   reference a drawing again after a gap, or how inserting a block
-   beyond the last drawing should behave (`56bea097`).
+4. [x] **Duplicate versus Unique.** On 29 December in Quill, hold
+   ALT and press Duplicate keyframe at 2 between a painted key at 0
+   and a blank at 5. A stroke added at 2 and another at 3 were both
+   visible throughout 2–4. The original stayed at 0–1. In the linked
+   project below, Duplicate at 7 isolated just 7 because 8 was already
+   a different drawing. Duplicate at 3 changed both 3 and 4.
+   IMM's Duplicate uses the same boundary. IMM's separate Unique
+   command (`MakeFrameUnique`) replaces one stored slot even in the
+   middle of a hold. Treat that command and its history seek as IMM
+   extensions. The Quill controls checked did not offer that operation.
+5. [x] **Shared references across a blank.** On 29 December save
+   the three drawings in case 4 from Quill. In a separate test copy
+   extend the frame list from `[0,0,2,2,2,1]` to
+   `[0,0,2,2,2,1,0,0,1]`. Drawing 1 is blank. Open this copy in
+   Quill and paint a stroke at 6. It appeared at 0–1 and 6–7 only.
+   Quill saved all nine references unchanged. Duplicate at 7 and
+   then 3, painting on each copy. Quill saved
+   `[0,0,2,4,4,1,0,3,1]`. The native reader returned the identical
+   frame list after converting that project with `QuillToImm`.
+   IMM import appends the referenced drawing ID for each frame.
+   `QuillPaintProject.SetExposures` maps repeated IDs back to the same
+   index. The earlier IMM insert, save and reopen check also found
+   that edits propagate across a blank for links and stay local for
+   copies.
+
+   **UI distinction.** The repeated reference was supplied in the
+   test file. ALT with either grip on the drawing row moved the clip.
    On 27 December, copied one selected stroke from 0 to an empty
    drawing at 4, across a blank at 2. After adding a second stroke
    at 4, Select all reported two at 4, none at 2 and one at 0.
    This verifies an independent stroke copy into an existing drawing.
-   It does not insert a frame or link the two drawings.
+   Classify Set source, Insert link and Insert copy, including block
+   insertion beyond the last drawing, as IMM extensions. No matching
+   Quill authoring gesture was established for them.
 6. [x] **Double, Reverse and Delete all frames.** In Quill on
    27 December, start with a painted key at 0 and a blank at 3.
    Repeat all frames twice at 4 moved the blank to 6 without moving
@@ -843,7 +862,7 @@ those commands on a new paint layer.
    reverses the full slot list or keeps its first entry. The partial
    block Repeat command appends a block and is a different operation.
 
-**File evidence for linked drawings.** The timeline guide distinguishes
+**Other projects.** The timeline guide distinguishes
 independent drawing keys from holds. In 30 local version 1 Quill projects,
 1,234 paint tracks had a nonempty frame list. Of these, 538 referenced
 multiple drawings and 349 had consecutive repeats. After collapsing
@@ -1366,7 +1385,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the final slot. Remove key is available if that slot begins a new
    drawing. Check both leave the playhead in place. Keep at least one
    frame. Frozen parents and completed finite repeats still block deletion.
-   Repeating drawings edit the sampled slot. Unique requires a stored
+   Repeating drawings edit the sampled slot. IMM's Unique requires a stored
    frame and breaks just the selected slot's link. Undo and
    Redo return to that occurrence even after scrubbing to a different one.
    Previous Drawing on an open hold returns to the start of its drawing,
@@ -1459,7 +1478,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    copies over the undo budget before changing the drawing or clearing
    the existing history.
    Holds share each copy. For a sequence, use Timing → Edit frame block →
-   Set source, then Insert copy on the target layer. The sequence retains
+   For IMM's frame reuse controls, choose Set source, then Insert copy
+   on the target layer. The sequence retains
    its spacing in frames. Insert link reuses drawings on the source layer.
    Both start one frame after the playhead. On an open hold they extend
    the last drawing through the gap. Timing edits and frame blocks
