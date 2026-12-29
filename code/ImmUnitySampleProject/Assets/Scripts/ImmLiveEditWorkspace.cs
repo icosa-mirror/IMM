@@ -776,6 +776,8 @@ namespace ImmPlayer
                 cost.userData = showCost ? node : null;
                 if (showCost) DisplayCost(cost);
                 bool inherited = Locked(node.Parent);
+                bool locked = inherited || owner.workspaceLocked.Contains(node.Info.Id);
+                name.SetEnabled(!IsSpatial || !locked);
                 var box = row[3];
                 box.SetEnabled(node.Info.Type is ImmDocument.LayerType.Group or ImmDocument.LayerType.Paint or
                     ImmDocument.LayerType.Picture or ImmDocument.LayerType.Model);
@@ -783,12 +785,12 @@ namespace ImmPlayer
                 box.MarkDirtyRepaint();
                 var padlock = row[4];
                 padlock.SetEnabled(!inherited);
-                padlock.EnableInClassList("locked", inherited || owner.workspaceLocked.Contains(node.Info.Id));
+                padlock.EnableInClassList("locked", locked);
                 padlock.tooltip = inherited ? "Parent group locked" : "Toggle workspace lock";
                 padlock.MarkDirtyRepaint();
                 name.style.opacity = hidden || Hidden(node.Parent) ? 0.5f : 1;
                 var transform = row[5];
-                transform.SetEnabled(node.Parent != null && !Locked(node) && IsSpatial);
+                transform.SetEnabled(node.Parent != null && !locked && IsSpatial);
                 transform.EnableInClassList("primary", node.Info.Id == transformLayer);
                 transform.tooltip = node.Info.Id == transformLayer ? "Clear layer transform target" : "Set layer transform target";
                 transform.MarkDirtyRepaint();
@@ -819,9 +821,18 @@ namespace ImmPlayer
             private void ToggleLock(LayerNode node)
             {
                 if (Locked(node.Parent)) return;
+                bool wasLocked = SelectionLocked;
                 if (!owner.workspaceLocked.Add(node.Info.Id)) owner.workspaceLocked.Remove(node.Info.Id);
                 if (owner.boundProject != null) owner.projectFlagsChanged = true;
-                if (transformLayer >= 0 && SelectionLocked) SetTransformTarget(-1);
+                bool locked = SelectionLocked;
+                if (transformLayer >= 0 && locked) SetTransformTarget(-1);
+                if (IsSpatial && !wasLocked && locked && node.Parent != null)
+                {
+                    // Locking an ancestor also removes its children from the selection targets.
+                    keySelection.Clear();
+                    clipLayer = -1;
+                    Select(node.Parent);
+                }
                 keyTick = -1;
                 list.RefreshItems();
             }
@@ -1040,13 +1051,15 @@ namespace ImmPlayer
                         if (node == null) return;
                         if (clipTrack == target) { DragClip(fraction); return; }
                         if (keyRangeTrack == target) { UpdateKeyRange(fraction); return; }
-                        if (start)
+                        // Touching a locked timeline row can still scrub the playhead.
+                        bool canPick = !IsSpatial || !Locked(node);
+                        if (start && canPick)
                         {
                             Select(node);
                             if (!RootActions) PickClip(node, fraction);
                         }
-                        if ((editingKeys || RootActions) && DragLayerKey(target, node, fraction, start)) return;
-                        if (start && editingKeys && Ready && pointer?.GrippingControl != true)
+                        if (canPick && (editingKeys || RootActions) && DragLayerKey(target, node, fraction, start)) return;
+                        if (canPick && start && editingKeys && Ready && pointer?.GrippingControl != true)
                         {
                             BeginKeyRange(target, fraction);
                             return;
@@ -1072,7 +1085,7 @@ namespace ImmPlayer
                 rowSlider.NearGripOnly = true;
                 rowSlider.Grab = fraction =>
                 {
-                    if (target.parent?.userData is not LayerNode node) return false;
+                    if (target.parent?.userData is not LayerNode node || (IsSpatial && Locked(node))) return false;
                     bool keys = editingKeys || (!rangeOpen && owner.IsRootScope && node == owner.ScopeNode);
                     if (keys && DragLayerKey(target, node, fraction, true))
                     {

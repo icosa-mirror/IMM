@@ -78,11 +78,11 @@ Close a discrepancy after recording the correction and rechecking it.
    hold targets the final stored slot. For shared drawing references
    and IMM-specific commands see [Drawing keys, holds and linked
    exposures](#drawing-keys-holds-and-linked-exposures).
-6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
+6. [x] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. Checked recording across loops and parent gaps, opacity
    at release, paused range edits, key drags with ALT and snapping in
-   Quill. Grip onset while crossing markers remains ambiguous.
-   See the [recording and key
+   Quill. Compared early and late grips across adjacent markers and
+   navigation after a finite parent loop. See the [recording and key
    editing comparisons](#recording-and-key-editing-comparisons).
 7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
    and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
@@ -462,9 +462,9 @@ from the specific controls IMM uses to provide it.
 These findings concern the panels and documentation checked. Other
 entry points remain unverified.
 
-**Open comparisons**
+**Controller and timeline comparisons**
 
-1. [ ] **Controller routing** (`8bd01ad3`, `393b7f12`, `fb7e9176`).
+1. [x] **Controller routing** (`8bd01ad3`, `393b7f12`, `fb7e9176`).
    The earlier hand-swap check verified controller roles. The transform
    guide describes scaling by changing the distance between hands. In
    Quill, a free two-hand grip scaled a selected stroke as the hands
@@ -473,12 +473,29 @@ entry points remain unverified.
    See the gimbal and timeline checks below for constrained drags,
    neighbouring keys and distance. The checks below cover frame stepping
    and blank insertion across hand swaps and on return from Preview.
-2. [ ] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
-   Locking the active paint layer in Quill selected the root in the
-   test scene. The paint controls were no longer available. This did
-   not isolate a read-only Loop key on an otherwise editable layer.
-   See **Drawing keys, holds and linked exposures** below for the
-   single-drawing Loop check and the limits of the duplication evidence.
+   In IMM the pointer tests the current projected grip position and
+   retains the captured control during the drag. The detailed comparisons
+   below cover both grips, hand changes, frame shortcuts and the gimbal.
+   Headset checks remain on the VR artist checklist.
+2. [x] **Timing and looping** (`980a2560`, `3560edfe`, `56bea097`).
+   On 29 December toggle Loop at frame 4 on a six-frame paint layer
+   in Quill. The timeline showed the next pass at 6. Saving changed
+   the paint implementation's `MaxRepeatCount` from 1 to 0 and
+   wrote no Loop animation key. The IMM guard for an uneditable
+   Loop channel checks native edit support in
+   `iValidateAnimationKeyTarget`. It is not a separate Quill lock.
+   See **Drawing keys, holds and linked exposures** for the
+   single-drawing Loop check and the extra IMM frame commands.
+3. [x] **Locking the active layer.** In Quill on 29 December locking
+   a top-level paint layer selected Root. Locking a nested paint
+   layer selected its group. Unlocking kept that group selected.
+   Reselecting the child and locking the whole group selected Root.
+   Tapping the locked child name did not change selection. Touching
+   its track scrubbed to 1 then 6 without selecting it.
+   IMM VR now selects the locked branch's parent, clears its picked
+   clip and keys and allows scrubbing without targeting locked rows.
+   Checked the row binding, grip and touch paths and compiled both
+   assemblies. Desktop behaviour is unchanged.
 
 **IMM safeguards and storage**
 
@@ -625,11 +642,17 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    area and follows the gripping tip. Reviewed both hands' routing and
    compiled. The exact Quill cutoff is unknown. The ruler and divider
    keep their existing behaviour.
-3. [ ] **Crossing between keys** (`393b7f12`). With 4 selected,
-   moving from 3 to 4 and starting the grip together produced both
-   outcomes on repeat trials. Settling over 4 before gripping moved
-   just 4. This does not establish Quill's input sampling order. IMM
-   uses the current hit when grip starts.
+3. [x] **Crossing between keys** (`393b7f12`). On 29 December at
+   24 fps pin the timeline, select opacity key 4 via Next, start
+   over 3, move to 4 and continue dragging right. Gripping before
+   crossing moved the clip. Gripping after crossing moved only 4.
+   Reversing the crossing reversed the outcomes. With the position
+   change and grip submitted together the destination won five
+   forward and two reverse trials. Earlier simultaneous trials
+   varied. This establishes which target to retain once grabbed,
+   without assuming an exact sampling order for physical input.
+   IMM's `TryStartControlGrip` uses the current hit on press and
+   captures the control. No extra delay or change needed.
 4. [x] **ALT and grip on selected transform and opacity keys.**
    The guide describes ALT duplication during a key drag. On a
    single selected opacity key at 3, holding ALT before gripping,
