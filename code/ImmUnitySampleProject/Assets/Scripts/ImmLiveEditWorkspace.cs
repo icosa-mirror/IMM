@@ -106,7 +106,8 @@ namespace ImmPlayer
                     float stick = left && (!right || leftHanded) ? ls : rs;
                     if ((navigation.Grabbing || artistPanel == null ||
                         !artistPanel.RouteGrip(left, a, right, b, stick)) &&
-                        navigation.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, restrictRotationToYaw))
+                        navigation.Apply(left, a, right, b, stick, Time.unscaledDeltaTime, restrictRotationToYaw,
+                            sceneNavigation: true))
                         document.SetTransform(navigation.View);
                 }
                 var hand = InputDevices.GetDeviceAtXRNode(ToolHand);

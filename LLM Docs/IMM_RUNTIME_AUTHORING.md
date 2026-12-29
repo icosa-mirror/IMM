@@ -991,21 +991,25 @@ controls and artwork. Keep items open until the interaction is verified.
 
 #### Scene interaction
 
-1. [ ] Keep both grip points attached to the scene during translation,
-   rotation and scaling. Check tilted hands and wrist twist separately.
-   With grips 46 cm apart and wrists held level, move the hand span from
-   horizontal to tilted up, then forward and back to horizontal. Quill
-   returned to the starting orientation on both 30° and 60° loops. IMM
-   previously retained 8.2° and 36.9° of roll. The shared transform now
-   aligns each wrist's original grip axis to the current span before
-   averaging twist. Unity Edit mode replay left less than 0.001° on
-   both loops. Headset review remains open.
+1. [ ] Check free two-hand scene navigation in the headset against
+   [Quill's working camera](https://quill.art/tutorials_transform.html).
+   With grips 46 cm apart, tilting the span 30° or rolling both wrists
+   30° separately turned Quill's scene 30°. Doing both together gave
+   60°. Opposing them cancelled the turn. This held for simultaneous
+   and staggered grabs. IMM now applies the span turn followed by the
+   change in average wrist orientation since the grab began. Object
+   grips retain their own rotation rules.
 
-   In the same comparison, a 40° twist of both wrists turned the scene
-   40° and a 50° twist of just one turned it 25° in both apps. One
-   difference remains. Tilting the span and rotating both controllers
-   together by 45° turned Quill's scene about 90°. IMM keeps both grab
-   points attached and turns 45°. Review this case in the headset.
+   With the hands stationary and both grips down, opposite rolls of
+   89° each left the scene level. At 91° each Quill flipped the scene
+   180°. Each controller alone gave the expected signed 91° turn.
+   IMM follows the same shortest-arc midpoint across this boundary.
+
+   Compared four landmarks per pose in running Quill with Unity Edit
+   mode replay. Rotation differed by less than 0.09° across 53 moves.
+   Tracing 30° and 60° loops with level wrists returned Quill to its
+   starting orientation. IMM retained less than 0.001° of roll on both.
+   Physical headset input and comfort remain unverified.
 2. [ ] Avoid jumps on one-to-two-hand transitions, release, tracking loss
    and near-coincident hands. Preserve the optional yaw constraint.
    Navigation retains grip ownership when the hands come together or

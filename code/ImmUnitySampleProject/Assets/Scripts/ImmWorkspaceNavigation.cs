@@ -16,6 +16,9 @@ namespace ImmPlayer
         private Vector3 previousAcross;
         private Vector3 leftGripAxis, rightGripAxis;
         private Quaternion previousLeft, previousRight;
+        private Vector3 sceneStartSpan;
+        private Quaternion sceneStartWristInverse;
+        private bool previousUpright;
         private Vector3 position;
         private Quaternion rotation = Quaternion.identity;
         private float scale = 1;
@@ -67,9 +70,25 @@ namespace ImmPlayer
             return Mathf.Pow(2, amount * Mathf.Min(dt, 0.1f) * 2);
         }
 
-        // The line between grips fixes two rotation axes. Only twist about
-        // that line is left for the wrists to control.
-        private Quaternion TwoHandTurn(Vector3 across, Pose a, Pose b)
+        // Scene navigation combines two independent turns from the start
+        // of the grab. Tilting the span and rolling both wrists add together.
+        private Quaternion SceneOrientation(Vector3 across, Pose a, Pose b, bool continuing)
+        {
+            // The shortest-arc midpoint switches sides when the wrists
+            // pass 180 degrees apart, as in Quill's free camera grab.
+            Quaternion wrists = Quaternion.Slerp(a.rotation, b.rotation, 0.5f);
+            if (!continuing)
+            {
+                sceneStartSpan = across;
+                sceneStartWristInverse = Quaternion.Inverse(wrists);
+                return Quaternion.identity;
+            }
+            return wrists * sceneStartWristInverse * Quaternion.FromToRotation(sceneStartSpan, across);
+        }
+
+        // Object grips keep the span attached. Only twist about that
+        // line is left for the wrists to control.
+        private Quaternion ObjectGripTurn(Vector3 across, Pose a, Pose b)
         {
             Quaternion swing = Quaternion.FromToRotation(previousAcross, across);
             float Twist(Quaternion wrist, ref Vector3 gripAxis, ref Quaternion before)
@@ -98,10 +117,12 @@ namespace ImmPlayer
             return Quaternion.AngleAxis(twist, across) * swing;
         }
 
-        internal bool Apply(bool left, Pose a, bool right, Pose b, float stick, float dt, bool upright)
+        internal bool Apply(bool left, Pose a, bool right, Pose b, float stick, float dt, bool upright,
+            bool sceneNavigation = false)
         {
             int hands = (left ? 1 : 0) | (right ? 2 : 0);
             if (hands == 0) { held = 0; return false; }
+            bool continuing = held == hands && previousUpright == upright;
             Pose current = left ? a : b;
             float span = 1;
             Vector3 across = Vector3.zero;
@@ -118,6 +139,10 @@ namespace ImmPlayer
                     if (forward.sqrMagnitude < 0.001f) { held = WaitingForPose; return false; }
                     current.rotation = Quaternion.LookRotation(forward);
                 }
+                else if (sceneNavigation)
+                {
+                    current.rotation = SceneOrientation(across, a, b, continuing);
+                }
             }
             else if (upright)
             {
@@ -126,14 +151,13 @@ namespace ImmPlayer
                 current.rotation = Quaternion.LookRotation(forward);
             }
 
-            bool continuing = held == hands;
             if (continuing)
             {
                 float factor = hands == 3 ? span / previousSpan : StickScaleFactor(stick, dt);
                 float nextScale = allowScale ? Mathf.Clamp(scale * factor, 0.001f, 1000) : scale;
                 Quaternion turn = Quaternion.identity;
                 if (allowRotation)
-                    turn = hands == 3 && !upright ? TwoHandTurn(across, a, b)
+                    turn = hands == 3 && !upright && !sceneNavigation ? ObjectGripTurn(across, a, b)
                         : current.rotation * Quaternion.Inverse(previous.rotation);
                 Vector3 anchor = fixedPivot ?? previous.position;
                 position = (fixedPivot ?? current.position) + turn * ((position - anchor) * (nextScale / scale));
@@ -141,10 +165,11 @@ namespace ImmPlayer
                 scale = nextScale;
             }
             held = hands;
+            previousUpright = upright;
             previous = current;
             previousSpan = span;
             previousAcross = across;
-            if (hands == 3 && allowRotation && (!continuing || upright))
+            if (hands == 3 && !sceneNavigation && allowRotation && !continuing)
             {
                 previousLeft = a.rotation;
                 previousRight = b.rotation;
