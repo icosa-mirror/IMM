@@ -46,14 +46,15 @@ Quill result is unknown, keep the question open for investigation.
 Missing evidence alone justifies neither a change nor a rollback.
 Close a discrepancy after recording the correction and rechecking it.
 
-1. [ ] [Controller roles](https://quill.art/tutorials_button_mapping.html).
+1. [x] [Controller roles](https://quill.art/tutorials_button_mapping.html).
    Switched hands in Quill and checked the menu and frame shortcuts.
    In IMM the drawing hand controls size, undo/redo and the gimbal. The
    other hand controls ALT, play, stepping and frame changes. Followed
    grip ownership through panel interaction and two-hand scene movement.
    Changes on 27 December cover switching hands on Save, joining
    constrained drags with a free support hand, and gripping nearby
-   selected keys or their clips. ALT during key retiming remains open.
+   selected keys or their clips. Checked ALT with both grips on 29
+   December. See [Timeline grip targets](#timeline-grip-targets).
 2. [x] [Paint and Line](https://quill.art/tutorials_tools.html).
    Traced brush size during drawing, pressure, taper, the moving line
    origin and animated strokes across loop boundaries. ALT changes Paint
@@ -77,8 +78,9 @@ Close a discrepancy after recording the correction and rechecking it.
    hold targets the final stored slot.
 6. [ ] Timing and keys. Dragging a clip in Quill moved it with and
    without ALT. Checked recording across loops and parent gaps, opacity
-   at release, paused range edits and single-key drags in Quill. IMM
-   ALT key duplication remains open. See the [recording and key
+   at release, paused range edits, key drags with ALT and snapping in
+   Quill. Grip onset while crossing markers remains ambiguous.
+   See the [recording and key
    editing comparisons](#recording-and-key-editing-comparisons).
 7. [x] Layer operations. Duplicated a camera, viewpoint, model, picture
    and sound in Quill. Fixed camera copies in IMM, including grouped ones, to
@@ -141,7 +143,7 @@ Corrections include the scope of the follow-up check.
    endpoint. The earlier IMM mapping check rejected hidden frame 42.
    Testing a hidden destination in Quill later showed that restriction
    was incorrect. See **Retiming selected keys** below.
-   ALT copies and range edits remain separate comparisons.
+   See Timeline grip targets for ALT. Range edits are separate.
 5. [x] **Direct key edits and history.** With Record off,
    edit an existing key, seek elsewhere, then undo and redo. In Quill the
    playhead stayed at zero for an opacity edit at 2:05. Revisiting the
@@ -599,7 +601,7 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    stayed at 17. IMM VR now selects a key on Previous/Next, routes
    an unselected hit to the underlying clip and keeps time fixed on
    key moves and replay. Checked the grip/clip and selection restore
-   paths and compiled. Covers Transform and Opacity, excluding ALT copies.
+   paths and compiled. Covers Transform and Opacity. For ALT see item 4.
 2. [x] **Distance** (`393b7f12`). A close grip moved a clip. With
    the hand about 22 cm farther from the panel, neither the same lateral
    position nor lining up the tip visually with the row moved it. A
@@ -618,7 +620,7 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    outcomes on repeat trials. Settling over 4 before gripping moved
    just 4. This does not establish Quill's input sampling order. IMM
    uses the current hit when grip starts.
-4. [ ] **ALT duplication, guide and app disagree in this check.**
+4. [x] **ALT and grip on selected transform and opacity keys.**
    The guide describes ALT duplication during a key drag. On a
    single selected opacity key at 3, holding ALT before gripping,
    pressing it after gripping or pressing it midway through the drag
@@ -632,13 +634,26 @@ from `ImmWorkspacePointer` and `DragLayerKey` in `ImmLiveEditLayerKeys.cs`.
    the grip moved the pair to 8 and 11. Releasing and pressing ALT
    again before the grip produced the same result. Next key from
    zero skipped the original positions in both trials.
-   IMM samples ALT at grip start to request a copy. The guide supports
-   duplication. On 27 December, with the panel pinned, gripping
+   On 27 December, with the panel pinned, gripping
    transform key 4 with ALT moved it to 6. Releasing ALT just before
-   the grip ended also left no copy. Keep the documented option
-   pending a reproducible example of its activation in Quill.
+   the grip ended also left no copy.
    Filling the key clipboard before ALT-gripping a selected transform
    key also moved the key without leaving one at the source.
+
+   On 29 December at 24 fps, pin the timeline, create a transform
+   key at 3 and select it using Next from 0. Hold the left trigger
+   before gripping the marker and release it after the grip. Both
+   left and right grips moved 3 to 7. Next from 0 went straight to
+   7. A left grip without ALT gave the same result. Repeat on
+   opacity with the left trigger and left grip together. Next again
+   skipped 3. Copy at 7 and Paste at 3 left a marker at each time.
+
+   IMM follows the observed app for these two VR tracks. ALT touch
+   selects multiple keys and either grip retimes them with the same
+   movement limits, preview and history as a plain grip. Use Copy
+   and Paste to duplicate. This differs from the [timeline guide](https://quill.art/tutorials_timeline.html)
+   and in-app button guide. Other channels, desktop, layer and
+   stroke gestures are unchanged.
 5. [x] **Copy and Paste keys.** In Quill on 27 December, Copy on a
    selected transform key at 2 and Paste at 8 produced an unselected
    key. Undo and Redo from 1 kept the playhead at 1. Opacity 2 to 7
@@ -688,7 +703,7 @@ from moving keys on a paint layer starting at zero.
    runs. Checked the four group results with `FindKeyShiftLimits`.
    If imported keys are closer than one frame, IMM permits movement
    apart without forcing an initial jump. This safeguard is unverified
-   in Quill. ALT copies and desktop edits keep their existing rules.
+   in Quill. Desktop edits keep their existing rules.
 2. [x] **Frame snapping.** With frame snapping off, dragging 2 and 5
    kept their spacing at fractional positions near 3.5 and 6.5.
    A longer drag still stopped at 4 and 7 before key 8. With snapping
@@ -747,7 +762,7 @@ from moving keys on a paint layer starting at zero.
    child key from 5 to 1 while its neighbour remained at 7.
    IMM now uses the enclosing timeline for VR transform and opacity
    moves through ordinary groups and displays dim keys in hidden spans.
-   This changes neither playback nor ALT copies. Compiled the scripts.
+   Playback is unchanged. Compiled the scripts.
 8. [x] **Hidden transform keys.** On 28 December 2026 in Quill at
    24 fps, create keys at 2, 6 and 8 on a paint child. Trim the
    ordinary group to start at 4. Check that the markers stay at
@@ -1625,8 +1640,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    is extended. Select a dim key with Previous or Next to move it
    with a grip or delete it. Direct touch scrubs to its time.
    Moves still respect enclosing sequence cuts, and the
-   authored loop endpoint is a valid destination. ALT copies and range
-   edits retain the parent clip checks.
+   authored loop endpoint is a valid destination. Range edits retain
+   the parent clip checks.
    Stepping or scrubbing away clears the selection, as do the key arrows.
    Touching a key with ALT still extends or reduces the selection.
    Outside Keys mode, touch a clip and use Delete clip to remove that span
@@ -1645,7 +1660,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    directly to the selected keys. Imported Spline and Auto values play as
    linear and survive pose and opacity edits until a curve is chosen.
    In VR use Previous/Next or tap to select an opacity or transform
-   key. Grip a selected marker to retime it. Elsewhere, including on
+   key. Grip a selected marker to retime it even with ALT held.
+   Use Copy and Paste for duplicates. Elsewhere, including on
    unselected markers, grip the selected layer's clip to move or trim
    it. Keys move with the clip in the preview. Both trigger and grip
    target the closest marker in two dimensions, including opacity height.
@@ -1658,8 +1674,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    unselected. Paste over a different value and check Undo restores
    that value. Undo and Redo should keep the current playhead.
    Snap frames controls timing edits. Snap clips/keys is independent and
-   off by default. During a grip, nearby visible clip edges or keys take
-   precedence over the frame grid. A moved clip can align either end.
+   off by default. During a grip, nearby visible clip edges take
+   precedence over the frame grid. VR Transform and Opacity use clip
+   edges only. Other tracks can also snap to visible keys.
+   A moved clip can align either end.
    A group of keys aligns by the grabbed key and keeps its spacing.
    **+ Sequence** creates and selects a nested timeline with no loop in
    one edit. The Sequence toggle still converts existing groups either way.

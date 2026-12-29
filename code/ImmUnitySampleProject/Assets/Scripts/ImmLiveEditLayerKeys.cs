@@ -971,8 +971,10 @@ namespace ImmPlayer
                     draggedData = data;
                     grabbedFraction = fraction;
                     grabbedKey = key;
-                    duplicateKey = grip && pointer?.Alternate == true;
-                    if (grip && SpatialTransformOrOpacityKeys && !duplicateKey)
+                    // ALT extends a touch selection. Gripping that selection
+                    // still retimes it, even if the other trigger stays down.
+                    duplicateKey = grip && !SpatialTransformOrOpacityKeys && pointer?.Alternate == true;
+                    if (grip && SpatialTransformOrOpacityKeys)
                         FindKeyShiftLimits();
                     if (grip) CollectSnapTargets(track, node, origin, true);
                     proposedTime = key.seconds;
@@ -1155,7 +1157,7 @@ namespace ImmPlayer
 
             private double LimitKeyDrag(double target)
             {
-                if (!SpatialTransformOrOpacityKeys || duplicateKey) return target;
+                if (!SpatialTransformOrOpacityKeys) return target;
                 long start = SequenceTick(grabbedKey.seconds);
                 long shift = System.Math.Clamp(SequenceTick(target) - start, minimumKeyShift, maximumKeyShift);
                 return (start + shift) / (double)SequenceTicksPerSecond;
@@ -1169,7 +1171,7 @@ namespace ImmPlayer
                     int layer = row.Node.Info.Id;
                     if (Locked(row.Node) || !owner.timelineData.TryGetValue(layer, out var data) ||
                         data != row.Data || !owner.PreviewCanEditLayer(layer)) return false;
-                    var clockRow = SpatialTransformOrOpacityKeys && !duplicateKey ? KeyClockRow(row.Node) : row.Node;
+                    var clockRow = SpatialTransformOrOpacityKeys ? KeyClockRow(row.Node) : row.Node;
                     foreach (int index in row.Indices)
                     {
                         var source = row.Keys[index];
@@ -1194,12 +1196,12 @@ namespace ImmPlayer
                     var edit = owner.historyRecording;
                     if (edit.Before.Revision != dragRevision)
                         throw new System.InvalidOperationException("Select keys again after changing the layer.");
-                    if (duplicateKey || !SpatialTransformOrOpacityKeys)
+                    if (!SpatialTransformOrOpacityKeys)
                     {
                         edit.OriginalKeyTime = grabbedOrigin + grabbedKey.seconds;
                         edit.ResultKeyTime = grabbedOrigin + (SequenceTick(grabbedKey.seconds) + delta) / (double)SequenceTicksPerSecond;
                     }
-                    RetainKeySelection(delta, followLive: !duplicateKey && SpatialTransformOrOpacityKeys);
+                    RetainKeySelection(delta, followLive: SpatialTransformOrOpacityKeys);
                     foreach (var row in movingKeys)
                     {
                         int layer = row.Node.Info.Id;
