@@ -14,6 +14,7 @@ namespace ImmPlayer
         private Pose previous;
         private float previousSpan;
         private Vector3 previousAcross;
+        private Vector3 leftGripAxis, rightGripAxis;
         private Quaternion previousLeft, previousRight;
         private Vector3 position;
         private Quaternion rotation = Quaternion.identity;
@@ -71,14 +72,29 @@ namespace ImmPlayer
         private Quaternion TwoHandTurn(Vector3 across, Pose a, Pose b)
         {
             Quaternion swing = Quaternion.FromToRotation(previousAcross, across);
-            float Twist(Quaternion now, Quaternion before)
+            float Twist(Quaternion wrist, ref Vector3 gripAxis, ref Quaternion before)
             {
-                Quaternion residual = now * Quaternion.Inverse(swing * before);
+                // Align the original grip axis with the current hand span.
+                // Integrating only frame-to-frame swings leaves a residual roll
+                // when the hands trace a loop with stationary wrists.
+                Vector3 axis = wrist * gripAxis;
+                if (Vector3.Dot(axis, across) < -0.999f)
+                {
+                    // Opposite directions have no unique shortest rotation.
+                    // Rebase this wrist without injecting an arbitrary twist.
+                    gripAxis = Quaternion.Inverse(wrist) * across;
+                    before = wrist;
+                    return 0;
+                }
+                Quaternion aligned = Quaternion.FromToRotation(axis, across) * wrist;
+                Quaternion residual = aligned * Quaternion.Inverse(swing * before);
+                before = aligned;
                 float along = Vector3.Dot(new Vector3(residual.x, residual.y, residual.z), across);
                 if (Mathf.Abs(along) + Mathf.Abs(residual.w) < 1e-5f) return 0;
                 return Mathf.DeltaAngle(0, 2 * Mathf.Atan2(along, residual.w) * Mathf.Rad2Deg);
             }
-            float twist = (Twist(a.rotation, previousLeft) + Twist(b.rotation, previousRight)) * 0.5f;
+            float twist = (Twist(a.rotation, ref leftGripAxis, ref previousLeft) +
+                           Twist(b.rotation, ref rightGripAxis, ref previousRight)) * 0.5f;
             return Quaternion.AngleAxis(twist, across) * swing;
         }
 
@@ -128,8 +144,13 @@ namespace ImmPlayer
             previous = current;
             previousSpan = span;
             previousAcross = across;
-            previousLeft = a.rotation;
-            previousRight = b.rotation;
+            if (hands == 3 && allowRotation && (!continuing || upright))
+            {
+                previousLeft = a.rotation;
+                previousRight = b.rotation;
+                leftGripAxis = Quaternion.Inverse(previousLeft) * across;
+                rightGripAxis = Quaternion.Inverse(previousRight) * across;
+            }
             return continuing;
         }
     }

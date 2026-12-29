@@ -993,12 +993,28 @@ controls and artwork. Keep items open until the interaction is verified.
 
 1. [ ] Keep both grip points attached to the scene during translation,
    rotation and scaling. Check tilted hands and wrist twist separately.
-   The shared grip transform now aligns the hand span first, then applies
-   the average wrist twist around that span. Headset review remains open.
+   With grips 46 cm apart and wrists held level, move the hand span from
+   horizontal to tilted up, then forward and back to horizontal. Quill
+   returned to the starting orientation on both 30° and 60° loops. IMM
+   previously retained 8.2° and 36.9° of roll. The shared transform now
+   aligns each wrist's original grip axis to the current span before
+   averaging twist. Unity Edit mode replay left less than 0.001° on
+   both loops. Headset review remains open.
+
+   In the same comparison, a 40° twist of both wrists turned the scene
+   40° and a 50° twist of just one turned it 25° in both apps. One
+   difference remains. Tilting the span and rotating both controllers
+   together by 45° turned Quill's scene about 90°. IMM keeps both grab
+   points attached and turns 45°. Review this case in the headset.
 2. [ ] Avoid jumps on one-to-two-hand transitions, release, tracking loss
    and near-coincident hands. Preserve the optional yaw constraint.
    Navigation retains grip ownership when the hands come together or
    yaw has no stable direction. The next valid pose resets the baseline.
+   In a left grip, both grips, right grip sequence with translation on
+   each leg, the four final landmarks agreed within 0.1 mm between
+   Quill and Unity Edit mode. Simulated missing grips, a 2 cm span and
+   vertical hands under yaw lock produced no jump in the IMM transform.
+   Physical tracking loss and input routing still need a headset check.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
    Grip actions and the pointer use the same frame's aim and triggers.
