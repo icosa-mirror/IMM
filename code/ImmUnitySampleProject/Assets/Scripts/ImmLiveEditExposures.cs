@@ -551,16 +551,23 @@ namespace ImmPlayer
                 holdBefore.SetEnabled(editable);
                 hold.SetEnabled(editable);
                 duplicate.SetEnabled(editable && owner.canSavePaint);
-                bool showCopy = IsSpatial && owner.paintTool == PaintTool.Selection;
-                copyToFrame.style.display = showCopy && selectedCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                copyToAll.style.display = showCopy && (selectedCount > 0 || clipboard != null) ? DisplayStyle.Flex : DisplayStyle.None;
-                copyToAll.text = selectedCount > 0 ? "To all" : "Paste all";
+                // A stroke selection can outlive the tool that created it.
+                bool showCopy = IsSpatial && track?.Drawings.Length > 0;
+                copyToFrame.style.display = copyToAll.style.display = showCopy ? DisplayStyle.Flex : DisplayStyle.None;
+                bool pasteAll = UseFrameClipboard;
+                string copyLabel = pasteAll ? "Paste all" : "To all";
+                if (copyToAll.text != copyLabel)
+                {
+                    copyToAll.text = copyLabel;
+                    copyToAll.tooltip = pasteAll ? "Paste copied strokes to other drawings on this layer"
+                        : "Copy selected strokes to every other drawing on this layer";
+                }
                 bool canCopy = showCopy && editable && owner.canSavePaint;
                 bool fromSelection = canCopy && selectedCount > 0 && SelectionCurrent();
                 copyToFrame.SetEnabled(fromSelection);
                 copyToAll.SetEnabled(canCopy && (selectedCount > 0
                     ? fromSelection && (usage.Count > 1 || selectedDrawings.Count > 1 || !selectedDrawings.ContainsKey(track.Drawings[index]))
-                    : clipboard != null && (usage.Count > 1 || clipboardLayer != owner.selected || clipboardDrawing != track.Drawings[index])));
+                    : pasteAll && (usage.Count > 1 || clipboardLayer != owner.selected || clipboardDrawing != track.Drawings[index])));
                 unique.SetEnabled(editable && !tail && links > 1 && owner.canSavePaint);
                 bool canRemove = editable && CanRemoveFrame(track, tail, openHold);
                 removeKey.SetEnabled(canRemove && index > 0 && !IsHeldFrame(track.Drawings, index));

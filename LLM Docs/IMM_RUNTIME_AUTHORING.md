@@ -34,8 +34,10 @@ Export IMM creates a separate playback copy.
 
 ### Creation workflow audit
 
-The audit remains open. A completed comparison covers only the gesture
-and conditions described. The separate VR artist checklist tracks IMM
+The creation workflow comparison is complete for the cases listed
+here as of 29 December 2026. A check mark records a comparison or an
+explicit classification as an IMM extension. It does not imply full
+Quill feature parity. The separate VR artist checklist tracks IMM
 headset testing.
 
 For this audit, establish the exact behaviour in Quill before proposing
@@ -431,13 +433,12 @@ at 0 and blank keys at 2 and 4. Select the stroke at 0.
    paths and compiled the editor scripts. Ordinary painting and Paste
    all are unchanged.
 
-**Commands without a confirmed Quill equivalent**
+**Stroke tools and IMM extensions**
 
-The [tools guide](https://quill.art/tutorials_tools.html) and the
-27 December 2026 panel checks below distinguish the feature requested
-from the specific controls IMM uses to provide it.
+Compared the [tools guide](https://quill.art/tutorials_tools.html)
+with the Quill panels on 27 and 29 December 2026.
 
-1. [ ] **Stroke density and Subdivide.** The artist request was for
+1. [x] **Stroke density and Subdivide.** The artist request was for
    more geometry to edit with Grab. IMM added 2× and 4× density on
    new strokes and Selection → Subdivide on existing strokes in
    `b23c2f2b` on 21 December. In Quill, with two strokes selected,
@@ -445,8 +446,12 @@ from the specific controls IMM uses to provide it.
    all layers. It reduces geometry. Neither this panel, Paint nor
    Selection showed a corresponding subdivision control. Preserving
    a placed pivot during Subdivide (`1bf8c96f`) is an IMM choice.
-   The observed pivot behaviour for Thicken does not establish it.
-2. [ ] **Stroke clipboard.** Quill's Selection panel offered move or copy to
+   On 29 December checked Paint, Straight line, Grab, Optimize and
+   Selection again. Grab offered Strength. Optimize offered a reduction
+   threshold and layer actions. Neither a single selection nor four
+   selected strokes across frames exposed subdivision. Classify the
+   density and subdivision controls as artist-requested IMM extensions.
+2. [x] **Stroke clipboard.** Quill's Selection panel offered move or copy to
    a new layer. Timeline tooltips identified direct copies to the
    current frame and to all frames. Neither panel exposed an intermediate
    clipboard or a separate Paste action in the states checked.
@@ -458,9 +463,28 @@ from the specific controls IMM uses to provide it.
    below. The separate Copy and Paste pair on the row beneath edits
    animation keys. Its behaviour is documented under Timeline grip
    targets and provides no evidence for copying selected strokes.
+   On 29 December the Selection panel offered the same destinations
+   with zero, one and four elements selected. Treat the intermediate
+   stroke clipboard and Paste all as IMM extensions.
+3. [x] **Direct copy after changing tools.** In Quill the timeline
+   retained both stroke copy buttons with no selection and with
+   Paint active. Select one stroke at 0, switch to Paint, step to
+   blank frame 5 and copy the selection to the current frame.
+   Deselect and Select all at 5 confirmed one stroke. With this
+   stroke selected, switch to Paint again and copy to all frames.
+   Select all separately at 0 and 2 now reported two and four strokes,
+   up from one and three. See the earlier checks on the residual
+   selection indicator after copying to all frames.
 
-These findings concern the panels and documentation checked. Other
-entry points remain unverified.
+   IMM VR now keeps To frame and To all on the paint timeline across
+   tool changes. They use the current selection and remain disabled
+   without an eligible source or destination. With Selection active
+   and no selected strokes, a populated clipboard still offers
+   Paste all. Reviewed the selection and copy paths and compiled
+   the runtime and sample assemblies.
+
+These classifications cover the controls checked. They do not rule
+out another way to perform these actions in Quill.
 
 **Controller and timeline comparisons**
 
@@ -1497,8 +1521,10 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    3. Use the back arrow or B to return to the paused editing playhead, workspace placement,
       range and layer visibility. Preview does not export or reload the file.
       Button names assume right-handed drawing. Left-handed mode swaps hands.
-3. **Reuse and retime motion.** In Selection mode, the [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
-   action To frame copies the full selection into the current drawing,
+3. **Reuse and retime motion.** Select strokes, then use the
+   [paint-layer toolbar](https://quill.art/media/tutorials_timeline/animation_options.png)
+   even if you have switched back to Paint. To frame copies the
+   full selection into the current drawing,
    including selected strokes already there. Other layers use their current
    placement. To all copies strokes from every selected source into each
    distinct drawing of the active layer, skipping only that drawing's own

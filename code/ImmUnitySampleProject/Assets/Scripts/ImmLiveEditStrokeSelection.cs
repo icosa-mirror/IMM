@@ -733,6 +733,8 @@ namespace ImmPlayer
                 }, transferTarget: true);
             }
 
+            private bool UseFrameClipboard => selectedCount == 0 && clipboard != null && owner.paintTool == PaintTool.Selection;
+
             private void CopyToFrames(bool all)
             {
                 if (!owner.canSavePaint || !ResolvePaintTarget()) return;
@@ -746,7 +748,7 @@ namespace ImmPlayer
                     else AppendSelection("Copy to frame", frames[inkSlot], sources.SelectMany(pass => pass.Strokes), Project);
                     return;
                 }
-                if (!all || clipboard == null) return;
+                if (!all || !UseFrameClipboard) return;
                 var local = ClipboardPlacement();
                 float scale = local.MultiplyVector(Vector3.right).magnitude;
                 if (!(scale > 0) || !float.IsFinite(scale)) { Notice("Check the destination layer scale."); return; }
