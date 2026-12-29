@@ -68,7 +68,8 @@ namespace ImmPlayer
             if (!MapToParentTime(node.Parent, tick, out long localTick, out nextChange, out bool frozen,
                 out long parentRepeat)) return false;
             bool result = SampleDrawing(data, localTick, out slot, out held, out long nextLocal, out phase, out openHold);
-            repeated = !frozen && (parentRepeat > 0 || phase == ExposurePhase.Repeat);
+            // Previous still returns to the authored pass from a parent's final hold.
+            repeated = parentRepeat > 0 || (!frozen && phase == ExposurePhase.Repeat);
             if (!frozen) nextChange = Math.Min(nextChange, ProjectChange(tick, localTick, nextLocal));
             else { held = true; phase = ExposurePhase.Tail; openHold = false; }
             return result;
@@ -127,16 +128,17 @@ namespace ImmPlayer
             if (beforeRepeat) return true;
             long duration = SequenceTick(data.Duration);
             if (duration == 0) return true;
-            repeatOffset += tick - tick % duration;
             if (repeat != 0 && tick / duration >= repeat)
             {
-                // The ruler can keep advancing after a clip stops. To seek back
-                // from its held pose, subtract the extra time at each nesting level.
+                // sampleRoot stops at the end of the last pass. Count only the
+                // preceding passes when mapping that endpoint to the first one.
+                repeatOffset += duration * (repeat - 1);
                 if (sampleRoot >= 0) sampleRoot -= tick - duration * repeat;
                 tick = duration;
                 frozen = true;
                 return true;
             }
+            repeatOffset += tick - tick % duration;
             tick %= duration;
             if (!frozen) next = Math.Min(next, ProjectChange(root, tick, duration));
             return true;

@@ -300,13 +300,21 @@ each navigation command from the indicated frame independently.
    IMM now subtracts elapsed parent repeats for Previous and checks
    that the destination resolves to the intended drawing. Verified
    target ticks for Previous from 6 and 9 and Next from 6. The
-   finite final hold below continues to use its last active pass.
-3. [ ] **After a finite repeat count.** The parent loop control
-   established a period, without setting a finite number of repeats.
-   In the 30 local version 1 projects, all 169 timeline animations
-   with positive duration had a zero maximum repeat count. Neither
-   check exercises the held final pass handled by `7bdeab8e`. The
-   navigation difference above occurs while playback still repeats.
+   finite final hold is covered separately below.
+3. [x] **After a finite repeat count.** On 29 December open a Quill
+   test project at 24 fps with a five-frame group timeline, its
+   `MaxRepeatCount` set to 2 in the file and child drawings at 0 and
+   3. Isolate the group. At 3–4 Quill showed three strokes, 5–7 one,
+   and 8–12 three, confirming a second pass followed by a hold.
+   Previous from 6 reached 0 and Next reached 8. Previous from 10,
+   11 or 12 went to 3. Next at 11 stayed there. The count came from
+   the file, not a repeat-count control in the app.
+
+   IMM used to return to 8 from the hold. Previous now subtracts
+   the completed passes before the held pass, returning to 3.
+   History still focuses the last occurrence at 8. Compiled the
+   runtime and sample assemblies and checked ten seeks with the
+   editor methods, including single-pass and unlimited controls.
 
 **Transfers under an animated parent**
 
