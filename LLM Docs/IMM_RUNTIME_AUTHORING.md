@@ -720,13 +720,25 @@ from moving keys on a paint layer starting at zero.
    a five-frame loop and compiled the editor scripts. On the second
    Quill trial Undo showed just the endpoint marker, so this comparison
    covers the move only. IMM retains both keys for Undo.
-6. [ ] **Snapping to other tracks.** With frame snapping off, put a
-   transform key at 4 on a second visible layer. Repeating a short
-   grip drag on the first layer with snapping to other spans or keys
-   on and off left the pair near 3.7 and 6.7 both times. The same
-   comparison nearer 4 also gave matching positions. This establishes
-   neither an attraction distance nor which other tracks qualify.
-   IMM's existing item snapping remains unchanged.
+6. [x] **Snapping to other tracks, Transform and Opacity.** On 29
+   December in Quill at 24 fps, pin the timeline, turn off frame
+   snapping and compare identical grips with [clip snapping](https://quill.art/media/tutorials_timeline/timeline_options.png)
+   off and on. Start two paint layers at zero with a key on one at
+   frame 4 and the other at 7. Drag the latter key or its clip start
+   in small increments across 4. Both passed through the marker
+   without snapping for both channels. Move the upper clip so its
+   **start** is near 4 instead. The lower key and clip now aligned
+   to that edge. For example three opacity key drags landed at
+   593, 595 and 597 pixels from the panel crop's left with snapping
+   off and 594, 594 and 597 with it on. A wider time view also
+   confirmed clip-to-clip snapping. These are relative positions in
+   one view, not a universal distance threshold.
+
+   IMM's VR Transform and Opacity modes now collect clip edges
+   without adding other layers' transform and opacity markers.
+   Kept the existing tolerance, frame snapping, other channels and
+   desktop behaviour. Compared the target collection and drag paths
+   in source. IMM headset comparison remains separate.
 7. [x] **Regular group visibility.** Set child transform keys at 6
    and 8, trim the start of the parent group to 4 and drag both keys
    left. Quill allowed the keys to land at 0 and 2. The timeline

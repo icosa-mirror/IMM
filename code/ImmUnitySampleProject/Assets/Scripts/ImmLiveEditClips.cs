@@ -490,8 +490,10 @@ namespace ImmPlayer
                 {
                     if (row.userData is not LayerNode node || !row.worldBound.Overlaps(list.worldBound) ||
                         !owner.timelineData.TryGetValue(node.Info.Id, out var data)) return;
-                    // Keys on the moving channel are occupied destinations.
-                    if ((!movingKey || node != moving) && (editingKeys || node == owner.ScopeNode && owner.IsRootScope))
+                    // In VR, both clips and spatial keys align to clip edges.
+                    // A visible transform or opacity marker is not a snap target.
+                    if (!SpatialTransformOrOpacityKeys && (!movingKey || node != moving) &&
+                        (editingKeys || node == owner.ScopeNode && owner.IsRootScope))
                         ProjectLayerKeys(null, node, data, first, last, pixels,
                             editingKeys ? channel : KeyChannel.Action, origin);
                     if (node == owner.ScopeNode || (!movingKey && node == moving)) return;

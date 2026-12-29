@@ -234,6 +234,8 @@ namespace ImmPlayer
             private void UpdateKeyModes()
             {
                 LayoutKeyActions();
+                if (clipSnap != null) clipSnap.tooltip = SpatialTransformOrOpacityKeys
+                    ? "Snap to clip edges" : "Snap to clip edges and keys";
                 framesMode.style.display = editingKeys ? DisplayStyle.Flex : DisplayStyle.None;
                 opacityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Opacity);
                 visibilityMode.EnableInClassList("primary", editingKeys && channel == KeyChannel.Visibility);
