@@ -102,7 +102,7 @@ namespace ImmPlayer
             private float taperReach;
             private readonly List<Vector2> untapered = new();
             private readonly List<PaintPoint> cappedInk = new();
-            private bool compactCaps;
+            private float startRadius, previousEndRadius;
             private const int CapSteps = 4;
             private int EndPoints => owner.roundedEnds ? CapSteps : owner.brushShape == BrushSectionType.Segment ? 0 : 1;
             private int SampleLimit => ImmStrokePreview.MaxPoints - 2 * EndPoints;
@@ -411,6 +411,14 @@ namespace ImmPlayer
                     return;
                 }
 
+                // Lines and very short marks need explicit end geometry.
+                // Longer freehand strokes use the sampled path itself.
+                if (!straight && ink.Count >= 4)
+                {
+                    PreviewFreehand(first);
+                    return;
+                }
+
                 // Short rounded marks grow from a dot. Keep the original hand
                 // path intact so a longer gesture can recover its full length.
                 float length = ink[ink.Count - 1].Length;
@@ -422,8 +430,6 @@ namespace ImmPlayer
                     foreach (var sample in ink) diameter = Mathf.Max(diameter, 2 * sample.Width);
                     compact = length < diameter;
                 }
-                if (compact || compactCaps) first = 0;
-                compactCaps = compact;
                 float span = compact ? Mathf.Clamp(length / diameter, 0.1f, 1f) : 1;
                 var centre = (ink[0].Position + ink[ink.Count - 1].Position) * 0.5f;
 
@@ -439,21 +445,11 @@ namespace ImmPlayer
                     return point;
                 }
 
-                // Bake end profiles into ordinary stroke points. The live preview
-                // updates only the changing tail once the first end is established.
-                if (first == 0)
-                {
-                    cappedInk.Clear();
-                    AddEnd(0, 1, true);
-                }
-                else
-                {
-                    int start = first + steps;
-                    cappedInk.RemoveRange(start, cappedInk.Count - start);
-                }
-                for (int i = first; i < ink.Count; i++) cappedInk.Add(Profile(i));
+                cappedInk.Clear();
+                AddEnd(0, 1, true);
+                for (int i = 0; i < ink.Count; i++) cappedInk.Add(Profile(i));
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
-                preview.Append(cappedInk, first == 0 ? 0 : first + steps);
+                preview.Append(cappedInk, 0);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
@@ -477,6 +473,42 @@ namespace ImmPlayer
                 }
             }
 
+            private static float RoundedProfile(float distance, float radius)
+            {
+                if (distance >= radius) return 1f;
+                float t = Mathf.Max(0, distance / radius);
+                return Mathf.Sqrt(t * (2f - t));
+            }
+
+            private void PreviewFreehand(int first)
+            {
+                int last = ink.Count - 1;
+                // The first four-point preview replaces the temporary caps.
+                // Auto taper can also insert several samples in one update.
+                if (first < 3) first = 0;
+                if (owner.roundedEnds && first > 0)
+                {
+                    // Restore the old tail as it becomes part of the body.
+                    float from = Mathf.Min(ink[first].Length - previousEndRadius, ink[last].Length - inkWidth);
+                    while (first > 0 && ink[first - 1].Length > from) first--;
+                }
+                previousEndRadius = inkWidth;
+                cappedInk.RemoveRange(first, cappedInk.Count - first);
+                for (int i = first; i <= last; ++i)
+                {
+                    var point = ink[i];
+                    if (i == 0 || i == last) point.Width = 0;
+                    else if (owner.roundedEnds)
+                    {
+                        // Both profiles contribute where the ends overlap.
+                        point.Width *= RoundedProfile(point.Length, startRadius) *
+                            RoundedProfile(ink[last].Length - point.Length, inkWidth);
+                    }
+                    cappedInk.Add(point);
+                }
+                preview.Append(cappedInk, first);
+            }
+
             private void AppendSample(PaintPoint sample)
             {
                 if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
@@ -485,6 +517,7 @@ namespace ImmPlayer
                 if (ink.Count == 0)
                 {
                     untapered.Clear();
+                    startRadius = inkWidth;
                     taperReach = 10 * inkWidth;
                 }
                 if ((!size && !opacity) || ink.Count == 0)

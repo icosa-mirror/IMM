@@ -612,6 +612,27 @@ the camera was the target, the panel omitted the pivot commands.
    saved one. Fixed width also split at 14%. IMM now uses the same
    15% boundary on press and release for freehand Paint. Checked source
    and compilation. Repeat with physical triggers in the headset.
+2. [x] **End profiles.** Draw a 50 mm path at 2.5 mm intervals with
+   a 10 mm radius. In Quill the cylinder, ellipse and cube ended at
+   zero width on the first and last samples. The flat ribbon kept its
+   width. On the three rounded brushes the first five widths were 0,
+   6.614, 8.660, 9.682 and 10 mm. At half pressure the cylinder used
+   the same rounding distance with narrower points. On an 8 mm path
+   with five evenly spaced samples the two rounded ends overlapped,
+   leaving 6.4 mm at the centre. No end extended beyond the sampled path.
+   IMM applies both end profiles to freehand paths of four or more
+   samples. Unity Edit mode replay used 29 saved Quill marks across
+   all seven shapes with fixed or pressure width. The 584 input positions
+   survived unchanged and the preview and finished point widths agreed
+   with the reference within 0.001 mm. This checks geometry before export.
+3. [ ] **Very short input.** Quill saved no stroke for three distinct
+   positions spanning 4 cm, whether supplied over 41 ms or 748 ms.
+   Four positions over 81 ms or 1,097 ms did produce a stroke. This
+   does not establish a physical speed limit. IMM retains two- and
+   three-sample marks and the requested single-tap stamps. Compare
+   quick marks in the headset before revisiting this difference.
+4. [ ] Compare automatic taper separately at different drawing speeds.
+   The fixed and pressure width checks do not establish the Auto ramp.
 
 #### Moving the scene while painting
 
@@ -1130,10 +1151,8 @@ controls and artwork. Keep items open until the interaction is verified.
 
 4. [ ] Close both ends of new strokes where appropriate. Check zero-width
    tips, flat and rounded profiles, short marks and pressure tapering.
-   New solid marks close with zero-width endpoints. A flat end keeps
-   its centre at the cut face. Rounded profiles taper to zero at the pole.
-   Flat ribbons retain their straight edge. Thickness leaves zero-width
-   endpoints closed and Optimize retains the rim of each flat cap.
+   See **Freehand brush pressure and stroke ends** for the measured
+   profiles and the remaining short-mark and automatic taper checks.
 5. [ ] Match brush shape and pressure response during drawing, after
    release and after saving and reopening the drawing.
    Paint, Line and pending taps now use the layer and parent opacity in
@@ -1404,7 +1423,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Selection shows a stroke count, selection scope, new-layer transfers
    and clipboard controls. Guides stay at the bottom of Tools.
    Short rounded Paint gestures grow from small dots to full brush width.
-   Stationary presses add no geometry. Flat ends, straight lines and automatic
+   Stationary taps stamp the brush shape. Flat ends, straight lines and automatic
    width taper retain their own profiles.
    Recolour and Erase now follow a continuous sweep across strokes. The
    gesture may start in empty space. Limit it to the active drawing or the
