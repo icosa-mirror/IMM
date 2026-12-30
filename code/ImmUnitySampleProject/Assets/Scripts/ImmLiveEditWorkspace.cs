@@ -330,9 +330,8 @@ namespace ImmPlayer
                           DrawingTool = () => owner.paintTool is PaintTool.Brush or PaintTool.Line or
                               PaintTool.Grab or PaintTool.Thickness or PaintTool.Erase or PaintTool.Recolour or
                               PaintTool.Selection,
-                          PressurePainting = () => owner.paintTool == PaintTool.Brush &&
-                              (ink.Count == 0 ? !pointer.Alternate : !straight) &&
-                              ((owner.widthTaper | owner.opacityTaper) & Taper.Pressure) != 0,
+                          FreehandPainting = () => owner.paintTool == PaintTool.Brush &&
+                              (ink.Count == 0 ? !pointer.Alternate : !straight),
                           ToggleHelp = () => { owner.PlayUiSound(guide != null); ToggleHelp(); },
                           PanelHidden = () => owner.PlayUiSound(true),
                           ToggleSelection = toggleSelection, Erase = QuickErase, Pick = PickColour };

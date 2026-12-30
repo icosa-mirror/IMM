@@ -601,6 +601,18 @@ the camera was the target, the panel omitted the pivot commands.
    The paint child's command disabled itself and had a separate
    undo step. No group rebase was established. Keep IMM paint-only.
 
+#### Freehand brush pressure and stroke ends
+
+1. [x] **Pressure.** On 30 December in Quill, paint six 32 cm strokes
+   with a 10 mm brush radius and Press width. Trigger pulls of 20, 35,
+   50, 65, 80 and 100% gave interior widths of 0.035, 0.554, 1.696,
+   3.460, 5.848 and 10 mm in the saved drawing. These agree with IMM's
+   squared response above 15%. Drop from full pressure to 15% and
+   squeeze again while moving. Quill saved two strokes. At 15.1% it
+   saved one. Fixed width also split at 14%. IMM now uses the same
+   15% boundary on press and release for freehand Paint. Checked source
+   and compilation. Repeat with physical triggers in the headset.
+
 #### Moving the scene while painting
 
 On 30 December, repeat with the Brush in Quill before and after saving
@@ -1417,8 +1429,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    and fades over up to five brush diameters per end. The two ramps meet
    in the middle of shorter strokes. Straight lines bypass taper.
    Paint, Line, Selection, Grab, Thicken/Thin, Colorize and Erase start on a fresh pull above 15%
-   when analog pressure is available. Pressure strokes keep the light
-   release tail down to 1%. Panel clicks use the digital button.
+   when analog pressure is available. Freehand Paint ends at or below
+   15%. Panel clicks use the digital button.
    Selection samples the offhand trigger at the start of each sweep.
    Up to 70% replaces the selection, above 70% through 95% adds strokes,
    and above 95% subtracts them.

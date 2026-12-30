@@ -170,7 +170,7 @@ namespace ImmPlayer
         private bool primaryHeld, secondaryHeld = true;
         internal Func<bool> CanScrubDuringGesture;
         internal const float StrokeThreshold = 0.15f;
-        internal Func<bool> DrawingTool, PressurePainting;
+        internal Func<bool> DrawingTool, FreehandPainting;
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
@@ -628,8 +628,7 @@ namespace ImmPlayer
         private void UpdatePointer(InputDevice device, Pose aim, bool mounted, bool trigger,
             bool analog, float pressure, bool strokeStart, bool supportBrush)
         {
-            bool pressureBrush = analog && PressurePainting?.Invoke() == true;
-            float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
+            float strength = analog ? Mathf.Clamp(pressure, 0.1f, 1f) : 1f;
             Vector3 origin = aim.position;
             Quaternion rotation = aim.rotation;
             var ray = new Ray(origin, rotation * Vector3.forward);
@@ -645,7 +644,7 @@ namespace ImmPlayer
             if (analog && DrawingTool?.Invoke() == true)
             {
                 if (drawing || pivotCaptured)
-                    trigger = pressure > (pressureBrush && drawing ? 0.01f : 0.1f);
+                    trigger = pressure > (drawing && FreehandPainting?.Invoke() == true ? StrokeThreshold : 0.1f);
                 else if (!overPanel && !pressed)
                     trigger = strokeStart;
             }
