@@ -145,7 +145,7 @@ namespace ImmPlayer
                     }
                     if (layerGrip == null)
                     {
-                        duplicateLayerGrip = pointer.Alternate && !recordArmed;
+                        duplicateLayerGrip = pointer.DuplicateGrip && !recordArmed;
                         if (duplicateLayerGrip && !CanDuplicateLayer(owner.treeNodes[transformLayer]))
                         {
                             Notice("This layer cannot be duplicated.");
@@ -173,20 +173,17 @@ namespace ImmPlayer
                     {
                         layerGrip = null;
                         if (recordingPose) FinishPoseRecording();
+                        else if (duplicateLayerGrip && poseLayer >= 0)
+                        {
+                            var source = owner.treeNodes[poseLayer];
+                            var delta = poseChanged ? previewLocal * startLocal.inverse : Matrix4x4.identity;
+                            ClearPosePreview();
+                            DuplicateLayer(source, delta);
+                        }
                         else if (poseChanged)
                         {
-                            if (duplicateLayerGrip)
-                            {
-                                var source = owner.treeNodes[poseLayer];
-                                var delta = previewLocal * startLocal.inverse;
-                                ClearPosePreview();
-                                DuplicateLayer(source, delta);
-                            }
-                            else
-                            {
-                                CommitPose(poseLayer, startLocal, previewLocal, movingDuringPlayback);
-                                posePending = owner.pending != 0 || owner.awaitingCommit;
-                            }
+                            CommitPose(poseLayer, startLocal, previewLocal, movingDuringPlayback);
+                            posePending = owner.pending != 0 || owner.awaitingCommit;
                         }
                         if (!posePending) ClearPosePreview();
                         if (temporaryTarget) SetTransformTarget(-1);

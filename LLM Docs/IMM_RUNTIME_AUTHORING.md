@@ -601,6 +601,29 @@ the camera was the target, the panel omitted the pivot commands.
    The paint child's command disabled itself and had a separate
    undo step. No group rebase was established. Keep IMM paint-only.
 
+#### ALT and grip on strokes and layers
+
+The [transform guide](https://quill.art/tutorials_transform.html) describes
+ALT duplication. On 30 December, use the right grip and left trigger in
+Quill with a selected horizontal stroke and a vertical reference stroke.
+Repeat with Auto select transform object set to Layer.
+
+1. [x] **Timing.** Start ALT with the grip or release ALT partway through
+   a 15 cm drag. Both produced a copy. Starting ALT partway through or
+   releasing it just before gripping moved the original. At 49% or 50%
+   trigger pressure the selected stroke moved. At 51% it copied. The
+   layer also moved at 50% and copied at 51%. IMM samples pressure above
+   half at grip start, with button fallback on digital-only devices.
+2. [x] **Copy in place.** Hold ALT and grip without moving, release, then
+   move the result without ALT. The original remained underneath for both
+   a stroke and a layer. With Animate duplicate transform selection on,
+   a stationary ALT grab of the selected stroke advanced frame 0 to 1.
+   IMM sends stationary copies through the same edit as a dragged copy.
+3. [x] **Empty space.** Start the ALT grab beyond the selected stroke
+   and its gimbal. Both strokes and the grid moved together. IMM routes
+   the missed grab to navigation. Checked IMM source and compilation.
+   Full VR input and undo checks remain on the artist checklist.
+
 #### Adding a second grip to a gimbal drag
 
 The [transform guide](https://quill.art/tutorials_transform.html)
@@ -1034,8 +1057,9 @@ controls and artwork. Keep items open until the interaction is verified.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
    Grip actions and the pointer use the same frame's aim and triggers.
-   Check simultaneous ALT + grip on a selection, layer and timeline key,
-   then release ALT just before the next grip. Switching hands or leaving
+   Repeat **ALT and grip on strokes and layers** in both hand layouts.
+   Undo each stationary copy and check the timeline key gestures separately.
+   Switching hands or leaving
    Story Preview requires centring the frame stick before editing again.
    Timeline grip drags suppress frame shortcuts until release.
    With the panel pinned or hidden, join a gimbal drag with the second

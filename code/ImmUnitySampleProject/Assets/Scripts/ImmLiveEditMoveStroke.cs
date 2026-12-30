@@ -151,7 +151,7 @@ namespace ImmPlayer
                     if (!centreGrip && gimbal.Active == ImmTransformGimbal.Handle.None &&
                         !(left && NearSelection(a)) && !(right && NearSelection(b))) return false;
                     selectionGrip = FreeGrip(selectionInverse.inverse.MultiplyPoint3x4(selectionPivot.position));
-                    copyStroke = pointer.Alternate;
+                    copyStroke = pointer.DuplicateGrip;
                     // Capture the hand pose now. Wait for the paused drawing
                     // before masking or moving native geometry.
                     needsGripPreview = true;
@@ -185,8 +185,11 @@ namespace ImmPlayer
                 }
                 var motion = gimbal.Active == ImmTransformGimbal.Handle.None ? selectionGrip.View : gimbalMotion;
                 EndSelectionGrip();
-                if (motion != Matrix4x4.identity && (acrossLayers || ResolvePaintTarget()))
-                    MoveSelection(selectionInverse * motion * selectionInverse.inverse, copyStroke);
+                // A stationary ALT grab leaves the duplicate on top of the original.
+                bool moved = motion != Matrix4x4.identity;
+                if ((moved || copyStroke) && (acrossLayers || ResolvePaintTarget()))
+                    MoveSelection(moved ? selectionInverse * motion * selectionInverse.inverse : Matrix4x4.identity,
+                        copyStroke);
                 return true;
             }
 

@@ -174,6 +174,8 @@ namespace ImmPlayer
         internal Action<Vector2, bool, bool, bool> FrameStick;
         internal bool Alternate { get; private set; }
         internal float AlternatePressure { get; private set; }
+        // Sample at grip start. Digital-only devices report 0 or 1 here.
+        internal bool DuplicateGrip => AlternatePressure > 0.5f;
         internal System.Action<Vector2, bool, bool> ToolStick;
         private bool drawing;
         internal Pose? BrushPose { get; private set; }
