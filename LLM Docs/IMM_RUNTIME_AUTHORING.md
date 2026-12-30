@@ -625,14 +625,43 @@ the camera was the target, the panel omitted the pivot commands.
    all seven shapes with fixed or pressure width. The 584 input positions
    survived unchanged and the preview and finished point widths agreed
    with the reference within 0.001 mm. This checks geometry before export.
-3. [ ] **Very short input.** Quill saved no stroke for three distinct
-   positions spanning 4 cm, whether supplied over 41 ms or 748 ms.
-   Four positions over 81 ms or 1,097 ms did produce a stroke. This
-   does not establish a physical speed limit. IMM retains two- and
-   three-sample marks and the requested single-tap stamps. Compare
-   quick marks in the headset before revisiting this difference.
+3. [ ] **Very short input.** See the Paint and Line comparison below.
+   Check natural trigger pulls in a headset before deciding which
+   differences to retain.
 4. [ ] Compare automatic taper separately at different drawing speeds.
    The fixed and pressure width checks do not establish the Auto ramp.
+
+#### Taps and short drags in Paint and Line
+
+On 30 December, compare the cursor while pressing, the mark after moving
+the controller away and the saved Quill drawing. These controlled paths
+establish how Quill responded to the supplied positions. They do not
+measure the frequency or magnitude of involuntary movement in a headset.
+
+1. **Paint samples the path.** Stationary presses from 13 to 763 ms
+   left no visible mark. Three distinct positions spanning 4 cm produced
+   no saved stroke over either 41 or 748 ms. Four over 81 or 1,097 ms did.
+   A smooth 4 mm drag produced four saved points. A 1 mm oscillation
+   in each direction could also leave a stroke. A straight 1 mm drag
+   did not. A single distance between press and release cannot explain
+   the result.
+2. **Spacing follows the hand.** Supply 17 positions. At 0.99 mm per
+   step Quill saved nine points. At 1.01 mm it saved all 17. This held
+   at brush radii of 10 and 5.13 mm. At double scene scale the counts
+   were unchanged and the saved spacing halved. IMM currently uses
+   2 mm of controller travel and retains two- and three-point drags.
+3. **Line uses the final displacement.** With a 20 mm cube brush,
+   moving 0.5 mm horizontally, vertically or diagonally produced a
+   20.7 mm line aligned with that movement in each case. With Paint
+   the same three gestures left no stroke. A Line excursion of 10 mm
+   returning exactly to the start also left no visible mark.
+4. **Exact coincidence.** The cursor could remain visible during a
+   stationary press. With identical endpoints the saved Line records
+   contained nonfinite coordinates, including when rotating the wrist
+   in place. Do not treat this as a valid stamp. IMM deliberately
+   provides the requested centred stamp for a tap. Below 2 mm, Line
+   currently uses the initial brush direction unless a longer drag
+   has already cancelled the tap.
 
 #### Moving the scene while painting
 
