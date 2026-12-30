@@ -625,9 +625,9 @@ the camera was the target, the panel omitted the pivot commands.
    all seven shapes with fixed or pressure width. The 584 input positions
    survived unchanged and the preview and finished point widths agreed
    with the reference within 0.001 mm. This checks geometry before export.
-3. [ ] **Very short input.** See the Paint and Line comparison below.
-   Check natural trigger pulls in a headset before deciding which
-   differences to retain.
+3. [x] **Very short input.** Match measured freehand sampling and Line
+   direction. Keep the requested stationary Line stamp described below.
+   Natural trigger pulls in a headset remain unchecked.
 4. [ ] Compare automatic taper separately at different drawing speeds.
    The fixed and pressure width checks do not establish the Auto ramp.
 
@@ -648,8 +648,10 @@ measure the frequency or magnitude of involuntary movement in a headset.
 2. **Spacing follows the hand.** Supply 17 positions. At 0.99 mm per
    step Quill saved nine points. At 1.01 mm it saved all 17. This held
    at brush radii of 10 and 5.13 mm. At double scene scale the counts
-   were unchanged and the saved spacing halved. IMM currently uses
-   2 mm of controller travel and retains two- and three-point drags.
+   were unchanged and the saved spacing halved. IMM accepts a freehand
+   sample at least 1 mm from the previous accepted controller position.
+   Preview and commit require four samples before any generated points
+   are counted. This rule applies to ordinary Paint only.
 3. **Line uses the final displacement.** With a 20 mm cube brush,
    moving 0.5 mm horizontally, vertically or diagonally produced a
    20.7 mm line aligned with that movement in each case. With Paint
@@ -659,9 +661,16 @@ measure the frequency or magnitude of involuntary movement in a headset.
    stationary press. With identical endpoints the saved Line records
    contained nonfinite coordinates, including when rotating the wrist
    in place. Do not treat this as a valid stamp. IMM deliberately
-   provides the requested centred stamp for a tap. Below 2 mm, Line
-   currently uses the initial brush direction unless a longer drag
-   has already cancelled the tap.
+   provides the requested centred stamp for a stationary Line tap.
+   Any nonzero displacement orients the line. Returning to the origin
+   after extending a line cancels it.
+5. **IMM Edit mode check.** The 17-position paths produced nine and
+   17 samples respectively. The stroke preview stayed hidden for one to
+   three samples and appeared at four. A 0.3 by 0.4 mm diagonal and a
+   0.001 mm horizontal displacement oriented the cube along the supplied
+   direction. A stationary Line produced a centred 20 mm mark and a
+   retracted 10 mm Line cancelled. These checks exercised the gesture
+   methods directly, without tracked controllers.
 
 #### Moving the scene while painting
 
@@ -1284,7 +1293,7 @@ controls and artwork. Keep items open until the interaction is verified.
    Keep idle handles translucent and highlight the hovered or held handle at full opacity.
 7. [x] Raise the selection, thickness and grab radius limit from 10 cm to 1 m.
 8. [x] Share the width setting between Paint and Line when switching tools.
-9. [x] Stamp a centred, brush-sized mark with a stationary Paint or Line tap.
+9. [x] Stamp a centred, brush-sized mark with a stationary Line tap.
    A line dragged out and then retracted still cancels.
 
 #### Tools, Colour and Timeline
@@ -1452,7 +1461,7 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    Selection shows a stroke count, selection scope, new-layer transfers
    and clipboard controls. Guides stay at the bottom of Tools.
    Short rounded Paint gestures grow from small dots to full brush width.
-   Stationary taps stamp the brush shape. Flat ends, straight lines and automatic
+   Stationary Line taps stamp the brush shape. Flat ends, straight lines and automatic
    width taper retain their own profiles.
    Recolour and Erase now follow a continuous sweep across strokes. The
    gesture may start in empty space. Limit it to the active drawing or the

@@ -107,6 +107,9 @@ namespace ImmPlayer
             private int EndPoints => owner.roundedEnds ? CapSteps : owner.brushShape == BrushSectionType.Segment ? 0 : 1;
             private int SampleLimit => ImmStrokePreview.MaxPoints - 2 * EndPoints;
             private ImmStrokePreview preview;
+            private const float PaintSpacing = 0.001f;
+            private const int MinimumPaintSamples = 4;
+            private int paintSamples;
             private Vector3 lastTip;
             private bool straight;
             private PaintPoint lineStart;
@@ -225,6 +228,7 @@ namespace ImmPlayer
                 sweepTargets.Clear();
                 ClearPointSweep();
                 ink.Clear();
+                paintSamples = 0;
                 pass = null;
                 showPreviousPass = false;
                 preview?.Hide();
@@ -353,9 +357,8 @@ namespace ImmPlayer
                     snapped[axis] = delta[axis];
                     end.Position = lineStart.Position + gridToInk.MultiplyVector(snapped);
                 }
-                float minimum = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
                 float length = Vector3.Distance(end.Position, lineStart.Position);
-                if (length < minimum)
+                if (!(length > 0f) || !float.IsFinite(length))
                 {
                     if (ink.Count > 1) ink.RemoveRange(1, ink.Count - 1);
                     preview.Hide();
@@ -378,7 +381,9 @@ namespace ImmPlayer
                 }
                 // The editing tools operate on points. Keep the middle of a
                 // straight stroke editable even when it was drawn in one step.
-                float spacing = Mathf.Max(minimum, inkWidth);
+                // Point density limits tessellation, never the direction of a short Line.
+                float minimumSpacing = worldToInk.MultiplyVector(Vector3.right * 0.002f).magnitude;
+                float spacing = Mathf.Max(minimumSpacing, inkWidth);
                 int segments = Mathf.CeilToInt(Mathf.Clamp(length / spacing, 1, SampleLimit - 1));
                 for (int i = 1; i < segments; ++i)
                 {
@@ -404,6 +409,11 @@ namespace ImmPlayer
             private void PreviewInk(int first)
             {
                 if (ink.Count < 2) return;
+                if (!straight && pass == null)
+                {
+                    if (paintSamples < MinimumPaintSamples) return;
+                    if (paintSamples == MinimumPaintSamples) first = 0;
+                }
                 int steps = EndPoints;
                 if (steps == 0)
                 {
@@ -411,7 +421,7 @@ namespace ImmPlayer
                     return;
                 }
 
-                // Lines and very short marks need explicit end geometry.
+                // Lines and short animated fragments need explicit end geometry.
                 // Longer freehand strokes use the sampled path itself.
                 if (!straight && ink.Count >= 4)
                 {
@@ -461,7 +471,10 @@ namespace ImmPlayer
                         cappedInk.Add(endpoint);
                         return;
                     }
-                    var axis = (ink[index].Position - ink[neighbour].Position).normalized;
+                    // Vector3.normalized drops directions shorter than 10 micrometres.
+                    var axis = ink[index].Position - ink[neighbour].Position;
+                    float axisLength = axis.magnitude;
+                    if (axisLength > 0f) axis /= axisLength;
                     for (int j = 1; j <= CapSteps; j++)
                     {
                         float angle = (start ? CapSteps + 1 - j : j) * (Mathf.PI * 0.5f / CapSteps);
@@ -483,7 +496,7 @@ namespace ImmPlayer
             private void PreviewFreehand(int first)
             {
                 int last = ink.Count - 1;
-                // The first four-point preview replaces the temporary caps.
+                // Animated trails can grow from a short fragment with explicit caps.
                 // Auto taper can also insert several samples in one update.
                 if (first < 3) first = 0;
                 if (owner.roundedEnds && first > 0)
@@ -679,7 +692,7 @@ namespace ImmPlayer
                         if (!BeginPaint()) return;
                         tapPose = new Pose(TipPosition(aim), aim.rotation);
                         tapAxis = worldToInk.MultiplyVector(aim.forward).normalized;
-                        tapCandidate = true;
+                        tapCandidate = straight;
                     }
                     else if (ink.Count == 0) return;
 
@@ -693,7 +706,6 @@ namespace ImmPlayer
                             inkOpacity = LayerPreviewOpacity(inkLayer);
                             preview.SetOpacity(inkOpacity);
                         }
-                        int i = ink.Count;
                         if (pass != null)
                         {
                             if (!TryWorldToInk(inkLayer, out worldToInk))
@@ -702,8 +714,6 @@ namespace ImmPlayer
                         }
                         else FollowWorkspace();
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
-                        if (pass == null && !straight && (i >= SampleLimit ||
-                            (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;
                         float taper = straight ? 1f : BrushPressure(pressure, squared: true);
                         var sample = new PaintPoint
                         {
@@ -719,8 +729,7 @@ namespace ImmPlayer
                             UpdateLine(sample, owner.paintTool == PaintTool.Line && pointer.Alternate);
                             return;
                         }
-                        AppendSample(sample);
-                        lastTip = tip;
+                        SampleFreehand(sample, tip);
                         return;
                     }
 
@@ -744,8 +753,20 @@ namespace ImmPlayer
                 finally { CancelPaint(); }
             }
 
+            private void SampleFreehand(PaintPoint sample, Vector3 tip)
+            {
+                // Measure controller travel before workspace scaling, and count
+                // actual samples, not extra geometry inserted by Auto taper.
+                if (ink.Count >= SampleLimit || (paintSamples > 0 &&
+                    (tip - lastTip).sqrMagnitude < PaintSpacing * PaintSpacing)) return;
+                lastTip = tip;
+                paintSamples++;
+                AppendSample(sample);
+            }
+
             private void PublishInk()
             {
+                if (!straight && paintSamples < MinimumPaintSamples) return;
                 if (ink.Count < 2 && (!tapCandidate || ink.Count == 0)) return;
                 if (!Ready || owner.selected != inkLayer || owner.HistoryRevisions().Presented != inkRevision)
                 { Notice("The drawing changed. Stroke cancelled."); return; }
