@@ -120,6 +120,7 @@ namespace ImmPlayer
             private (BrushSectionType shape, bool rounded, Color color, float opacity)? stampStyle;
             private Pose tapPose;
             private Matrix4x4 worldToInk;
+            private Matrix4x4 startWorldToInk, startInkView, lastInkView;
             private int inkLayer, inkSlot;
             private ulong inkRevision;
             private float inkWidth;
@@ -213,7 +214,7 @@ namespace ImmPlayer
                 bool pendingTap = ink.Count == 1 && pass == null && tapCandidate;
                 // The idle brush remains visible even on a transparent layer.
                 stamp.SetOpacity(pendingTap ? inkOpacity : 1f);
-                stamp.PlaceStamp(pendingTap ? tapPose : pose, owner.brushWidth);
+                stamp.PlaceStamp(pendingTap ? preview.CurrentPose(tapPose) : pose, owner.brushWidth);
             }
 
             private void CancelPaint()
@@ -295,10 +296,25 @@ namespace ImmPlayer
                 straight = owner.paintTool == PaintTool.Line || pointer.Alternate;
                 if (!ResolvePaintTarget(straight || StartPass())) { pass = null; return false; }
                 preview ??= new ImmStrokePreview();
+                startWorldToInk = worldToInk;
+                startInkView = lastInkView = owner.navigation.View;
+                preview.PlaceStroke(Matrix4x4.identity);
                 inkOpacityTick = owner.timelineClock.local;
                 preview.SetOpacity(inkOpacity);
                 preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
                 return true;
+            }
+
+            private void FollowWorkspace()
+            {
+                var view = owner.navigation.View;
+                if (view == lastInkView) return;
+                lastInkView = view;
+                // Keep the existing preview vertices in their original space.
+                // Only new points need the updated world-to-drawing transform.
+                var motion = view * startInkView.inverse;
+                preview.PlaceStroke(motion);
+                worldToInk = startWorldToInk * motion.inverse;
             }
 
             private void UpdateLine(PaintPoint end, bool snap)
@@ -651,6 +667,7 @@ namespace ImmPlayer
                                 throw new InvalidOperationException("Layer scale reached zero.");
                             preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
                         }
+                        else FollowWorkspace();
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         if (pass == null && !straight && (i >= SampleLimit ||
                             (i > 0 && (tip - lastTip).sqrMagnitude < 0.002f * 0.002f))) return;

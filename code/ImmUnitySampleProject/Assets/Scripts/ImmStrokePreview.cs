@@ -218,6 +218,15 @@ namespace ImmPlayer
             material.SetFloat(PreviewOpacity, value);
         }
 
+        internal void PlaceStroke(Matrix4x4 motion)
+        {
+            var transform = renderer.transform;
+            transform.SetPositionAndRotation(motion.GetColumn(3), motion.rotation);
+            transform.localScale = Vector3.one * motion.MultiplyVector(Vector3.right).magnitude;
+        }
+
+        internal Pose CurrentPose(Pose pose) => pose.GetTransformedBy(renderer.transform);
+
         internal void PlaceStamp(Pose pose, float radius)
         {
             var transform = renderer.transform;

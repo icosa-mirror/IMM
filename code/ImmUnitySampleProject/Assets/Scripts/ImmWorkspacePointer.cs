@@ -417,7 +417,7 @@ namespace ImmPlayer
             ToolTrigger = toolDown;
         }
 
-        internal void Update(bool navigating, bool onPage)
+        internal void Update(bool navigating, bool onPage, bool supportBrush)
         {
             BrushPose = null;
             SampleHands();
@@ -504,12 +504,14 @@ namespace ImmPlayer
                 pressed = toolDown;
                 return;
             }
-            if (contact.HasValue || navigating || movingPanel || !pointing || !hasToolButton)
+            // The support hand can move the scene under a working brush.
+            // Frame shortcuts and panel interactions still belong to the grab.
+            if (contact.HasValue || (navigating && !supportBrush) || movingPanel || !pointing || !hasToolButton)
             {
                 CancelGesture();
                 pressed = !hasToolButton || toolDown;
             }
-            else UpdatePointer(device, aim, show, toolDown, analog, toolPressure, strokeStart);
+            else UpdatePointer(device, aim, show, toolDown, analog, toolPressure, strokeStart, supportBrush);
         }
 
         private bool TouchPanels(bool mounted, Pose panelAim, bool pointing, Pose aim)
@@ -624,7 +626,7 @@ namespace ImmPlayer
         // Use the same button actions and normalised scrub positions as desktop pointer events.
         // Work in UIDocument space so the ray also follows a moved or scaled panel.
         private void UpdatePointer(InputDevice device, Pose aim, bool mounted, bool trigger,
-            bool analog, float pressure, bool strokeStart)
+            bool analog, float pressure, bool strokeStart, bool supportBrush)
         {
             bool pressureBrush = analog && PressurePainting?.Invoke() == true;
             float strength = analog ? Mathf.Clamp(pressure, pressureBrush ? 0.01f : 0.1f, 1f) : 1f;
@@ -651,8 +653,8 @@ namespace ImmPlayer
             device.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
             bool available = !GrippingControl && !overPanel && !trigger && !pressed && !drawing;
             device.TryGetFeatureValue(CommonUsages.secondaryButton, out bool secondary);
-            RouteButtons(aim, primary, secondary, available);
-            if (available && !primary && !secondary && PreviewErase != null &&
+            RouteButtons(aim, primary, secondary, available && !supportBrush);
+            if (!supportBrush && available && !primary && !secondary && PreviewErase != null &&
                 device.TryGetFeatureValue(CommonUsages.primaryTouch, out bool touching) && touching)
                 PreviewErase(aim);
             bool inStroke = !GrippingControl && trigger && (drawing || (!pressed && !overPanel));
@@ -665,7 +667,7 @@ namespace ImmPlayer
                 return;
             }
             bool start = trigger && !pressed && !overPanel;
-            if (pivotCaptured || start)
+            if (pivotCaptured || (start && !supportBrush))
             {
                 bool captured = PivotInput?.Invoke(aim, trigger) == true;
                 if (pivotCaptured || captured)
@@ -684,7 +686,7 @@ namespace ImmPlayer
                 Paint?.Invoke(aim, trigger ? strength : 0f, start);
                 return;
             }
-            if (!hit) { PointerExit(); pressed = trigger; return; }
+            if (!hit || supportBrush) { PointerExit(); pressed = trigger; return; }
             if (overPanel && toolNear.surface == null) controllers.Point(ray, distance);
             else controllers.HideRay();
             PointAt(point, trigger, stick);

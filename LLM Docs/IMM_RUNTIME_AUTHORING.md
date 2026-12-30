@@ -601,6 +601,33 @@ the camera was the target, the panel omitted the pivot commands.
    The paint child's command disabled itself and had a separate
    undo step. No group rebase was established. Keep IMM paint-only.
 
+#### Moving the scene while painting
+
+On 30 December, repeat with the Brush in Quill before and after saving
+Left handed in Settings. Hide the panel and grip empty space with the
+non-dominant hand. The drawing hand stays available.
+
+1. [x] **Brush.** Move the scene 12 cm right while moving the brush
+   12 cm down. Returning the scene to its starting position revealed
+   a diagonal stroke down and left. This worked in both hand layouts,
+   including starting the stroke before grabbing with the right support
+   hand. IMM keeps new samples in the original drawing space and moves
+   the preview with the scene. Unity Edit mode replay in both layouts
+   gave a displacement of 12 cm left and 12 cm down. The preview tip
+   coincided with the brush and the preview transform reset afterward.
+2. [x] **Drawing stick.** With the scene held 8 cm higher, left and
+   right on the drawing stick undid and restored the last stroke in
+   both layouts. With the left drawing hand, pushing up while the right
+   grip was held made the next stroke thicker. IMM keeps the brush
+   stick available during support-hand navigation.
+3. [x] **Frame stick.** In both layouts, step to frame 1. Hold the
+   drawing-hand grip and push the other stick right. Quill stayed at
+   frame 1. IMM continues to suppress frame shortcuts during navigation.
+
+These checks cover Brush and empty-space navigation. Object grips,
+two-handed grabs and UI drags retain their existing input ownership.
+Verify input delivery, history and completed strokes in the headset.
+
 #### ALT and grip on strokes and layers
 
 The [transform guide](https://quill.art/tutorials_transform.html) describes
@@ -1056,6 +1083,7 @@ controls and artwork. Keep items open until the interaction is verified.
    Physical tracking loss and input routing still need a headset check.
 3. [ ] Audit both handedness layouts for triggers, grips, sticks, buttons,
    alternate gestures and conflicts between tools, UI and navigation.
+   Repeat **Moving the scene while painting** with each drawing hand.
    Grip actions and the pointer use the same frame's aim and triggers.
    Repeat **ALT and grip on strokes and layers** in both hand layouts.
    Undo each stationary copy and check the timeline key gestures separately.

@@ -1409,7 +1409,10 @@ namespace ImmPlayer
                 if (IsSpatial && page == null && (activeTab == WorkspaceTab.Transform || floating.ContainsKey(WorkspaceTab.Transform)))
                     refreshTransform();
                 if (pendingLineRelease && !SeekingFrame) PublishReleasedLine();
-                pointer?.Update(owner.navigation.Grabbing || selectionGrip != null || layerGrip != null, page != null);
+                bool objectGrip = selectionGrip != null || layerGrip != null;
+                bool supportBrush = !objectGrip && page == null && owner.paintTool == PaintTool.Brush &&
+                    owner.navigation.SupportHandOnly(owner.leftHanded);
+                pointer?.Update(owner.navigation.Grabbing || objectGrip, page != null, supportBrush);
                 if (story != null) return;
                 if (showingAltLine != UsingAltLine) refreshTool?.Invoke();
                 if (pointer != null) UpdateHandReadout();

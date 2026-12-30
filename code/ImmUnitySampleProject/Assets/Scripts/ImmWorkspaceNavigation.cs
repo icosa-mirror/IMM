@@ -30,6 +30,7 @@ namespace ImmPlayer
         }
 
         internal bool Grabbing => held != 0;
+        internal bool SupportHandOnly(bool leftHanded) => held == (leftHanded ? 2 : 1);
         internal Matrix4x4 View => Matrix4x4.TRS(position, rotation, Vector3.one * scale);
 
         internal bool Focus(Bounds localBounds, Matrix4x4 layerToWorld, Transform viewer)
