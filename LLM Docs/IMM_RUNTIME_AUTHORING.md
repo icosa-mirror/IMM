@@ -621,10 +621,22 @@ stroke, another stroke as a fixed reference and the right drawing hand.
    attached and visible the second grip had no effect. Pinned or hidden,
    the second hand scaled and rotated the selection without stick input.
    Also confirmed the transition on a paint layer with the panel hidden.
-   IMM now uses the two-hand transform while the support hand is free,
-   then resumes the constraint from the resulting pose. Reviewed the
-   shared preview and single commit path. Check the transition in IMM VR,
-   including which stick, if any, Quill accepts with both grips held.
+   On 30 December, with the panel hidden, grab a bent stroke with the
+   right hand and add the left grip 46 cm away. In Quill, tilting the
+   span 30° and rolling both wrists 30° turned the stroke about 60°.
+   Opposing the turns cancelled them. Rolling one wrist 60° turned the
+   stroke about 30°. A separate reference stroke stayed fixed. Targeting
+   the paint layer instead moved both strokes, with a 15° tilt and 15°
+   wrist turn producing about 30° of rotation.
+
+   Start on the X arrow and move 5 cm right and 7 cm up. Only X moved.
+   Add the support grip and repeat the combined 60° turn. Release the
+   support grip and move 5 cm up. Quill resumed along the rotated X axis.
+   IMM now shares the free rotation calculation across scene, selection,
+   layer and joined gimbal grabs. Unity Edit mode replay reproduced the
+   angles and resumed without a jump, moving 2.17 cm right and 3.75 cm up.
+   Check routing in IMM VR and which stick, if any, Quill accepts with
+   both grips held.
 3. [x] **Visibility.** Quill hid the manipulator during the X drag
    and showed it again on release. Confirmed on selection X and Y
    and layer X on 27 December. IMM skips drawing during object grips
@@ -997,8 +1009,8 @@ controls and artwork. Keep items open until the interaction is verified.
    30° separately turned Quill's scene 30°. Doing both together gave
    60°. Opposing them cancelled the turn. This held for simultaneous
    and staggered grabs. IMM now applies the span turn followed by the
-   change in average wrist orientation since the grab began. Object
-   grips retain their own rotation rules.
+   change in average wrist orientation since the grab began. See
+   **Adding a second grip to a gimbal drag** for object transforms.
 
    With the hands stationary and both grips down, opposite rolls of
    89° each left the scene level. At 91° each Quill flipped the scene
