@@ -657,6 +657,29 @@ of about 200 ms at each end and multiply the two factors.
    using 69.44 ms intervals. A 278 ms interval restored full strength
    by the second point. These checks supplied sample times directly.
 
+#### Brush orientation during Paint and Line
+
+1. [x] Compare saved Quill strokes at fixed wrist angles and during a
+   quarter turn (30 December). With the aim pose at identity, ribbon
+   and ellipse normals in project space were (0, -0.564642, -0.825336).
+   They stayed the same for horizontal, vertical and diagonal motion.
+   Rotating 90 degrees about X produced (0, 0.825336, -0.564642).
+   The intermediate samples followed the wrist throughout freehand Paint.
+2. [x] Repeat the quarter turn with Straight Line. All 90 saved ribbon
+   points used the final orientation. Apply the current angle to the
+   whole line while dragging. This check covers orientation only.
+3. [x] In Unity use the aim axis tilted down by 0.6 radians, accounting
+   for the document's Z reflection. Preserve the wrist normal in the
+   drawing. Where it is parallel to the path, store the preview's
+   fallback so the stroke has a defined orientation after release.
+4. [x] Compare the Edit mode ribbon mesh and committed points during
+   a quarter turn. Both Paint and Line reproduced the measured normals
+   within 0.000001 per vector. For circle, ellipse, ribbon and square,
+   compare the mesh with the native basis calculation using committed
+   points on twisting and parallel paths. Vertex differences were under
+   0.000001 m. This check excludes native packing, display in a headset
+   and reopening a saved project.
+
 #### Taps and short drags in Paint and Line
 
 On 30 December, compare the cursor while pressing, the mark after moving
@@ -1219,6 +1242,8 @@ controls and artwork. Keep items open until the interaction is verified.
    profiles, short marks and automatic taper checks.
 5. [ ] Match brush shape and pressure response during drawing, after
    release and after saving and reopening the drawing.
+   See **Brush orientation during Paint and Line** for the preview and
+   committed data checks. Reopened drawings still need comparison.
    Paint, Line and pending taps now use the layer and parent opacity in
    the live preview. Animated brush strokes and held lines resample it
    when the timeline advances. Check translucent and keyed layers in VR,

@@ -343,8 +343,8 @@ namespace ImmPlayer
                 }
                 lastLineTip = end.Position;
 
-                // Each preview pass projects the first normal onto the current
-                // tangent, so restore the original orientation on every move.
+                // A straight line follows the current wrist angle along its whole span.
+                lineStart.Normal = end.Normal;
                 lineStart.Width = end.Width;
                 ink[0] = lineStart;
                 if (snap)
@@ -392,7 +392,6 @@ namespace ImmPlayer
                     float t = i / (float)segments;
                     var point = start;
                     point.Position = Vector3.Lerp(start.Position, end.Position, t);
-                    point.Normal = Vector3.Slerp(start.Normal, end.Normal, t);
                     if (owner.viewFade) point.Direction = ViewDirection(point.Position);
                     ink.Add(point);
                 }
@@ -419,7 +418,7 @@ namespace ImmPlayer
                 int steps = EndPoints;
                 if (steps == 0)
                 {
-                    preview.Append(ink, first);
+                    preview.Append(ink, first, keepBrushNormal: pass == null);
                     return;
                 }
 
@@ -461,7 +460,7 @@ namespace ImmPlayer
                 AddEnd(0, 1, true);
                 for (int i = 0; i < ink.Count; i++) cappedInk.Add(Profile(i));
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
-                preview.Append(cappedInk, 0);
+                preview.Append(cappedInk, 0, keepBrushNormal: pass == null);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
@@ -521,7 +520,7 @@ namespace ImmPlayer
                     }
                     cappedInk.Add(point);
                 }
-                preview.Append(cappedInk, first);
+                preview.Append(cappedInk, first, keepBrushNormal: pass == null);
             }
 
             private int ApplyTimedTaper(bool size, bool opacity)
@@ -631,7 +630,9 @@ namespace ImmPlayer
                 // A tap spans one brush diameter, centred on the press. Use ordinary
                 // stroke points so the result remains selectable and editable.
                 var points = EndPoints > 0 ? cappedInk : ink;
-                FillStamp(points, ink[0], tapAxis, inkWidth, owner.viewFade);
+                var centre = ink[0];
+                centre.Normal = startWorldToInk.MultiplyVector(tapPose.up).normalized;
+                FillStamp(points, centre, tapAxis, inkWidth, owner.viewFade);
                 preview.Append(points, 0);
             }
 
@@ -674,8 +675,9 @@ namespace ImmPlayer
                 var points = pointDensity == 1 ? source.ToArray() : Subdivide(source, pointDensity);
                 // Match the normalized point timing reconstructed by the IMM reader.
                 for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
-                ref var end = ref points[points.Length - 1];
-                ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out end.Normal);
+                // The last tangent was provisional while previewing the stroke.
+                bool oriented = ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out var normal);
+                if (pass != null || !oriented) points[points.Length - 1].Normal = normal;
                 var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
                 return new Stroke(owner.brushShape, visibility, points);
             }
@@ -694,6 +696,10 @@ namespace ImmPlayer
                 float pull = Mathf.InverseLerp(ImmWorkspacePointer.StrokeThreshold, 1f, pressure);
                 return squared ? pull * pull : pull;
             }
+
+            // The brush normal tilts 0.6 radians down from the aim ray in Unity space.
+            // Keep the wrist orientation independent of the direction of travel.
+            private static readonly Vector3 BrushNormalAxis = new(0, -Mathf.Sin(0.6f), Mathf.Cos(0.6f));
 
             private void PaintInput(Pose aim, float pressure, bool start)
             {
@@ -743,7 +749,8 @@ namespace ImmPlayer
                         var sample = new PaintPoint
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
-                            Normal = worldToInk.MultiplyVector(aim.up).normalized,
+                            Normal = worldToInk.MultiplyVector(pass == null
+                                ? aim.rotation * BrushNormalAxis : aim.up).normalized,
                             Width = inkWidth * ((owner.widthTaper & Taper.Pressure) != 0 ? taper : 1f),
                             Color = owner.brushColor.linear,
                             Alpha = owner.brushOpacity * ((owner.opacityTaper & Taper.Pressure) != 0 ? taper : 1f)

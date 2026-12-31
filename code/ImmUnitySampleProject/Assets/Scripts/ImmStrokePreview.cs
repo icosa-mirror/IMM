@@ -114,7 +114,9 @@ namespace ImmPlayer
             return sides;
         }
 
-        internal static void Basis(IReadOnlyList<PaintPoint> points, int i,
+        // A parallel normal has no usable projection. Return false so callers
+        // can store the preview's fallback instead of leaving the roll undefined.
+        internal static bool Basis(IReadOnlyList<PaintPoint> points, int i,
             out Vector3 tangent, out Vector3 u, out Vector3 v)
         {
             // Match PaintGeometry::ComputeTangent. Unity's Vector3.normalized
@@ -153,6 +155,7 @@ namespace ImmPlayer
             else
                 u = Vector3.Cross(Mathf.Abs(tangent.y) < 0.9f ? Vector3.up : Vector3.right, tangent).normalized;
             v = Vector3.Cross(tangent, u).normalized;
+            return width >= epsilon;
         }
 
         // The native packer separates coincident cap centres from their rims.
@@ -168,7 +171,7 @@ namespace ImmPlayer
 
         internal const int MaxPoints = 8192;
 
-        internal void Append(List<PaintPoint> points, int dirtyFrom = -1)
+        internal void Append(List<PaintPoint> points, int dirtyFrom = -1, bool keepBrushNormal = false)
         {
             int count = points.Count;
             if (count < 2) return;
@@ -181,11 +184,12 @@ namespace ImmPlayer
             for (int i = first; i < count; i++)
             {
                 var point = points[i];
-                Basis(points, i, out var tangent, out var u, out var v);
+                bool oriented = Basis(points, i, out var tangent, out var u, out var v);
                 if (!directionalStroke) point.Direction = tangent;
                 point.Length = i == 0 ? 0 : points[i - 1].Length + Vector3.Distance(point.Position, points[i - 1].Position);
-                // Keep the controller normal until the final tangent is known.
-                if (i < count - 1) point.Normal = v;
+                // Projection is for drawing the ring. Paint and Line retain the
+                // original wrist normal for editing and project save.
+                if (i < count - 1 && (!keepBrushNormal || !oriented)) point.Normal = v;
                 points[i] = point;
                 var centre = RingCentre(points, i, tangent);
                 Color color = point.Color;
