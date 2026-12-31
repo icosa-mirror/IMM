@@ -728,17 +728,15 @@ namespace ImmPlayer
                 float length = Axis(thumb.layout.size);
                 float travel = Axis(track.contentRect.size) - length;
                 if (!(travel > 0) || bar.highValue <= bar.lowValue) return;
-                float offset = Axis(Local(thumb, point));
-                if (offset < 0 || offset > length)
-                {
-                    var view = bar.GetFirstAncestorOfType<ScrollView>();
-                    float page = view == null ? bar.slider.pageSize : Axis(view.contentViewport.layout.size);
-                    bar.value += offset < 0 ? -page : page;
-                    return;
-                }
-                // Capture at the exact point grabbed so the thumb never snaps to its centre.
                 scrollTrack = track;
                 scrollStart = Axis(Local(track, point));
+                // Centre the thumb on a track press. Grabbing the thumb itself
+                // keeps the original grab point, including near either edge.
+                if (!Inside(thumb, point))
+                {
+                    float position = scrollStart - Axis(track.contentRect.min) - length * 0.5f;
+                    bar.value = Mathf.Lerp(bar.lowValue, bar.highValue, position / travel);
+                }
                 scrollValue = bar.value;
                 scrollTravel = travel;
                 drag = bar;
