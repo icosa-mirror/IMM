@@ -120,7 +120,11 @@ namespace ImmPlayer
                 recallPressed = recall;
             }
             if (artistPanel == null) return;
-            if (!attached) { CloseTimelinePanel(); return; }
+            if (!attached)
+            {
+                if (!artistPanel.UpdateFileLoad()) CloseTimelinePanel();
+                return;
+            }
             artistPanel.Update(visible);
         }
 
@@ -537,6 +541,8 @@ namespace ImmPlayer
 
             private void ClosePage()
             {
+                loadNotice = null;
+                loadStage = 0;
                 CloseSound();
                 CloseViewpoint();
                 owner.CancelImport();

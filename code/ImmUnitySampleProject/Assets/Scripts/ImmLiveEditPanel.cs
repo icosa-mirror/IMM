@@ -730,23 +730,32 @@ namespace ImmPlayer
             });
         }
 
+        private void FailLoad(string reason)
+        {
+            load = null;
+            Unload();
+            Log(reason);
+            artistPanel?.FileLoadFailed(reason);
+        }
+
         private IEnumerator LoadFile(string path, int omitted = 0, bool blank = false)
         {
             loading = true;
+            artistPanel?.FileLoadStage(1, "Preparing");
             // Wait for native retirement of the prior document before reusing IDs.
             float deadline = Time.realtimeSinceStartup + 30;
             while (retiring >= 0 && ImmNativePlugin.IsDocumentActive(retiring))
-            { if (Time.realtimeSinceStartup > deadline) { loading = false; Log("Previous unload is still pending; retry Load."); yield break; } yield return null; }
+            { if (Time.realtimeSinceStartup > deadline) { FailLoad("Previous unload is still pending. Retry Open."); yield break; } yield return null; }
             retiring = -1;
             manager = ImmPlayerManager.Instance;
             while ((!manager.IsInitialized || ImmNativePlugin.IsReadyForDocumentLoad() == 0) && Time.realtimeSinceStartup < deadline)
                 yield return null;
             if (!manager.IsInitialized || ImmNativePlugin.IsReadyForDocumentLoad() == 0)
             {
-                loading = false;
-                Log($"Renderer is not ready for loading ({SystemInfo.graphicsDeviceType}). Check the supported backend in the Editor log.");
+                FailLoad($"Renderer is not ready for loading ({SystemInfo.graphicsDeviceType}).");
                 yield break;
             }
+            artistPanel?.FileLoadStage(2, "Loading scene");
             Run(() =>
             {
                 canSavePaint = ImmLiveDrawingEdits.SupportsPaintSave;
@@ -767,17 +776,28 @@ namespace ImmPlayer
             {
                 openingProject?.Dispose();
                 openingProject = null;
-                loading = false;
-                Log("Native load could not start.");
+                FailLoad("Could not start loading the scene.");
                 yield break;
             }
             if (boundProject == null) { document.Show(); document.Resume(); }
             bool queued = false;
             while (document != null)
             {
-                if (document.GetStateInfo().Loading == ImmDocument.LoadingState.Failed) break;
-                if (document.IsSequenceReady())
+                var state = document.GetStateInfo().Loading;
+                if (state == ImmDocument.LoadingState.Failed) break;
+                if (state == ImmDocument.LoadingState.Loaded && document.IsSequenceReady())
                 {
+                    // Sequence-ready exposes the hierarchy while IMM workers can
+                    // still be decoding drawings. The root timeline query reports
+                    // busy until those workers finish. Attach builds drawing handles.
+                    if (boundProject == null)
+                    {
+                        int ready = N.ImmAuthoring_LayerGetTimeline(Doc, 0, out _, out _, out _, out _, out _, out _);
+                        if (ready == -7) { yield return null; continue; }
+                        if (ready != 0) { FailLoad($"Cannot read timeline. {N.Result(ready)}"); yield break; }
+                    }
+                    // Render the last stage before synchronous paint adoption.
+                    if (artistPanel?.FileLoadStage(3, "Preparing editor") == true) yield return null;
                     int result = queued ? 0 : ImmLiveDrawingEdits.Attach(Doc);
                     if (result == 0)
                     {
@@ -796,9 +816,7 @@ namespace ImmPlayer
                             }
                             catch (Exception error)
                             {
-                                load = null;
-                                Unload();
-                                Log($"Quill load failed. {error.Message}");
+                                FailLoad($"Quill load failed. {error.Message}");
                                 yield break;
                             }
                             if (!ready) { yield return null; continue; }
@@ -816,9 +834,7 @@ namespace ImmPlayer
                             }
                             catch (Exception error)
                             {
-                                load = null;
-                                Unload();
-                                Log($"IMM import failed. {error.Message}");
+                                FailLoad($"IMM import failed. {error.Message}");
                                 yield break;
                             }
                         }
@@ -832,14 +848,11 @@ namespace ImmPlayer
                         Log(omitted > 0 ? $"{name} opened with {omitted} omitted item(s)." : $"Attached live session: {name}");
                         yield break;
                     }
-                    if (result != -7 && result != -4) { Log($"Attach: {N.Result(result)}"); break; }
+                    if (result != -7) { FailLoad($"Cannot attach editor. {N.Result(result)}"); yield break; }
                 }
-                if (Time.realtimeSinceStartup > deadline)
-                    status = "Loading/importing is still in progress. Unload cancels it.";
                 yield return null;
             }
-            loading = false;
-            Log("Load/attach did not complete. Unload and inspect the Editor log for IMM_LIVE_PANEL.");
+            FailLoad("Scene loading failed. Check the file and retry.");
         }
 
         private int retiring = -1;

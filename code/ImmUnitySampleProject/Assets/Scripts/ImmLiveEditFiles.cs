@@ -203,13 +203,18 @@ namespace ImmPlayer
                 importParent = importInto;
                 importKind = kind;
                 var top = Element(page, "bar");
-                Control(top, "Locations", () => Browse(null));
+                fileLocations = Control(top, "Locations", () => Browse(null));
                 up = Control(top, "Up", () => Browse(Directory.GetParent(folder)?.FullName));
                 location = new Label { enableRichText = false };
                 location.AddToClassList("title");
                 location.AddToClassList("file-path");
                 top.Add(location);
-                Control(top, "Cancel", ClosePage);
+                Control(top, "Cancel", () =>
+                {
+                    bool needsDocument = !owner.attached && loadNotice != null;
+                    ClosePage();
+                    if (needsDocument) owner.Run(owner.NewDocument);
+                });
                 if (Application.platform == RuntimePlatform.Android && !HasAllFilesAccess())
                     ShowStorageRequest();
 
@@ -554,8 +559,73 @@ namespace ImmPlayer
                     return;
                 }
                 owner.file = selectedFile;
-                ClosePage();
                 owner.BeginLoad();
+            }
+
+            private VisualElement fileLocations;
+            private Label loadNotice;
+            private int loadStage;
+            private string loadLabel;
+            private float loadStarted;
+            private int loadSeconds;
+
+            private void SetFileBrowsing(bool enabled)
+            {
+                // Keep Cancel and the progress label active during native loading.
+                fileLocations.SetEnabled(enabled);
+                up.SetEnabled(enabled && folder != null);
+                sortBar.SetEnabled(enabled);
+                fileList.SetEnabled(enabled);
+                open.parent.SetEnabled(enabled);
+            }
+
+            internal bool FileLoadStage(int stage, string label)
+            {
+                if (page == null || fileList?.parent != page || savingCopy || importParent.HasValue || loadStage == stage)
+                    return false;
+                if (loadNotice == null)
+                {
+                    loadNotice = new Label { enableRichText = false };
+                    loadNotice.style.whiteSpace = WhiteSpace.Normal;
+                    page.Insert(page.IndexOf(fileList), loadNotice);
+                }
+                if (stage == 1)
+                {
+                    loadStarted = Time.realtimeSinceStartup;
+                    SetFileBrowsing(false);
+                    message.text = Path.GetFileName(owner.file);
+                }
+                loadStage = stage;
+                loadLabel = label;
+                loadSeconds = -1;
+                RefreshLoadNotice();
+                return true;
+            }
+
+            private void RefreshLoadNotice()
+            {
+                int seconds = (int)(Time.realtimeSinceStartup - loadStarted);
+                if (seconds == loadSeconds) return;
+                loadSeconds = seconds;
+                loadNotice.text = $"{loadStage}/3   {loadLabel}…   {seconds}s";
+            }
+
+            internal bool UpdateFileLoad()
+            {
+                if (loadNotice == null || page == null) return false;
+                if (loadStage != 0) RefreshLoadNotice();
+                pointer?.Update(false, true, false);
+                return true;
+            }
+
+            internal void FileLoadFailed(string reason)
+            {
+                if (page == null || loadNotice == null) return;
+                loadStage = 0;
+                SetFileBrowsing(true);
+                loadNotice.text = reason;
+                open.text = "Retry";
+                importProject.SetEnabled(false);
             }
 
             internal void ImportError(string reason, bool retry, bool merging = false)
@@ -587,7 +657,7 @@ namespace ImmPlayer
                 open.SetEnabled(false);
                 if (importProject != null)
                 {
-                    importProject.SetEnabled(true);
+                    importProject.SetEnabled(owner.attached);
                     importProject.style.display = DisplayStyle.None;
                 }
                 open.text = savingCopy ? SaveAction : importParent.HasValue ? ImportLabel : "Open";
