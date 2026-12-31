@@ -680,6 +680,34 @@ of about 200 ms at each end and multiply the two factors.
    0.000001 m. This check excludes native packing, display in a headset
    and reopening a saved project.
 
+#### Animated brush during playback
+
+The [Paint guide](https://quill.art/tutorials_tools.html) ties duration
+to playback. The [Timeline guide](https://quill.art/tutorials_timeline.html)
+distinguishes drawings, holds and playback ranges. Compare the following
+saved Quill drawings from 30 December at 12 fps.
+
+1. [x] At 0.88 s duration, move 10 mm per sample with half pressure
+   and rotate the wrist through a quarter turn. The first visible
+   drawing had four points. The trail grew to eleven, then dropped
+   the oldest point as another arrived. Radius reached 1.70 mm with
+   a 10 mm brush. Positions were controller samples and the normals
+   followed the wrist. A 0.1 s trail at this slow input cadence left
+   no stroke. This does not predict headset sample rates.
+2. [x] Check width and opacity Auto. At approximately 83 ms per
+   sample the first four points had opacities 0, 0.35, 0.35, 0.
+   Once the start moved, the first interior opacity was approximately
+   0.47 at 0.88 s and 0.77 at 0.54 s. Use a 200 ms ramp initially,
+   then one fifth of the trail duration at each end.
+3. [x] Loop a two-second working range during the gesture. The trail
+   continued from frame 23 to 0. Revisiting frames 4–8 added a second
+   stroke alongside existing marks. A single-drawing layer retained all
+   18 samples across 1.2 s with duration 0.54 s. An animated pass
+   reaching the open final hold stopped extending the last drawing.
+4. [ ] On release keep the tip fixed and shorten the trail on subsequent
+   drawings. With 0.54 s duration the final seven points became six,
+   five and four. Stopping playback early cut this short.
+
 #### Taps and short drags in Paint and Line
 
 On 30 December, compare the cursor while pressing, the mark after moving

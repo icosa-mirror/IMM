@@ -153,10 +153,12 @@ namespace ImmPlayer
             {
                 internal TimelineData Data;
                 internal LayerNode Node;
-                internal long Root, Elapsed, Step, Duration;
+                internal long Root;
+                internal double Started;
+                internal float Elapsed, Duration;
+                internal bool Trimmed, StartedOnHold;
                 internal ulong Drawing;
                 internal readonly Dictionary<ulong, List<Stroke>> Frames = new();
-                internal readonly List<(long arrival, long departure, PaintPoint sample)> Trail = new();
             }
 
             private BrushPass pass;
@@ -192,12 +194,12 @@ namespace ImmPlayer
                 var node = owner.treeNodes[owner.selected];
                 long root = owner.timelineClock.local;
                 // A held final drawing remains editable until its clip actually ends.
-                if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out _)) return false;
+                if (!owner.SampleExposure(node, data, root, out int slot, out _, out _, out var phase)) return false;
                 pass = new BrushPass
                 {
                     Data = data, Node = node, Root = root, Drawing = data.Drawings[slot],
-                    Step = SequenceTicksPerSecond / data.FrameRate,
-                    Duration = SequenceTick(owner.animatedDuration)
+                    Started = Time.unscaledTimeAsDouble, Duration = owner.animatedDuration,
+                    StartedOnHold = phase == ExposurePhase.Tail
                 };
                 return true;
             }
@@ -228,7 +230,7 @@ namespace ImmPlayer
                 return true;
             }
 
-            private void SamplePass(PaintPoint point)
+            private void SamplePass(PaintPoint point, Vector3 tip)
             {
                 if (!Ready || owner.selected != inkLayer || SelectionLocked ||
                     owner.revisions.Presented != inkRevision || !owner.timelineClockValid)
@@ -237,100 +239,97 @@ namespace ImmPlayer
                 // A Stop freezes time, not the artist's hand. Keep sampling the
                 // exposed drawing until trigger-up, including the last boundary
                 // crossed before playback stopped.
-                if (!owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out _))
+                if (!owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out var phase))
                 {
                     FinishPass();
                     return;
                 }
 
-                var trail = pass.Trail;
-                if (trail.Count > 0)
+                float elapsed = (float)(Time.unscaledTimeAsDouble - pass.Started);
+                if (pass.Data.Drawings.Length > 1 && (!AdvanceTrail(now, slot, elapsed) ||
+                    (phase == ExposurePhase.Tail && !pass.StartedOnHold)))
                 {
-                    var previous = trail[trail.Count - 1];
-                    long start = pass.Elapsed;
-                    long elapsed = now >= pass.Root ? now - pass.Root :
-                        Math.Max(1, (slot - inkSlot + pass.Data.Drawings.Length) % pass.Data.Drawings.Length) * pass.Step;
-                    pass.Elapsed += elapsed;
-
-                    // Split at evaluated exposure boundaries, including skipped frames.
-                    // Split in local ink space so the shared endpoint joins both drawings.
-                    if (!VisitExposures(pass.Node, pass.Data, pass.Root, now,
-                        (index, tick) => ChangeDrawing(index, start + tick - pass.Root)))
-                    {
-                        FinishPass();
-                        return;
-                    }
-                    // A root playback range may wrap back to an earlier clock tick.
-                    ChangeDrawing(slot, pass.Elapsed);
-
-                    void ChangeDrawing(int nextSlot, long tick)
-                    {
-                        ulong nextDrawing = pass.Data.Drawings[nextSlot];
-                        if (nextDrawing == pass.Drawing) return;
-                        float t = (tick - start) / (float)Math.Max(1, elapsed);
-                        var edge = BlendPoint(previous.sample, point, t);
-                        AppendTrail(edge, tick);
-                        StoreExposure();
-                        pass.Drawing = nextDrawing;
-                        TrimTrail(tick);
-                        showPreviousPass = pass.Frames.TryGetValue(nextDrawing, out var strokes);
-                        if (showPreviousPass)
-                        {
-                            previousPass ??= new StrokeGhost();
-                            previousPass.SetPaint(strokes, owner.SupportsViewFade, previousPass: true);
-                        }
-                    }
+                    FinishPass();
+                    return;
                 }
+                if (phase != ExposurePhase.Tail) pass.StartedOnHold = false;
+                pass.Elapsed = elapsed;
                 pass.Root = now;
                 inkSlot = slot;
-                AppendTrail(point, pass.Elapsed);
+                SampleFreehand(point, tip);
                 if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view, inkOpacity);
             }
 
-            private void AppendTrail(PaintPoint point, long tick)
+            private bool AdvanceTrail(long now, int slot, float elapsed)
             {
-                var trail = pass.Trail;
-                if (trail.Count > 0 && (trail[trail.Count - 1].sample.Position - point.Position).sqrMagnitude < 1e-10f)
+                // Keep real controller samples in a time window. Exposure changes
+                // select a drawing, but do not create extra points on the path.
+                long root = pass.Root;
+                bool wrap = now < root && loopRange && rangeOut > rangeIn;
+                long span = wrap ? rangeOut - root + now - rangeIn : now - root;
+                if (wrap)
                 {
-                    // A pause has duration but must not add coincident geometry.
-                    var last = trail[trail.Count - 1];
-                    trail[trail.Count - 1] = (last.arrival, tick, last.sample);
-                    return;
+                    if (!VisitExposures(pass.Node, pass.Data, root, rangeOut - 1, ChangeDrawing) ||
+                        !owner.SampleExposure(pass.Node, pass.Data, rangeIn, out int start, out _, out _, out _))
+                        return false;
+                    ChangeDrawing(start, rangeIn);
+                    if (!VisitExposures(pass.Node, pass.Data, rangeIn, now, ChangeDrawing)) return false;
                 }
-                if (ink.Count >= SampleLimit - 2)
+                else if (!VisitExposures(pass.Node, pass.Data, root, now, ChangeDrawing)) return false;
+                ChangeDrawing(slot, now);
+                return true;
+
+                void ChangeDrawing(int index, long tick)
                 {
+                    ulong drawing = pass.Data.Drawings[index];
+                    if (drawing == pass.Drawing) return;
                     StoreExposure();
-                    TrimTrail(tick, true);
+                    pass.Drawing = drawing;
+                    long offset = wrap && tick < root ? rangeOut - root + tick - rangeIn : tick - root;
+                    float time = span > 0 ? Mathf.Lerp(pass.Elapsed, elapsed, offset / (float)span) : elapsed;
+                    TrimTrail(time);
+                    showPreviousPass = pass.Frames.TryGetValue(drawing, out var strokes);
+                    if (showPreviousPass)
+                    {
+                        previousPass ??= new StrokeGhost();
+                        previousPass.SetPaint(strokes, owner.SupportsViewFade, previousPass: true);
+                    }
                 }
-                trail.Add((tick, tick, point));
-                AppendSample(point);
             }
 
             private void StoreExposure()
             {
-                if (ink.Count < 2) return;
+                if (ink.Count < MinimumPaintSamples) return;
                 if (!pass.Frames.TryGetValue(pass.Drawing, out var strokes))
                     pass.Frames.Add(pass.Drawing, strokes = new List<Stroke>());
                 strokes.Add(FinishInk());
             }
 
-            private void TrimTrail(long tick, bool restart = false)
+            private void TrimTrail(float time)
             {
-                // Keep only the part still visible at the end of the incoming exposure.
-                var trail = pass.Trail;
-                long cutoff = restart ? tick : tick + pass.Step - Math.Max(pass.Step, pass.Duration);
-                int keep = 0;
-                while (keep + 1 < trail.Count && trail[keep + 1].arrival <= cutoff) ++keep;
-                if (keep > 0) trail.RemoveRange(0, keep);
-                if (trail.Count > 1 && trail[0].departure < cutoff)
+                int remove = 0;
+                float cutoff = time - pass.Duration;
+                while (remove < ink.Count && ink[remove].Time < cutoff) remove++;
+                if (remove == 0) return;
+                pass.Trimmed = true;
+                ink.RemoveRange(0, remove);
+                if (untapered.Count != 0) untapered.RemoveRange(0, remove);
+                if (ink.Count < MinimumPaintSamples) preview.Hide();
+                if (ink.Count == 0) return;
+                if (owner.roundedEnds)
                 {
-                    var a = trail[0]; var b = trail[1];
-                    float fraction = (cutoff - a.departure) / (float)(b.arrival - a.departure);
-                    trail[0] = (cutoff, cutoff, BlendPoint(a.sample, b.sample, fraction));
+                    float offset = ink[0].Length;
+                    for (int i = 0; i < ink.Count; ++i)
+                    {
+                        var point = ink[i];
+                        point.Length -= offset;
+                        ink[i] = point;
+                    }
                 }
-                ink.Clear();
-                preview.Hide();
-                foreach (var sample in trail) AppendSample(sample.sample);
+                if (untapered.Count != 0)
+                    ApplyTimedTaper((owner.widthTaper & Taper.Auto) != 0,
+                        (owner.opacityTaper & Taper.Auto) != 0, rebuild: true);
+                PreviewInk(0);
             }
 
             private void FinishPass()

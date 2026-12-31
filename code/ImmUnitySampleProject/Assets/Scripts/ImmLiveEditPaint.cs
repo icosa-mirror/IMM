@@ -101,7 +101,6 @@ namespace ImmPlayer
             // unmodified size and pressure at each point, including interpolated points.
             private const float AutoTaperSeconds = 0.2f;
             private double paintStartTime;
-            private float taperReach;
             private readonly List<Vector2> untapered = new();
             private readonly List<PaintPoint> cappedInk = new();
             private float startRadius, previousEndRadius;
@@ -410,61 +409,33 @@ namespace ImmPlayer
             private void PreviewInk(int first)
             {
                 if (ink.Count < 2) return;
-                if (!straight && pass == null)
+                if (!straight)
                 {
-                    if (paintSamples < MinimumPaintSamples) return;
-                    if (paintSamples == MinimumPaintSamples) first = 0;
+                    if (ink.Count < MinimumPaintSamples) return;
+                    if (ink.Count == MinimumPaintSamples) first = 0;
                 }
                 int steps = EndPoints;
                 if (steps == 0)
                 {
-                    preview.Append(ink, first, keepBrushNormal: pass == null);
+                    preview.Append(ink, first, keepBrushNormal: true);
                     return;
                 }
 
-                // Lines and short animated fragments need explicit end geometry.
-                // Longer freehand strokes use the sampled path itself.
-                if (!straight && ink.Count >= 4)
+                if (!straight)
                 {
                     PreviewFreehand(first);
                     return;
                 }
 
-                // Short rounded marks grow from a dot. Keep the original hand
-                // path intact so a longer gesture can recover its full length.
-                float length = ink[ink.Count - 1].Length;
-                float diameter = 2 * inkWidth;
-                bool compact = owner.roundedEnds && !straight && (owner.widthTaper & Taper.Auto) == 0 && length > 0 && length < diameter;
-                if (compact && owner.widthTaper == Taper.Pressure)
-                {
-                    diameter = 0;
-                    foreach (var sample in ink) diameter = Mathf.Max(diameter, 2 * sample.Width);
-                    compact = length < diameter;
-                }
-                float span = compact ? Mathf.Clamp(length / diameter, 0.1f, 1f) : 1;
-                var centre = (ink[0].Position + ink[ink.Count - 1].Position) * 0.5f;
-
-                PaintPoint Profile(int index)
-                {
-                    var point = ink[index];
-                    if (compact)
-                    {
-                        point.Width = Mathf.Min(point.Width, 0.75f * length);
-                        point.Position = Vector3.Lerp(centre, point.Position, span);
-                        if (owner.viewFade) point.Direction = ViewDirection(point.Position);
-                    }
-                    return point;
-                }
-
                 cappedInk.Clear();
                 AddEnd(0, 1, true);
-                for (int i = 0; i < ink.Count; i++) cappedInk.Add(Profile(i));
+                for (int i = 0; i < ink.Count; i++) cappedInk.Add(ink[i]);
                 AddEnd(ink.Count - 1, ink.Count - 2, false);
-                preview.Append(cappedInk, 0, keepBrushNormal: pass == null);
+                preview.Append(cappedInk, 0, keepBrushNormal: true);
 
                 void AddEnd(int index, int neighbour, bool start)
                 {
-                    var endpoint = Profile(index);
+                    var endpoint = ink[index];
                     if (!owner.roundedEnds)
                     {
                         // Collapse the final ring at the centre of the cut face.
@@ -497,8 +468,6 @@ namespace ImmPlayer
             private void PreviewFreehand(int first)
             {
                 int last = ink.Count - 1;
-                // Animated trails can grow from a short fragment with explicit caps.
-                // Animated Auto taper can insert several samples in one update.
                 if (first < 3) first = 0;
                 if (owner.roundedEnds && first > 0)
                 {
@@ -520,23 +489,24 @@ namespace ImmPlayer
                     }
                     cappedInk.Add(point);
                 }
-                preview.Append(cappedInk, first, keepBrushNormal: pass == null);
+                preview.Append(cappedInk, first, keepBrushNormal: true);
             }
 
-            private int ApplyTimedTaper(bool size, bool opacity)
+            private int ApplyTimedTaper(bool size, bool opacity, bool rebuild = false)
             {
                 // The head is fixed. Revisit the previous tail, including points
                 // that have just moved out of it and need their strength restored.
                 int last = ink.Count - 1;
-                int first = Mathf.Max(0, last - 1);
+                float ramp = pass != null && pass.Trimmed ? AutoTaperSeconds * pass.Duration : AutoTaperSeconds;
+                int first = rebuild ? 0 : Mathf.Max(0, last - 1);
                 float oldEnd = ink[first].Time;
-                while (first > 0 && oldEnd - ink[first - 1].Time < AutoTaperSeconds) first--;
+                while (first > 0 && oldEnd - ink[first - 1].Time < ramp) first--;
                 float end = ink[last].Time;
                 for (int i = first; i <= last; ++i)
                 {
                     var point = ink[i];
-                    float strength = Mathf.Clamp01(point.Time / AutoTaperSeconds) *
-                                     Mathf.Clamp01((end - point.Time) / AutoTaperSeconds);
+                    float strength = Mathf.Clamp01((point.Time - ink[0].Time) / ramp) *
+                                     Mathf.Clamp01((end - point.Time) / ramp);
                     if (size) point.Width = untapered[i].x * strength;
                     if (opacity) point.Alpha = untapered[i].y * strength;
                     ink[i] = point;
@@ -553,76 +523,15 @@ namespace ImmPlayer
                 {
                     untapered.Clear();
                     startRadius = inkWidth;
-                    taperReach = 10 * inkWidth;
                 }
-                if (pass == null || (!size && !opacity) || ink.Count == 0)
+                if (owner.roundedEnds && ink.Count > 0)
                 {
-                    // For rounded strokes the preview computes length on the
-                    // capped copy, so accumulate the uncapped path separately.
-                    if (owner.roundedEnds)
-                    {
-                        sample.Length = 0;
-                        if (ink.Count > 0)
-                        {
-                            var last = ink[ink.Count - 1];
-                            sample.Length = last.Length + Vector3.Distance(last.Position, sample.Position);
-                        }
-                    }
-                    if (size || opacity) untapered.Add(new Vector2(sample.Width, sample.Alpha));
-                    ink.Add(sample);
-                    PreviewInk(pass == null && (size || opacity)
-                        ? ApplyTimedTaper(size, opacity) : ink.Count - 2);
-                    return;
+                    var last = ink[ink.Count - 1];
+                    sample.Length = last.Length + Vector3.Distance(last.Position, sample.Position);
                 }
-
-                // Animated trails are reconstructed from a moving window of points.
-                int first = ink.Count - 1;
-                var previous = ink[first];
-                previous.Width = untapered[first].x;
-                previous.Alpha = untapered[first].y;
-                float gap = Vector3.Distance(previous.Position, sample.Position);
-                float length = previous.Length + gap;
-                // About five brush diameters per end, capped at half the stroke.
-                float reach = taperReach;
-                // A single long input step still needs a full-strength centre.
-                if (first == 0 || gap > reach)
-                {
-                    float edge = Mathf.Min(0.5f, reach / gap);
-                    if (first == 0) Insert(edge);
-                    if (first != 0 || edge < 0.5f) Insert(1 - edge);
-                }
-                sample.Length = length;
-                untapered.Add(new Vector2(sample.Width, sample.Alpha));
+                if (size || opacity) untapered.Add(new Vector2(sample.Width, sample.Alpha));
                 ink.Add(sample);
-
-                // Once the head is complete only the moving tail can change.
-                if (previous.Length < 2 * reach) first = 0;
-                else while (first > 0 && ink[first - 1].Length > previous.Length - reach) first--;
-                float ramp = Mathf.Min(reach, length * 0.5f);
-                for (int i = first; i < ink.Count; i++)
-                {
-                    var point = ink[i];
-                    float distance = Mathf.Min(point.Length, length - point.Length);
-                    float ratio = Mathf.Clamp01(distance / ramp);
-                    if (size) point.Width = untapered[i].x * Mathf.Max(0.01f, ratio);
-                    if (opacity) point.Alpha = untapered[i].y * ratio;
-                    ink[i] = point;
-                }
-                PreviewInk(first);
-
-                void Insert(float t)
-                {
-                    if (ink.Count >= SampleLimit - 1) return;
-                    var point = sample;
-                    point.Position = Vector3.Lerp(previous.Position, sample.Position, t);
-                    if (owner.viewFade) point.Direction = ViewDirection(point.Position);
-                    point.Normal = Vector3.Slerp(previous.Normal, sample.Normal, t);
-                    point.Length = previous.Length + t * gap;
-                    point.Width = Mathf.Lerp(previous.Width, sample.Width, t);
-                    point.Alpha = Mathf.Lerp(previous.Alpha, sample.Alpha, t);
-                    untapered.Add(new Vector2(point.Width, point.Alpha));
-                    ink.Add(point);
-                }
+                PreviewInk(size || opacity ? ApplyTimedTaper(size, opacity) : ink.Count - 2);
             }
 
             private void BuildTap()
@@ -677,7 +586,7 @@ namespace ImmPlayer
                 for (int i = 0; i < points.Length; ++i) points[i].Time = 0.5f * i / points.Length;
                 // The last tangent was provisional while previewing the stroke.
                 bool oriented = ImmStrokePreview.Basis(points, points.Length - 1, out _, out _, out var normal);
-                if (pass != null || !oriented) points[points.Length - 1].Normal = normal;
+                if (!oriented) points[points.Length - 1].Normal = normal;
                 var visibility = owner.viewFade ? VisibilityType.FadePow2 : VisibilityType.Always;
                 return new Stroke(owner.brushShape, visibility, points);
             }
@@ -725,7 +634,7 @@ namespace ImmPlayer
                         tapAxis = worldToInk.MultiplyVector(aim.forward).normalized;
                         tapCandidate = straight;
                     }
-                    else if (ink.Count == 0) return;
+                    else if (ink.Count == 0 && pass == null) return;
 
                     if (pressure > 0)
                     {
@@ -749,13 +658,12 @@ namespace ImmPlayer
                         var sample = new PaintPoint
                         {
                             Position = worldToInk.MultiplyPoint3x4(tip),
-                            Normal = worldToInk.MultiplyVector(pass == null
-                                ? aim.rotation * BrushNormalAxis : aim.up).normalized,
+                            Normal = worldToInk.MultiplyVector(aim.rotation * BrushNormalAxis).normalized,
                             Width = inkWidth * ((owner.widthTaper & Taper.Pressure) != 0 ? taper : 1f),
                             Color = owner.brushColor.linear,
                             Alpha = owner.brushOpacity * ((owner.opacityTaper & Taper.Pressure) != 0 ? taper : 1f)
                         };
-                        if (pass != null) { SamplePass(sample); return; }
+                        if (pass != null) { SamplePass(sample, tip); return; }
                         if (straight)
                         {
                             UpdateLine(sample, owner.paintTool == PaintTool.Line && pointer.Alternate);
@@ -788,13 +696,13 @@ namespace ImmPlayer
             private void SampleFreehand(PaintPoint sample, Vector3 tip)
             {
                 // Measure controller travel before workspace scaling or subdivision.
-                if (ink.Count >= SampleLimit || (paintSamples > 0 &&
+                if (ink.Count >= SampleLimit || (ink.Count > 0 &&
                     (tip - lastTip).sqrMagnitude < PaintSpacing * PaintSpacing)) return;
                 lastTip = tip;
                 // FinishInk assigns playback timing separately on the committed copy.
                 double now = UnityEngine.Time.unscaledTimeAsDouble;
                 if (paintSamples == 0) paintStartTime = now;
-                sample.Time = (float)(now - paintStartTime);
+                sample.Time = pass == null ? (float)(now - paintStartTime) : pass.Elapsed;
                 paintSamples++;
                 AppendSample(sample);
             }
