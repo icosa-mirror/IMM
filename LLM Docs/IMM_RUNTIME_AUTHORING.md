@@ -704,9 +704,17 @@ saved Quill drawings from 30 December at 12 fps.
    stroke alongside existing marks. A single-drawing layer retained all
    18 samples across 1.2 s with duration 0.54 s. An animated pass
    reaching the open final hold stopped extending the last drawing.
-4. [ ] On release keep the tip fixed and shorten the trail on subsequent
+4. [x] On release keep the tip fixed and shorten the trail on subsequent
    drawings. With 0.54 s duration the final seven points became six,
-   five and four. Stopping playback early cut this short.
+   five and four. Stopping playback early cut this short. Starting
+   another stroke after one idle sample also stopped the first tail.
+5. Unity Edit mode at 12 samples per second reproduced the four-point
+   minimum, seven- and eleven-point windows and Auto opacity values above.
+   On a 24-frame range, frame 23 had seven points and frames 0–2 had
+   six, five and four with the same tip. Finishing early cleared the
+   preview and left the next pass empty. These checks exercised the
+   managed drawing and timeline methods. Check rapid retriggering through
+   native commit, live playback timing and visual appearance in a headset.
 
 #### Taps and short drags in Paint and Line
 

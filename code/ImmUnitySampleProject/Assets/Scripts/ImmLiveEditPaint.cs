@@ -223,7 +223,7 @@ namespace ImmPlayer
 
             private void CancelPaint()
             {
-                pendingLineRelease = false;
+                pendingLineRelease = resumeAfterTail = false;
                 ClearPosePreview();
                 sweeping = false;
                 sweepTargets.Clear();
@@ -308,6 +308,24 @@ namespace ImmPlayer
                 preview.SetOpacity(inkOpacity);
                 preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
                 return true;
+            }
+
+            private void UpdatePaintPlacement()
+            {
+                // A held Line can cross frames, and animated strokes follow the playing layer.
+                if ((straight || pass != null) && owner.timelineClock.local != inkOpacityTick)
+                {
+                    inkOpacityTick = owner.timelineClock.local;
+                    inkOpacity = LayerPreviewOpacity(inkLayer);
+                    preview.SetOpacity(inkOpacity);
+                }
+                if (pass != null)
+                {
+                    if (!TryWorldToInk(inkLayer, out worldToInk))
+                        throw new InvalidOperationException("Layer scale reached zero.");
+                    preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
+                }
+                else FollowWorkspace();
             }
 
             private void FollowWorkspace()
@@ -610,11 +628,25 @@ namespace ImmPlayer
             // Keep the wrist orientation independent of the direction of travel.
             private static readonly Vector3 BrushNormalAxis = new(0, -Mathf.Sin(0.6f), Mathf.Cos(0.6f));
 
+            private bool resumeAfterTail;
+
             private void PaintInput(Pose aim, float pressure, bool start)
             {
                 if (pendingLineRelease) return;
                 try
                 {
+                    if (start && pass?.Released == true)
+                    {
+                        FinishPass();
+                        resumeAfterTail = !Ready;
+                    }
+                    if (resumeAfterTail)
+                    {
+                        if (pressure > 0 && !Ready) return;
+                        resumeAfterTail = false;
+                        if (pressure == 0) return;
+                        start = true;
+                    }
                     if (poseLayer >= 0 || posePending || recordingPose) return;
                     if (UsesPointSweep(owner.paintTool))
                     {
@@ -639,20 +671,7 @@ namespace ImmPlayer
                     if (pressure > 0)
                     {
                         Vector3 tip = TipPosition(aim);
-                        // A held Line can cross frames, and animated strokes follow the playing layer.
-                        if ((straight || pass != null) && owner.timelineClock.local != inkOpacityTick)
-                        {
-                            inkOpacityTick = owner.timelineClock.local;
-                            inkOpacity = LayerPreviewOpacity(inkLayer);
-                            preview.SetOpacity(inkOpacity);
-                        }
-                        if (pass != null)
-                        {
-                            if (!TryWorldToInk(inkLayer, out worldToInk))
-                                throw new InvalidOperationException("Layer scale reached zero.");
-                            preview.Begin(owner.brushShape, worldToInk.inverse, owner.viewFade, owner.SupportsViewFade);
-                        }
-                        else FollowWorkspace();
+                        UpdatePaintPlacement();
                         inkWidth = owner.brushWidth * worldToInk.MultiplyVector(Vector3.right).magnitude;
                         float taper = straight ? 1f : BrushPressure(pressure, squared: true);
                         var sample = new PaintPoint
@@ -673,7 +692,7 @@ namespace ImmPlayer
                         return;
                     }
 
-                    if (pass != null) { FinishPass(); return; }
+                    if (pass != null) { ReleasePass(); return; }
                     // The stick can request a new drawing on the same update as trigger-up.
                     if (DrawingLine && SeekingFrame)
                     {
@@ -683,7 +702,11 @@ namespace ImmPlayer
                     PublishInk();
                 }
                 catch (Exception error) { CancelPaint(); Notice(error.Message); }
-                finally { if (pressure == 0 && !posePending && !pendingLineRelease) CancelPaint(); }
+                finally
+                {
+                    if (pressure == 0 && !posePending && !pendingLineRelease && pass?.Released != true)
+                        CancelPaint();
+                }
             }
 
             private void PublishReleasedLine()

@@ -156,7 +156,7 @@ namespace ImmPlayer
                 internal long Root;
                 internal double Started;
                 internal float Elapsed, Duration;
-                internal bool Trimmed, StartedOnHold;
+                internal bool Trimmed, StartedOnHold, Released;
                 internal ulong Drawing;
                 internal readonly Dictionary<ulong, List<Stroke>> Frames = new();
             }
@@ -232,6 +232,45 @@ namespace ImmPlayer
 
             private void SamplePass(PaintPoint point, Vector3 tip)
             {
+                if (!AdvancePass()) return;
+                SampleFreehand(point, tip);
+                if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view, inkOpacity);
+            }
+
+            private void ReleasePass()
+            {
+                if (!Playing || pass.Data.Drawings.Length == 1 || pass.StartedOnHold ||
+                    ink.Count < MinimumPaintSamples)
+                {
+                    FinishPass();
+                    return;
+                }
+                pass.Released = true;
+                UpdateReleasedPass();
+            }
+
+            private void UpdateReleasedPass()
+            {
+                // Follow the actual playhead. A pause or another stroke ends
+                // the tail without writing into unvisited future drawings.
+                if (pass?.Released != true) return;
+                try
+                {
+                    UpdatePaintPlacement();
+                    if (!AdvancePass()) return;
+                    if (!Playing || ink.Count < MinimumPaintSamples || page != null ||
+                        owner.paintTool != PaintTool.Brush || pass.Elapsed - ink[ink.Count - 1].Time > pass.Duration)
+                    {
+                        FinishPass();
+                        return;
+                    }
+                    if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view, inkOpacity);
+                }
+                catch (Exception error) { CancelPaint(); Notice(error.Message); }
+            }
+
+            private bool AdvancePass()
+            {
                 if (!Ready || owner.selected != inkLayer || SelectionLocked ||
                     owner.revisions.Presented != inkRevision || !owner.timelineClockValid)
                     throw new InvalidOperationException("The layer changed during the stroke.");
@@ -242,7 +281,7 @@ namespace ImmPlayer
                 if (!owner.SampleExposure(pass.Node, pass.Data, now, out int slot, out _, out _, out var phase))
                 {
                     FinishPass();
-                    return;
+                    return false;
                 }
 
                 float elapsed = (float)(Time.unscaledTimeAsDouble - pass.Started);
@@ -250,14 +289,13 @@ namespace ImmPlayer
                     (phase == ExposurePhase.Tail && !pass.StartedOnHold)))
                 {
                     FinishPass();
-                    return;
+                    return false;
                 }
                 if (phase != ExposurePhase.Tail) pass.StartedOnHold = false;
                 pass.Elapsed = elapsed;
                 pass.Root = now;
                 inkSlot = slot;
-                SampleFreehand(point, tip);
-                if (showPreviousPass) previousPass.Render(worldToInk.inverse, owner.view, inkOpacity);
+                return true;
             }
 
             private bool AdvanceTrail(long now, int slot, float elapsed)

@@ -293,7 +293,8 @@ namespace ImmPlayer
                         return;
                     }
                 }
-                if (!available || page != null || pendingLineRelease || (ink.Count > 0 && !DrawingLine) || !owner.timelineClockValid ||
+                if (!available || page != null || pendingLineRelease ||
+                    (ink.Count > 0 && !DrawingLine && !(play && pass?.Released == true)) || !owner.timelineClockValid ||
                     owner.loading || owner.awaitingCommit || owner.pending != 0)
                 {
                     frameStickHeld = true;

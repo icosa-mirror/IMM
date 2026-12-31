@@ -1349,6 +1349,11 @@ namespace ImmPlayer
             internal void Update(bool visible)
             {
                 var loaded = owner.document != null && owner.document.IsLoaded ? owner.document : null;
+                if (pass?.Released == true)
+                {
+                    if (loaded == null || volumeDocument != loaded) CancelPaint();
+                    else UpdateReleasedPass();
+                }
                 if (pendingLineRelease && (!visible || loaded == null))
                     CancelPaint();
                 if (volumeDocument != loaded)
