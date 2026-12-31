@@ -84,7 +84,6 @@ namespace ImmPlayer
                 projectFlagsChanged = true;
                 foreach (var (id, layer) in flags) RestoreProjectLayer(id, layer);
                 document.Show();
-                document.Resume();
                 queuedTimelineSeekTicks = tick;
                 timelineSeekDeadline = Time.unscaledTime + 5;
                 pauseBeforeTimelineSeek = true;

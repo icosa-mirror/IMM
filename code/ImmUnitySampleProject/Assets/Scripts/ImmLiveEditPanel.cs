@@ -802,8 +802,9 @@ namespace ImmPlayer
                                 yield break;
                             }
                             if (!ready) { yield return null; continue; }
+                            // Show restores playback. Resume in the same tick would
+                            // replace Show in the native document's command slot.
                             document.Show();
-                            document.Resume();
                         }
                         else if (canSavePaint)
                         {
