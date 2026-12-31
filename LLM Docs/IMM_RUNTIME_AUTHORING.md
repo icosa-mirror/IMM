@@ -628,8 +628,34 @@ the camera was the target, the panel omitted the pivot commands.
 3. [x] **Very short input.** Match measured freehand sampling and Line
    direction. Keep the requested stationary Line stamp described below.
    Natural trigger pulls in a headset remain unchecked.
-4. [ ] Compare automatic taper separately at different drawing speeds.
-   The fixed and pressure width checks do not establish the Auto ramp.
+4. [x] Compare automatic taper at different drawing speeds, sample
+   spacing, pressure and brush sizes. See **Freehand Auto taper**.
+
+#### Freehand Auto taper
+
+Compare the saved width and opacity for ordinary Paint in Quill
+(30 December). The elapsed time between accepted positions explains the
+profiles within the timing variation of the input. Use a linear ramp
+of about 200 ms at each end and multiply the two factors.
+
+1. Repeat a 320 mm path with 41 positions over 2.8 and 11.3 seconds.
+   At 8 mm the radii were 3.41 and 9.80 mm with a 10 mm brush radius.
+   The rounded end also affects this point. Increasing the step to
+   32 mm at the faster cadence gave 3.47 and 6.95 mm at steps one and
+   two. Half trigger pressure did not change the Auto-only profile.
+2. With a 6.30 mm radius and approximately 69 ms between positions,
+   opacity rose through 0.347 and 0.694. The radii were 2.19 and
+   4.37 mm. A four-point stroke reached only 0.241 opacity and a
+   five-point stroke reached 0.482. Reversing direction mid-stroke
+   did not restart the ramp. Holding still at the end did not extend it.
+3. With Press + Auto on both channels and half pressure, the plateau
+   was 1.07 mm and 0.170 opacity. Apply the timing factors to the
+   pressure-adjusted values. Preserve the original sample positions.
+   Line and animated trails are outside this comparison.
+4. Unity Edit mode reproduced the four- and five-point peaks, the
+   11-point ramp and the half-pressure plateau at the stated precision
+   using 69.44 ms intervals. A 278 ms interval restored full strength
+   by the second point. These checks supplied sample times directly.
 
 #### Taps and short drags in Paint and Line
 
@@ -1190,7 +1216,7 @@ controls and artwork. Keep items open until the interaction is verified.
 4. [ ] Close both ends of new strokes where appropriate. Check zero-width
    tips, flat and rounded profiles, short marks and pressure tapering.
    See **Freehand brush pressure and stroke ends** for the measured
-   profiles and the remaining short-mark and automatic taper checks.
+   profiles, short marks and automatic taper checks.
 5. [ ] Match brush shape and pressure response during drawing, after
    release and after saving and reopening the drawing.
    Paint, Line and pending taps now use the layer and parent opacity in
@@ -1483,8 +1509,8 @@ to read its hint. Pressing, dragging or leaving the control dismisses it.
    the same. Use Wireframe to inspect spacing before a small Grab.
    Paint cycles size and opacity independently through Fixed, Pressure,
    Auto and Press + Auto. Combined taper uses the pressure at each sample
-   and fades over up to five brush diameters per end. The two ramps meet
-   in the middle of shorter strokes. Straight lines bypass taper.
+   and fades over about 200 ms at each end of ordinary Paint strokes.
+   The ramps multiply where they overlap. Straight lines bypass taper.
    Paint, Line, Selection, Grab, Thicken/Thin, Colorize and Erase start on a fresh pull above 15%
    when analog pressure is available. Freehand Paint ends at or below
    15%. Panel clicks use the digital button.

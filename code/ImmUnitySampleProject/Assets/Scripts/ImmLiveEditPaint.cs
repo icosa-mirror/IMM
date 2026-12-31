@@ -99,6 +99,8 @@ namespace ImmPlayer
             private readonly List<PaintPoint> ink = new();
             // Auto taper is recalculated as the tail moves. Preserve the
             // unmodified size and pressure at each point, including interpolated points.
+            private const float AutoTaperSeconds = 0.2f;
+            private double paintStartTime;
             private float taperReach;
             private readonly List<Vector2> untapered = new();
             private readonly List<PaintPoint> cappedInk = new();
@@ -497,7 +499,7 @@ namespace ImmPlayer
             {
                 int last = ink.Count - 1;
                 // Animated trails can grow from a short fragment with explicit caps.
-                // Auto taper can also insert several samples in one update.
+                // Animated Auto taper can insert several samples in one update.
                 if (first < 3) first = 0;
                 if (owner.roundedEnds && first > 0)
                 {
@@ -522,6 +524,27 @@ namespace ImmPlayer
                 preview.Append(cappedInk, first);
             }
 
+            private int ApplyTimedTaper(bool size, bool opacity)
+            {
+                // The head is fixed. Revisit the previous tail, including points
+                // that have just moved out of it and need their strength restored.
+                int last = ink.Count - 1;
+                int first = Mathf.Max(0, last - 1);
+                float oldEnd = ink[first].Time;
+                while (first > 0 && oldEnd - ink[first - 1].Time < AutoTaperSeconds) first--;
+                float end = ink[last].Time;
+                for (int i = first; i <= last; ++i)
+                {
+                    var point = ink[i];
+                    float strength = Mathf.Clamp01(point.Time / AutoTaperSeconds) *
+                                     Mathf.Clamp01((end - point.Time) / AutoTaperSeconds);
+                    if (size) point.Width = untapered[i].x * strength;
+                    if (opacity) point.Alpha = untapered[i].y * strength;
+                    ink[i] = point;
+                }
+                return first;
+            }
+
             private void AppendSample(PaintPoint sample)
             {
                 if (owner.viewFade) sample.Direction = ViewDirection(sample.Position);
@@ -533,7 +556,7 @@ namespace ImmPlayer
                     startRadius = inkWidth;
                     taperReach = 10 * inkWidth;
                 }
-                if ((!size && !opacity) || ink.Count == 0)
+                if (pass == null || (!size && !opacity) || ink.Count == 0)
                 {
                     // For rounded strokes the preview computes length on the
                     // capped copy, so accumulate the uncapped path separately.
@@ -548,10 +571,12 @@ namespace ImmPlayer
                     }
                     if (size || opacity) untapered.Add(new Vector2(sample.Width, sample.Alpha));
                     ink.Add(sample);
-                    PreviewInk(ink.Count - 2);
+                    PreviewInk(pass == null && (size || opacity)
+                        ? ApplyTimedTaper(size, opacity) : ink.Count - 2);
                     return;
                 }
 
+                // Animated trails are reconstructed from a moving window of points.
                 int first = ink.Count - 1;
                 var previous = ink[first];
                 previous.Width = untapered[first].x;
@@ -755,11 +780,14 @@ namespace ImmPlayer
 
             private void SampleFreehand(PaintPoint sample, Vector3 tip)
             {
-                // Measure controller travel before workspace scaling, and count
-                // actual samples, not extra geometry inserted by Auto taper.
+                // Measure controller travel before workspace scaling or subdivision.
                 if (ink.Count >= SampleLimit || (paintSamples > 0 &&
                     (tip - lastTip).sqrMagnitude < PaintSpacing * PaintSpacing)) return;
                 lastTip = tip;
+                // FinishInk assigns playback timing separately on the committed copy.
+                double now = UnityEngine.Time.unscaledTimeAsDouble;
+                if (paintSamples == 0) paintStartTime = now;
+                sample.Time = (float)(now - paintStartTime);
                 paintSamples++;
                 AppendSample(sample);
             }
