@@ -601,6 +601,20 @@ the camera was the target, the panel omitted the pivot commands.
    The paint child's command disabled itself and had a separate
    undo step. No group rebase was established. Keep IMM paint-only.
 
+#### First stroke after opening Editor UI
+
+1. Enter Play with no startup file. Before opening a panel or changing
+   layers, check that Untitled has a valid paused clock at frame zero,
+   Paint selected and its first drawing visible. A loaded document alone
+   does not prove playback has evaluated it.
+2. Draw and release a freehand stroke. Read the presented drawing back
+   through the native stroke API. A new project should have one stroke
+   without needing to select a frame, press Play or toggle visibility.
+3. On 31 December, desktop Play reproduced the hidden document and the
+   missing frame-zero visibility key. After both fixes, 12 synthetic
+   poses through the scene's paint handler produced one native stroke
+   with 12 points at revision 1. Repeat with tracked controllers in XR.
+
 #### Freehand brush pressure and stroke ends
 
 1. [x] **Pressure.** On 30 December in Quill, paint six 32 cm strokes

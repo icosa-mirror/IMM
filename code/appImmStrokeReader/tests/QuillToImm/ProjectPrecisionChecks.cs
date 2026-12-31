@@ -424,6 +424,14 @@ internal static class ProjectPrecisionChecks
         CheckHierarchy(folder);
         CheckProjectFields(folder);
         using var blank = QuillPaintProject.CreateBlank(30, new UnityEngine.Color(0.3f, 0.3f, 0.3f, 1));
+        // The editor seeks to zero before the first save. Reopening alone
+        // can mask missing keys because the reader supplies defaults.
+        var initialPaint = blank.Capture().Layers.Single(layer => layer.Drawings.Count != 0);
+        Require(initialPaint.AnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Visibility &&
+                k.TimeTicks == 0 && k.Value.BoolValue) &&
+            initialPaint.AnimationKeys.Any(k => k.Property == ImmAuthoringAnimationProperty.Offset &&
+                k.TimeTicks == 0 && k.Value.UIntValue == 0),
+            "A new paint drawing must be visible at frame zero before the first save.");
         string firstSave = Path.Combine(folder, "blank");
         ImmProjectFiles.SaveStandard(firstSave, false, null, blank.WriteToStage);
         using var opened = new QuillPaintProject(firstSave);

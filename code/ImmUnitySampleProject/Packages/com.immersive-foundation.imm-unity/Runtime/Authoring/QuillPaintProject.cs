@@ -96,9 +96,19 @@ namespace ImmPlayer.Authoring
                 home.SpawnAreaAllowTranslationX = view.AllowTranslationX;
                 home.SpawnAreaAllowTranslationY = view.AllowTranslationY;
                 home.SpawnAreaAllowTranslationZ = view.AllowTranslationZ;
-                RememberLayer(Require(_document.CreateSpawnAreaLayer(0, home)), view);
+                long viewpoint = Require(_document.CreateSpawnAreaLayer(0, home));
+                RememberLayer(viewpoint, view);
                 long layer = Require(_document.CreatePaintLayer(0, ImmAuthoringLayerProperties.Default(paint.Name)));
                 RememberLayer(layer, paint);
+                // A seek clears evaluated visibility before replaying the keys.
+                // Carry the blank Quill layers' defaults into the editable timeline.
+                foreach (long id in new[] { viewpoint, layer })
+                {
+                    Require(_document.CreateAnimationKey(id, ImmAuthoringAnimationProperty.Visibility, 0,
+                        ImmAuthoringAnimationValue.FromBool(true), ImmAuthoringInterpolation.None));
+                    Require(_document.CreateAnimationKey(id, ImmAuthoringAnimationProperty.Offset, 0,
+                        ImmAuthoringAnimationValue.FromUInt(0), ImmAuthoringInterpolation.None));
+                }
                 var frame = _document.AppendFrame(layer, Require(_document.CreateDrawing(layer)));
                 if (!frame.Succeeded) throw new InvalidOperationException(frame.Message);
             }
