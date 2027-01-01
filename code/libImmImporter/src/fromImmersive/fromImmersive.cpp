@@ -322,7 +322,6 @@ namespace ImmImporter
 
             if (i.mLayer->GetType() == Layer::Type::SpawnArea)
             {
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: LoadAsset SpawnArea layer=%s", i.mLayer->GetName().GetS());
                 if (!fiLayer::LoadAsset(i.mLayer, fp, sq, log, colorSpace, renderingTechnique))
                 {
                     log->Printf(LT_ERROR, L"Could not load asset for layer %s", i.mLayer->GetName().GetS());
@@ -337,7 +336,6 @@ namespace ImmImporter
             if (i.mLayer->GetType() == Layer::Type::Paint)
             {
                 const bool flipped = (i.mLayer->GetTransformToWorld().mFlip != flip3::N);
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: ReadDrawing layer=%s drawingId=%u flipped=%d", i.mLayer->GetName().GetS(), i.mDrawingId, flipped ? 1 : 0);
                 if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, fp, log, colorSpace, renderingTechnique, flipped, nullptr, retainPoints))
                     log->Printf(LT_ERROR, L"Could not load drawing %d for layer %s",i.mDrawingId, i.mLayer->GetName().GetS());
                 //else
@@ -345,7 +343,6 @@ namespace ImmImporter
             }
             else
             {
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: LoadAsset layer=%s type=%d", i.mLayer->GetName().GetS(), (int)i.mLayer->GetType());
                 if (!fiLayer::LoadAsset(i.mLayer, fp, sq, log, colorSpace, renderingTechnique))
                 {
                     log->Printf(LT_ERROR, L"Could not load asset for layer %s", i.mLayer->GetName().GetS());
@@ -393,7 +390,6 @@ namespace ImmImporter
             if (i.mLayer->GetType() == Layer::Type::Paint)
             {
                 const bool flipped = (i.mLayer->GetTransformToWorld().mFlip != flip3::N);
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: Async ReadDrawing layer=%s drawingId=%u flipped=%d", i.mLayer->GetName().GetS(), i.mDrawingId, flipped ? 1 : 0);
                 if (!fiLayerPaint::ReadDrawing(i.mLayer->GetImplementation(), i.mDrawingId, stream, log, colorSpace, renderingTechnique, flipped, nullptr, retainPoints))
                     log->Printf(LT_ERROR, L"Could not load drawing %d for layer %s", i.mDrawingId, i.mLayer->GetName().GetS());
 #ifdef _DEBUG
@@ -403,7 +399,6 @@ namespace ImmImporter
             }
             else
             {
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: Async LoadAsset layer=%s type=%d", i.mLayer->GetName().GetS(), (int)i.mLayer->GetType());
                 if (!fiLayer::LoadAsset(i.mLayer, stream, sq, log, colorSpace, renderingTechnique))
                 {
                     log->Printf(LT_ERROR, L"Could not load asset for layer %s", i.mLayer->GetName().GetS());
@@ -910,8 +905,6 @@ namespace ImmImporter
             return false;
         }
 
-        if (log) log->Printf(LT_MESSAGE, L"IMM_IMPORT: ImportFromDisk entering");
-        if (log) log->Printf(LT_MESSAGE, L"IMM_IMPORT: filename pointer=%p", filename);
         piFile fp;
         if (!fp.Open(filename, L"rb"))
         {
@@ -919,9 +912,7 @@ namespace ImmImporter
             return false;
         }
 
-        if (log) log->Printf(LT_MESSAGE, L"IMM_IMPORT: ImportFromDisk opened file");
         piIStreamFile fstr(&fp, piIStreamFile::kDefaultFileSize);
-        if (log) log->Printf(LT_MESSAGE, L"IMM_IMPORT: ImportFromDisk created stream");
 
         // If a collector is provided, use synchronous import to collect stroke data
         bool result;

@@ -160,7 +160,6 @@ namespace ImmImporter
             const uint32_t version = lp->GetVersion();
                 
             fp->Seek(dr->GetFileOffset(), piIStream::SeekMode::SET);
-            log->Printf(LT_MESSAGE, L"IMM_IMPORT: ReadDrawing id=%u offset=%llu version=%u", drawingId, (unsigned long long)dr->GetFileOffset(), version);
                 
             struct
             {
@@ -235,7 +234,6 @@ namespace ImmImporter
                     log->Printf(LT_ERROR, L"IMM_IMPORT: numTotalPoints too large (%u) in drawing %u", numTotalPoints, drawingId);
                     return false;
                 }
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: drawing %u elements=%u totalPoints=%u", drawingId, numElements, numTotalPoints);
 
                 mData.mBrush.SetMaxLengthNoShrink(numElements);
                 mData.mVisible.SetMaxLengthNoShrink(numElements);
@@ -587,7 +585,6 @@ namespace ImmImporter
 
                 if (retainImportedDrawing)
                     dr->StopAdding();
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: Finished drawing %u", drawingId);
             }
 
             mData.mBrush.End();
@@ -621,9 +618,6 @@ namespace ImmImporter
 
             const uint32_t numDrawings = me->GetNumDrawings();
             const uint32_t numFrames = me->GetNumFrames();
-            const uint32_t version = me->GetVersion();
-            log->Printf(LT_MESSAGE, L"IMM_IMPORT: ReadAsset Paint drawings=%u frames=%u version=%u", numDrawings, numFrames, version);
-
             // read the frames
             fp->ReadUInt32array(me->GetFrameBuffer(), numFrames);
                             
@@ -664,7 +658,6 @@ namespace ImmImporter
 
                 // read global info
                 const uint32_t numElements = fp->ReadUInt32();
-                log->Printf(LT_MESSAGE, L"IMM_IMPORT: Drawing %u offset=%llu elements=%u", i, (unsigned long long)dr->GetFileOffset(), numElements);
 
                 if (!dr->Init(numElements))
                     return false;
