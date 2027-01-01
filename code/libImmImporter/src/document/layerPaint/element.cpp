@@ -111,9 +111,13 @@ void Element::ComputeBasis(int i, vec3 * resTan, vec3 *resU, vec3 * resV) const
 
 const int Element::GetNumPolygons() const
 {
+    return PolygonCount(mBrush, mNumPoints);
+}
+
+uint32_t Element::PolygonCount(BrushSectionType brush, uint32_t count)
+{
     static const uint32_t kSegments[] = {1, 1, 7, 7, 4};
-    const uint32_t numSegments = kSegments[static_cast<uint32_t>(mBrush)];
-    return numSegments * (mNumPoints - 1); // GetNumPolygons() * 2 for num triangles
+    return kSegments[static_cast<uint32_t>(brush)] * (count - 1);
 }
 
 }

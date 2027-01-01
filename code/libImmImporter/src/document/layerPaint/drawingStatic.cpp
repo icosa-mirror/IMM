@@ -5,6 +5,7 @@
 #include "libImmCore/src/libBasics/piFile.h"
 #include "libImmCore/src/libBasics/piStr.h"
 #include "libImmCore/src/libBasics/piColor.h"
+#include "libImmCore/src/libCompression/basic/piQuantize.h"
 
 #include "drawingStatic.h"
 #include <algorithm>
@@ -69,7 +70,7 @@ namespace ImmImporter
         std::shared_ptr<Geometry::GripMask> mask;
         if (count)
         {
-            if (!strokes || count > mStrokeRanges.size()) return false;
+            if (!strokes || !EnsureStrokeRanges() || count > mStrokeRanges.size()) return false;
             mask = std::make_shared<Geometry::GripMask>();
             for (uint32_t i = 0; i < count; ++i)
             {
@@ -102,12 +103,14 @@ namespace ImmImporter
 
     const DrawingStatic::StrokeRange *DrawingStatic::GetStrokeRange(uint32_t index) const
     {
+        if (index >= mGeometry.mNumStrokes || !EnsureStrokeRanges()) return nullptr;
         return index < mStrokeRanges.size() ? &mStrokeRanges[index] : nullptr;
     }
 
     uint64_t DrawingStatic::GetStrokeStorageBytes() const
     {
         uint64_t bytes = sizeof(StrokeRange) * mStrokeRanges.capacity() + mStrokeTree.StorageBytes();
+        bytes += sizeof(StrokeBoundary) * mBoundaryCapacity;
         if (mSources)
         {
             bytes += sizeof(Sources) + sizeof(Sources::value_type) * mSources->capacity();
@@ -300,6 +303,8 @@ namespace ImmImporter
     {
         mStrokeTree = {};
         mStrokeRanges.clear();
+        mBoundaries.reset();
+        mBoundaryCapacity = 0;
         mSources.reset();
         mAppendHistory.clear();
         mGeometry.mBiggestStroke = biggestStroke;
@@ -335,13 +340,68 @@ namespace ImmImporter
         }
     }
 
+    bool DrawingStatic::UsePlaybackBoundaries(uint32_t strokeCount)
+    {
+        if (mGeometry.mNumStrokes || mBoundaries) return false;
+        if (!strokeCount) return true;
+        mBoundaries.reset(new (std::nothrow) StrokeBoundary[strokeCount]);
+        if (!mBoundaries) return false;
+        mBoundaryCapacity = strokeCount;
+        return true;
+    }
+
+    bool DrawingStatic::EnsureStrokeRanges() const
+    {
+        if (!mBoundaries || !mStrokeRanges.empty()) return true;
+        // A non-retained drawing can still be picked or edited. Recreate
+        // offsets and bounds once, in the same order as iAddStroke.
+        std::vector<StrokeRange> ranges;
+        try { ranges.reserve(mGeometry.mNumStrokes); }
+        catch (const std::bad_alloc &) { return false; }
+        uint32_t points[kNumBrushTypes] = {}, indices[kNumBrushTypes] = {};
+        for (uint32_t i = 0; i < mGeometry.mNumStrokes; ++i)
+        {
+            const auto &b = mBoundaries[i];
+            const auto brush = static_cast<Element::BrushSectionType>(b.brush);
+            const uint32_t start = points[b.brush];
+            const auto &vertices = mGeometry.mBuffers[b.brush].mPoints;
+            if (start + b.count > vertices.GetLength()) return false;
+            bound3 bounds(1e20f);
+            for (uint32_t j = 0; j < b.count; ++j)
+            {
+                const auto &v = *vertices.GetAddress(start + j);
+#if ST_VERTEX_FORMAT == 1
+                const uint32_t width = v.mWidInfo >> 8;
+#else
+                const uint32_t width = v.mWid;
+#endif
+                const vec3 radius(piQuantize::ibits15(width) * (1.7f * mGeometry.mBiggestStroke));
+                bounds = include(bounds, v.mPos - radius);
+                bounds = include(bounds, v.mPos + radius);
+            }
+            ranges.push_back({b.brush, start, b.count, b.gamma ? ColorSpace::Gamma : ColorSpace::Linear,
+                              bounds, Element::PolygonCount(brush, b.count), bool(b.flipped),
+                              bool(b.chunkStart), indices[b.brush]});
+            points[b.brush] += b.count;
+            indices[b.brush] += buildGeometry_GetIndices(b.count, brush);
+        }
+        mStrokeRanges.swap(ranges);
+        return true;
+    }
+
     bool DrawingStatic::iRecordStroke(const StrokeRange &stroke)
     {
-        try
+        if (mBoundaries)
         {
-            mStrokeRanges.push_back(stroke);
+            if (mGeometry.mNumStrokes >= mBoundaryCapacity || stroke.count > UINT16_MAX) return false;
+            mBoundaries[mGeometry.mNumStrokes] = {uint16_t(stroke.count), uint8_t(stroke.brush),
+                stroke.colorSpace == ColorSpace::Gamma, stroke.flipped, stroke.chunkStart};
         }
-        catch (const std::bad_alloc &) { return false; }
+        else
+        {
+            try { mStrokeRanges.push_back(stroke); }
+            catch (const std::bad_alloc &) { return false; }
+        }
         mBBox = mGeometry.mNumStrokes == 0 ? stroke.bounds : include(mBBox, stroke.bounds);
         ++mGeometry.mNumStrokes;
         return true;
@@ -485,7 +545,8 @@ namespace ImmImporter
         ColorSpace colorSpace, bool flipped, float biggestStroke)
     {
         if (this == &source || mGeometry.mNumStrokes != 0 || source.mGeometry.mNumStrokes == 0 ||
-            source.mGeometry.mNumStrokes >= 65536 || biggestStroke != source.mGeometry.mBiggestStroke)
+            source.mGeometry.mNumStrokes >= 65536 || biggestStroke != source.mGeometry.mBiggestStroke ||
+            !source.EnsureStrokeRanges())
             return false;
 
         const int brush = static_cast<int>(stroke.GetBrush());
@@ -568,7 +629,7 @@ namespace ImmImporter
     {
         const uint32_t count = source.GetNumStrokes();
         if (this == &source || mGeometry.mNumStrokes != 0 || edits.empty() || edits.size() > count ||
-            source.mStrokeRanges.size() != count)
+            !source.EnsureStrokeRanges() || source.mStrokeRanges.size() != count)
             return false;
         // A selection can span brush types and chunks. Validate the entire batch before staging it.
         for (size_t i = 0; i < edits.size(); ++i)
@@ -631,7 +692,7 @@ namespace ImmImporter
         const uint32_t oldCount = source.GetNumStrokes();
         if (this == &source || mGeometry.mNumStrokes != 0 || !oldCount ||
             (inserted.empty() && removed.empty()) || removed.size() > oldCount ||
-            source.mStrokeRanges.size() != oldCount || biggestStroke != source.mGeometry.mBiggestStroke)
+            !source.EnsureStrokeRanges() || source.mStrokeRanges.size() != oldCount || biggestStroke != source.mGeometry.mBiggestStroke)
             return false;
         const size_t finalSize = oldCount - removed.size() + inserted.size();
         if (finalSize > 65536)
@@ -796,6 +857,8 @@ namespace ImmImporter
         UpdateStrokeTree(*replacementStatic);
         replacementStatic->mStrokeTree = {};
         mStrokeRanges.swap(replacementStatic->mStrokeRanges);
+        mBoundaries.swap(replacementStatic->mBoundaries);
+        std::swap(mBoundaryCapacity, replacementStatic->mBoundaryCapacity);
         mSources.swap(replacementStatic->mSources);
         std::swap(mSourceBytes, replacementStatic->mSourceBytes);
         mAppendHistory.swap(replacementStatic->mAppendHistory);
@@ -864,12 +927,14 @@ namespace ImmImporter
     {
         // Brush buffers interleave strokes in drawing order. Each stroke has its own time origin.
         uint32_t cursor = 0;
-        for (const auto &range : mStrokeRanges)
+        for (uint32_t ordinal = 0; ordinal < mGeometry.mNumStrokes; ++ordinal)
         {
-            if (range.brush != brush) continue;
-            if (range.start != cursor || range.count > count - cursor) return false;
-            for (uint32_t i = 0; i < range.count; ++i, ++cursor)
-                out[cursor] = {points[cursor], Element::DrawInTime(i, range.count)};
+            const uint32_t type = mBoundaries ? mBoundaries[ordinal].brush : mStrokeRanges[ordinal].brush;
+            if (type != brush) continue;
+            const uint32_t length = mBoundaries ? mBoundaries[ordinal].count : mStrokeRanges[ordinal].count;
+            if ((!mBoundaries && mStrokeRanges[ordinal].start != cursor) || length > count - cursor) return false;
+            for (uint32_t i = 0; i < length; ++i, ++cursor)
+                out[cursor] = {points[cursor], Element::DrawInTime(i, length)};
         }
         return cursor == count;
     }

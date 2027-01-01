@@ -311,6 +311,7 @@ int DrawingStatic::QueryStrokes(const ImmStrokeQueryV1 &query, float drawTime, i
 {
     Pick::Shape shape;
     if (!shape.Init(query) || (capacity && !hits)) return -2;
+    if (!EnsureStrokeRanges()) return -3;
     const auto count = uint32_t(mStrokeRanges.size());
     if (count != mGeometry.mNumStrokes) return -3;
     auto &tree = mStrokeTree;

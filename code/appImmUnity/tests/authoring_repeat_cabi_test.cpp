@@ -152,13 +152,50 @@ static void checkPreparedStrokeAppend()
             }
             for (uint32_t i = 0; i < actual.GetNumStrokes(); ++i)
             {
+                requireRepeat(actual.GetStrokeRange(i) && expected.GetStrokeRange(i), "available stroke ranges");
                 const auto &a = *actual.GetStrokeRange(i);
                 const auto &b = *expected.GetStrokeRange(i);
                 requireRepeat(a.brush == b.brush && a.start == b.start && a.count == b.count &&
+                    a.flipped == b.flipped && a.polygons == b.polygons &&
+                    std::memcmp(&a.bounds, &b.bounds, sizeof(a.bounds)) == 0 &&
                     a.colorSpace == b.colorSpace && a.indexOffset == b.indexOffset && a.chunkStart == b.chunkStart,
                     "same ordered stroke ranges after section edit");
             }
         };
+        if (count == strokeCount)
+        {
+            DrawingStatic playback;
+            requireRepeat(playback.Init(count) && playback.StartAdding(widthScale) &&
+                playback.UsePlaybackBoundaries(count), "initialize playback-only drawing");
+            for (uint32_t i = 0; i < count; ++i)
+                requireRepeat(playback.Add(i == 0 ? square.get() : circle.get(), Drawing::ColorSpace::Linear, false),
+                    "pack playback stroke");
+            playback.StopAdding();
+            requireRepeat(playback.GetStrokeStorageBytes() == 4 * count, "compact playback boundaries");
+#if ST_VERTEX_FORMAT == 1
+            for (uint32_t brush = 0; brush < 5; ++brush)
+            {
+                const auto &points = playback.GetGeometry()->mBuffers[brush].mPoints;
+                if (!points.GetLength()) continue;
+                std::vector<DrawingStatic::TimedVertex> timed(points.GetLength());
+                requireRepeat(playback.PackDrawIn(brush, points.GetAddress(0), uint32_t(timed.size()), timed.data()),
+                    "pack compact Draw In timing");
+                for (size_t j = 0; j < timed.size(); ++j)
+                    requireRepeat(timed[j].time == Element::DrawInTime(uint32_t(j % 16), 16), "restart Draw In per stroke");
+            }
+            requireRepeat(playback.GetStrokeStorageBytes() == 4 * count, "Draw In keeps compact boundaries");
+#endif
+            ImmStrokeQueryV1 pick{};
+            pick.shape = IMM_PICK_SPHERE;
+            pick.from[0] = 2;
+            pick.radius = 0.15f;
+            ImmStrokeQueryStatsV1 stats{};
+            std::vector<ImmStrokeHitV1> hits(count);
+            requireRepeat(playback.QueryStrokes(pick, 1.0f, 0, 1, hits.data(), count, stats) == 0 &&
+                stats.count == count && hits.back().ordinal == count - 1, "pick compact strokes without source points");
+            requireSamePackedDrawing(playback, source);
+            playback.Deinit();
+        }
         DrawingStatic transformed, reference;
         requireRepeat(transformed.Init(count) && reference.Init(count) && reference.StartAdding(widthScale),
             "initialize selected stroke replacements");

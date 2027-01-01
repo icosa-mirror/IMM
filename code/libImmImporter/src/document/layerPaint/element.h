@@ -88,6 +88,7 @@ public:
 	inline const BrushSectionType GetBrush(void) const { return mBrush; }
 	inline const VisibilityType GetVisibleMode(void) const { return mVisibleMode; }
 	const int GetNumPolygons() const;
+    static uint32_t PolygonCount(BrushSectionType brush, uint32_t count);
 
 private:
     // geometry

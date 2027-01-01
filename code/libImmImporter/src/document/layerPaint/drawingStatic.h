@@ -32,6 +32,7 @@ namespace ImmImporter
 		void Deinit(void) override;
 
 		bool  StartAdding(float biggestStroke) override; // for the deserializer
+        bool UsePlaybackBoundaries(uint32_t strokeCount);
 		bool  Add(const Element * ele, ColorSpace colorSpace, bool flipped) override;
 		void  StopAdding(void) override;
 
@@ -188,7 +189,21 @@ namespace ImmImporter
         bound3   mBBox;
 		int      mGpuId;
 		Geometry mGeometry;
-        std::vector<StrokeRange> mStrokeRanges;
+        // IMM encodes a 16-bit point count per stroke. Keep the boundaries
+        // immutable for render uploads even after a query builds the edit cache.
+        struct StrokeBoundary
+        {
+            uint16_t count;
+            uint8_t brush;
+            uint8_t gamma : 1;
+            uint8_t flipped : 1;
+            uint8_t chunkStart : 1;
+        };
+        static_assert(sizeof(StrokeBoundary) == 4, "Playback stroke boundary size");
+        std::unique_ptr<StrokeBoundary[]> mBoundaries;
+        uint32_t mBoundaryCapacity = 0;
+        mutable std::vector<StrokeRange> mStrokeRanges;
+        bool EnsureStrokeRanges() const;
         // Heap order, leaves span [count*i/leaves, count*(i+1)/leaves).
         struct StrokeTree
         {

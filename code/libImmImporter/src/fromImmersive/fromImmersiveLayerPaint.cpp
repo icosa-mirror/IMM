@@ -405,6 +405,9 @@ namespace ImmImporter
 #endif
                 if (retainImportedDrawing && !dr->StartAdding(biggestStroke))
                     return false;
+                if (retainImportedDrawing && !retainPoints && renderingTechnique == Drawing::Static &&
+                    !static_cast<DrawingStatic*>(dr)->UsePlaybackBoundaries(numElements))
+                    return false;
 
                 Element ele;
                 for (uint32_t j = 0; j < numElements; j++)
