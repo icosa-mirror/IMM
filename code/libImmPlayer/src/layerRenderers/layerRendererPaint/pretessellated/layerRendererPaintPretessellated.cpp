@@ -424,33 +424,26 @@ namespace ImmPlayer
 
 	bool LayerRendererPaintPretessellated::UnloadInGPU(piRenderer* renderer, piSoundEngine* sound, piLog* log, Layer* la)
 	{
-        std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-		LayerPaint* lp = (LayerPaint*)la->GetImplementation();
-
-		const int numDrawings = lp->GetNumDrawings();
-
-		for (int j = 0; j < numDrawings; j++)
-		{
-			const Drawing *dr = lp->GetDrawing(j);
-			const int id = dr->GetGpuId();
-            if (id == -1) continue;
-			iSLayerDrawInfoPretessellated* me = (iSLayerDrawInfoPretessellated*)mLayerInfo.GetAddress(id);
-			me->Download(renderer);
-		}
-
-		return true;
-	}
-
-    bool LayerRendererPaintPretessellated::UnloadInGPU(ImmCore::piRenderer * renderer, ImmCore::piSoundEngine * sound, ImmCore::piLog * log, Layer * la, unsigned int drawingID)
-    {
-        std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-        LayerPaint* lp = (LayerPaint*)la->GetImplementation();        
-        const Drawing *dr = lp->GetDrawing(drawingID);
-        const int id = dr->GetGpuId();
-        if (id == -1) return false;
-        iSLayerDrawInfoPretessellated* me = (iSLayerDrawInfoPretessellated*)mLayerInfo.GetAddress(id);
-        me->Download(renderer);                
+        UnloadDrawingsExcept(renderer, log, la, nullptr);
         return true;
+    }
+
+    void LayerRendererPaintPretessellated::UnloadDrawingsExcept(piRenderer* renderer, piLog* log,
+                                                                Layer* layer, const Drawing* keep)
+    {
+        // Hold the pool lock once for the layer, including the GPU ID lookups.
+        std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
+        auto* paint = static_cast<LayerPaint*>(layer->GetImplementation());
+        const unsigned int count = paint->GetNumDrawings();
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            const Drawing* drawing = paint->GetDrawing(i);
+            if (drawing == keep) continue;
+            const int id = drawing->GetGpuId();
+            if (id == -1) continue;
+            auto* info = static_cast<iSLayerDrawInfoPretessellated*>(mLayerInfo.GetAddress(id));
+            info->Download(renderer);
+        }
     }
 
 	bool LayerRendererPaintPretessellated::LoadInCPU( piLog* log, Layer* la)

@@ -2535,15 +2535,8 @@ namespace ImmPlayer
             if (layer->GetType() == Layer::Type::Paint)
             {
                 LayerPaint* lp = (LayerPaint*)layer->GetImplementation();
-                const unsigned int numDrawings = lp->GetNumDrawings();
-                const Drawing* currentDrawing = lp->GetCurrentDrawing();
-                for (unsigned int i = 0; i < numDrawings; i++)
-                {
-                    Drawing* dr = lp->GetDrawing(i);
-                    if ( ((dr != currentDrawing) || (!visible) ) && dr->GetGpuId() != -1)
-                        mLayerPaintRender->UnloadInGPU(mRenderer, mSoundEngine, mLog, layer, i);
-                }
-
+                const Drawing* keep = visible ? lp->GetCurrentDrawing() : nullptr;
+                mLayerPaintRender->UnloadDrawingsExcept(mRenderer, mLog, layer, keep);
             }
             else if (layer->GetType() == Layer::Type::Picture)
             {

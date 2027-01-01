@@ -41,7 +41,9 @@ namespace ImmPlayer
 		virtual bool
 		UnloadInGPU(ImmCore::piRenderer *renderer, ImmCore::piSoundEngine *sound, ImmCore::piLog *log, ImmImporter::Layer *la) override = 0;
 
-        virtual bool UnloadInGPU(ImmCore::piRenderer *renderer, ImmCore::piSoundEngine *sound, ImmCore::piLog *log, ImmImporter::Layer *la, unsigned int drawingID) = 0;
+        // A null keep releases every drawing in a hidden or retiring layer.
+        virtual void UnloadDrawingsExcept(ImmCore::piRenderer* renderer, ImmCore::piLog* log,
+                                          ImmImporter::Layer* layer, const ImmImporter::Drawing* keep) = 0;
 
 		virtual void GlobalWork(ImmCore::piRenderer *renderer, ImmCore::piSoundEngine *sound, ImmCore::piLog *log, ImmImporter::Layer *la,
 								float masterVolume) override = 0;

@@ -524,33 +524,27 @@ namespace ImmPlayer
 
     bool LayerRendererPaintStatic::UnloadInGPU(piRenderer* renderer, piSoundEngine* sound, piLog* log, Layer* la)
     {
-        std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-        LayerPaint* lp = (LayerPaint*)la->GetImplementation();
-
-        const int numDrawings = lp->GetNumDrawings();
-
-        for (int j = 0; j < numDrawings; j++)
-        {
-            Drawing *dr = lp->GetDrawing(j);
-            const int id = dr->GetGpuId();
-            if (id == -1) continue;
-            iSLayerDrawInfoStatic* me = (iSLayerDrawInfoStatic*)mLayerInfo.GetAddress(id);
-            me->Download(renderer, log);
-        }
-
+        UnloadDrawingsExcept(renderer, log, la, nullptr);
         return true;
     }
 
-    bool LayerRendererPaintStatic::UnloadInGPU(ImmCore::piRenderer * renderer, ImmCore::piSoundEngine * sound, ImmCore::piLog * log, Layer * la, unsigned int drawingID)
+    void LayerRendererPaintStatic::UnloadDrawingsExcept(piRenderer* renderer, piLog* log,
+                                                       Layer* layer, const Drawing* keep)
     {
+        // Hold the pool lock once for the layer, including the GPU ID lookups.
         std::lock_guard<std::recursive_mutex> poolLock(mLayerInfoMutex);
-        LayerPaint* lp = (LayerPaint*)la->GetImplementation();
-        Drawing *dr = lp->GetDrawing(drawingID);
-        const int id = dr->GetGpuId();
-        if (id == -1) return false;
-        iSLayerDrawInfoStatic* me = (iSLayerDrawInfoStatic*)mLayerInfo.GetAddress(id);
-        me->Download(renderer, log);
-        return true;
+        auto* paint = static_cast<LayerPaint*>(layer->GetImplementation());
+        const unsigned int count = paint->GetNumDrawings();
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            const Drawing* drawing = paint->GetDrawing(i);
+            if (drawing == keep) continue;
+            const int id = drawing->GetGpuId();
+            if (id == -1) continue;
+            auto* info = static_cast<iSLayerDrawInfoStatic*>(mLayerInfo.GetAddress(id));
+            // Skip empty slots here. Download itself must still clean up partial uploads.
+            if (info->mUploaded) info->Download(renderer, log);
+        }
     }
 
     bool LayerRendererPaintStatic::LoadInCPU( piLog* log, Layer* la)

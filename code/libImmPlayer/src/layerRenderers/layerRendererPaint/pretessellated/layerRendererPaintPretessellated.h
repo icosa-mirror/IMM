@@ -24,7 +24,8 @@ namespace ImmPlayer
         bool IsLoadedInGPU(ImmImporter::Layer* la) override;
 		bool LoadInGPU(ImmCore::piRenderer* renderer, ImmCore::piSoundEngine* sound, ImmCore::piLog* log, ImmImporter::Layer* la) override;
 		bool UnloadInGPU(ImmCore::piRenderer* renderer, ImmCore::piSoundEngine* sound, ImmCore::piLog* log, ImmImporter::Layer* la) override;
-        bool UnloadInGPU(ImmCore::piRenderer *renderer, ImmCore::piSoundEngine *sound, ImmCore::piLog *log, ImmImporter::Layer *la, unsigned int drawingID) override;
+        void UnloadDrawingsExcept(ImmCore::piRenderer* renderer, ImmCore::piLog* log,
+                                  ImmImporter::Layer* layer, const ImmImporter::Drawing* keep) override;
 
 		void GlobalWork(ImmCore::piRenderer* renderer, ImmCore::piSoundEngine* sound, ImmCore::piLog* log, ImmImporter::Layer* la, float masterVolume) override;
 		void PrepareForDisplay(StereoMode stereoMode) override;
